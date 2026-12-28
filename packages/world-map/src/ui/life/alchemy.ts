@@ -1,6 +1,4 @@
-import { ALCHEMY, alchemySpot } from '../art/alchemy';
-import { under } from '../art/ground';
-import { arch, clamp, mix, smooth } from '../math';
+import { arch, clamp, smooth } from '../math';
 
 const BURST = 2.1;
 const RUN = BURST + 2;
@@ -63,19 +61,4 @@ export function discipleAt(since: number) {
   return scurry(691 + 108 * home, 664 - 27 * smooth((home - .46) * 2), STEPS.length * home);
 }
 
-export const ALCHEMY_COURSE = {
-  lasts: () => INSIDE + 1.78,
-  shot: {
-    enters: 1.36, leaves: 1.32,
-    view(since: number, aspect: number) {
-      // Leave headroom for the smoke, then ease closer to the flagstones as it clears.
-      const near = smooth((since - BURST - .75) / 1.92) * smooth((INSIDE + .43 - since) / 1.18);
-      const glance = smooth((since - RUN + .28) / 1.1) * smooth((PUSH - since) / 1.08);
-      const x = mix(796, 770, near) - 70 * glance;
-      const y = mix(464, 535, near) + 55 * glance + 66 * clamp(1.5 - aspect);
-      const w = mix(364, 324, near) - 60 * glance;
-      const h = mix(322, 259, near) - 68 * glance;
-      return { bounds: under([alchemySpot(x - w, y - h), alchemySpot(x + w, y + h)]), behind: ALCHEMY.place };
-    },
-  },
-} as const;
+export const ALCHEMY_COURSE = { lasts: () => INSIDE + 1.78 } as const;

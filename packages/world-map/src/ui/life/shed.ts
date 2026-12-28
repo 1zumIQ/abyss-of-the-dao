@@ -1,5 +1,4 @@
-import type { Extent } from '@daoyuan/world-map/atlas';
-import { bank, IN_WATER, ON_STONE, pool, SHED } from '../art/shed';
+import { IN_WATER, ON_STONE, SHED } from '../art/shed';
 import { clamp, mix, sample, smooth } from '../math';
 
 const BITE = 2.68;
@@ -9,27 +8,8 @@ const SURFACE = 9.48;
 const SUNK = 13.47;
 const END = 14.68;
 const LEAVES = 1.55;
-const NEAR = bank(656, 450);
-const FAR = pool(739, 433);
 
-/** A moment on the lip of the spring, then the island and the whole lower pool. Keep both ends of the skin in view on a phone. */
-export const SHED_COURSE = {
-  lasts: () => END,
-  shot: {
-    enters: 1.16, leaves: LEAVES,
-    view(since: number, aspect: number) {
-      const wide = smooth((aspect - .63) / .95);
-      const up = smooth((since - CLEAR + .55) / 2.68);
-      const around = smooth((since - SURFACE + .78) / 2.89);
-      const x = mix(NEAR[0], FAR[0], up);
-      const y = mix(NEAR[1], FAR[1], up);
-      const w = mix(mix(14, 26, wide), mix(36, 54, wide) + mix(17, 42, wide) * around, up);
-      const h = mix(16.8, 33 + 21 * around, up);
-      const bounds: Extent = [x - w, y - h, x + w, y + h];
-      return { bounds, behind: SHED.place };
-    },
-  },
-} as const;
+export const SHED_COURSE = { lasts: () => END } as const;
 
 /** Seconds, distance to the scrap, height of the lip, angle of the snout and opening of the jaw. */
 const REACH = [
@@ -41,7 +21,7 @@ const REACH = [
   [4.24, -308, 12, -.18, .065], [CLEAR, -790, 0, -.15, .065],
 ];
 
-/** The scrap comes back in its resting pose as the camera leaves the water. */
+/** The scrap comes back in its resting pose once the pool is still. */
 export function snakeAt(since: number) {
   const light = since < CLEAR ? 1 : smooth((since - END + LEAVES) / (LEAVES - .15));
   if (!light) return undefined;

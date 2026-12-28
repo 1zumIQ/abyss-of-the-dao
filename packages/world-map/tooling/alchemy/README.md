@@ -4,8 +4,8 @@ The small house east of the chained tower already stands in the painting. The te
 where the roof becomes hard to read up close. A feathered inset follows that same roof, path, pine and cliff. The tiles
 stay intact.
 
-From the repository root, with [the originals](../README.md#originals) present, run the following to rebuild the three
-sheets or see them with the map's camera.
+From the repository root, with [the originals](../README.md#originals) present, run the following to rebuild the two
+sheets or see them as close as a reader comes.
 
 ```bash
 packages/world-map/tooling/alchemy/make.sh
@@ -15,10 +15,9 @@ pnpm exec tsx packages/world-map/testing/stage/stage.ts look alchemy 1.5 2.35 5.
 | Sheet | How it is made |
 | --- | --- |
 | `alchemy-house.avif` | A small copy of `house` for a quiet map. The outer crags and mist give way to the original painting. |
-| `alchemy-close.avif` | The same ground at the scale of the shot. |
 | `alchemy.avif` | `rafters` beside the loose tiled roof, then sixteen drawings from `disciple` aligned by their feet. |
 
-The three sheets also appear as PNGs in `.daoyuan/world-map/alchemy` before encoding.
+The two sheets also appear as PNGs in `.daoyuan/world-map/alchemy` before encoding.
 Check the join of the roof over the rafters there, especially the fine edges near the chimney.
 
 [The traces](traced.toml) follow the finials and the lip of the chimney and place the feet under each pose. The second

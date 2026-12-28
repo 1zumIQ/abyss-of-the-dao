@@ -45,15 +45,15 @@ function veinViewAt(since: number) {
 }
 
 const VEINS_COURSE = {
-  lasts: () => VEIN_TIME.end, shot: { view: veinViewAt, enters: 1.36, leaves: VEIN_TIME.end - VEIN_TIME.clear },
+  lasts: () => VEIN_TIME.end, shot: { view: veinViewAt, times: [0, 1.36, VEIN_TIME.clear, VEIN_TIME.end] },
 } as const;
 
-/** Another touch of a crest refreshes its light. Only the third distinct crest takes the camera. */
+/** Another touch of a crest refreshes its light. The third distinct crest starts the course. */
 export function createRidges() {
   let lit: LitVeins | undefined;
   return {
     lights: () => lit,
-    taps: 'repeat' as const,
+    taps: true,
     part: (spot: Point, _scale: number, room: number) => veinAt(spot, room),
     press({ part, clock, since }: Pick<Press, 'part' | 'clock' | 'since'>) {
       if (since !== undefined) return false;

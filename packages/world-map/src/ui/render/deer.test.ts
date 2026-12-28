@@ -57,13 +57,20 @@ describe('what it rises with', () => {
     expect(keysOf(deer.needs?.(at(10, { near: true }), true)?.pictures)).toEqual(keysOf(Object.values(DEER_PICTURES)));
   });
 
-  // The camera draws back to show all of it, and nobody sees it from closer than that.
-  it.each(['untouched', 'changed'] as const)('is as large as the camera will show it on the %s land, from however close the reader comes', (land) => {
+  // The first time the camera draws back to show all of it, and nobody sees it from closer than that.
+  it('is as large as the camera will show it the first time, from however close the reader comes', () => {
     const { deer, at } = begin();
-    const [far, close] = [0.05, 3].map((scale) => deer.needs?.(at(10, { near: true, scale, land }), true));
+    const [far, close] = [0.05, 3].map((scale) => deer.needs?.(at(10, { near: true, scale }), true));
     expect(close).toEqual(far);
-    const phone = deer.needs?.(at(10, { near: true, scale: 3, land, on: { width: 780, height: 1688, ratio: 2 } }), true);
+    const phone = deer.needs?.(at(10, { near: true, scale: 3, on: { width: 780, height: 1688, ratio: 2 } }), true);
     expect(largest(phone?.pictures)).toBeLessThan(largest(close?.pictures));
+  });
+
+  it('is as fine as the reader sees it later, when the camera stays with them', () => {
+    const { deer, at } = begin();
+    const [far, close] = [0.05, 3].map((scale) => deer.needs?.(at(10, { near: true, scale, land: 'changed' }), true));
+    expect(largest(close?.pictures)).toBeGreaterThan(largest(far?.pictures));
+    expect(close?.films?.[0].width).toBeGreaterThan(far?.films?.[0].width ?? NaN);
   });
 
   it('is the land without it as well where it has slept, for that comes from under it', () => {

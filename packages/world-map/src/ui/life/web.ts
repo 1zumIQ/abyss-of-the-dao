@@ -1,26 +1,14 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { HUB, PINS, SPOKES, webGround, webSpot } from '../art/web';
-import { arch, chance, mix, smooth } from '../math';
+import { HUB, PINS, SPOKES, WEB, webSpot } from '../art/web';
+import { arch, chance, mix } from '../math';
 
 /** Even a pluck on the easternmost stay reaches the crag before the cloud parts. */
 export const WEB_TIME = { follow: 1.65, part: 3.05, lift: 4.25, settle: 4.78, touch: 5.68, hide: 5.87, clear: 7.1, end: 8.8 } as const;
 
 export const WEB_COURSE = {
   lasts: () => WEB_TIME.end,
-  shot: {
-    enters: 1.1, leaves: 1.45,
-    view(since: number, aspect: number) {
-      const { follow, lift, hide, clear } = WEB_TIME;
-      const far = smooth((since - follow) / (lift - follow)) * smooth((clear - since) / (clear - hide));
-      // On a phone follow the silk up the valley, leaving the outer stays beyond the sides.
-      const tall = smooth((1.45 - aspect) / .85);
-      const half = mix(651 - 289 * tall, 556 - 232 * tall, far);
-      const x = mix(1014 + 45 * tall, 703, far);
-      const y = mix(529, 333, far);
-      const rise = mix(405, 350, far);
-      return { bounds: webGround(x - half, y - rise, x + half, y + rise), behind: 'qingmu' };
-    },
-  },
+  // The whole valley, with the far ridge behind which the claw stirs.
+  shot: { view: () => ({ bounds: WEB.body, behind: 'qingmu' }), times: [0, 1.1, WEB_TIME.end - 1.45, WEB_TIME.end] },
 } as const;
 
 /** Unequal turns of the catching silk. A few gaps between them let the rock through. */

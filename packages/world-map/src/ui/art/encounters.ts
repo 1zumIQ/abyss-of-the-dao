@@ -45,6 +45,7 @@ export const TARGETS = {
 } as const satisfies Readonly<Record<string, Target>>;
 export type TargetId = keyof typeof TARGETS;
 export const TARGET_IDS = Object.keys(TARGETS) as readonly TargetId[];
+export const isTarget = (id: string): id is TargetId => Object.hasOwn(TARGETS, id);
 
 /** Paint order. This is also the priority of overlapping figures within a pass. */
 export const ENCOUNTER_IDS = [

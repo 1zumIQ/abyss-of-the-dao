@@ -18,7 +18,7 @@ export type Encounter = Readonly<{
   still?: boolean;
   course?: Course;
   /** Whether it listens for more taps, so that a double click on it does not zoom. */
-  taps?: 'repeat' | 'duringShot';
+  taps?: boolean;
   /** Refine a hit inside the outline. A negative part leaves the press to the place below. */
   part?(spot: Point, scale: number, room: number, since?: number): number;
   /** A press normally plays the course. Return false while waiting for more input. */

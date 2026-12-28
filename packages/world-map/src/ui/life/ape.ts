@@ -1,26 +1,11 @@
-import { APE, apeGround } from '../art/ape';
+import { APE } from '../art/ape';
 import { chance, clamp, mix, sample, smooth } from '../math';
 
 const { cub, star, hand, palms, heart } = APE;
 const { rest, toes, leap, ask, receive, keep, back, blink, watch, rock } = cub;
 const [CATCH, LOWER, OFFER, GIVE, HUG, AGAIN, END] = [4.05, 4.65, 6.02, 6.43, 7.15, 10.05, 12.38];
 
-export const APE_COURSE = {
-  lasts: () => END,
-  shot: {
-    enters: 1.25, leaves: 1.74,
-    view(t: number, aspect: number) {
-      const tall = smooth((1.48 - aspect) / .93);
-      const close = smooth((t - LOWER) / 3.36);
-      const x = mix(39 - 68 * tall, -16, close);
-      // On a tall screen lift the hands clear of the shadow under the inscription.
-      const y = mix(-263 + 88 * tall, -89 + 49 * tall, close);
-      const w = mix(601 - 270 * tall, 446 - 228 * tall, close);
-      const h = mix(456 + 77 * tall, 346, close);
-      return { bounds: apeGround(x - w, y - h, x + w, y + h), behind: APE.place };
-    },
-  },
-} as const;
+export const APE_COURSE = { lasts: () => END } as const;
 
 /** Each crouch starts a little deeper. The toes leave the ridge only after both knees have straightened. */
 const TRIES = [[2.32, .53, 42], [3.87, .61, 53], [5.83, .67, 60]];

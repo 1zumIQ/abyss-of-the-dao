@@ -12,7 +12,6 @@ import type { Palette } from './painter';
 
 const { lamp, bounds, body, meantFrom } = TENTH;
 const { room, curtain } = TENTH_PICTURES;
-const CLOSE = { pictures: [room, curtain], waits: true } as const;
 
 /** The window that answers is the one that actually made it onto the screen. */
 export function createTenth({ show, quad, blank, surroundings: { grainMap } }: Palette, ready: Device['ready']): Drawing & Readonly<{ lightning(frame: Frame, strikes: Strike[]): void }> {
@@ -25,7 +24,7 @@ export function createTenth({ show, quad, blank, surroundings: { grainMap } }: P
   return {
     draws: ['tenth'],
     asleep,
-    needs: ({ awake }, stays) => awake.tenth !== undefined || (stays && light?.open) ? CLOSE : undefined,
+    needs: ({ awake, look: { scale } }, stays) => awake.tenth !== undefined || (stays && light?.open) ? { pictures: [fitted(room, scale), fitted(curtain, scale)], waits: true } : undefined,
     paint(draw, { look, now, awake: { tenth: since }, pointed }) {
       if (!light?.opacity || !overlap(look.ground, body)) return;
       const picture = show(room, now);

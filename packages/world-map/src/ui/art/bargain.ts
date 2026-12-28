@@ -16,7 +16,7 @@ export const BARGAIN = {
   cell: [144, 120], sole: [72, 102],
   stall: { grid: [8, 3], offer: 0, refusal: 11, glint: 22, counter: 23 },
   chase: {
-    grid: [8, 13], turn: 0, snatch: 8, stare: 24, spring: 32,
+    grid: [8, 13], density: 1.5, turn: 0, snatch: 8, stare: 24, spring: 32,
     scramble: 48, leap: 56, escape: 64, pursue: 72, glance: 80, roof: [290, 242, 8, 2],
   },
 } as const;

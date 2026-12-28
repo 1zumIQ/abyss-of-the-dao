@@ -226,6 +226,8 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       gl.bindBuffer(gl.UNIFORM_BUFFER, uniforms);
       gl.bufferData(gl.UNIFORM_BUFFER, numbers, gl.STREAM_DRAW);
       bindNumbers(FRAME_BLOCK, 0, FRAME_PLACES);
+      /** The part of this frame's streams that a buffer holds: all that rests on a target is drawn through the same. */
+      const brought = new Map<WebGLBuffer, Stream>();
       gl.enable(gl.SCISSOR_TEST);
       for (const { on, rests, through, moves, resting } of passes) {
         // What was painted for the last frame is still there.
@@ -255,8 +257,12 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
           }
           gl.bindVertexArray(array);
           if (stream) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, (vertices.rows === undefined ? vertices : instances ?? vertices).buffer);
-            gl.bufferData(gl.ARRAY_BUFFER, streams, gl.STREAM_DRAW, stream.from, stream.length);
+            const { buffer } = vertices.rows === undefined ? vertices : instances ?? vertices;
+            if (brought.get(buffer) !== stream) {
+              gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+              gl.bufferData(gl.ARRAY_BUFFER, streams, gl.STREAM_DRAW, stream.from, stream.length);
+              brought.set(buffer, stream);
+            }
           }
           const rows = ({ stride, rows: own }: Buffer) => own ?? (stream?.length ?? 0) / stride;
           if (instances) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, rows(vertices), count ?? rows(instances));

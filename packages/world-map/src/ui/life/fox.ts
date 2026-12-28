@@ -1,13 +1,13 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
-import { FOX, foxSpot } from '../art/fox';
-import { overlap, under } from '../art/ground';
+import { FOX } from '../art/fox';
+import { overlap } from '../art/ground';
 import { arch, clamp, mix, smooth } from '../math';
 import type { Press } from './interaction';
 
 /** The cub can wait for another tap while the terrace is still in sight. */
 export const foxIn = (ground: Extent, scale: number) => overlap(ground, FOX.body) ? smooth((scale - 1.7) / 1.5) : 0;
 
-/** One shot, with two places where the cub waits for the next tap. */
+/** Three attempts, with two places where the cub waits for the next tap. */
 const [TAIL, SHOES, STAND] = [1.28, 3.56, 6.12];
 const [TWINS, SHOD] = [2.72, 5.24];
 const RUN = STAND + 4.46;
@@ -86,28 +86,12 @@ export function petalsAt(t: number) {
   return [x, y, t - at, size];
 }
 
-export const FOX_COURSE = {
-  lasts: () => END,
-  shot: {
-    enters: 1.04, leaves: 1.48,
-    view(t: number, aspect: number) {
-      const rise = smooth((t - STAND + .86) / 1.13);
-      const follow = smooth((t - RUN + .32) / 1.12) * smooth((END - t) / 1.56);
-      const east = x - 15 + follow * 102;
-      const down = y - 72 - 34 * rise + 87 * follow;
-      const width = mix(245, 428, smooth((aspect - .58) / .94)) + 24 * rise;
-      const height = 260 + 30 * rise;
-      return { bounds: under([foxSpot(east - width, down - height), foxSpot(east + width, down + height)]), behind: FOX.place };
-    },
-  },
-} as const;
-
 /** A quick second tap lets the next attempt follow the first without cutting it short. */
 export function createAttempts() {
   let stop = 0;
   return {
-    taps: 'duringShot' as const,
-    course: { ...FOX_COURSE, pauseAt: () => stop, visible: (ground: Extent, scale: number) => foxIn(ground, scale) > 0 },
+    taps: true,
+    course: { lasts: () => END, pauseAt: () => stop, visible: (ground: Extent, scale: number) => foxIn(ground, scale) > 0 },
     press({ since }: Pick<Press, 'since'>) {
       stop = nextFoxStop(since === undefined ? 0 : stop);
       return true;

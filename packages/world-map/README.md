@@ -5,6 +5,8 @@ without a break from the whole scroll to a single hall, and a location selector 
 The Wiki's version galleries filter characters with it, by land, sect or secret realm.
 It has no Workshop counterpart, because Workshop characters carry nothing that places them.
 
+[Find all 38 hidden scenes](#hidden-scenes) in the painting.
+
 | Entry | Holds |
 | --- | --- |
 | `./atlas` | Lands, places, recorded distances and `characterLocations`. No artwork, no React |
@@ -22,7 +24,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. The worker decodes the canvas and orders. The page decodes reports, including the land handed back if the worker loses graphics. No call survives the map instance. |
+| Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. The worker decodes the canvas and orders. The page decodes reports, including the ids of started encounters handed back if the worker loses graphics. No call survives the map instance. |
 | Picture requests, cancellations and bitmap replies | Same build | `render/decoding.ts` loads its dedicated decoder by a bundler-generated URL. Each receiver checks its messages with `render/bitmap.ts`. No message survives the session. |
 
 ## Where positions come from
@@ -132,107 +134,54 @@ exist where their level has paint of its own. They decide how far each spot can 
 [`tooling/map`](tooling/map/README.md) keeps the painting itself, without loss, and the programs that cut it into tiles and mend a
 spot of it. [`tooling/map/maps`](tooling/map/maps/README.md) makes the pictures and maps of what moves.
 
-## The market under the tree
+## Hidden scenes
 
-South of 青丘, just west of the falls upstream of 建木, four lamps hang between the roots of a great tree. They show only
-up close. Passing the pointer over the hollow or holding a finger there puts them all out. After the hand moves away they come back
-one at a time, starting at the back. Hold the view still and a field mouse brings an acorn down the steps. A fox, a rabbit
-and a raccoon dog come along the ledge from the falls and turn in between the stalls.
+Follow any of the **38 scenes** below for directions and timing.
 
-The market has no mark, selection, camera move or saved state. It follows the map's clock. `stage/map.ts` tells how long
-the hollow has been left alone, `life/market.ts` sets the pace and `render/market.ts` asks for the [two sheets](tooling/market/README.md)
-separately. A still map shows just the burning lamps. The [wonders](#wonders) below wake on a press.
+The first 22 are [wonders](#wonders). Hover for the clue, then tap to see the action in the last column.
+The next 14 are [other encounters](#other-encounters) that play out up close or respond to a moving hand.
+The last two are [hidden details](#hidden-details) in the landscape.
 
-## The skiff south of the buried city
-
-Zoom in near (-2340, -1185) in 西漠佛国. Below the white stupa a boatman poles west against the wind, from behind
-the sunlit ridge towards the lone tree in the mist. Move the pointer close to the boat or touch it. He draws in the
-paddle and the skiff settles into the sand, hat last. Two fine lines almost meet and stay until the reader leaves
-the valley or zooms out. Left alone, the boat passes behind the tree and comes round again.
-
-The [crossing](src/ui/life/skiff.ts) holds the blade in the sand through each push. The [brush drawing](src/ui/render/skiff.ts)
-and the [two ridges](src/ui/render/shaders/skiff.ts) use the same notch at (-2340, -1220) as their origin.
-Approaching leaves the camera and selection alone. A still map keeps the original valley.
-
-## The wedding outside Luoyang
-
-Look close at the arched bridge beside the double eaves below the south-west wall of 神都洛阳. A lantern leads four bearers
-out of the pavilion. They step aside for an old man with two baskets, then carry the red chair up to the gate.
-A tap on the chair lifts one corner of its curtain. The procession repeats every thirty seconds.
-
-The [drawings and foreground](tooling/wedding/README.md) share a sheet. The stage checks the chair where it was last
-painted, after the names and before the nine veins. The rest of the road still answers as it did. Like the market,
-the procession leaves the camera and the gallery selection alone. On a still map the bridge stays empty.
-
-## The late mountain spirit in 中央神州
-
-Look east from the last stone bridge of 蜀山. Between the pavilion with a waterfall and the tall cliff,
-two pines stand on a low peak in the mist. Drag the valley back and forth. On the second drag the little
-peak falls behind. After a beat it takes three steps back to its place. Tap it, even mid-step, to see four
-stone feet. It dives into the cloud and one pine peeps out before the rest follows.
-
-The camera takes the full drag. Only the [peak](src/ui/life/peak.ts) counts single-pointer drags, and it
-misses one in three. The [cutouts](tooling/peak/README.md) share the ground and mist passes with the
-painting. The [painter](src/ui/render/peak.ts) checks taps against the last pose. Nothing is marked, chosen
-or saved. At rest and on a still map the ordinary tiles show through.
-
-## The falling island at 五行碎层
-
-Look above the eastern gate of 天陨坑, between the twin halls and the two upright shards. A red streamer flies from
-the little lit roof. Loose stones fall first. The last thread of blue light snaps and the whole island turns over.
-Just above the gate it slips through a crack and comes down again in the spray below the falls.
-
-The [island](src/ui/art/falling-isle.ts) borrows stone and eaves from the cutout sheet already in view.
-The [fall](src/ui/life/falling-isle.ts) runs straight through the crack. The [painter](src/ui/render/falling-isle.ts) shows the part
-still above the gate and the part already below the cloud from the same pose. It starts when the reader settles
-nearby, with no press, and leaves the selection alone. A still map shows the original painting.
-
-## The two cranes in 杏临谷
-
-At 湮丹宗, look below the waterfalls for the long span between two small, lit pavilions, west of the alchemy house.
-Follow the red fruit beneath the bill of the first crane. Tap either bird as they circle the hanging rock and
-skim the bridge. The thief flinches and lets go. A traveller walks on with one more herb in the basket.
-
-The [crossing and flight](src/ui/life/cranes.ts) share an eighteen-second round. The fruit leaves the bill for
-the future position of the moving basket. The traveller keeps the same stride. Only the birds take a tap, after
-the map's names and marks. The camera and the selection stay put. The [original brushwork](src/ui/render/cranes.ts)
-uses the valley's existing foreground and adds no pictures to load. A still map keeps the bridge clear.
-
-## Fishing outside Jiankang
-
-Follow the channel downstream from the south-west arch of 建康. Just beyond the pink tree, a man in a straw hat
-sits under the willow, across from the narrow field banks. Zoom in and tap the red float when it dips and rings
-spread over the water. The line can lift a fish, a worn shoe, a struggling sword or even a star. A little river dragon
-dives back in. A meditating cultivator floats up without opening his eyes. Once in each shuffle of sixteen catches,
-the man at the other end is fishing too.
-
-The scene clock drives the [dips and poses](src/ui/life/fishing.ts). The stage tests the float in the last
-painted frame. Only a successful strike draws from the shuffled catch. A tap on the float leaves the camera
-and the gallery selection alone. Like the wedding, this scene has no mark or saved state and stays off a still map.
-The [brush strokes](src/ui/render/fishing.ts) are the original drawings. The [waterline and willow](src/ui/render/shaders/fishing.ts)
-hide the submerged parts and the back of the cloak. [Replay all seven catches](tooling/README.md#running-them) on the map.
-
-## The caravan at the western pass
-
-North of 庚金剑冢, follow the great leaning sword up to the pale road above the sandfall, where the dunes meet
-the wooded hills. Zoom in between the rocks. Three camels walk east and their shadows head west. Look for the
-forked pennant, wine jar and bamboo poles. Both guides raise a staff together. Tap the moving shadow to trade
-places in a gust of sand. Each line keeps its course and can trade again.
-
-The [two tracks](src/ui/life/caravan.ts) share one set of [brush drawings](src/ui/render/caravan.ts).
-The hand tests the strokes of the last frame, behind the same [rocks](src/ui/art/caravan.ts) that hide the walkers.
-The crossing leaves the camera and selection alone, starts afresh on returning and stays off a still map.
-
-## The empty ferry (黄泉冥河 · 无人摆渡)
-
-Across from the ghost with the red scarf, two white lilies grow above a black point on the east bank.
-Zoom in and wait for a lantern to drift up to the three travellers. Tap the hull or the lantern.
-The shadows rise from the water, file over the stern and weigh the boat down just a little.
-When the fog lifts the travellers still stand there, without reflections. Leave the bend or zoom out to see it again.
-
-The [crossing](src/ui/life/ferry.ts) starts on a close, steady view. The [same brush strokes](src/ui/render/ferry.ts)
-draw each traveller and their reflection. The [waterline](src/ui/render/shaders/ferry.ts) stays with the river as the boat settles.
-Like the cranes, the ferry leaves the camera and selection alone. A still map keeps the original bank.
+| Scene | Where to look | Clue or gesture | What happens |
+| --- | --- | --- | --- |
+| [`veins`](#the-nine-dragon-veins) | nine dragon veins that meet beneath 神都洛阳 (lore 77) | touch three distinct ridges outside the walls | each touch sends a pulse toward the city. On the third ridge the lamps go out, all nine currents run under the walls, and the lamps come back together |
+| [`city`](#the-buried-city) | a city that the southern dunes of 西漠佛国 have buried | the wind turns, and the ruins cast the shadows of what stood there | the city stands again for one evening, until a gust sweeps it away |
+| [`monk`](#the-monk-at-大雷音寺) | an old monk sweeping the road below 大雷音寺 | the leaves scatter | on the third press he looks up and a single stroke of the broom turns the sand of 西漠佛国 |
+| [`dragon`](#the-dragon-of-南离火洲) | the bones of a dragon across 南离火洲 | its eyes take fire | the fire runs through all of its bones and sinks back |
+| [`kun`](#the-kun) | a Kun under the sea off the north-eastern cape of 北冥雪原 | one amber eye opens | it leaps over the northern peaks and dives into the western sea |
+| [`deer`](#the-beast-under-东极青木域) | a beast of earth and rock under the north-east of 东极青木域 | the wind falls silent, and an eye opens under the lake | it rises, stands, and lies down as a mountain of bare rock until the map closes |
+| [`army`](#the-host-in-the-glacier) | a host of demonic cultivators, frozen in the glacier under 北冥雪原 as they climbed to it (lore 41) | a patch of the ice gets clear before a torn banner, and later light gathers in it | the outer ice breaks off and lays all of them bare until the map closes. From then on light runs through the ice and over their spears |
+| [`alchemy`](#the-alchemy-house-in-杏临谷) | the little alchemy house beyond the eastern ridge of 杏临谷 | the stove brightens and the blue smoke thickens | the roof lifts in a rush of soot. Two seconds later a blackened disciple runs out, looks both ways and nudges it back into place |
+| [`moons`](#the-nine-moons-of-青音湖) | a moon reflected between the three boats on 青音湖 | a stroke across a reflection breaks it, and one more appears as the water settles | a tap does the same. At nine a carp leaps, swallows eight and leaves the first |
+| [`web`](#the-web-in-south-eastern-东极青木域) | 千里蛛网 between the peaks in the south-east of 东极青木域 | mist gathers on the silk and drops run down it | the touched strand trembles, and a single great claw stirs behind the far ridge |
+| [`tenth`](#the-forgotten-tenth-storey-of-万宝楼) | one more storey of 万宝楼 in the light of distant lightning | the wick burns brighter | a shadow at the lamp stops short, then draws the curtain |
+| [`bargain`](#the-bargain-at-万宝楼) | two traders under the second awning on the lowest terrace of 万宝楼 | the jade bottle catches the light | both turn to look. The buyer bundles up the goods and escapes on a sword, with the shopkeeper close behind on an abacus |
+| [`sunset`](#the-frozen-sunset-北冥冰川--冰封的日落) | a setting sun held in the glacier on the west coast of 北冥雪原 | the amber disc brightens behind the ice | the sun sinks, gilding the fractures and the snow before the bay turns cold again |
+| [`fox`](#the-fox-cub-in-青丘国) | a fox cub practising under the lone pine in 青丘国 | it tips its head | each tap brings another attempt at a human shape. First a second tail, then two enormous shoes, then a girl with ears and tails to hide |
+| [`rabbit`](#the-rabbit-at-广寒宫) | a white rabbit pounding medicine beneath the ice tree at 广寒宫 | each blow shakes loose one or two ice flowers | it hides the pestle until the hand leaves. Three quick taps and it pulls the mortar over its head |
+| [`shed`](#the-snakeskin-at-碧玉温泉) | a scrap of snakeskin on the south bank of 碧玉温泉 | light catches on the scales | a little snake takes it back into the grass. The pool settles, a much larger empty skin floats up and a single ripple crosses the pool |
+| [`falls`](#the-cleft-waterfall-昆仑神山--一剑断瀑) | the broad jade fall below the star pool at 昆仑道门 | a glint lengthens across the water | a sword cuts the fall in two. The upper curtain gathers in mid-air, then comes down in a rush of spray |
+| [`hundred`](#the-hundredth-storey-星辰塔--第一百层) | six stars above the needle of 星辰塔 | the stars and the tip brighten | the stars draw one last storey in the air. Its lamp goes out and the eaves scatter into stars |
+| [`bottle`](#the-drift-bottle-off-蓬莱仙岛) | a green glass bottle in the swell south of 蓬莱仙岛 | sunlight catches the lip | a folded crane flies to the cottage. Only when its wings are folded again does a lamp come on |
+| [`feather`](#a-feather-in-the-weak-water-玄冥仙域--弱水沉羽) | a white feather on the first bend below the palace of 玄冥仙域 | it turns slowly in the current | it sinks past wrecks, broken halberds and a ruined hall to an immortal's fingertip. His fingers close and the river clears |
+| [`ape`](#a-star-for-the-young-ape-万妖山脉--神猿摘星) | a young ape on the red peak in 万妖山脉 | the star glints above the reaching fingers | a great hand reaches out of the cloud, plucks the star and gives it to the little one |
+| [`desk`](#the-unfinished-map-界壁之外--画不完的地图) | a brush dipping into a map of 玄天界 beyond the south-eastern wall | the ferrule catches the lamplight | the brush stops, draws a hand and steps aside. The hand reaches out of the paper and rolls the map shut |
+| [`market`](#the-market-under-the-tree) | four lamps among the roots west of the falls above 建木 | hold a finger or the pointer over the hollow, then move away | the lamps go out and relight one by one as animals visit the stalls |
+| [`skiff`](#the-skiff-south-of-the-buried-city) | a boat below the white stupa south of the buried city in 西漠佛国 | move close to the boat or touch it | the boatman draws in his paddle and sinks into the sand, hat last |
+| [`wedding`](#the-wedding-outside-luoyang) | the arched bridge outside the south-west wall of 神都洛阳 | tap the red chair as the bearers cross | one corner of the curtain lifts |
+| [`peak`](#the-late-mountain-spirit-in-中央神州) | a low peak with two pines east of the last bridge of 蜀山 | drag the valley back and forth, then tap the lagging peak | the peak sprouts stone feet and dives into the clouds |
+| [`isle`](#the-falling-island-at-五行碎层) | the red streamer above the eastern gate of 天陨坑 in 五行碎层 | hold the view still | an island falls through a crack and reappears below the falls |
+| [`cranes`](#the-two-cranes-in-杏临谷) | the long bridge below the falls at 湮丹宗 in 杏临谷 | tap either crane as the pair circle the rock | a stolen fruit drops into a traveller's basket |
+| [`fishing`](#fishing-outside-jiankang) | the willow downstream of 建康's south-west arch | tap the red float as it dips | the angler reels in one of seven catches, sometimes another angler |
+| [`caravan`](#the-caravan-at-the-western-pass) | the pale road above the sandfall north of 庚金剑冢 | tap a moving shadow | the camels and their shadows trade places |
+| [`ferry`](#the-empty-ferry-黄泉冥河--无人摆渡) | the east bank of 黄泉冥河 opposite the ghost in a red scarf | tap the hull or lantern as the ferry arrives | three reflections board the ferry and leave their owners behind |
+| [`tails`](#the-tenth-tail-青丘国--第十条尾巴) | the bamboo grove north of the white halls of 九尾天狐族 in 青丘国 | brush or drag through the pink mist | a tenth tail follows the hand |
+| [`practice`](#sword-practice) | the ledge left of the old pine below the falls of 蜀山 | wait for the floating peak to settle | a pupil tries to fly a sword across the valley |
+| [`woodcutter`](#the-rusty-sword-庚金剑冢--锈剑寻主) | the ford above the lantern bridge at 庚金剑冢 | watch the path on the far bank | a sword offers its hilt to a woodcutter who plants it by the stream |
+| [`peaches`](#the-peach-grove) | the path behind the blue roof east of 桃花宗 | hold the view still for the fall of a petal | two young cultivators grow old together |
+| [`dunes`](#stars-under-the-sand) | the sunlit ridge on the south rim of 无垠沙海镜像 | sweep quickly between the pavilion and the black rocks | the sand parts to reveal a patch of stars |
+| [`ghosts`](#the-wrong-way) | the west bank below the white lilies at 黄泉冥河引 | follow the red scarf | one ghost runs against the procession as the others step aside |
+| [`footprints`](#footprints) | the snow shelf above a shard of ice on the west coast of 北冥雪原 | wait for the first print, then pan left past the edge | the tracks continue in mid-air until snow fills them in |
 
 ## Encounters
 
@@ -261,45 +210,29 @@ Each instance supplies only the [callbacks](src/ui/render/encounter.ts) it needs
 A **wonder** is an encounter hidden in the painting that the reader can wake. It has no name, mark or button on the map. Waking one leaves the reader's
 choice of places and the gallery filters alone.
 
-| Wonder | What lies there | Under the pointer | After a press |
-| --- | --- | --- | --- |
-| `veins` | nine dragon veins that meet beneath 神都洛阳 (lore 77) | gold traces the ridge under the pointer | a pulse runs towards the walls. On the third distinct ridge the lamps go out, all nine currents run under the walls, and the lamps come back together |
-| `city` | a city that the southern dunes of 西漠佛国 have buried | the wind turns, and the ruins cast the shadows of what stood there | the city stands again for one evening, until a gust sweeps it away |
-| `monk` | an old monk sweeping the road below 大雷音寺 | the leaves scatter | on the third press he looks up and a single stroke of the broom turns the sand of 西漠佛国 |
-| `dragon` | the bones of a dragon across 南离火洲 | its eyes take fire | the fire runs through all of its bones and sinks back |
-| `kun` | a Kun under the sea off the north-eastern cape of 北冥雪原 | one amber eye opens | it leaps over the northern peaks and dives into the western sea |
-| `deer` | a beast of earth and rock under the north-east of 东极青木域 | the wind falls silent, and an eye opens under the lake | it rises, stands, and lies down as a mountain of bare rock |
-| `army` | a host of demonic cultivators, frozen in the glacier under 北冥雪原 as they climbed to it (lore 41) | a patch of the ice gets clear before a torn banner, and later light gathers in it | the outer ice breaks off and lays all of them bare. From then on light runs through the ice and over their spears |
-| `alchemy` | the little alchemy house beyond the eastern ridge of 杏临谷 | the stove brightens and the blue smoke thickens | the roof lifts in a rush of soot. Two seconds later a blackened disciple runs out, looks both ways and nudges it back into place |
-| `moons` | a moon reflected between the three boats on 青音湖 | a stroke across a reflection breaks it, and one more appears as the water settles | a tap does the same. At nine a carp leaps, swallows eight and leaves the first |
-| `web` | 千里蛛网 between the peaks in the south-east of 东极青木域 | mist gathers on the silk and drops run down it | the touched strand trembles, and a single great claw stirs behind the far ridge |
-| `tenth` | one more storey of 万宝楼 in the light of distant lightning | the wick burns brighter | a shadow at the lamp stops short, then draws the curtain |
-| `bargain` | two traders under the second awning on the lowest terrace of 万宝楼 | the jade bottle catches the light | both turn to look. The buyer bundles up the goods and escapes on a sword, with the shopkeeper close behind on an abacus |
-| `sunset` | a setting sun held in the glacier on the west coast of 北冥雪原 | the amber disc brightens behind the ice | the sun sinks, gilding the fractures and the snow before the bay turns cold again |
-| `fox` | a fox cub practising under the lone pine in 青丘国 | it tips its head | each tap brings another attempt at a human shape. First a second tail, then two enormous shoes, then a girl with ears and tails to hide |
-| `rabbit` | a white rabbit pounding medicine beneath the ice tree at 广寒宫 | each blow shakes loose one or two ice flowers | it hides the pestle until the hand leaves. Three quick taps and it pulls the mortar over its head |
-| `shed` | a scrap of snakeskin on the south bank of 碧玉温泉 | light catches on the scales | a little snake takes it back into the grass. The pool settles, a much larger empty skin floats up and a single ripple crosses the pool |
-| `falls` | the broad jade fall below the star pool at 昆仑道门 | a glint lengthens across the water | a sword cuts the fall in two. The upper curtain gathers in mid-air, then comes down in a rush of spray |
-| `hundred` | six stars above the needle of 星辰塔 | the stars and the tip brighten | the stars draw one last storey in the air. Its lamp goes out and the eaves scatter into stars |
-| `bottle` | a green glass bottle in the swell south of 蓬莱仙岛 | sunlight catches the lip | a folded crane flies to the cottage. Only when its wings are folded again does a lamp come on |
-| `feather` | a white feather on the first bend below the palace of 玄冥仙域 | it turns slowly in the current | it sinks past wrecks, broken halberds and a ruined hall to an immortal's fingertip. His fingers close and the river clears |
-| `ape` | a young ape on the red peak in 万妖山脉 | the star glints above the reaching fingers | a great hand reaches out of the cloud, plucks the star and gives it to the little one |
-| `desk` | a brush dipping into a map of 玄天界 beyond the south-eastern wall | the ferrule catches the lamplight | the brush stops, draws a hand and steps aside. The hand reaches out of the paper and rolls the map shut |
-
 **Finding a wonder.** The pointer becomes a hand where a wonder can wake. A name or mark comes first, as does a place in
 front of it unless that place itself wakes the wonder, as the spire of 星辰塔 does up close. The default threshold is 110 CSS pixels across.
 A small figure can set its own threshold with `meantFrom`. A figure that first appears under a fingertip gets
 extra room for touch along its outline. Once awake the scene runs to its end, even if the reader turns the phone.
-Where a shot follows the action, the camera returns to the reader's view afterwards. It only goes where there is something
-new to see, and so it stays with the reader over the host once that lies bare. Dragging, zooming or visiting another place
-takes the camera back at once. A still map shows the painting alone.
+A still map shows the painting alone.
+
+**The camera belongs to the reader.** A [course](src/ui/life/course.ts) can specify a camera shot with four times.
+They mark when the camera sets out, arrives, turns back and returns to the original view.
+
+1. Large scenes use a shot to show the whole action. These are the veins, the city, the monk, the Kun, the deer, the army and the web.
+   Small scenes play where the reader found them. The feather and the desk have their own paintings and need a close view every time.
+2. [`closestAt`](src/ui/art/index.ts) limits magnification for both the reader and the camera. A shot with its own painting supplies its density in `paint`.
+3. `shotFor` gives the camera to a scene on its first playback in this map. Only the feather and the desk set `always` for repeat shots.
+   The [runtime](src/ui/stage/runtime.ts) counts an encounter once its clock advances. Cancelling while the first frame loads leaves the shot available.
+
+Dragging, zooming or visiting another place takes the camera back at once. Folding the map clears the playback history.
 
 **How one is built.** Each has a module of its own name in every part of the map:
 
 | Module | Says |
 | --- | --- |
 | `art/<wonder>.ts` | where it lies: the line around it, the ground of its pictures, and whatever was traced on them |
-| `life/<wonder>.ts` | what happens when, in seconds since the press, and its `Course`: how long it lasts, how the camera goes with it, and how it shakes and darkens the ground around it |
+| `life/<wonder>.ts` | what happens when, in seconds since the press, and its `Course`: how long it lasts, whether and how the camera goes with it, and how it shakes and darkens the ground around it |
 | `render/<wonder>.ts` | its painter: which pictures and films it takes at a moment, and what it draws under, into and over the land |
 | `render/shaders/<wonder>.ts` | any shaders of its own. The monk and the rabbit share `poses` in `tiles.ts` |
 | [`tooling/<wonder>`](tooling/README.md) | the programs that make its art |
@@ -325,6 +258,7 @@ where it fills a gap. At coarse levels a joint replacement in
 with the pointer. What is large comes only for a reader who stays over it for 0.7 seconds or presses it, as fine as the camera will show it, and so do the pipelines that draw it. Its time then goes by
 only as long as that is there (`Pace` in `life/course.ts`): it waits for what is on its way or has fallen behind, and the ground that it shakes stands still with it. The map goes on, and after half a
 second it answers the reader as always. Where something cannot be had without which it cannot begin, it goes back to sleep and the camera flies back.
+Sheets are painted finer than the map shows them, so they are loaded only as large as the view needs (`fitted` in `render/contents.ts`), and once more when the reader comes closer.
 
 **Films.** What is too much paint for a browser to draw was drawn before: the sea of the Kun, all of the deer, and the ice that falls off the army. `FILMS` in `art/films.ts` lists these films, and `render/films.ts` plays every one
 of them: the first of them loads first, the browser decodes a few pictures ahead beside everything else (`VideoDecoder`), and begins while the rest of the file is still on its way. The map has
@@ -345,7 +279,7 @@ The capital of 大周仙朝 stands where the nine veins converge. Zoom in until 
 occasionally shows in the west or east pass. Touch a crest to send light towards the walls. Its seam stays lit and other ridges glimmer
 in turn. Touching it again repeats the pulse. The walls and the city still choose Luoyang.
 
-On the third distinct ridge, in any order, the wards darken in turn. The view draws back as all nine currents run inwards and follows
+On the third distinct ridge, in any order, the wards darken in turn. The first time, the view draws back as all nine currents run inwards and follows
 them under the walls. The ground beats once. The lit ridges belong to this open map and survive panning and zooming. If a drag interrupts
 the wait for the paintings, the first two stay lit. After the shot all nine can be found anew.
 
@@ -362,7 +296,7 @@ viewer looks down along overlapping plates of stone. The original tiles stay in 
 ### The buried city
 
 Southwest of 须弥山 the road runs out among broken pillars. A press brings the stones back into their courses, then the palace, markets and towers return, and the streets fill for two and a half seconds in the evening
-light. A gust sweeps the city away. One window under the eaves of the half-buried eastern tower stays lit a little longer, and the camera comes closer to that.
+light. A gust sweeps the city away. One window under the eaves of the half-buried eastern tower stays lit a little longer, a small light far off in the dunes.
 
 The two paintings follow a plan drawn over the same crop of the dunes. Soft masks join them to the original ground at every scale, leaving the tiles alone. [The programs in `tooling/city`](tooling/city/README.md) make three sheets of them, which share the coordinates of `CITY_SHEET`.
 
@@ -377,13 +311,13 @@ their colour from it. Once they settle neither of the two sheets needs to stay.
 ### The monk at 大雷音寺
 
 Follow the long stair down from the gate of 须弥山 to the bend beside the golden trees. A pointer over the monk or a tap on the paving stirs the leaves.
-Three presses in succession wake him. He looks up, sweeps once towards the north-west, then bends to his work again. The camera draws back far enough to see the sand
+Three presses in succession wake him. He looks up and sweeps once towards the north-west before the eyes of the reader, wherever these are. The first time the camera then draws back far enough to see the sand
 going the way of the broom and comes back in time to see him lower his head.
 
 - [The drawings](tooling/monk/README.md) share one sheet, `monk.avif`. The closer view of the steps, `monk-gate.avif`, fades into the ground under the same light and mist.
-  Both stay in the picture cache through the wide shot. No film is needed.
+  Both stay as they showed when he was woken, through the wide shot. No film is needed.
 - `sweptAt` turns the ground sand and the foreground grains together. The wind lifts longer plumes from the dune lips traced in `CRESTS`.
-  `stage/map.ts` counts presses where the map tests the painted ground, so a second click elsewhere still zooms. The first two leave the camera alone.
+  `createKnocks` in `life/monk.ts` counts presses on the monk, so a second click elsewhere still zooms. The first two leave the camera alone.
 
 ### The dragon of 南离火洲
 
@@ -493,7 +427,7 @@ Then the camera draws back, slowly, past the second banner and the third, until 
 **In all of this nothing of the host moves**, not a fold of a banner. What falls is the outer ice, and what holds them never breaks. So the land has a gap there from then on, with ruins of ice at its foot, and the wind drives snow
 over that as it did before.
 
-**Later the cold in the ice answers, and the camera stays with the reader**, for by then they have seen all there is. Under the pointer the snow parts and a cold light gathers in the ice, and the blades near it catch that as iron does before a
+**Later the cold in the ice answers.** Under the pointer the snow parts and a cold light gathers in the ice, and the blades near it catch that as iron does before a
 lamp. A press lets go of it: it runs out from there between the ranks, blade after blade flashes and is dark again, and the faces on the banners wake for a moment. Where it comes to the edge of the snowfield loose snow trickles down the
 wall. After five seconds the wind has closed over all of it. It is light and snow that move, and still not one of the host.
 
@@ -521,7 +455,7 @@ and splinters fall by their weight. The snow is made of towers and rolls that ea
 
 Follow the ridge east of the chained tower of 湮丹宗. The lone house between it and the pine already stands in the tiles.
 Zoom in and press the smoking roof or the herb terrace. A [small inset](tooling/alchemy/README.md) resolves the house
-up close. Only a lingering pointer or a press asks for the closer painting, the rafters, the tiles and the disciple.
+nearby. Only a lingering pointer or a press asks for the rafters, the tiles and the disciple.
 The clock of the wonder drives the blast, the two seconds of silence and the jump that sets the roof straight.
 The house stays as it was, ready for another batch.
 
@@ -545,7 +479,7 @@ The drops hang from the same curves as the silk, slide downhill and fall from th
 
 A press stays at its spot on the ground as the camera moves. From the nearest knot, `weave` in `life/web.ts` measures the way along the silk to every other knot.
 The two ends of each strand tell the shader which way the tremor reaches any part of it first. A second, weaker tremor starts where the claw touches the rock again.
-Only the leg has a [sheet](tooling/web/README.md). It loads on a lingering hover or a press and the camera can follow the first tremor while it arrives.
+Only the leg has a [sheet](tooling/web/README.md). It loads on a lingering hover or a press while the first tremor is on its way.
 
 ### The forgotten tenth storey of 万宝楼
 
@@ -570,11 +504,11 @@ at any time between chases. The window at the top of the tower still waits for l
 ### The frozen sunset (北冥冰川 · 冰封的日落)
 
 North of the [footprints](src/ui/life/footprints.ts) the coast folds around a dark inlet. Zoom in and tap the amber sun in the blue wall at its head.
-The camera comes close enough to see the ice needles cut into the disc. The last arc sinks behind them, the snow loses its colour and the camera returns.
+The ice needles cut into the disc, the last arc sinks behind them and the snow loses its colour.
 Only then does a faint sun form in the ice again. A still map keeps that first view.
 
 The [two studies](tooling/sunset/README.md) of the bay and its ice sit below the moving mist, water and snow. A lingering pointer or a press
-loads the finer painting and the light map. The fractures stay fixed while they bend the light of the moving sun. Only the slopes facing it
+loads the light map. The fractures stay fixed while they bend the light of the moving sun. Only the slopes facing it
 catch the gold, and the reflection ends at the two spurs that enclose the bay.
 
 ### The fox cub in 青丘国
@@ -582,23 +516,12 @@ catch the gold, and the reflection ends at the two spurs that enclose the bay.
 At 九尾天狐族, follow the water south to the stream that runs out between two banks of peach blossom. Zoom in on the
 round paving beneath the pine. The cub sits between the trunk and the stone lamp. Tap it once for each try.
 
-The camera comes close just once. The cub waits with its two tails, then in its shoes, for as long as the reader likes.
+The cub waits with its two tails, then in its shoes, for as long as the reader likes.
 The third time it discovers its ears, takes a tail in both hands and dives into the flowers. A single tail comes out
-as the view draws back. A drag or zoom takes the camera back at any time. The cub keeps waiting through a small
-pan. Once the terrace leaves the view or fades into the distance, the next visit starts with a single tail.
+again. The cub keeps waiting through a small pan. Once the terrace leaves the view or fades into the distance, the next visit starts with a single tail.
 
 The [drawings and the edge of the blossom](tooling/fox/README.md) share a sheet. Each wish stirs the same petals that
 fall over the lake. Only the little seated fox loads on approach.
-
-### The tenth tail (青丘国 · 第十条尾巴)
-
-North of the white halls of 九尾天狐族, look just above the flowering ridge of the bamboo grove, to the right of the
-waterfall. Nine tails occasionally unfold behind the trees. Brush the pink mist with the mouse or drag a finger
-through it. A tenth tail follows even while the nine are hidden. Hold still and it disperses.
-
-The [strokes](src/ui/life/tails.ts) share a [brush](src/ui/render/shaders/tails.ts) and the map's own outlines of
-the blossom and pines. The hand bends the last stroke by its travel on the screen, so a drag still pans the map.
-The [replay](tooling/README.md#running-them) crosses the hollow twice. The fox on the southern terrace keeps its own three wishes.
 
 ### The rabbit at 广寒宫
 
@@ -626,7 +549,7 @@ Follow the water south-east from the round pool of stars to the last drop before
 two thin cascades flank a broad one. Zoom in and tap the cold glint halfway down the broad curtain.
 
 As the last threads run out, the [wet rock](tooling/falls/README.md) shows through. Water piles up along the cut until the middle gives.
-The ledge splits the returning sheet and the spray rises behind the pines. The view returns to where the reader tapped.
+The ledge splits the returning sheet and the spray rises behind the pines.
 On a still map the original water remains unbroken.
 
 ### The hundredth storey (星辰塔 · 第一百层)
@@ -636,7 +559,7 @@ Tap the silver needle below them. A shadow climbs above it, then the stars trace
 A sliver of night separates the pendant under the balcony from the old needle. Watch the eaves after the lantern goes out.
 
 The [drawing and its light map](tooling/hundred/README.md) load only on a lingering hover or a press. Snow passes in front.
-The camera returns to the reader's view, and the tower keeps its usual mark and selection. A still map keeps the original painting.
+The tower keeps its usual mark and selection. A still map keeps the original painting.
 
 ### The drift bottle off 蓬莱仙岛
 
@@ -645,8 +568,7 @@ Tap the red-tied bottle where the white line of a wave breaks against it. The co
 A paper crane rides the wind up the face of the rock, brushes past the blossoms and settles on the sill.
 After the last fold a lamp burns behind the wooden lattice.
 
-The camera opens up over the water, travelling closer to the crane on a narrow screen. A drag or a zoom
-gives the camera back. The [paintings](tooling/bottle/README.md) leave the surf to the map. With reduced
+The [paintings](tooling/bottle/README.md) leave the surf to the map. With reduced
 motion the bottle stays corked and the window dark.
 
 ### A feather in the weak water (玄冥仙域 · 弱水沉羽)
@@ -655,8 +577,8 @@ Zoom in below the palace. To the right of the bridge with two arches, steps lead
 Follow it to the first bend, just above the pine that leans out from the right bank. The white feather turns
 under the pointer. Tap it once. The shaft slips under first, leaving a few beads of air behind.
 
-The [close painting](tooling/feather/README.md) keeps both banks in front of the long descent. After the hand
-closes, the camera returns to the reader's view. Dragging or zooming takes it back at once. On a still map
+The [close painting](tooling/feather/README.md) keeps both banks in front of the long descent. The camera
+goes down with the feather every time, for the ruins and the hand cannot be seen from the map. On a still map
 the feather rests on the water.
 
 ### A star for the young ape (万妖山脉 · 神猿摘星)
@@ -667,8 +589,7 @@ The little ape stands on tiptoe and jumps three times. Tap the ape.
 
 The index finger appears first behind the ridge. It closes against the thumb, lifts the star a little
 and lowers it into the two waiting palms. The cheek and the ore catch its light. The hand slips back
-into the cloud while the little ape draws the star to its chest. The camera returns to the reader
-unless they move it first. The place and its selection stay as they were.
+into the cloud while the little ape draws the star to its chest. The place and its selection stay as they were.
 
 Only the [small sheet](tooling/ape/README.md) loads on approach. With reduced motion the ape
 looks up at the star and the great hand stays behind the mountain.
@@ -683,6 +604,174 @@ Press the brush. One line runs from the wrist around five fingers. A blue sleeve
 and the fingers take the right roller. A red cord binds the scroll. As the camera draws back the paper
 opens for another stroke. With reduced motion the brush rests above a dry page. The [drawings and replay](tooling/desk/README.md)
 use the same world coordinates for the patch of water on paper and the island in the sea.
+
+## Other encounters
+
+These scenes start when the reader comes close, holds the view still or moves a hand over the painting.
+They leave the camera and selection alone. On a still map only the lamps of the market remain.
+
+### The market under the tree
+
+South of 青丘, just west of the falls upstream of 建木, four lamps hang between the roots of a great tree. They show only
+up close. Passing the pointer over the hollow or holding a finger there puts them all out. After the hand moves away they come back
+one at a time, starting at the back. Hold the view still and a field mouse brings an acorn down the steps. A fox, a rabbit
+and a raccoon dog come along the ledge from the falls and turn in between the stalls.
+
+The market has no mark, selection, camera move or saved state. It follows the map's clock. `stage/map.ts` tells how long
+the hollow has been left alone, `life/market.ts` sets the pace and `render/market.ts` asks for the [two sheets](tooling/market/README.md)
+separately. A still map shows just the burning lamps.
+
+### The skiff south of the buried city
+
+Zoom in near (-2340, -1185) in 西漠佛国. Below the white stupa a boatman poles west against the wind, from behind
+the sunlit ridge towards the lone tree in the mist. Move the pointer close to the boat or touch it. He draws in the
+paddle and the skiff settles into the sand, hat last. Two fine lines almost meet and stay until the reader leaves
+the valley or zooms out. Left alone, the boat passes behind the tree and comes round again.
+
+The [crossing](src/ui/life/skiff.ts) holds the blade in the sand through each push. The [brush drawing](src/ui/render/skiff.ts)
+and the [two ridges](src/ui/render/shaders/skiff.ts) use the same notch at (-2340, -1220) as their origin.
+Approaching leaves the camera and selection alone. A still map keeps the original valley.
+
+### The wedding outside Luoyang
+
+Look close at the arched bridge beside the double eaves below the south-west wall of 神都洛阳. A lantern leads four bearers
+out of the pavilion. They step aside for an old man with two baskets, then carry the red chair up to the gate.
+A tap on the chair lifts one corner of its curtain. The procession repeats every thirty seconds.
+
+The [drawings and foreground](tooling/wedding/README.md) share a sheet. The stage checks the chair where it was last
+painted, after the names and before the nine veins. The rest of the road still answers as it did. Like the market,
+the procession leaves the camera and the gallery selection alone. On a still map the bridge stays empty.
+
+### The late mountain spirit in 中央神州
+
+Look east from the last stone bridge of 蜀山. Between the pavilion with a waterfall and the tall cliff,
+two pines stand on a low peak in the mist. Drag the valley back and forth. On the second drag the little
+peak falls behind. After a beat it takes three steps back to its place. Tap it, even mid-step, to see four
+stone feet. It dives into the cloud and one pine peeps out before the rest follows.
+
+The camera takes the full drag. Only the [peak](src/ui/life/peak.ts) counts single-pointer drags, and it
+misses one in three. The [cutouts](tooling/peak/README.md) share the ground and mist passes with the
+painting. The [painter](src/ui/render/peak.ts) checks taps against the last pose. Nothing is marked, chosen
+or saved. At rest and on a still map the ordinary tiles show through.
+
+### The falling island at 五行碎层
+
+Look above the eastern gate of 天陨坑, between the twin halls and the two upright shards. A red streamer flies from
+the little lit roof. Loose stones fall first. The last thread of blue light snaps and the whole island turns over.
+Just above the gate it slips through a crack and comes down again in the spray below the falls.
+
+The [island](src/ui/art/falling-isle.ts) borrows stone and eaves from the cutout sheet already in view.
+The [fall](src/ui/life/falling-isle.ts) runs straight through the crack. The [painter](src/ui/render/falling-isle.ts) shows the part
+still above the gate and the part already below the cloud from the same pose. It starts when the reader settles
+nearby, with no press, and leaves the selection alone. A still map shows the original painting.
+
+### The two cranes in 杏临谷
+
+At 湮丹宗, look below the waterfalls for the long span between two small, lit pavilions, west of the alchemy house.
+Follow the red fruit beneath the bill of the first crane. Tap either bird as they circle the hanging rock and
+skim the bridge. The thief flinches and lets go. A traveller walks on with one more herb in the basket.
+
+The [crossing and flight](src/ui/life/cranes.ts) share an eighteen-second round. The fruit leaves the bill for
+the future position of the moving basket. The traveller keeps the same stride. Only the birds take a tap, after
+the map's names and marks. The camera and the selection stay put. The [original brushwork](src/ui/render/cranes.ts)
+uses the valley's existing foreground and adds no pictures to load. A still map keeps the bridge clear.
+
+### Fishing outside Jiankang
+
+Follow the channel downstream from the south-west arch of 建康. Just beyond the pink tree, a man in a straw hat
+sits under the willow, across from the narrow field banks. Zoom in and tap the red float when it dips and rings
+spread over the water. The line can lift a fish, a worn shoe, a struggling sword or even a star. A little river dragon
+dives back in. A meditating cultivator floats up without opening his eyes. Once in each shuffle of sixteen catches,
+the man at the other end is fishing too.
+
+The scene clock drives the [dips and poses](src/ui/life/fishing.ts). The stage tests the float in the last
+painted frame. Only a successful strike draws from the shuffled catch. A tap on the float leaves the camera
+and the gallery selection alone. Like the wedding, this scene has no mark or saved state and stays off a still map.
+The [brush strokes](src/ui/render/fishing.ts) are the original drawings. The [waterline and willow](src/ui/render/shaders/fishing.ts)
+hide the submerged parts and the back of the cloak. [Replay all seven catches](tooling/README.md#running-them) on the map.
+
+### The caravan at the western pass
+
+North of 庚金剑冢, follow the great leaning sword up to the pale road above the sandfall, where the dunes meet
+the wooded hills. Zoom in between the rocks. Three camels walk east and their shadows head west. Look for the
+forked pennant, wine jar and bamboo poles. Both guides raise a staff together. Tap the moving shadow to trade
+places in a gust of sand. Each line keeps its course and can trade again.
+
+The [two tracks](src/ui/life/caravan.ts) share one set of [brush drawings](src/ui/render/caravan.ts).
+The hand tests the strokes of the last frame, behind the same [rocks](src/ui/art/caravan.ts) that hide the walkers.
+The crossing leaves the camera and selection alone, starts afresh on returning and stays off a still map.
+
+### The empty ferry (黄泉冥河 · 无人摆渡)
+
+Across from the ghost with the red scarf, two white lilies grow above a black point on the east bank.
+Zoom in and wait for a lantern to drift up to the three travellers. Tap the hull or the lantern.
+The shadows rise from the water, file over the stern and weigh the boat down just a little.
+When the fog lifts the travellers still stand there, without reflections. Leave the bend or zoom out to see it again.
+
+The [crossing](src/ui/life/ferry.ts) starts on a close, steady view. The [same brush strokes](src/ui/render/ferry.ts)
+draw each traveller and their reflection. The [waterline](src/ui/render/shaders/ferry.ts) stays with the river as the boat settles.
+Like the cranes, the ferry leaves the camera and selection alone. A still map keeps the original bank.
+
+### The tenth tail (青丘国 · 第十条尾巴)
+
+North of the white halls of 九尾天狐族, look just above the flowering ridge of the bamboo grove, to the right of the
+waterfall. Nine tails occasionally unfold behind the trees. Brush the pink mist with the mouse or drag a finger
+through it. A tenth tail follows even while the nine are hidden. Hold still and it disperses.
+
+The [strokes](src/ui/life/tails.ts) share a [brush](src/ui/render/shaders/tails.ts) and the map's own outlines of
+the blossom and pines. The hand bends the last stroke by its travel on the screen, so a drag still pans the map.
+The [replay](tooling/README.md#running-them) crosses the hollow twice. The fox on the southern terrace keeps its own three wishes.
+
+### Sword practice
+
+Below the falls of 蜀山, zoom in on the ledge to the left of the old pine. Leave room to
+the west for the flight. Once the view and the floating peak settle, the pupil has a go every 28 seconds.
+`life/practice.ts` measures the steps from the moving ledge. `render/practice.ts` draws pupil, sword and
+cloud together in brush strokes, using the painted mist and the outlines of the far pines to hide them.
+Following him across the valley keeps the lesson going. Leaving the valley or zooming out resets it.
+
+### The rusty sword (庚金剑冢 · 锈剑寻主)
+
+From the sword heap follow the slanting ridge down to the ford
+just above the lantern bridge. Hold a close view of the pale path on the far bank. A woodcutter comes down
+from the right. A sword works free of the heap, clears the ridge and offers him its hilt. He plants it by
+the stream, shifts his firewood and walks on. The sword stays there until the reader leaves or zooms out.
+The [walk and flight](src/ui/life/woodcutter.ts) meet at the grip. The [brush drawing](src/ui/render/woodcutter.ts)
+passes behind the [traced stone and blades](src/ui/render/shaders/woodcutter.ts) in one draw.
+
+### The peach grove
+
+East of 桃花宗, follow the lower of the two stone bridges to a blue roof. Zoom in on
+the path behind its left finial and hold still. Two young cultivators chase each other into the mist. By the time
+the petal tossed from the vermilion sleeve lands in the same palm, both have white hair and walk hand in hand.
+The scene repeats every 28 seconds. The [paths and gestures](src/ui/life/peaches.ts) follow the bend behind the
+roof. The [figures](src/ui/render/peaches.ts) share the brush of the sword lesson, and the [mist and figures](src/ui/render/shaders/peaches.ts)
+share the outline of the eaves.
+
+### Stars under the sand
+
+On the south rim of 无垠沙海镜像, sweep quickly across the sunlit ridge between the pavilion
+and the black rocks. A finger can do it in a single drag. `life/dunes.ts` traces the stroke in the view where it began
+so the map can still pan and glide. The sand parts along the stroke and runs back over the same patch of sky, last
+over the star at (-1555, -237). The [drawing and replay](tooling/README.md#running-them) use the mirror's own tiles.
+
+## Hidden details
+
+Two scenes are part of the map's [living layers](src/ui/render/living-layers.ts). Zoom in and watch the riverbank or the snow.
+
+### The wrong way
+
+Close to 黄泉冥河引, below the white lilies on the west bank, one ghost runs back through the
+procession. In `life/ghosts.ts` the distance to that ghost tells each walker when to turn aside. The last walker
+of one group leads the next, so the red scarf never has to jump back to the start. The [sheet of poses](tooling/map/maps/README.md)
+loads only where the walkers can be seen. One draw paints the whole line and its reflections.
+
+### Footprints
+
+Follow the west coast of 北冥雪原 to the snow shelf above a lone shard of ice. Hold a close view on the
+snow until the first print appears, then pan left across the lip. The prints continue in the air. Once seen they remain
+visible as the reader pans back, until a gust of snow fills them in. `life/footprints.ts` places each step and
+`render/living-layers.ts` draws them together in the weather pass.
 
 ## How it is drawn
 
@@ -705,8 +794,8 @@ Add a method there by defining its argument tuple. The receiver checks the metho
 and TypeScript derives the method signatures from those schemas. When a browser draws on the page's own
 thread, direct calls use the same types without repeating the message checks. A lost graphics device pauses
 active courses until their drawings are ready on the replacement. If the worker cannot recover graphics,
-`onBare` hands the land to the page once. The new renderer starts with the results of completed and
-already playing shots because it cannot resume them. Shots still waiting to start have no effect.
+`onBare` hands the ids of started encounters to the page once. The new renderer uses them to restore the
+camera history and replacement land. It cannot resume an animation. Shots still waiting to start have no effect.
 
 What the page keeps is what readers read or press beside the picture: the inscription, the tools, and **a button for every location, unseen, for
 the keyboard and for readers who hear the page**. The buttons come to their places when the map rests. What a pointer presses the map
@@ -717,7 +806,7 @@ through one scene shader. The ground and the moving pieces share the loaded wind
 Each window records where its finer neighbours begin in one list of opaque interiors.
 `contents.ts` says which pictures a view needs, and how many pixels of a map or an outline show
 in it: a file is loaded only as large as that, and once more when the reader comes closer. A flight loads the painting it
-passes, and all that its end needs. 天机阁 is loaded only while it drifts through the view. `pictures.ts` loads them and keeps
+passes and the pictures at its destination. Interrupting a flight drops requests and unstarted uploads that the new view no longer needs. 天机阁 is loaded only while it drifts through the view. `pictures.ts` loads them and keeps
 those that are out of view as long as all together fit a budget of graphics memory, counted in bytes.
 `stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
 most characters first. The others are small points, which name themselves under the pointer and grow into marks as
@@ -854,35 +943,6 @@ still while mist passes before it.
   `painted-light.ts` holds the lines they follow, traced from the painting. `ways.ts` holds the paths of
   what flies, and how near it is, so that it passes behind a tower or before it. `storm.ts` holds one
   timetable for the storms of the whole map, so that no view ever flashes more than twice in a second.
-- **Sword practice.** Below the falls of 蜀山, zoom in on the ledge to the left of the old pine. Leave room to
-  the west for the flight. Once the view and the floating peak settle, the pupil has a go every 28 seconds.
-  `life/practice.ts` measures the steps from the moving ledge. `render/practice.ts` draws pupil, sword and
-  cloud together in brush strokes, using the painted mist and the outlines of the far pines to hide them.
-  Following him across the valley keeps the lesson going. Leaving the valley or zooming out resets it.
-- **The rusty sword (庚金剑冢 · 锈剑寻主).** From the sword heap follow the slanting ridge down to the ford
-  just above the lantern bridge. Hold a close view of the pale path on the far bank. A woodcutter comes down
-  from the right. A sword works free of the heap, clears the ridge and offers him its hilt. He plants it by
-  the stream, shifts his firewood and walks on. The sword stays there until the reader leaves or zooms out.
-  The [walk and flight](src/ui/life/woodcutter.ts) meet at the grip. The [brush drawing](src/ui/render/woodcutter.ts)
-  passes behind the [traced stone and blades](src/ui/render/shaders/woodcutter.ts) in one draw.
-- **The peach grove.** East of 桃花宗, follow the lower of the two stone bridges to a blue roof. Zoom in on
-  the path behind its left finial and hold still. Two young cultivators chase each other into the mist. By the time
-  the petal tossed from the vermilion sleeve lands in the same palm, both have white hair and walk hand in hand.
-  The scene repeats every 28 seconds. The [paths and gestures](src/ui/life/peaches.ts) follow the bend behind the
-  roof. The [figures](src/ui/render/peaches.ts) share the brush of the sword lesson, and the [mist and figures](src/ui/render/shaders/peaches.ts)
-  share the outline of the eaves.
-- **The wrong way.** Close to 黄泉冥河引, below the white lilies on the west bank, one ghost runs back through the
-  procession. In `life/ghosts.ts` the distance to that ghost tells each walker when to turn aside. The last walker
-  of one group leads the next, so the red scarf never has to jump back to the start. The [sheet of poses](tooling/map/maps/README.md)
-  loads only where the walkers can be seen. One draw paints the whole line and its reflections.
-- **Footprints.** Follow the west coast of 北冥雪原 to the snow shelf above a lone shard of ice. Hold a close view on the
-  snow until the first print appears, then pan left across the lip. The prints continue in the air. Once seen they remain
-  visible as the reader pans back, until a gust of snow fills them in. `life/footprints.ts` places each step and
-  `render/living-layers.ts` draws them together in the weather pass.
-- **Stars under the sand.** On the south rim of 无垠沙海镜像, sweep quickly across the sunlit ridge between the pavilion
-  and the black rocks. A finger can do it in a single drag. `life/dunes.ts` traces the stroke in the view where it began
-  so the map can still pan and glide. The sand parts along the stroke and runs back over the same patch of sky, last
-  over the star at (-1555, -237). The [drawing and replay](tooling/README.md#running-them) use the mirror's own tiles.
 
 The scene clock drives these movements. A close view can start a local sequence, and the clock stands still for a
 reader who asks for less motion.

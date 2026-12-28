@@ -76,7 +76,7 @@ function passageAt(since: number, aspect: number) {
   };
 }
 
-export const KUN_COURSE = { lasts: () => CROSSING, shot: { view: passageAt, enters: 1.64, leaves: 3.15 } } as const;
+export const KUN_COURSE = { lasts: () => CROSSING, shot: { view: passageAt, times: [0, 1.64, CROSSING - 3.15, CROSSING] } } as const;
 
 /** A joint holds the projected position of the spine in body lengths, its pitch and its bearing. Integrate from the shoulder without stretching the links. */
 export function leapAt(since: number, spine = new Float32Array(SPINE * 4)) {

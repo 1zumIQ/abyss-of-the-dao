@@ -1,7 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { BARED, FALLS_ON, FIRST_BANNER, GAP, GLIMPSED, LEDGES, SWEPT } from '../art/army';
 import { SPEARS } from '../art/army-spears';
-import { overlap } from '../art/ground';
+import { middleOf, overlap } from '../art/ground';
 import { tilesOver } from '../art/index';
 import { changedBy, landOf, onceForAll } from '../art/lands';
 import { ARMY_PICTURES } from '../art/pictures';
@@ -12,7 +12,7 @@ import { finestIn, fitted } from './contents';
 import { createEased, EASE } from './eased';
 import type { Drawing } from './encounter';
 import { finely } from './films';
-import { areaOf, latest, type Frame, type Look } from './look';
+import { areaOf, latest, scaleOver, type Frame, type Look } from './look';
 import { QUAD } from './meshes';
 import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
@@ -41,8 +41,8 @@ const CRUMBLY = 45;
 const partedAt = ([east, north]: Point, far: number) => [(east - SWEPT[0]) / (SWEPT[2] - SWEPT[0]), (SWEPT[3] - north) / (SWEPT[3] - SWEPT[1]), far, 0] as const;
 
 /** The wall in the gap as one strip: a rim along the line around it, and then all that this holds. */
-function wallIn({ line, bounds: [west, south, east, north] }: typeof GAP): Float32Array {
-  const middle: Point = [(west + east) / 2, (south + north) / 2];
+function wallIn({ line, bounds }: typeof GAP): Float32Array {
+  const middle = middleOf(bounds);
   const around = [...line, line[0]].map(([x, y]) => {
     const inwards = BRINK / Math.hypot(middle[0] - x, middle[1] - y);
     return { edge: [x, y, 0], within: [mix(x, middle[0], inwards), mix(y, middle[1], inwards), 1] };
@@ -70,8 +70,6 @@ export function createArmy({ mesh, quad, rectangle, surroundings: { grainMap, sc
   /** Where light has gathered under the pointer, and when that was last moved. */
   let [held, movedAt]: [Point, number] = [FIRST_BANNER, 0];
 
-  /** How many pixels an 亿里 has once the camera shows a piece of the ground. */
-  const scaleOver = (look: Look, [west, south, east, north]: typeof NEAREST) => Math.min(look.width / (east - west), look.height / (north - south));
   /** The tiles that show before the banner. They have to be there before the snow clears. */
   const behindSnow = onceForAll((changed) => latest((look: Look) => tilesOver(finestIn({ level: levelOf(scaleOver(look, NEAREST)) }), NEAREST, changed)));
   const glimpse = latest((look: Look) => (overlap(look.ground, GLIMPSED) ? [fitted(ARMY_PICTURES.glimpse, look.scale, 2)] : []));

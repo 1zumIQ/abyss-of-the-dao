@@ -1,7 +1,7 @@
 import type { EncounterId } from './encounters';
 import type { Land } from './ground';
 
-// These are the only encounters with replacement land. The page reads this list without loading the renderer.
+// These are the only encounters with replacement land.
 export const CHANGING = ['deer', 'army'] as const satisfies readonly EncounterId[];
 export type ChangeId = typeof CHANGING[number];
 export type Changed = ReadonlySet<ChangeId>;
@@ -19,6 +19,7 @@ export function changedBy(ids: Iterable<ChangeId>): Changed {
   return added;
 }
 export const landOf = (changed: ReadonlySet<EncounterId>, id: EncounterId): Land => (changed.has(id) ? 'changed' : 'untouched');
+export const landAfter = (changed: Changed, id: EncounterId): Changed => changesLand(id) && !changed.has(id) ? changedBy([...changed, id]) : changed;
 
 /** Works something out once for every such set that a reader comes to. */
 export function onceForAll<Value>(work: (changed: Changed) => Value): (changed: Changed) => Value {

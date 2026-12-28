@@ -13,7 +13,6 @@ import { paintOpacity } from './pictures';
 
 const { stall, chase } = BARGAIN_PICTURES;
 const { bounds, meantFrom, cell, sole } = BARGAIN;
-const CLOSE = { pictures: [stall, chase], waits: true } as const;
 
 export function createBargain({ show, quad }: Palette, still: boolean): Drawing {
   const attention = createEased();
@@ -28,7 +27,7 @@ export function createBargain({ show, quad }: Palette, still: boolean): Drawing 
       const seen = counter(look);
       return seen ? [seen.sheet] : [];
     },
-    needs: ({ awake }, stays) => stays || awake.bargain !== undefined ? CLOSE : undefined,
+    needs: ({ awake, look }, stays) => stays || awake.bargain !== undefined ? { pictures: [fitted(stall, look.scale, 2), fitted(chase, look.scale, 2)], waits: true } : undefined,
     paint(draw, { look, now, clock, pointed, awake: { bargain: since } }) {
       const seen = counter(look);
       const action = since !== undefined && overlap(look.ground, BARGAIN.way) ? show(chase, now) : undefined;

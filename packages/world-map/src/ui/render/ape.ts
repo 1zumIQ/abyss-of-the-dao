@@ -13,7 +13,6 @@ import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
 const { cub, hand } = APE_PICTURES;
-const CLOSE = { pictures: [cub, hand], waits: true } as const;
 const FROM = APE.meantFrom / (APE.bounds[2] - APE.bounds[0]);
 
 export function createApe({ quad, mesh, show, blank, surroundings }: Palette, still: boolean): Drawing {
@@ -23,7 +22,7 @@ export function createApe({ quad, mesh, show, blank, surroundings }: Palette, st
   return {
     draws: ['ape', 'star'],
     asleep: (look) => visible(look) && overlap(look.ground, APE.perch) ? [fitted(cub, look.scale, 2)] : [],
-    needs: ({ awake }, stays) => stays || awake.ape !== undefined ? CLOSE : undefined,
+    needs: ({ awake, look }, stays) => stays || awake.ape !== undefined ? { pictures: [fitted(cub, look.scale, 2), fitted(hand, look.scale, 2)], waits: true } : undefined,
     paint(draw, { now, clock, look, pointed, awake: { ape: since = -1 } }) {
       const active = since >= 0;
       if (!visible(look) || !overlap(look.ground, active ? APE.valley : APE.perch)) return;

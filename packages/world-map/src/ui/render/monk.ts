@@ -1,5 +1,6 @@
 import { around, overlap } from '../art/ground';
 import { CRESTS, MONK, MONK_SHEET } from '../art/monk';
+import type { Picture } from '../art/index';
 import { MONK_PICTURES } from '../art/pictures';
 import { monkAt, sweptAt } from '../life/monk';
 import { smooth } from '../math';
@@ -15,9 +16,8 @@ const { width, height, scale, foot, columns, down } = MONK_SHEET;
 const GRID = [columns, (down + 1) / columns];
 const PAVING = around([...MONK.feet, 16]);
 const [FIGURE, STONE] = [1.6, 6];
-const CLOSE = { pictures: Object.values(MONK_PICTURES), waits: true } as const;
 
-/** The same drawings show him at work and looking up. Only the close shot needs the sheet at its full size. */
+/** The same drawings show him at work and looking up. */
 export function createMonk({ mesh, quad, rectangle, show, surroundings }: Palette): Drawing {
   const visible = latest((look: Look) => {
     const { ground, scale: pixels, view } = look;
@@ -26,12 +26,17 @@ export function createMonk({ mesh, quad, rectangle, show, surroundings }: Palett
     return { monk, gate, pictures: [monk, gate].filter((picture) => picture !== undefined) };
   });
   let [near, stirred] = [false, -Infinity];
+  /** What showed when he was woken. It is kept while the camera draws back from him. */
+  let kept: readonly Picture[] = [];
   let leaves: Mesh | undefined;
   let ridges: Mesh | undefined;
   return {
     draws: ['poses', 'gate', 'leaves', 'drifts'],
     asleep: (look) => visible(look).pictures,
-    needs: ({ awake }) => (awake.monk === undefined ? undefined : CLOSE),
+    needs({ look, awake }) {
+      if (!awake.monk) kept = visible(look).pictures;
+      return awake.monk === undefined ? undefined : { pictures: kept, waits: true };
+    },
     ground(draw, { look, now }) {
       const { gate } = visible(look);
       const stone = gate && show(gate, now);

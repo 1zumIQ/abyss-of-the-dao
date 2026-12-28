@@ -45,7 +45,8 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
   let held = 0;
   const loading = new Map<string, Lifetime>();
   const decode = createDecoding(life);
-  const arrived = new Map<string, Readonly<{ bitmap: ImageBitmap; keeping: Keeping; steps: Loading }>>();
+  /** Those that wait for the graphics card, and whether a part of them is there already. */
+  const arrived = new Map<string, Readonly<{ bitmap: ImageBitmap; keeping: Keeping; steps: Loading }> & { begun: boolean }>();
   /** When a picture failed to load. */
   const failed = new Map<string, number>();
   life.defer(() => { for (const { bitmap } of arrived.values()) bitmap.close(); });
@@ -59,12 +60,18 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
 
   return {
     want(wanted, now) {
-      if (loading.size) {
+      if (loading.size + arrived.size > 0) {
         const keys = new Set(wanted.map(({ key }) => key));
         for (const [key, request] of loading) {
           if (keys.has(key)) continue;
           request.close();
           loading.delete(key);
+        }
+        // Its texture is made with the first step, so before that there is nothing else to give back.
+        for (const [key, { bitmap, begun }] of arrived) {
+          if (begun || keys.has(key)) continue;
+          bitmap.close();
+          arrived.delete(key);
         }
       }
       for (const picture of wanted) {
@@ -79,7 +86,7 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
           loading.delete(key);
           // A tile that cannot load leaves the coarser one in view, and anything else only stands still.
           if (outcome.kind === 'failed') failed.set(key, now);
-          else arrived.set(key, { bitmap: outcome.value, keeping, steps: device.texture(outcome.value, keeping) });
+          else arrived.set(key, { bitmap: outcome.value, keeping, steps: device.texture(outcome.value, keeping), begun: false });
           request.close();
         });
       }
@@ -88,7 +95,9 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
       if (!device.ready()) return false;
       let left = steps;
       const goesOn = () => left > 0 && performance.now() < until;
-      for (const [key, { bitmap, keeping, steps: loading }] of arrived) {
+      for (const [key, next] of arrived) {
+        const { bitmap, keeping, steps: loading } = next;
+        next.begun = true;
         let step = loading.next();
         for (left -= 1; !step.done && goesOn(); left -= 1) step = loading.next();
         if (!step.done) return false;

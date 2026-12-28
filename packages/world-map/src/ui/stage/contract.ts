@@ -1,6 +1,6 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import * as z from 'zod/mini';
-import { CHANGING } from '../art/lands';
+import { TARGET_IDS } from '../art/encounters';
 import { bitmap } from '../render/bitmap';
 
 const number = z.number();
@@ -12,7 +12,7 @@ const position = { x: number, y: number };
 const dimensions = { width: number, height: number };
 const size = z.object(dimensions);
 const box = z.object({ ...position, ...dimensions });
-const fallbackLand = z.readonly(z.array(z.enum(CHANGING)));
+const fallbackWoken = z.readonly(z.array(z.enum(TARGET_IDS)));
 
 /** A map worker owns the transferred canvas. The same map can run directly on an HTML canvas. */
 export const beginning = z.object({
@@ -22,7 +22,7 @@ export const beginning = z.object({
 export type WorkerBeginning = Readonly<z.output<typeof beginning>>;
 export type Beginning = Omit<WorkerBeginning, 'canvas'> & Readonly<{
   canvas: HTMLCanvasElement | WorkerBeginning['canvas'];
-  fallbackLand?: z.output<typeof fallbackLand>;
+  fallbackWoken?: z.output<typeof fallbackWoken>;
 }>;
 
 /** Layout at rest, and the page's progress through a resize from the previous layout. */
@@ -78,7 +78,7 @@ export const receiveOrder = receiver(orders);
 const reports = {
   onReady: z.tuple([]),
   onStill: z.tuple([flag]),
-  onBare: z.tuple([fallbackLand]),
+  onBare: z.tuple([fallbackWoken]),
   onSight: z.tuple([z.object({ nearness: number, immortal: flag, away: flag })]),
   onSpots: z.tuple([z.readonly(z.map(id, spot))]),
   onOpen: z.tuple([flag]),

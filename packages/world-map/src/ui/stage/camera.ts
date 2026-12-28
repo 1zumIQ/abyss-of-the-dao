@@ -1,7 +1,7 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { tileAt } from '../art/index';
+import { closestAt } from '../art/index';
 import type { Changed } from '../art/lands';
-import { FINEST_LEVEL, scaleOf, SCROLL, WHOLE_LEVEL } from '../art/scroll';
+import { scaleOf, SCROLL } from '../art/scroll';
 import { clamp, mix } from '../math';
 import type { View } from '../render/look';
 import type { Size } from './labels';
@@ -21,8 +21,6 @@ export const HEAVEN: Extent = [-3850, 6700, 5350, 12_600];
 /** How far north the immortal realm begins, between the two. */
 export const REALM_BORDER = 5700;
 
-/** How much farther than its painted pixels a spot may be enlarged. */
-const OVERZOOM = 1.7;
 const RHO = Math.SQRT2;
 
 /** What the mount of a stage leaves free: its middle, from the middle of the stage, and its shorter side, in CSS pixels. */
@@ -68,13 +66,6 @@ export function flightPath(from: View, to: View, width: number): Readonly<{ leng
   };
 }
 
-/** The finest level painted at a spot, where these wonders have changed their land. */
-export function levelAt(changed: Changed, east: number, north: number): number {
-  let level = FINEST_LEVEL;
-  while (level > WHOLE_LEVEL && !tileAt(changed, level, east, north)) level -= 1;
-  return level;
-}
-
 /** `course` is where a flight stands after a share of its way, `planned` where that ends, and `to` where it shall end now that the stage may have changed. */
 type Flight = Readonly<{ course: (share: number) => View; planned: View; to: View; begun: number | null; duration: number }>;
 
@@ -111,7 +102,7 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
 
   const farthest = ({ width, height } = size) => Math.min(height / (SCROLL[3] - SCROLL[1]), width / (SCROLL[2] - SCROLL[0])) * 0.98;
   const closest = () => mount.closest ?? Infinity;
-  const nearestPainted = (at: View) => (scaleOf(levelAt(changedNow(), at.east, at.north)) * OVERZOOM) / ratio;
+  const nearestPainted = ({ east, north }: View) => closestAt(changedNow(), [east, north]) / ratio;
   const nearest = (at: View) => Math.min(nearestPainted(at), closest());
   /** Keeps a view on the scroll. A dragged one may show some of the dark beyond the sides, so a place at the edge can stand in the middle. */
   const settle = (next: View, beyond = 0.5, on = size): View => {
@@ -124,12 +115,13 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
       north: within(next.north, SCROLL[1] - halfHeight * beyond, SCROLL[3], halfHeight),
     };
   };
-  const fitting = ([west, south, east, north]: Extent): View => {
+  /** The view that shows some bounds whole, enlarged up to `most`. */
+  const fitting = ([west, south, east, north]: Extent, most = Infinity): View => {
     const { left, right, bottom } = mount;
     const fit = Math.min((size.width - left - right) / (east - west), (size.height - bottom) / (north - south));
     // On a tall stage a little of the sides gives way so the scroll fills its height.
     const filled = Math.min(size.height / (SCROLL[3] - SCROLL[1]), fit * 1.12);
-    const scale = Math.min(closest(), Math.max(fit, filled, farthest()));
+    const scale = Math.min(closest(), most, Math.max(fit, filled, farthest()));
     // Beside an inscription a place at the edge of the scroll still stands clear of it, over some of the dark beyond.
     return settle({ east: (west + east) / 2 + (right - left) / 2 / scale, north: (south + north) / 2 - bottom / 2 / scale, scale }, left + bottom > 0 ? 0.5 : 0);
   };
@@ -242,16 +234,16 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
     /** Flies to `bounds` in the time their distance asks for, or in so many milliseconds; 0 is at once. */
     flyTo(bounds: Extent, milliseconds?: number) { flyOn(() => fitting(bounds), milliseconds); },
     /**
-     * Lends the camera to a wonder. Gives where it sets out, and where it comes back to: what the reader has the map framed for, or was on the way to.
-     * Each is a view on the stage as it is by then. A stage that changes in the meantime goes by the second.
+     * Lends the camera to a wonder, whose paint allows so many pixels of the canvas to an 亿里 (`closestAt`). Gives where it sets out, where it comes back to, which is what the reader has the map framed for or was on the way to, and how close it may come.
+     * The first two are views on the stage as it is by then. A stage that changes in the meantime goes by the second.
      */
-    lend(): Readonly<{ start: () => View; home: () => View }> {
+    lend(finest: number): Readonly<{ start: () => View; home: () => View; most: number }> {
       const home = goal ?? holding();
       halt();
       // It may have been on its way, or with another one.
       const start = sameView(view, home()) ? home : holding();
       goal = home;
-      return { start, home };
+      return { start, home, most: finest / ratio };
     },
     /** Flies back to where it was lent, or on to where it was going then. */
     flyBack(home: () => View) { if (!sameView(view, home())) flyOn(home); },
@@ -262,14 +254,14 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
       goal = () => fitting(bounds);
       view = between(view, goal(), share);
     },
-    /** A temporary view of a wonder. Holding a shot keeps the same view so the painting can rest. */
-    frame(from: View, bounds: Extent, share: number) {
+    /** A temporary view of a wonder, enlarged up to `most`. Holding a shot keeps the same view so the painting can rest. */
+    frame(from: View, bounds: Extent, share: number, most: number) {
       if (share > 0 && share < 1) {
-        const { length, at } = flightPath(from, fitting(bounds), size.width);
+        const { length, at } = flightPath(from, fitting(bounds, most), size.width);
         view = settle(at(length * share));
         return;
       }
-      const to = share === 0 ? from : fitting(bounds);
+      const to = share === 0 ? from : fitting(bounds, most);
       if (!sameView(view, to)) view = to;
     },
     pan(x: number, y: number) {
@@ -309,7 +301,7 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
       } else if (zooming) {
         const { scale, about } = zooming;
         zoomTo(view.scale * (scale / view.scale) ** (1 - Math.exp(-seconds * 11)), about);
-        // A wonder can have come closer than the painting usually allows. The limit only stops a zoom in.
+        // A reader can come from finer paint than there is here. The limit only stops a zoom in.
         if (Math.abs(Math.log(scale / view.scale)) < 0.002 || (scale > view.scale && view.scale >= nearest(view))) zooming = null;
       } else if (Math.hypot(glide.x, glide.y) > 4) {
         shift(glide.x * seconds, glide.y * seconds);

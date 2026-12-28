@@ -21,7 +21,7 @@ describe('createPictures', () => {
   let side = 8;
 
   let ready = true;
-  let arrived = 0;
+  let [arrived, steps] = [0, 1];
 
   /** Decodes as the worker beside the map does, which the tests have no thread for. */
   class Decoder extends EventTarget {
@@ -58,6 +58,7 @@ describe('createPictures', () => {
   function* upload() {
     const texture: Texture = { release: () => { held.delete(texture); } };
     held.add(texture);
+    for (let step = 1; step < steps; step += 1) yield;
     return texture;
   }
 
@@ -69,13 +70,14 @@ describe('createPictures', () => {
     answers = () => Promise.resolve();
     side = 8;
     ready = true;
-    arrived = 0;
+    [arrived, steps] = [0, 1];
     vi.stubGlobal('ImageBitmap', Bitmap);
     vi.stubGlobal('Worker', Decoder);
   });
   afterEach(() => {
     life.current.close();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('shows a picture once it has arrived, and asks for it only once', async () => {
@@ -144,6 +146,22 @@ describe('createPictures', () => {
     shelf.want([], 16);
     await vi.waitFor(() => { expect(aborted).toBe(true); });
     expect(shelf.pace(picture('a'))).toBe('waits');
+  });
+
+  it('lets go of a picture that has come but that no view needs any more, unless a part of it is on the graphics card', async () => {
+    const shelf = pictures();
+    const closed = vi.spyOn(Bitmap.prototype, 'close');
+    const all = ['begun', 'waits', 'needed'].map((key) => picture(key));
+    shelf.want(all, 0);
+    await vi.waitFor(() => { expect(arrived).toBe(3); });
+    steps = 2;
+    expect(shelf.take(size, moment(16), 1)).toBe(false);
+    shelf.want([all[2]], 32);
+    expect(closed).toHaveBeenCalledTimes(1);
+    shelf.take(size, moment(32), 10);
+    expect(all.map(shelf.pace)).toEqual(['goes', 'waits', 'goes']);
+    expect(held.size).toBe(2);
+    expect(closed).toHaveBeenCalledTimes(3);
   });
 
   it('asks again for a picture that failed, but not at once', async () => {

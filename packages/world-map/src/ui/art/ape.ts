@@ -5,7 +5,7 @@ import { outlineOf, studied, under } from './ground';
 const foot: Point = [1778.12, 1151.48];
 const scale = 24;
 const spot = studied(foot, [0, 0], scale);
-export const apeGround = (left: number, top: number, right: number, bottom: number) => under([spot(left, top), spot(right, bottom)]);
+const apeGround = (left: number, top: number, right: number, bottom: number) => under([spot(left, top), spot(right, bottom)]);
 
 export const APE = {
   place: 'wanyao', meantFrom: 13, foot, scale,

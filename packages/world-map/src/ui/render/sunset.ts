@@ -9,8 +9,8 @@ import { areaOf, latest, type Frame, type Look } from './look';
 import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
-const { ice, close, light } = SUNSET_PICTURES;
-const [QUIET, AWAKE] = [[ice], [close, light]] as const;
+const { ice, light } = SUNSET_PICTURES;
+const [QUIET, AWAKE] = [[ice], [ice, light]] as const;
 
 /** The cliff stays under the moving water and mist. Only the light in it goes over the scene. */
 export function createSunset({ quad, rectangle, surroundings, blank, show }: Palette): Drawing {
@@ -21,14 +21,11 @@ export function createSunset({ quad, rectangle, surroundings, blank, show }: Pal
     const fade = smooth((across - 20) / (SUNSET.meantFrom - 20));
     return fade && overlap(look.ground, SUNSET.body) ? { area: areaOf(look, SUNSET.body), fade } : undefined;
   });
-  const plateIn = latest(({ look, now, awake: { sunset: since = -1 } }: Frame) => {
+  const plateIn = latest(({ look, now }: Frame) => {
     const seen = seenIn(look);
     if (!seen) return undefined;
-    const plate = (since > 0 ? show(close, now) : undefined) ?? show(ice, now);
-    if (!plate) return undefined;
-    // The close plate replaces a cliff that is already there, even on a tap without a hover.
-    const opacity = seen.fade * (since > 0 ? 1 : paintOpacity(now - plate.since));
-    return { texture: plate.texture, area: seen.area, opacity };
+    const plate = show(ice, now);
+    return plate && { texture: plate.texture, area: seen.area, opacity: seen.fade * paintOpacity(now - plate.since) };
   });
   return {
     draws: ['glacier', 'sunset'],

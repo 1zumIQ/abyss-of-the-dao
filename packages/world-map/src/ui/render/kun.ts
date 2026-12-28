@@ -1,6 +1,6 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { FILMS } from '../art/films';
-import { overlap } from '../art/ground';
+import { middleOf, overlap } from '../art/ground';
 import { SEA_PICTURE } from '../art/index';
 import { KUN } from '../art/kun';
 import { KUN_PICTURES } from '../art/pictures';
@@ -20,7 +20,7 @@ import { lengthOf } from './pipelines';
 const PARTS = Float32Array.from(Object.values(KUN_PARTS));
 const DRAIN_FROM = 1.5;
 const [west, south, east, north] = KUN.body;
-const atRest: Point = [(west + east) / 2, (south + north) / 2];
+const atRest = middleOf(KUN.body);
 
 /** Each row across a stream has the pose that shed that water. Neighbouring rows leave the fin a thirtieth of a second apart. */
 function* trails(): Generator<undefined, Float32Array> {

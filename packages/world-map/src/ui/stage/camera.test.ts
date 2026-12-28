@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Extent } from '@daoyuan/world-map/atlas';
+import { middleOf } from '../art/ground';
+import { closestAt } from '../art/index';
 import { changedBy } from '../art/lands';
 import { SCROLL } from '../art/scroll';
 import type { View } from '../render/look';
-import { createCamera, flightPath, HEAVEN, levelAt, REALM_BORDER, WORLD } from './camera';
+import { createCamera, flightPath, HEAVEN, REALM_BORDER, WORLD } from './camera';
 
 const CAPITAL: Extent = [-140, -380, 120, -120];
 const untouched = changedBy([]);
@@ -56,18 +58,38 @@ describe('createCamera', () => {
     expect(under(200, 650)[1]).toBeCloseTo(before[1], 4);
   });
 
-  it('finishes a wheel step out of a close shot even when the shot starts beyond the ordinary zoom limit', () => {
+  it('finishes a wheel step out over the wilds for a reader who came there from a place that is painted finer', () => {
     const camera = at(1440, 900);
-    camera.frame(camera.view, [-1883, -426, -1827, -392], 1);
+    camera.flyTo(CAPITAL, 0);
+    camera.zoom(1000, 720, 450, false);
     const close = camera.view.scale;
+    camera.pan(-1300 * close, 0);
     camera.zoom(.25);
     for (let i = 1; i <= 60; i++) camera.step(i * 1000 / 60, 1 / 60);
     expect(camera.view.scale / close).toBeCloseTo(.25, 2);
   });
 
+  it.each([1, 2])('brings a wonder no closer than a reader can come there, with %i pixels to a CSS pixel', (ratio) => {
+    const [lent, own] = [0, 1].map(() => {
+      const camera = createCamera(ratio, () => untouched);
+      camera.resize({ width: 1440, height: 900 });
+      return camera;
+    });
+    const figure: Extent = [-1857, -414, -1849, -406];
+    const { start, most } = lent.lend(closestAt(untouched, middleOf(figure)));
+    lent.frame(start(), figure, 1, most);
+    own.flyTo([-2053, -610, -1653, -210], 0);
+    own.zoom(1000, 720, 450, false);
+    expect(lent.view.scale).toBeCloseTo(own.view.scale, 6);
+    // A painting of its own can be seen from as close as that allows.
+    lent.frame(start(), figure, 1, lent.lend(closestAt(untouched, middleOf(figure), 20)).most);
+    expect(lent.view.scale / own.view.scale).toBeCloseTo(20 / 10.24, 6);
+    // What fills the stage from farther off is shown whole.
+    lent.frame(start(), WORLD, 1, most);
+    expect(lent.view.scale).toBeLessThan(own.view.scale / 10);
+  });
+
   it('enlarges a painted place further than the wilds', () => {
-    expect(levelAt(untouched, 0, -283)).toBe(7);
-    expect(levelAt(untouched, 1200, -4200)).toBe(4);
     const [place, wilds] = [at(1000, 800), at(1000, 800)];
     place.flyTo(CAPITAL, 0);
     wilds.flyTo([900, -4500, 1500, -3900], 0);
@@ -93,12 +115,12 @@ describe('createCamera', () => {
     camera.flyTo(WORLD, 0);
     there.flyTo(CAPITAL, 0);
     const from = camera.view;
-    camera.frame(from, CAPITAL, 1);
+    camera.frame(from, CAPITAL, 1, Infinity);
     expect(camera.view.scale).toBeCloseTo(there.view.scale, 6);
-    camera.frame(from, CAPITAL, 0.5);
+    camera.frame(from, CAPITAL, 0.5, Infinity);
     expect(camera.view.scale).toBeGreaterThan(from.scale);
     expect(camera.view.scale).toBeLessThan(there.view.scale);
-    camera.frame(from, CAPITAL, 0);
+    camera.frame(from, CAPITAL, 0, Infinity);
     expect(camera.view).toBe(from);
   });
 
@@ -286,12 +308,12 @@ describe('createCamera', () => {
       ['is sent elsewhere', (camera) => { camera.flyTo(HEAVEN); }], ['comes back from a wonder', (camera, home) => { camera.flyBack(home); }],
     ])('sets out from what the stage shows halfway when it %s', (_, sends) => {
       const camera = mini();
-      const { home } = camera.lend();
       // Its breadth fills the small stage, and not what the inscription leaves of the large one.
       const shot: Extent = [-400, -400, 400, -100];
-      camera.frame(home(), shot, 1);
+      const { home, most } = camera.lend(Infinity);
+      camera.frame(home(), shot, 1, most);
       camera.resize(FULL, BESIDE_TALE, MINI);
-      camera.frame(home(), shot, 1);
+      camera.frame(home(), shot, 1, most);
       camera.grow(0.5);
       const [before, size] = [camera.view, camera.size];
       const staysSo = () => {

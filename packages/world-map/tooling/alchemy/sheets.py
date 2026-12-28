@@ -80,5 +80,4 @@ if __name__ == "__main__":
     terrace = house()
     ratio = ALCHEMY["resting"] / ALCHEMY["wide"]
     pack("alchemy-house", cv2.resize(terrace, None, fx=ratio, fy=ratio, interpolation=cv2.INTER_AREA), 66)
-    pack("alchemy-close", terrace, 69)
     pack("alchemy", np.vstack([roof(), disciple()]), 74)

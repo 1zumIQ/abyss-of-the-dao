@@ -1,5 +1,4 @@
-import { BARGAIN, street } from '../art/bargain';
-import { under } from '../art/ground';
+import { BARGAIN } from '../art/bargain';
 import { clamp, mix, sample, smooth } from '../math';
 
 const { stall, chase, customer, merchant } = BARGAIN;
@@ -74,21 +73,4 @@ export function riderAt(since: number, shop: boolean) {
   };
 }
 
-/** Leave room for both riders where they separate, then pan along the eaves. A narrow screen follows more closely. */
-const CAMERA = [
-  [0, 672, 543, 0], [2.24, 672, 543, 0], [3.24, 606, 499, .63],
-  [4.29, 477, 348, .97], [4.98, 476, 302, 1], [5.74, 573, 255, 1],
-  [7.55, 1100, 221, 1], [8.62, 1263, 290, .88], [END, 1263, 290, .88],
-];
-export const BARGAIN_COURSE = {
-  lasts: () => END,
-  shot: {
-    enters: 1, leaves: 1.54,
-    view(t: number, aspect: number) {
-      const [, x, y, away] = sample(CAMERA, t);
-      const half = mix(144, 255, smooth((aspect - .5) / 1.1)) + 139 * away;
-      const high = 185 + 54 * away;
-      return { bounds: under([street(x - half, y - high), street(x + half, y + high)]), behind: BARGAIN.place };
-    },
-  },
-} as const;
+export const BARGAIN_COURSE = { lasts: () => END } as const;

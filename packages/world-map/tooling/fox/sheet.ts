@@ -8,30 +8,23 @@ import { drawings, folded } from './traced';
 
 const folder = path.join(MADE, 'fox');
 const original = (name: string) => sharp(path.resolve(import.meta.dirname, '../originals/fox', name + '.webp'));
-const { wide, high, sheet: { columns, rows, cell, sole, boughs, mask } } = WONDERS.fox;
+const { sheet: { columns, rows, cell, sole, boughs, mask } } = WONDERS.fox;
 const byte = (value: number) => clamp(Math.round(value), 0, 255);
 const rgba = (data: Buffer, width: number, height: number) => sharp(data, { raw: { width, height, channels: 4 } });
 
-/** Leave the water and the stream to the moving map. Carry the bark right to the soft edge of the inset. */
-async function terrace() {
-  const paint = await original('terrace').ensureAlpha().raw().toBuffer();
+/** The two sprays that cross the path, from the close painting. Trace the mass of each, then pick out the petals above it by colour. */
+async function sprays() {
   const [left, top, width, height] = boughs;
+  const paint = await original('terrace').extract({ left, top, width, height }).removeAlpha().raw().toBuffer();
   const cover = Buffer.alloc(width * height * 4);
-  for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) {
-    const i = (y * wide + x) * 4;
-    const edge = ((x - 776) / 752) ** 4 + ((y - 507) / 500) ** 4;
-    const shore = smooth((x + .89 * y - 460) / 230);
-    paint[i + 3] = byte(255 * shore * smooth((.98 - edge) / .77));
-    if (x < left || x >= left + width || y < top || y >= top + height) continue;
-    // The two sprays that cross the path. Trace the mass of each, then pick out the petals above it by colour.
-    const pink = smooth((paint[i] - paint[i + 1] - 27) / 19) * smooth((paint[i + 2] - paint[i + 1] - 2) / 12);
+  for (let v = 0; v < height; v++) for (let u = 0; u < width; u++) {
+    const [x, y, i] = [left + u, top + v, v * width + u];
+    const [red, green, blue] = paint.subarray(i * 3);
+    const pink = smooth((red - green - 27) / 19) * smooth((blue - green - 2) / 12);
     const rim = Math.min(681 + Math.abs(x - 818) * .25, 525 + Math.abs(x - 1078) * 1.05, 605 + Math.abs(x - 1218) * .39);
     const path = Math.max(smooth((x - 920) / 38), smooth((y - 592) / 15));
-    const a = Math.max(smooth((y - rim) / 22), path * pink * smooth((y - rim + 150) / 50));
-    const k = ((y - top) * width + x - left) * 4;
-    cover[k + 3] = byte(255 * a);
+    cover[i * 4 + 3] = byte(255 * Math.max(smooth((y - rim) / 22), path * pink * smooth((y - rim + 150) / 50)));
   }
-  await rgba(paint, wide, high).png().toFile(path.join(folder, 'terrace.png'));
   return rgba(cover, width, height).resize(mask[2] * cell, mask[3] * cell, { fit: 'fill' }).png().toBuffer();
 }
 
@@ -66,7 +59,7 @@ async function figures() {
 
 mkdirSync(folder, { recursive: true });
 const layers = await figures();
-layers.push({ input: await terrace(), left: mask[0] * cell, top: mask[1] * cell });
+layers.push({ input: await sprays(), left: mask[0] * cell, top: mask[1] * cell });
 const sheet = path.join(folder, 'sheet.png');
 await sharp({ create: { width: columns * cell, height: rows * cell, channels: 4, background: '#00000000' } })
   .composite(layers).png().toFile(sheet);

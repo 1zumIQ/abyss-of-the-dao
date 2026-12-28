@@ -81,10 +81,10 @@ describe('a wonder', () => {
   const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[] };
 
   /** Opens a map on the mortal world, or so many times closer about a spot, and tells where on the stage it shows one. */
-  function begin(size = FULL, still = false, about?: Point, closer = 1, fallbackLand?: Beginning['fallbackLand']) {
+  function begin(size = FULL, still = false, about?: Point, closer = 1, fallbackWoken?: Beginning['fallbackWoken']) {
     const onBare = vi.fn<Reports['onBare']>();
     const page: Reports = { onReady() {}, onStill() {}, onBare, onSight() {}, onSpots() {}, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, fallbackLand }, page, life.current);
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, fallbackWoken }, page, life.current);
     map.arrange({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['nanli', 1]]), chosen: new Set() });
     play(6);
@@ -375,7 +375,7 @@ describe('a wonder', () => {
     expect(moment?.changed.size).toBe(0);
   });
 
-  it('frames the buried city on a tap, lingers on the eastern tower and returns without changing the filter', () => {
+  it('frames the whole buried city on a tap and returns without changing the filter', () => {
     const { map, at } = begin();
     map.heed({ people: new Map([['ximo', 1]]), chosen: new Set(['ximo']) });
     const gate = at([-3000, -701]);
@@ -385,13 +385,9 @@ describe('a wonder', () => {
     map.press(gate, true);
     play(78);
     expect(moment?.awake.city).toBeDefined();
-    const { east, scale } = view ?? { east: NaN, scale: NaN };
-    play(58);
-    // After the gust the view comes closer to the tower at the eastern end of the broken wall.
-    const tower = -2490;
-    expect(Math.abs((view?.east ?? NaN) - tower)).toBeLessThan(Math.abs(east - tower));
-    expect(view?.scale).toBeGreaterThan(scale);
-    play(42);
+    const shown = groundOf(view as View, FULL);
+    for (const corner of [[-3137, -771], [-2436, -477]] as const) expect(holds(shown, corner)).toBe(true);
+    play(100);
     expect(view).toEqual(from);
     expect(heard.pressed).toEqual([]);
   });
@@ -401,26 +397,29 @@ describe('a wonder', () => {
     ['ape', 'wanyao', [1778, 1155]],
     ['shed', 'biyu', [2988, 1334]],
     ['falls', 'kunlun', [-933, -387]],
-    ['feather', 'xuanming', [816.5, 10_782.6]],
-  ] as const)('lets a tap on %s keep the selected place and its view', (id, place, spot) => {
+    ['hundred', 'xingchenta', [4.3, 3386.5]],
+    ['bargain', 'wanbaolou', [-33.85, -58.4]],
+    ['bottle', 'penglai', [5641.4, -114.7]],
+  ] as const)('leaves the camera and the selected place to a reader who taps on %s', (id, place, spot) => {
     const { map, atNow } = begin({ width: 390, height: 844 });
     map.heed({ people: new Map([[place, 1]]), chosen: new Set([place]) });
     map.visit(place);
     play(40);
     const target = atNow(spot);
-    map.zoom(2.35, target, false);
+    map.zoom(3, target, false);
     play(3);
     const from = view;
     map.press(target, true);
     play(58);
     expect(moment?.awake[id]).toBeDefined();
-    expect(view?.scale).toBeGreaterThan(from?.scale ?? NaN);
+    expect(view).toEqual(from);
     play(150);
+    expect(moment?.awake).toEqual({});
     expect(view).toEqual(from);
     expect(heard.pressed).toEqual([]);
   });
 
-  it('waits for each tap on the cub and returns to the same view of 青丘 after the third attempt', () => {
+  it('waits for each tap on the cub and leaves the view of 青丘 alone through all three attempts', () => {
     const { map, atNow } = begin({ width: 390, height: 844 });
     map.heed({ people: new Map([['qingqiu', 1]]), chosen: new Set(['qingqiu']) });
     map.visit('qingqiu');
@@ -429,12 +428,12 @@ describe('a wonder', () => {
     map.zoom(3, cub(), false);
     play(3);
     const from = view;
-    // Wait longer than the whole scene at each pause. Neither the camera nor the cub goes on by itself.
+    // Wait longer than the whole scene at each pause. The cub does not go on by itself.
     map.press(cub(), true);
     play(220);
     const first = moment?.awake.fox ?? NaN;
     expect(first).toBeGreaterThan(0);
-    expect(view?.scale).toBeGreaterThan(from?.scale ?? 0);
+    expect(view).toEqual(from);
     map.press(cub(), true);
     play(220);
     expect(moment?.awake.fox).toBeGreaterThan(first);
@@ -646,6 +645,83 @@ describe('a wonder', () => {
     expect(placed(view)).toEqual(placed(held));
   });
 
+  it.each([['kun', EYE, 1], ['deer', LAKE, 1], ['army', ICE, 6], ['city', [-3000, -701], 4], ['web', [4156, -1427], 6]] as const)('takes the camera along only the first time, and leaves the map to the reader the next: %s', (id, spot, closer) => {
+    const { map, atNow } = begin(FULL, false, spot, closer);
+    const from = view;
+    map.press(atNow(spot), true);
+    play(50);
+    expect(placed(view)).not.toEqual(placed(from));
+    play(500);
+    expect([moment?.awake, placed(view)]).toEqual([{}, placed(from)]);
+    // Where the deer lies by then is another spot.
+    const again = id === 'deer' ? CHIN : spot;
+    map.press(atNow(again), true);
+    map.hover(atNow(again));
+    for (let frame = 0; frame < 50; frame += 1) {
+      play(1);
+      expect(view).toEqual(from);
+    }
+    expect(moment?.awake[id]).toBeGreaterThan(3);
+    expect(moment).toMatchObject({ pointed: id, unnamed: false });
+  });
+
+  it('keeps every mark open to a reader while a small one is awake', () => {
+    const { map, atNow } = begin();
+    map.visit('kunlun');
+    play(40);
+    map.press(atNow([-933, -387]), true);
+    play(20);
+    expect(moment?.awake.falls).toBeGreaterThan(1);
+    map.press(signOf('kunlun'), true);
+    expect(heard.pressed).toEqual([['kunlun', true]]);
+  });
+
+  it.each([['feather', [816.5, 10_782.6], 60], ['desk', [6513, -3087], 6]] as const)('takes the camera along every time to what cannot be seen without it, and gives it back: %s', (id, spot, closer) => {
+    const { map, atNow } = begin();
+    if (id === 'feather') map.ascend();
+    play(40);
+    map.zoom(closer, atNow(spot), false);
+    play(2);
+    const from = view;
+    for (let time = 0; time < 2; time += 1) {
+      map.press(atNow(spot), true);
+      play(75);
+      // Several times as close as a reader can come by themselves.
+      expect(view?.scale).toBeGreaterThan((from?.scale ?? NaN) * 3);
+      play(160);
+      expect([moment?.awake, view]).toEqual([{}, from]);
+    }
+  });
+
+  it('keeps the camera with the reader when a worker hands back a started crossing', () => {
+    const first = begin();
+    first.map.press(first.at(EYE), true);
+    play(2);
+    loseGraphics();
+    const [woken] = first.onBare.mock.calls[0];
+    life.current.close();
+    life.current = createLifetime(liveRunner);
+    const { map, at } = begin(FULL, false, undefined, 1, woken);
+    const from = view;
+    map.press(at(EYE), true);
+    play(50);
+    expect(moment?.awake.kun).toBeGreaterThan(3);
+    expect(view).toEqual(from);
+  });
+
+  it('counts as woken for a reader who took the camera back halfway', () => {
+    const { map, at, atNow } = begin();
+    map.press(at(EYE), true);
+    play(20);
+    map.visit(null);
+    play(300);
+    const from = view;
+    map.press(atNow(EYE), true);
+    play(50);
+    expect(moment?.awake.kun).toBeGreaterThan(3);
+    expect(view).toEqual(from);
+  });
+
   it('goes on when it is pressed while it is awake', () => {
     const { map, at } = begin();
     map.press(at(RIBS), false);
@@ -746,8 +822,7 @@ describe('a wonder', () => {
       map.press(at(LAKE), true);
       play(2);
       loseGraphics();
-      const [land] = onBare.mock.calls[0];
-      expect(changedBy(land)).toEqual(changedBy(state === 'goes' ? ['army', 'deer'] : ['army']));
+      expect(onBare).toHaveBeenCalledWith(state === 'goes' ? ['army', 'deer'] : ['army']);
     });
 
     it('leaves it as it was for a reader who moves on before anything has begun', () => {

@@ -4,13 +4,18 @@ import type { Land } from '../art/ground';
 import { smooth } from '../math';
 
 /**
- * How the camera follows an encounter: to the ground that `view` gives for so many seconds after the press, in the first of them (`enters`), and back to where the reader was in the last ones (`leaves`).
- * Where that gives nothing for a land the camera stays with the reader.
+ * How the camera goes with a wonder: to the ground that `view` gives for so many seconds after the press. It is for what spreads over a land, which a reader would otherwise see only a part of, and for what
+ * tells its story in a painting of its own that nobody can make out from the map. **Any other small scene has none.** It lives by its place and its mood, and up close one would see how it is made.
+ * However a shot is framed, the camera comes no closer than the paint allows (`closestAt` in `art/index.ts`).
  */
-type Shot = Readonly<{
-  view(since: number, aspect: number, land: Land): Readonly<{ bounds: Extent; /** A location whose name and mark would lie over it. */ behind?: string }> | undefined;
-  enters: number;
-  leaves: number;
+export type Shot = Readonly<{
+  view(since: number, aspect: number): Readonly<{ bounds: Extent; /** A location whose name and mark would lie over it. */ behind?: string }>;
+  /** The seconds after the press at which it sets out, is there, turns back, and is where the reader was. */
+  times: readonly [out: number, there: number, turns: number, home: number];
+  /** Whether the camera goes each time, because nothing could be seen without it, and not only the first time. */
+  always?: boolean;
+  /** How many pixels an 亿里 has in the painting of its own that fills the view. Without one the camera comes as close as a reader. */
+  paint?: number;
 }>;
 /** Whether the shared clock can advance, must wait for a resource, or has lost it. */
 export type Pace = 'goes' | 'waits' | 'ends';
@@ -37,11 +42,14 @@ export type CourseTimes = Partial<Record<EncounterId, number>>;
 /** The spots of the ground on which they were pressed. */
 export type PressSpots = Readonly<Partial<Record<EncounterId, Point>>>;
 
+/** Only the first playback on this map borrows the camera, unless the scene needs its own painting. */
+export function shotFor({ shot }: Course, woken: boolean): Shot | undefined {
+  return shot?.always || !woken ? shot : undefined;
+}
+
 /** What the camera shows of a wonder at a moment, how far it has gone there, and what steps aside for it. It begins and ends in the reader's own view. */
-export function shotAt({ lasts, shot }: Course, since: number, land: Land, aspect: number) {
-  const shown = shot?.view(since, aspect, land);
-  if (!shot || !shown) return undefined;
-  return { ...shown, share: smooth(since / shot.enters) * smooth((lasts(land) - since) / shot.leaves) };
+export function shotAt({ view, times: [out, there, turns, home] }: Shot, since: number, aspect: number) {
+  return { ...view(since, aspect), share: smooth((since - out) / (there - out)) * smooth((home - since) / (home - turns)) };
 }
 
 export const AT_REST: Point = [0, 0];

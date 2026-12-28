@@ -1,5 +1,5 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { under } from '../art/ground';
+import { middleOf, under } from '../art/ground';
 import type { Picture } from '../art/index';
 import { chance, clamp, mix, smooth, TURN } from '../math';
 
@@ -413,8 +413,7 @@ export function gaugeOf(layer: Living): number {
 type Circle = Readonly<{ at: Point; radius: number }>;
 /** A circle that holds some spots. */
 export function circle(points: readonly Point[]): Circle {
-  const [west, south, east, north] = under(points);
-  const at: Point = [(west + east) / 2, (south + north) / 2];
+  const at = middleOf(under(points));
   return { at, radius: Math.max(...points.map(([x, y]) => Math.hypot(x - at[0], y - at[1]))) };
 }
 

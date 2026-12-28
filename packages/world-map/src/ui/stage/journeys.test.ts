@@ -167,7 +167,7 @@ describe('a map as a whole', () => {
     expect(counts.at(-1)).toBe(2);
   });
 
-  it('follows the chase from the stall without waking the tenth storey, then gives the view back', async () => {
+  it('plays the chase from the stall without waking the tenth storey or taking the view', async () => {
     const map = await begin();
     map.visit('wanbaolou');
     await pass(3);
@@ -179,7 +179,7 @@ describe('a map as a whole', () => {
     await pass(4);
     expect(painted('bargain')).toBe(true);
     expect(awake().tenth).toBeUndefined();
-    expect(last?.view).not.toEqual(home);
+    expect(last?.view).toEqual(home);
     await pass(7);
     expect(last?.view).toEqual(home);
     expect(awake().bargain).toBeUndefined();
@@ -208,7 +208,7 @@ describe('a map as a whole', () => {
     expect(painted('tenth')).toBe(false);
   });
 
-  it('lights the room on a fingertip tap beside the needle without a hover, then returns the view', async () => {
+  it('lights the room on a fingertip tap beside the needle without a hover, and leaves the view alone', async () => {
     const map = await begin();
     map.visit('xingchenta');
     await pass(4);
@@ -221,7 +221,7 @@ describe('a map as a whole', () => {
     map.press([x + 14, y], true);
     await pass(1.6);
     expect(painted('hundred')).toBe(true);
-    expect(last?.view.scale).toBeGreaterThan(before!.scale);
+    expect(last?.view).toEqual(before);
     await pass(10.4);
     expect(painted('hundred')).toBe(false);
     expect(last?.view).toEqual(before);
@@ -638,5 +638,22 @@ describe('a map as a whole', () => {
     const asked = surroundings.asked.filter((url) => !url.includes('/tiles/'));
     expect(asked.length).toBeGreaterThan(3);
     expect(asked.filter((url) => !shown.includes(url))).toEqual([]);
+  });
+
+  it('asks for nothing more of where a flight went once the reader has stopped it', async () => {
+    const map = await begin();
+    map.visit('kunlun');
+    await pass(4);
+    surroundings.network.picture = () => 'stalls';
+    map.visit('wanfa');
+    await pass(.2);
+    map.pan(0, 0, 'start');
+    surroundings.network.picture = () => 'comes';
+    surroundings.asked.length = 0;
+    surroundings.resume();
+    await pass(2);
+    const { view } = last ?? {};
+    const shown = picturesIn(contentsOf(lookAt(view ?? { east: NaN, north: NaN, scale: NaN }, { ...STAGE, ratio: 1 }), false, changedBy([]))).map(({ url }) => url);
+    expect(surroundings.asked.filter((url) => !shown.includes(url))).toEqual([]);
   });
 });

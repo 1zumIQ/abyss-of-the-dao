@@ -2,12 +2,12 @@ import { DESK } from '../art/desk';
 import { overlap } from '../art/ground';
 import { EFFECTS_PICTURE } from '../art/index';
 import { DESK_PICTURES } from '../art/pictures';
-import { deskAt, deskScale } from '../life/desk';
+import { deskAt, nearestTo } from '../life/desk';
 import { smooth } from '../math';
 import { fitted } from './contents';
 import { createEased, EASE } from './eased';
 import type { Drawing } from './encounter';
-import { areaOf, latest, type Look } from './look';
+import { areaOf, latest, scaleOver, type Look } from './look';
 import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
@@ -39,7 +39,7 @@ export function createDesk({ quad, show, blank, surroundings: { grainMap } }: Pa
         if (awake.desk > 0) opened = clock;
       }
       if (!stays && awake.desk === undefined) return undefined;
-      const close = deskScale(look.width, look.height);
+      const close = scaleOver(look, nearestTo(look.width / look.height));
       return { pictures: [fitted(table, close), fitted(hand, close)], waits: true };
     },
     paint(draw, { look, now, clock, pointed, awake: { desk: since = -1 } }, _laid, rush) {

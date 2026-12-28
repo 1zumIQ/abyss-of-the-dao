@@ -1,7 +1,7 @@
 # The drift bottle off 蓬莱仙岛
 
 With the [originals](../README.md#originals) present, run these from the repository root.
-The first command makes all four AVIFs. Give it an absolute output directory to inspect them separately.
+The first command makes all three AVIFs. Give it an absolute output directory to inspect them separately.
 No painter is called. Intermediate PNGs go to `.daoyuan/world-map/bottle`.
 
 ```bash
@@ -21,8 +21,8 @@ of the first all the way down the trunk to the rock. The [prompts](paintings.tom
 
 [The packer](paint.ts) registers the two paintings by their [bounds](../../src/ui/art/bottle.ts).
 The finer one keeps the lattice, the eaves and the near end of the flowering bough. The wider one gives
-way to the waterfall and the sea before the foam. `bottle-house` is the small copy and `bottle-close` the
-one seen in flight. The tiles stay intact.
+way to the waterfall and the sea before the foam. `bottle-house` is a copy as fine as the
+tiles. They stay intact.
 
 ## What moves
 

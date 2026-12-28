@@ -2,8 +2,7 @@
 
 The pine, the round terrace and the peach trees stand in the original tiles. The [two views](../originals/fox/before)
 give the camera and the light for a closer look. `spring` is 1536 × 1024 at `at=3046,959,32`. The wider `lake` is
-1540 × 1050 at `at=3041,961,11.6`. The paving fades back into those tiles as the camera leaves. If a drag keeps
-the camera close, the paving stays and the four resting drawings suffice again.
+1540 × 1050 at `at=3041,961,11.6`. The paving that shows is that of the tiles. The close painting only gives the outline of the sprays.
 
 From the repository root, with [the originals](../README.md#originals) present, run
 
@@ -13,13 +12,12 @@ pnpm exec tsx packages/world-map/testing/stage/stage.ts look fox 1.35 2.72 4.3 5
 ```
 
 The stage follows the [clock](../../src/ui/life/fox.ts) straight through both holds. In the map each needs a tap.
-An absolute path after `make.sh` sends the three AVIFs to that folder. Repacking needs only the workspace tools and
+An absolute path after `make.sh` sends the two AVIFs to that folder. Repacking needs only the workspace tools and
 `avifenc`. [The prompts](paintings.toml) are for painting another take.
 
 | Sheet | What it shows |
 | --- | --- |
 | `fox-cub.avif` | Four small drawings for the wait under the tree and the glance up at the reader. |
-| `fox-terrace.avif` | The close painting. Its edge falls short of the moving water. |
 | `fox.avif` | The complete drawings in rows of eight, then the mask of the near sprays. |
 
 When replacing a pose sheet, [measure the figures](measure.py) before choosing the cuts. From the repository root:

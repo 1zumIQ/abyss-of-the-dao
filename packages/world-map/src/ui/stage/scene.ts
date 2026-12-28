@@ -93,8 +93,8 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
     },
     onOpen: (open) => { stage.toggleAttribute('data-over', open); },
   };
-  /** A worker without graphics hands back its land, even if empty, to retry once on the page. */
-  function begin(fallbackLand?: Beginning['fallbackLand']) {
+  /** A worker without graphics hands back the list of started encounters, even if empty, to retry once on the page. */
+  function begin(fallbackWoken?: Beginning['fallbackWoken']) {
     run?.close();
     run = life.child();
     const canvas = run.acquire(() => {
@@ -104,9 +104,9 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
       return made;
     }, (made) => { made.remove(); });
     canvas.style.scale = String(1 / ratio);
-    orders = fallbackLand === undefined && 'transferControlToOffscreen' in canvas
+    orders = fallbackWoken === undefined && 'transferControlToOffscreen' in canvas
       ? runAside({ canvas: canvas.transferControlToOffscreen(), ratio, still }, { ...reports, onBare: begin }, run)
-      : runHere({ canvas, ratio, still, fallbackLand }, reports, run);
+      : runHere({ canvas, ratio, still, fallbackWoken }, reports, run);
     if (choice) orders.heed(choice);
     letters.forget();
     arrange();

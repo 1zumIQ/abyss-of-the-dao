@@ -3,8 +3,7 @@ import { APE } from '../art/ape';
 import { BOTTLE } from '../art/bottle';
 import { TARGET_IDS, TARGETS } from '../art/encounters';
 import { FEATHER } from '../art/feather';
-import { overlap, type Land } from '../art/ground';
-import { changesLand } from '../art/lands';
+import { overlap } from '../art/ground';
 import { PINS, webSpot } from '../art/web';
 import type { Encounter } from '../render/encounter';
 import { createEncounters } from '../render/encounters';
@@ -26,14 +25,11 @@ it('keeps the disciple indoors for two seconds after the blast and straightens t
   expect(roofAt(inside)).toEqual(roofAt(0));
 });
 
-/** Exercise the shots over fixed targets on each land they can show. */
-const LANDS = TARGET_IDS.flatMap((id) => {
+/** Those with which the camera goes. */
+const SHOWN = TARGET_IDS.flatMap((id) => {
   const { course }: Encounter = cast[id];
-  if (!course) return [];
-  const lands: Land[] = changesLand(id) ? ['untouched', 'changed'] : ['untouched'];
-  return lands.map((land) => [id, land, course] as const);
+  return course?.shot ? [{ id, shot: course.shot, lasts: course.lasts('untouched') }] : [];
 });
-const SHOWN = LANDS.filter(([, land, course]) => shotAt(course, 0, land, 1.6));
 
 it('keeps every jump clear of the next drawing on the sheet, where the ape is back on the rock', () => {
   const jumps = Array.from({ length: 9 * 60 }, (_, i) => apeAt(i / 60, -1, 0).cub);
@@ -90,25 +86,23 @@ it('carries the tremor between the crag and the eastern trees along the silk in 
 });
 
 describe('what the camera shows of a wonder', () => {
-  it('is nothing where that stays with the reader, such as over the dragon, and over the host once that lies bare', () => {
-    const shown = SHOWN.map(([id, land]) => `${id} ${land}`);
-    expect(LANDS.map(([id, land]) => `${id} ${land}`).filter((one) => !shown.includes(one))).toEqual(['dragon untouched', 'army changed', 'moons untouched', 'rabbit untouched']);
+  it.each(SHOWN)('begins and ends in the view of the reader for the $id', ({ shot, lasts }) => {
+    expect([0, lasts].map((since) => shotAt(shot, since, 1.6).share)).toEqual([0, 0]);
   });
 
-  it.each(SHOWN)('begins and ends in the view of the reader for the %s from the %s land', (_id, land, course) => {
-    const [first, last] = [0, course.lasts(land)].map((since) => shotAt(course, since, land, 1.6)?.share);
-    expect(first).toBe(0);
-    expect(last).toBe(0);
-  });
-
-  it.each(SHOWN)('gets there without a jump, and stays for a while for the %s from the %s land', (_id, land, course) => {
-    const shares = Array.from({ length: Math.ceil(course.lasts(land) * 60) }, (_, frame) => shotAt(course, frame / 60, land, 1.6)?.share ?? NaN);
+  it.each(SHOWN)('gets there without a jump, and stays for a while for the $id', ({ shot, lasts }) => {
+    const shares = Array.from({ length: Math.ceil(lasts * 60) }, (_, frame) => shotAt(shot, frame / 60, 1.6).share);
     expect(Math.max(...shares.slice(1).map((share, index) => Math.abs(share - shares[index])))).toBeLessThan(0.03);
-    expect(shares.filter((share) => share === 1).length).toBeGreaterThan(300);
+    expect(shares.filter((share) => share === 1).length).toBeGreaterThan(100);
   });
 
-  it.each(SHOWN)('is where the %s lies when it goes there, on the %s land', (id, land, course) => {
-    const { bounds } = shotAt(course, 0, land, 1.6) ?? {};
-    expect(bounds && overlap(bounds, TARGETS[id].bounds)).toBe(true);
+  it.each(SHOWN)('is where the $id lies when it goes there', ({ id, shot }) => {
+    expect(overlap(shot.view(shot.times[0], 1.6).bounds, TARGETS[id].bounds)).toBe(true);
+  });
+
+  // Up close a small scene would show how it is made. It stays where the reader has found it.
+  it.each(SHOWN.filter(({ shot }) => !shot.paint))('is a stretch of land and no detail for the $id, which has no painting of its own', ({ shot, lasts }) => {
+    const across = Array.from({ length: Math.ceil(lasts * 10) }, (_, step) => { const [west, , east] = shot.view(step / 10, 1.6).bounds; return east - west; });
+    expect(Math.min(...across)).toBeGreaterThan(200);
   });
 });

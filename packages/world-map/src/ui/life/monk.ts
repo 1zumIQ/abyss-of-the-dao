@@ -1,4 +1,3 @@
-import type { Extent } from '@daoyuan/world-map/atlas';
 import { MONK, MONK_SHEET } from '../art/monk';
 import { mix, smooth } from '../math';
 import type { Press } from './interaction';
@@ -31,23 +30,13 @@ export function monkAt(clock: number, since: number | undefined) {
 export const sweptAt = (since: number | undefined) => since === undefined ? 0
   : smooth((since - begin - .18) / .57) * smooth((MONK_TIME.return + 1.55 - since) / 2);
 
-/** Keep the stair and the first tree in the close view, then see past the westernmost dunes. Each doubling takes the same distance on the way out. */
-function view(since: number, aspect: number) {
-  const far = smooth((since - swept) / (wide - swept)) * smooth((back - since) / (back - MONK_TIME.return));
-  const landscape = smooth((aspect - .6) / .9);
-  const across = mix(12, 28, landscape);
-  const span = mix(1260, 1440, landscape) / across;
-  const distance = span ** far;
-  const share = (distance - 1) / (span - 1);
-  const east = mix(MONK.feet[0] - 2.5, -2800, share);
-  const north = mix(MONK.feet[1] + 3.3, -175, share);
-  const x = across * distance;
-  const y = mix(17, 905, share);
-  const bounds: Extent = [east - x, north - y, east + x, north + y];
-  return { bounds, behind: MONK.place };
+/** He looks up and sweeps before the eyes of the reader, wherever these are. Then the camera draws back past the westernmost dunes to see the sand go, and is back in time for him to lower his head. */
+function view(_since: number, aspect: number) {
+  const across = mix(1260, 1440, smooth((aspect - .6) / .9));
+  return { bounds: [-2800 - across, -1080, -2800 + across, 730] as const, behind: MONK.place };
 }
 
-const MONK_COURSE = { lasts: () => end, shot: { view, enters: 1.02, leaves: end - bowed } } as const;
+const MONK_COURSE = { lasts: () => end, shot: { view, times: [swept, wide, MONK_TIME.return, back] } } as const;
 
 /** Three quick knocks. On a touch screen the leaves stir until the next is due. */
 export function createKnocks() {
@@ -56,7 +45,7 @@ export function createKnocks() {
   const lit = (now: number) => knocks > 0 && now - last <= 1050;
   return {
     course: MONK_COURSE,
-    taps: 'repeat' as const,
+    taps: true,
     lit,
     interrupt() { knocks = 0; },
     press({ now, since }: Pick<Press, 'now' | 'since'>) {

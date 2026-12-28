@@ -57,6 +57,8 @@ export type Painting = Readonly<{
   resize(size: Size, shares: Shares): void;
   /** Loads what a view will need before the camera arrives there, on a canvas that may have another size by then. */
   prepare(view: View, on: Size): void;
+  /** Gives up on that, for the reader has taken the camera elsewhere. */
+  abandon(): void;
   /** Takes the names as the page has drawn them. */
   letter(lettering: Lettering): void;
   /** Whether a wonder can wake here. */
@@ -227,6 +229,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       const ahead = lookAt(view, on);
       prepared = [...picturesIn(contentsOf(ahead, still, changed)), ...living.pictures(ahead), ...encounters.asleepAt(ahead, changed)];
     },
+    abandon() { prepared = []; },
     draw(view, moment) {
       if (device.lost) return false;
       if (look?.view !== view) look = lookAt(view, size);

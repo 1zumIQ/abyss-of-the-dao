@@ -1,7 +1,7 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { ARMY } from '../art/army';
 import { FILMS, FRAMES_A_SECOND, type Playing } from '../art/films';
-import type { Land } from '../art/ground';
+import { middleOf, type Land } from '../art/ground';
 import { along, smooth, type Keys } from '../math';
 
 /**
@@ -40,11 +40,11 @@ const LASTS: Readonly<Record<Land, number>> = { untouched: 23.8, changed: 5.4 };
 const SHAKES: Keys = [[0, 0], [0.55, 0.2], [0.95, 0.95], [1.5, 0.42], [2.4, 0.3], [3.5, 0.3], [4.2, 0.9], [5.1, 1.6], [6.1, 1.9], [7.1, 1.3], [8.3, 0.5], [9.6, 0.14], [11, 0]];
 /** It is felt in full up to so many 亿里 from its middle, and not at all from so many on. */
 const [FELT, UNFELT] = [600, 1500];
-const [WEST, SOUTH, EAST, NORTH] = ARMY.bounds;
-const feltAt = ([east, north]: Point) => smooth((UNFELT - Math.hypot(east - (WEST + EAST) / 2, north - (SOUTH + NORTH) / 2)) / (UNFELT - FELT));
+const MIDDLE = middleOf(ARMY.bounds);
+const feltAt = ([east, north]: Point) => smooth((UNFELT - Math.hypot(east - MIDDLE[0], north - MIDDLE[1])) / (UNFELT - FELT));
 
 export const ARMY_COURSE = {
-  lasts: (land: Land) => LASTS[land], shot: { view: (since: number, _aspect: number, land: Land) => (land === 'untouched' ? { bounds: shownAt(since) } : undefined), enters: 1.7, leaves: 2.8 },
+  lasts: (land: Land) => LASTS[land], shot: { view: (since: number) => ({ bounds: shownAt(since) }), times: [0, 1.7, LASTS.untouched - 2.8, LASTS.untouched] },
   quake: (since: number, land: Land, at: Point) => (land === 'untouched' ? along(SHAKES, since) * feltAt(at) : 0),
 } as const;
 

@@ -35,7 +35,7 @@ export function createTeasing() {
       reaction = tease(reaction, since);
       return true;
     },
-    taps: 'repeat' as const,
+    taps: true,
     course: {
       lasts: () => returnsAt(reaction),
       update(since: number, pointed: boolean) {

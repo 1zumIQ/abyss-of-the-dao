@@ -2,7 +2,7 @@ import { outlineOf, studied, under } from './ground';
 
 /** The inlet north of the footprints on the west coast of 北冥. Four pixels of the study to an 亿里. */
 const [wide, high] = [1536, 1024];
-export const sunsetSpot = studied([-1634, 3090], [wide / 2, high / 2], 4);
+const sunsetSpot = studied([-1634, 3090], [wide / 2, high / 2], 4);
 
 export const SUNSET = {
   wide, high, resting: 576, body: under([sunsetSpot(0, 0), sunsetSpot(wide, high)]),

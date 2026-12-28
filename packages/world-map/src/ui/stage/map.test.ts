@@ -67,13 +67,13 @@ describe('runMap', () => {
     expect(heard.pressed).toEqual([['shushan', true]]);
   });
 
-  it('rejects a worker handoff containing an encounter without replacement land', () => {
+  it('rejects a worker handoff containing an unknown target', () => {
     const accept = vi.fn();
     const page = sending<Reports>(accept);
-    expect(() => receiveReport(page, ['onBare', ['deer', 'kun']])).toThrow(core.$ZodError);
+    expect(() => receiveReport(page, ['onBare', ['deer', 'unknown']])).toThrow(core.$ZodError);
     expect(accept).not.toHaveBeenCalled();
-    receiveReport(page, ['onBare', ['deer']]);
-    expect(accept).toHaveBeenCalledWith(['onBare', ['deer']]);
+    receiveReport(page, ['onBare', ['deer', 'kun']]);
+    expect(accept).toHaveBeenCalledWith(['onBare', ['deer', 'kun']]);
   });
 
   it('points at a place that drifts under a resting mouse while the map rests', () => {

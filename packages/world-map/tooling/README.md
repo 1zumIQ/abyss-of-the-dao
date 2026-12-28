@@ -114,7 +114,7 @@ and so far only ever on Apple silicon.
 - The sheet makers use the workspace's `sharp`. Packing the market and the wedding, cutting the drawing studies
   and making the glacier guides also need ImageMagick. Unpacking the gate needs `dwebp` from libwebp.
 - [`testing/stage`](../testing/stage/stage.ts) shows a wonder as a reader sees it who has pressed it, in the views
-  through which the map's camera goes with it: pictures of single moments, a film, or how smoothly it plays, in Chromium
+  through which the map's camera goes with it the first time, or from as close as a reader comes to a small one: pictures of single moments, a film, or how smoothly it plays, in Chromium
   and in Safari's engine.
 
   ```bash

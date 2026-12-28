@@ -1,7 +1,9 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import type { EncounterId } from '../art/encounters';
-import { changedBy, changesLand, CHANGING, landOf, type ChangeId } from '../art/lands';
-import { AT_REST, joltOf, shotAt, type Course, type CourseTimes, type Pace, type PressSpots } from '../life/course';
+import { isTarget, TARGETS, type EncounterId, type TargetId } from '../art/encounters';
+import { middleOf } from '../art/ground';
+import { closestAt } from '../art/index';
+import { changedBy, changesLand, landAfter, landOf } from '../art/lands';
+import { AT_REST, joltOf, shotAt, shotFor, type CourseTimes, type Pace, type PressSpots, type Shot } from '../life/course';
 import type { Hand } from '../life/interaction';
 import type { Encounter } from '../render/encounter';
 import { createEncounters, entriesOf } from '../render/encounters';
@@ -25,7 +27,7 @@ export type Hit = Readonly<{
 }>;
 
 /** Play optional courses on the shared camera. The encounter owns the meaning of a tap, stroke or pause. */
-export function createEncounterRuntime(camera: Camera, fallbackLand: readonly ChangeId[] = []) {
+export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly TargetId[] = []) {
   const encounters = createEncounters();
   const all: Readonly<Record<EncounterId, Encounter>> = encounters;
   const entries = entriesOf(encounters);
@@ -33,10 +35,11 @@ export function createEncounterRuntime(camera: Camera, fallbackLand: readonly Ch
   const shaking = courses.filter(({ course }) => course.quake);
   const highlights = entries.filter(([, encounter]) => encounter.lit);
   const interrupted = entries.filter(([, encounter]) => encounter.interrupt);
-  let changed = changedBy(fallbackLand);
+  const woken = new Set(fallbackWoken);
+  let changed = changedBy(fallbackWoken.filter(changesLand));
   let awake = ASLEEP;
   let pressed: PressSpots = {};
-  let watched: (Readonly<{ id: EncounterId; course: Course }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
+  let watched: (Readonly<{ id: TargetId; shot: Shot }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
   /** A reader moving on cancels only shots that never started. */
   const drop = () => {
     if (awake === ASLEEP || !Object.values(awake).includes(0)) return;
@@ -47,16 +50,16 @@ export function createEncounterRuntime(camera: Camera, fallbackLand: readonly Ch
   const interrupt = (except?: EncounterId) => {
     for (const [id, encounter] of interrupted) if (id !== except) encounter.interrupt?.();
   };
-  const answers = () => !watched || awake[watched.id] === 0 || watched.stood >= ANSWERS_AFTER
-    || (watched.course.pauseAt !== undefined && awake[watched.id] === watched.course.pauseAt());
+  const answers = () => !watched || awake[watched.id] === 0 || watched.stood >= ANSWERS_AFTER;
   const play = (id: EncounterId, spot: Point, part: number, clock: number, now: number) => {
-    const { press, course, taps } = all[id];
+    const { press, course } = all[id];
     const since = awake[id];
-    if (press?.({ part, clock, now, since }) === false || !course) return false;
-    if (since !== undefined) return taps === 'duringShot' && watched?.id === id;
-    if (shotAt(course, 0, landOf(changed, id), camera.aspect)) {
+    if (press?.({ part, clock, now, since }) === false || !course || since !== undefined) return false;
+    const shot = isTarget(id) && shotFor(course, woken.has(id));
+    if (shot) {
       drop();
-      watched = { id, course, ...camera.lend(), stood: 0 };
+      const finest = closestAt(landAfter(changed, id), middleOf(TARGETS[id].bounds), shot.paint);
+      watched = { id, shot, ...camera.lend(finest), stood: 0 };
     }
     [awake, pressed] = [{ ...awake, [id]: 0 }, { ...pressed, [id]: spot }];
     return watched?.id === id;
@@ -68,10 +71,10 @@ export function createEncounterRuntime(camera: Camera, fallbackLand: readonly Ch
     get pressed() { return pressed; },
     get changed() { return changed; },
     /** A replacement renderer cannot resume a shot. Keep its result only if playback began. */
-    landForFallback: () => CHANGING.filter((id) => changed.has(id) || (awake[id] ?? 0) > 0),
+    wokenForFallback: () => [...woken],
     get watching() { return watched !== undefined; },
     get answers() { return answers(); },
-    get unnamed() { return watched !== undefined && (watched.course.dusk?.(awake[watched.id] ?? 0, landOf(changed, watched.id)) ?? 0) > 0.5; },
+    get unnamed() { return watched !== undefined && (all[watched.id].course?.dusk?.(awake[watched.id] ?? 0, landOf(changed, watched.id)) ?? 0) > 0.5; },
     joltAt(at: Point): Point {
       if (awake === ASLEEP) return AT_REST;
       let east = 0;
@@ -96,9 +99,9 @@ export function createEncounterRuntime(camera: Camera, fallbackLand: readonly Ch
         const hit = part?.(spot, scale, finger ? FINGER_ROOM / scale : 0, awake[target]) ?? 0;
         const covered = figure && !figure.tap;
         if (hit >= 0) return {
-          id: null, spot: figure ? undefined : spot, target: covered ? null : target, taps: !!figure || taps !== undefined,
+          id: null, spot: figure ? undefined : spot, target: covered ? null : target, taps: !!figure || taps,
           press() {
-            if (covered || (!answers() && !(taps === 'duringShot' && awake[target] !== undefined))) return false;
+            if (covered || !answers()) return false;
             if (!figure) interrupt(target);
             figure?.tap?.(clock);
             return play(target, spot, hit, clock, now);
@@ -140,11 +143,12 @@ export function createEncounterRuntime(camera: Camera, fallbackLand: readonly Ch
             watched = undefined;
           }
         }
+        if (since === 0 && then > 0 && isTarget(id)) woken.add(id);
         course.update?.(then, pointed === id);
         if (pace !== 'ends' && then < course.lasts(land)) (next ??= {})[id] = then;
         else {
           course.end?.(since, pace !== 'ends');
-          if (then > 0 && land === 'untouched' && changesLand(id)) changed = changedBy([...changed, id]);
+          if (then > 0) changed = landAfter(changed, id);
         }
       }
       awake = next ?? ASLEEP;
@@ -152,15 +156,13 @@ export function createEncounterRuntime(camera: Camera, fallbackLand: readonly Ch
     /** Takes the camera to what it shows of a wonder. Gives the location whose name and mark step aside for that once it has begun. */
     frame(): string | undefined {
       if (!watched) return undefined;
-      const { id, start, home, course } = watched;
-      const land = landOf(changed, id);
-      const lasts = course.lasts(land);
-      // One that sleeps again has come to its end, where the camera is back.
-      const since = awake[id] ?? lasts;
-      const shot = shotAt(course, since, land, camera.aspect);
-      if (shot) camera.frame(since < lasts / 2 ? start() : home(), shot.bounds, shot.share);
-      if (awake[id] === undefined) watched = undefined;
-      return watched && since > 0 ? shot?.behind : undefined;
+      const { id, shot, start, home, most } = watched;
+      const [, , turns, back] = shot.times;
+      const since = Math.min(awake[id] ?? back, back);
+      const { bounds, share, behind } = shotAt(shot, since, camera.aspect);
+      camera.frame(since < turns ? start() : home(), bounds, share, most);
+      if (since === back) watched = undefined;
+      return watched && since > 0 ? behind : undefined;
     },
   };
 }
