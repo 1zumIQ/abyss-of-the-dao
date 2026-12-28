@@ -123,7 +123,8 @@ export function createEncounters(stay?: Stay) {
     gourd: { course: GOURD_COURSE, mount: createGourd },
     suns: { course: SUNS_COURSE, mount: createSuns },
     duel: { course: DUEL_COURSE, mount: createDuel },
-    link: { ...login, mount: (palette) => createLink(palette, login) },
+    // Not a copy, which would stay as it is now: the login changes with the reader.
+    link: Object.assign(login, { mount: (palette: Parameters<Encounter['mount']>[0]) => createLink(palette, login) }),
   } satisfies Readonly<Record<EncounterId, Encounter>>;
 }
 export type Encounters = ReturnType<typeof createEncounters>;
