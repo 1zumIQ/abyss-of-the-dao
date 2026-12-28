@@ -127,6 +127,7 @@ describe('gated Agent conversation policy', () => {
           const gatePrevious: (string | undefined)[] = [];
           let budgetReads = 0;
           const step: AgentConversationStep = {
+            turn: (stepName) => ({ executionId: 'test', stepName }),
             do: async (name, callback) => {
               events.push(name);
               return callback();

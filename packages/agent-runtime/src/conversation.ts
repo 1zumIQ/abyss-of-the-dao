@@ -84,6 +84,8 @@ export function agentBudgetExhausted(error: unknown): error is AgentBudgetExhaus
  * adapts its own step to: it bounds their retries and the prompt's timeout.
  */
 export type AgentConversationStep = Readonly<{
+  /** The same identity as the prompt Think submits, including the task's group or stage. */
+  turn(name: string): Readonly<{ executionId: string; stepName: string }>;
   do<Result>(name: string, callback: () => Promise<Result>): Promise<Result>;
   prompt<Schema extends z.ZodObject>(
     name: string,
@@ -112,9 +114,28 @@ export type AgentWorkflowStep = Readonly<{
 }>;
 
 /** How long a prompt waits: as long as its settings ask, within one minute and the task's own maximum. */
-export function agentPromptTimeout(minutes: number, maxMinutes: number): AgentDuration {
+function agentPromptTimeout(minutes: number, maxMinutes: number): AgentDuration {
   const bounded = Math.min(Math.max(Math.trunc(minutes) || 1, 1), maxMinutes);
   return bounded === 1 ? '1 minute' : `${bounded} minutes`;
+}
+
+/** Keep the durable step names, deadline and telemetry in sync for both Workflows. */
+export function agentConversationStep(
+  step: AgentWorkflowStep,
+  executionId: string,
+  label: string,
+  maxMinutes: number,
+  doStep: AgentConversationStep['do'],
+): AgentConversationStep {
+  const stepName = (name: string) => `${label}: ${name}`;
+  return {
+    turn: (name) => ({ executionId, stepName: stepName(name) }),
+    do: (name, callback) => doStep(stepName(name), callback),
+    prompt: (name, { timeoutMinutes, ...prompt }) => step.prompt(stepName(name), {
+      ...prompt,
+      timeout: agentPromptTimeout(timeoutMinutes, maxMinutes),
+    }),
+  };
 }
 
 /**
@@ -123,9 +144,13 @@ export function agentPromptTimeout(minutes: number, maxMinutes: number): AgentDu
  * that passed names in `request` what the next answer gives instead of the
  * complete answer, such as only the parts still missing or refused.
  */
-export type AgentAnswerVerdict<Result> =
+export type AgentAnswerVerdict<Result> = Readonly<{
+  /** Task-owned counts for this answer only. Never checkpoint the measurements. */
+  measurements?: Readonly<Record<string, number>>;
+}> & (
   | Readonly<{ accepted: Result }>
-  | Readonly<{ returned: readonly string[]; failure: Result; request?: string }>;
+  | Readonly<{ returned: readonly string[]; failure: Result; request?: string }>
+);
 
 /** The message that returns problems to the Agent, which starts its next round. */
 function agentAnswerReturnMessage(problems: readonly string[], request: string): string {
@@ -286,7 +311,19 @@ export function runAgentConversation<Schema extends z.ZodObject, Result>(
         continue;
       }
       const answer: z.infer<Schema> = prompted.success;
-      const verdict = yield* portStep(() => step.do(`check answer ${round}`, () => gate(answer, previous)));
+      // Only the callback checks an answer. A replay reads the original verdict without logging it again.
+      const verdict = yield* portStep(() => step.do(`check answer ${round}`, () => runPromise(
+        Effect.map(portStep(() => gate(answer, previous)), ({ measurements, ...decision }) => {
+          if (measurements) console.info(JSON.stringify({
+            event: 'agent.answer',
+            ...step.turn(roundName),
+            round,
+            verdict: 'accepted' in decision ? 'accepted' : 'returned',
+            measurements,
+          }));
+          return decision;
+        }),
+      )));
       if ('accepted' in verdict) return verdict.accepted;
       if (returns >= answerReturns) return verdict.failure;
       yield* ensureBudgetFor(round + 1);

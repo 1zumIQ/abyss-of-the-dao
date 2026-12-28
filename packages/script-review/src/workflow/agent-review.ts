@@ -258,6 +258,9 @@ export function scriptReviewAgentAnswerSchema(context: Readonly<{
     scripts: z.array(z.object({
       entryId,
       summary: z.string().min(1).max(context.summaryMax).describe('Brief security conclusion and relevant behavior; do not repeat the overview or comments'),
+      // A missing or unusable declaration, including in a replay, must never cost a correction.
+      inspection: z.enum(['complete', 'partial', 'not_inspected']).optional().catch(undefined)
+        .describe('Report complete only if you inspected the entire script and its data. Otherwise report partial or not_inspected and describe gaps in the summary.'),
     })).length(context.scriptEntryIds.length)
       .refine((scripts) => new Set(scripts.map((script) => script.entryId)).size === scripts.length, {
         message: 'Summarise every analysed script exactly once',

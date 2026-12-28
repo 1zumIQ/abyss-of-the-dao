@@ -927,7 +927,7 @@ Both Agents run on one implementation: the
 [model adapter](../../packages/agent-runtime/src/model.ts) and the settings,
 SDK, workspace and sandbox contracts beside them, each task supplying its own
 preparation, tools, answer schema, settings object and SDK repository. Wiki
-renews its sandbox checkout for the 120-minute maximum at each turn, restoring
+renews its sandbox checkout for 120 minutes to cover earlier pinned waits, restoring
 the pinned SDK if it stopped, and its outbound events use
 `wiki.sandbox_outbound` with `laneId` set to `<runId>-<lane>`.
 
@@ -1055,21 +1055,28 @@ transport the settings choose:
 | Bound | Where it holds | When it is reached |
 | --- | --- | --- |
 | Turn | The [attempt Agent](../../packages/agent-runtime/src/attempt-agent.ts)'s turn hooks: the settings' steps per turn and the last fifth of the prompt's wait | The step must answer with what the turn finished |
-| Group conversation | Every round of one group's conversation, its corrections, its restart and Think's continuations of a lost reply included, draws on twice the settings' steps per turn (`AGENT_CONVERSATION_TURN_BUDGETS`) and on 24 million input and output tokens, opened by `beginGroup`. Steps count every request a step starts, in `beforeStep`, so a request whose reply is lost counts; tokens count what the provider reported for each finished request, cached input included. A turn gets at most the steps that are left, and a step after which a request as large as the attempt's largest so far would not fit must answer; the hooks read the count at every step, so a continuation numbered from its own first step answers too. Before another round, `runAgentConversation` reads the count in a `budget before round <n>` step | No round is sent. The gate's selections stay, the group's other entries fail as `budget_exhausted`, and the lane goes on to its next group under a new budget |
+| Group conversation | Every round of one group's conversation, its corrections, its restart and Think's continuations of a lost reply included, draws on twice the settings' steps per turn (`AGENT_CONVERSATION_TURN_BUDGETS`) and on 16 million input and output tokens, opened by `beginGroup`. Steps count every request a step starts, in `beforeStep`, so a request whose reply is lost counts; tokens count what the provider reported for each finished request, cached input included. A turn gets at most the steps that are left, and a step after which a request as large as the attempt's largest so far would not fit must answer; the hooks read the count at every step, so a continuation numbered from its own first step answers too. Before another round, `runAgentConversation` reads the count in a `budget before round <n>` step | No round is sent. The gate's selections stay, the group's other entries fail as `budget_exhausted`, and the lane goes on to its next group under a new budget |
 | Run fan-out | At most four lanes per run ([allocation](#allocation)) | — |
 | Writing lanes | At most four lanes across all runs write at a time (`WIKI_GENERATION_MAX_WRITING_LANES`) | A lane waits before it prepares its Agent, for a day at most |
 
-The first turn and one restart each get a full turn's steps; corrections draw
-on what those leave. Measured groups of twelve entries took 6 to 19 requests,
-so the default 400 steps per turn leaves a 64-entry group's conversation 800.
-The one completed Production lane on record wrote 38 entries in 12 requests
-and 841,146 tokens, so a 64-entry group at that rate needs about 1.4 million;
-24 million leaves about seventeen times that, where 800 steps of
-200,000-token requests would allow 160 million. A budget record the Agent
-cannot decode counts as spent: its turn gets one step, which must answer, the
-runner sends no further round and the lane reports a `conversation_budget`
-warning. Only a group begun before budgets existed, which has no record,
-keeps only its per-turn budgets.
+New settings tables default to 128 steps and 30 minutes per turn. At those
+defaults, a group shares 256 steps across the first turn, corrections and
+one possible restart. Each turn must answer on its next step after 24 minutes.
+The step limit and the token budget can require an earlier answer.
+The [turn measurements](../../packages/agent-runtime/README.md#agent-turn-measurements)
+link these limits to validation results for the entries still outstanding in that round.
+
+Existing tables keep their stored values and SQL defaults. For new runs the
+settings reader caps previously valid rows at 400 steps and 60 minutes per
+turn. The administration view shows the effective values. A pending command
+or a lane already admitted keeps its pinned steps and timeout, which may
+reach the previous limits of 800 steps and 120 minutes. Each group keeps the
+token budget it opened with, including 24 million for older groups.
+
+A budget record the Agent cannot decode counts as spent. Its turn gets one
+step, which must answer. The runner sends no further round and the lane
+reports a `conversation_budget` warning. A group begun before budgets
+existed has no record and keeps only its per-turn budgets.
 
 Tokens are counted only as providers report them. A request whose reply is
 lost mid-stream or whose turn is aborted reaches no step end, and an

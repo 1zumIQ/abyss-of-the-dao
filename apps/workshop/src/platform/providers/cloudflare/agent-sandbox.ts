@@ -21,7 +21,7 @@ import {
   type AgentSandboxCommandResult,
 } from '@daoyuan/agent-runtime/sandbox';
 import { SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/script-review/domain/agent-settings';
-import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from '@daoyuan/wiki-authoring/agent/settings';
+import { WIKI_AGENT_MAX_PINNED_TIMEOUT_MINUTES } from '@daoyuan/wiki-authoring/agent/settings';
 
 import { workshopEntrypoint } from './observed-entry';
 
@@ -33,7 +33,7 @@ function checkoutPolicy(attemptId: string) {
         telemetry: { event: 'script_review.sandbox_outbound', attemptId },
       }
     : {
-        idleMs: WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES * 60_000,
+        idleMs: WIKI_AGENT_MAX_PINNED_TIMEOUT_MINUTES * 60_000,
         telemetry: { event: 'wiki.sandbox_outbound', laneId: attemptId },
       };
 }

@@ -1,5 +1,6 @@
+import type { ThinkSubmissionInspection } from '@cloudflare/think';
 import * as Effect from 'effect/Effect';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import * as z from 'zod';
 
 import { AttemptAgent, type AttemptAgentDelivery } from '@daoyuan/agent-runtime/attempt-agent';
@@ -92,6 +93,10 @@ class TestAttemptAgent extends AttemptAgent<TestEnv> {
       yield* this.storeTurnSettings(fixed);
       return yield* this.prepareSandbox(sdk, (write) => write('/workspace/task/INPUT.md', '# Input'));
     }));
+  }
+
+  reportSubmission(submission: ThinkSubmissionInspection): void {
+    this.onSubmissionStatus(submission);
   }
 
   async beginConversation(fixed: AgentSettings = settings): Promise<void> {
@@ -305,6 +310,108 @@ function runSteps(agent: TestAttemptAgent, count: number, usage = { inputTokens:
   }
 }
 
+function observeTurns() {
+  const records: unknown[] = [];
+  const spy = vi.spyOn(console, 'info').mockImplementation((line: string) => { records.push(JSON.parse(line)); });
+  onTestFinished(() => spy.mockRestore());
+  return records;
+}
+
+it('preserves lost starts across recovery and isolates the next submission from the first', async () => {
+  const records = observeTurns();
+  const first = attemptAgent();
+  await first.agent.beginConversation();
+  const running = { status: 'running', submissionId: 'first', createdAt: now } as const;
+  first.agent.reportSubmission(running);
+  runSteps(first.agent, 1);
+  first.agent.beforeStep({ stepNumber: 1, messages: stepMessages } as never);
+  const reset = attemptAgent();
+  for (const [key, value] of first.stored) reset.stored.set(key, value);
+  reset.agent.reportSubmission(running);
+  runSteps(reset.agent, 1);
+  reset.agent.reportSubmission({ ...running, status: 'error', error: 'private provider details' });
+  const correction = { ...running, submissionId: 'second' };
+  reset.agent.reportSubmission(correction);
+  runSteps(reset.agent, 1, { inputTokens: 12, outputTokens: 3 });
+  reset.agent.reportSubmission({ ...correction, status: 'completed' });
+  expect(records).toMatchObject([
+    { event: 'agent.turn', submissionId: 'first', status: 'error',
+      usage: { startedSteps: 3, completedSteps: 2, inputTokens: 200, outputTokens: 2 } },
+    { submissionId: 'second', status: 'completed',
+      usage: { startedSteps: 1, completedSteps: 1, inputTokens: 12, outputTokens: 3 } },
+  ]);
+  expect(JSON.stringify(records)).not.toContain('private provider details');
+});
+
+it('keeps charged starts when the provider totals become unreadable during a correction', async () => {
+  const records = observeTurns();
+  const { agent, stored } = attemptAgent();
+  await agent.beginConversation();
+  runSteps(agent, 2);
+  const running = { submissionId: 'correction', status: 'running', createdAt: now } as const;
+  agent.reportSubmission(running);
+  runSteps(agent, 1);
+  stored.set('test:usage', { invalid: true });
+  agent.reportSubmission({ ...running, status: 'completed' });
+  expect(records).toMatchObject([{
+    usage: { startedSteps: 1, completedSteps: null, inputTokens: null, outputTokens: null },
+  }]);
+});
+
+async function startMeasuredTurn(inputTokens: number) {
+  const { agent, submissions, stored } = attemptAgent();
+  mocks.model.mockResolvedValue({ model: {}, providerOptions: {} });
+  await agent.prepare();
+  await agent.beginConversation();
+  runSteps(agent, 1, { inputTokens, outputTokens: 10 });
+  const running = { submissionId: 'forced', status: 'running', createdAt: now } as const;
+  submissions.push(running);
+  agent.reportSubmission(running);
+  await agent.beforeTurn({ tools: {} } as never);
+  return { agent, stored, running };
+}
+
+it.each([
+  ['steps', settings.maxSteps - 1, 0, 0],
+  ['time', 0, 8, 0],
+  ['tokens', 0, 0, 35_000],
+] as const)('counts the %s decision even if the forced request never completes', async (reason, stepNumber, minutes, inputTokens) => {
+  const records = observeTurns();
+  const { agent, running } = await startMeasuredTurn(inputTokens);
+  await clock.advance(minutes * 60_000);
+  expect(agent.beforeStep({ stepNumber, messages: stepMessages } as never)).toEqual(answerNow);
+  agent.reportSubmission({ ...running, status: 'aborted' });
+  expect(records).toMatchObject([{
+    forced: { steps: 0, time: 0, tokens: 0, unreadable: 0, [reason]: 1 },
+    usage: { startedSteps: 1, completedSteps: 0, inputTokens: 0, outputTokens: 0 },
+  }]);
+});
+
+it('still charges and forces the last step when only the diagnostic write fails', async () => {
+  const { agent, stored } = await startMeasuredTurn(0);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  onTestFinished(() => warn.mockRestore());
+  const save = stored.set.bind(stored);
+  vi.spyOn(stored, 'set').mockImplementation((key, value) => {
+    if (key === 'test:turn-usage-v1') throw new Error('private diagnostic failure');
+    return save(key, value);
+  });
+  expect(agent.beforeStep({ stepNumber: settings.maxSteps - 1, messages: stepMessages } as never)).toEqual(answerNow);
+  expect(await agent.readConversationBudget()).toMatchObject({ spentSteps: 2 });
+  expect(warn).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
+    event: 'agent.turn_measurement_failed', attemptId, submissionId: 'forced', reason: 'steps',
+  }));
+});
+
+it('leaves pre-deployment usage unknown when only the terminal status arrives', async () => {
+  const records = observeTurns();
+  const { agent } = attemptAgent();
+  await agent.beginConversation();
+  runSteps(agent, 2);
+  agent.reportSubmission({ status: 'completed', createdAt: now, submissionId: 'legacy' });
+  expect(records).toMatchObject([{ usage: null, forced: null }]);
+});
+
 it('gives a conversation twice the per-turn steps and its task\'s tokens, counted from when it opens and kept across a cleared conversation', async () => {
   const { agent } = attemptAgent();
   await agent.prepare();
@@ -413,6 +520,7 @@ it('ends a restarted conversation once its rounds leave the persisted budget spe
   };
   const outcomes: ('lost' | 'answer')[] = ['lost', 'answer'];
   const step: AgentConversationStep = {
+    turn: (stepName) => ({ executionId: 'test', stepName }),
     do: async (_name, callback) => callback(),
     prompt: async (_name, { output }) => output.parse(await turn(outcomes.shift() ?? 'answer')),
   };

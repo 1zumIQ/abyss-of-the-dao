@@ -270,7 +270,15 @@ export function createScriptReviewAgentStage<Transaction>(
           prompt: scriptReviewAgentPrompt(input.attemptId),
           output: scriptReviewAgentAnswerSchema(answerContext),
           timeoutMinutes: settings.promptTimeoutMinutes,
-          gate: (answer) => runPromise(gateAnswer(input, answer), { signal }),
+          gate: (answer) => runPromise(Effect.map(gateAnswer(input, answer), (verdict) => {
+            const counts = { complete: 0, partial: 0, notInspected: 0, unknown: 0 };
+            for (const { inspection } of answer.scripts) {
+              counts[inspection === 'not_inspected' ? 'notInspected' : inspection ?? 'unknown'] += 1;
+            }
+            // The gate also accepts terminal failures, e.g. a cited view that disappeared.
+            const reviewSucceeded = Number('accepted' in verdict && verdict.accepted.outcome === 'succeeded');
+            return { ...verdict, measurements: { scripts: answer.scripts.length, ...counts, reviewSucceeded } };
+          }), { signal }),
           clearConversation: () => runtime.clearTurn(),
           readBudget: () => runtime.readConversationBudget(),
         })));

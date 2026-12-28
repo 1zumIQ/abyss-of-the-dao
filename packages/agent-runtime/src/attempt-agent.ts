@@ -11,6 +11,7 @@ import {
   type PrepareStepContext,
   type StepConfig,
   type StepContext,
+  type ThinkSubmissionInspection,
   type ToolCallContext,
   type ToolCallDecision,
   type TurnConfig,
@@ -21,6 +22,7 @@ import {
   AGENT_CONVERSATION_TURN_BUDGETS,
   agentBudgetExhaustion,
   agentConversationLimitsSchema,
+  type AgentBudgetExhaustion,
   type AgentConversationBudget,
 } from '@daoyuan/agent-runtime/conversation';
 import { createAgentModel } from '@daoyuan/agent-runtime/model';
@@ -44,7 +46,7 @@ import {
 } from '@daoyuan/agent-runtime/sandbox';
 import { AGENT_SDK_ARCHIVE, AGENT_SDK_INSTRUCTIONS, type AgentSdkManifest } from '@daoyuan/agent-runtime/sdk';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
-import { addAgentModelStep, readAgentModelUsage, type AgentModelUsage } from '@daoyuan/agent-runtime/usage';
+import { addAgentModelStep, agentTurnTotalsSchema, readAgentModelUsage, type AgentModelUsage } from '@daoyuan/agent-runtime/usage';
 import {
   AGENT_TRUSTED_ROOT,
   agentWorkspaceFileMissing,
@@ -77,6 +79,26 @@ const conversationBudgetRecordSchema = agentConversationLimitsSchema.extend({
 });
 
 type ConversationBudgetRecord = z.infer<typeof conversationBudgetRecordSchema>;
+type ForcedAnswerReason = AgentBudgetExhaustion | 'time';
+
+// Only this submission's baseline survives recovery. It never participates in budget enforcement.
+const TURN_USAGE_KEY = 'turn-usage-v1';
+const counter = conversationBudgetRecordSchema.shape.startedSteps;
+const turnUsageSchema = agentTurnTotalsSchema.extend({
+  submissionId: z.string(),
+  startedSteps: counter.nullable(),
+  forced: z.object({ steps: counter, tokens: counter, time: counter, unreadable: counter }),
+});
+
+// Think attaches the prompt's Workflow identity to submission metadata. Never log the schema or prompt.
+const promptIdentitySchema = z.object({
+  workflow: z.object({ id: z.string(), stepName: z.string() }),
+});
+
+/** A missing or reset counter cannot tell us how much this submission spent. */
+function turnDelta(total: number | null, start: number | null): number | null {
+  return total === null || start === null || total < start ? null : total - start;
+}
 
 /** The tokens a usage record counts against a budget: every input token, cached or not, and every output token. */
 function budgetTokens(usage: AgentModelUsage): number {
@@ -170,7 +192,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   protected restoreStoppedCheckout?(settings: AgentSettings): Effect.Effect<void, unknown>;
 
   /** The running turn's step budget and when it must answer, fixed by `beforeTurn`. */
-  private turnBudget: Readonly<{ maxSteps: number; answerDueAt: number }> | undefined;
+  private turnBudget: Readonly<{ maxSteps: number; answerDueAt: number; submissionId?: string }> | undefined;
 
   /** The same runner owns the synchronous Think hooks and the Agent's Promise boundaries. */
   protected readonly effectRunner: EffectRunner = liveRunner;
@@ -404,6 +426,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
         ? 1
         : Math.max(1, Math.min(settings.maxSteps, conversation.modelSteps - conversation.spentSteps));
     this.turnBudget = {
+      submissionId: submission?.submissionId,
       maxSteps,
       answerDueAt: (submission?.createdAt ?? (yield* Clock.currentTimeMillis)) + waitMs * (1 - ANSWER_RESERVE),
     };
@@ -421,6 +444,48 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
       telemetry: { functionId: this.delivery.telemetryId },
     };
   });
+
+  /**
+   * One Workflow prompt is one submission, even when Think starts a continuation
+   * or the object restarts. A correction has a new submission. A terminal event
+   * without its matching baseline cannot speak for earlier model requests.
+   */
+  protected override onSubmissionStatus(submission: ThinkSubmissionInspection): void {
+    const { status, submissionId } = submission;
+    if (status === 'pending') return;
+    const { kv } = this.ctx.storage;
+    const key = this.storageKey(TURN_USAGE_KEY);
+    const baseline = turnUsageSchema.safeParse(kv.get(key)).data;
+    const same = baseline?.submissionId === submissionId;
+    if (status === 'running' && same) return;
+    const record = this.budgetRecord();
+    const startedSteps = record && record !== 'unreadable' ? record.startedSteps : null;
+    const { inputTokens, outputTokens, modelSteps } = readAgentModelUsage(kv.get(this.storageKey(USAGE_KEY)));
+    if (status === 'running') {
+      kv.put(key, {
+        submissionId, startedSteps, inputTokens, outputTokens, modelSteps,
+        forced: { steps: 0, time: 0, tokens: 0, unreadable: 0 },
+      } satisfies z.output<typeof turnUsageSchema>);
+      return;
+    }
+    const prompt = promptIdentitySchema.safeParse(submission.metadata?.__thinkWorkflowPrompt).data?.workflow;
+    console.info(JSON.stringify({
+      event: 'agent.turn',
+      agent: this.delivery.telemetryId,
+      attemptId: this.name,
+      submissionId,
+      executionId: prompt?.id,
+      stepName: prompt?.stepName,
+      status,
+      usage: same ? {
+        startedSteps: turnDelta(startedSteps, baseline.startedSteps),
+        completedSteps: turnDelta(modelSteps, baseline.modelSteps),
+        inputTokens: turnDelta(inputTokens, baseline.inputTokens),
+        outputTokens: turnDelta(outputTokens, baseline.outputTokens),
+      } : null,
+      forced: same ? baseline.forced : null,
+    }));
+  }
 
   /**
    * Counts the request the step starts against its conversation's budget,
@@ -445,23 +510,47 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   private readonly prepareStepBudget = Effect.fn('attempt-agent.prepare-step')({ self: this }, function* (
     step: PrepareStepContext,
   ): Effect.fn.Return<StepConfig | undefined> {
-    const conversation = this.conversationBudget();
-    this.countStartedRequest();
-    // This request is the last the budget holds when one more of its size would not fit after it.
-    const lastRequest = conversation !== null && agentBudgetExhaustion('unreadable' in conversation ? conversation : {
-      ...conversation,
-      spentSteps: conversation.spentSteps + 1,
-      spentTokens: conversation.spentTokens + conversation.requestTokens,
-    }) !== null;
+    // Read and validate the budget once. Charge the start synchronously even if the reply is lost.
+    const record = this.budgetRecord();
+    const conversation = this.conversationBudget(record);
+    if (record && record !== 'unreadable') {
+      this.ctx.storage.kv.put(this.storageKey(CONVERSATION_BUDGET_KEY), { ...record, startedSteps: record.startedSteps + 1 });
+    }
+    // One cause per forced request. The conversation takes priority over the turn when limits coincide.
+    let reason: ForcedAnswerReason | null = conversation === null ? null : agentBudgetExhaustion(
+      'unreadable' in conversation ? conversation : {
+        ...conversation,
+        spentSteps: conversation.spentSteps + 1,
+        spentTokens: conversation.spentTokens + conversation.requestTokens,
+      },
+    );
     const budget = this.turnBudget;
-    if (!lastRequest && (budget === undefined
-      || (step.stepNumber < budget.maxSteps - 1 && (yield* Clock.currentTimeMillis) < budget.answerDueAt))) return undefined;
+    if (reason === null && budget) {
+      if (step.stepNumber >= budget.maxSteps - 1) reason = 'steps';
+      else if ((yield* Clock.currentTimeMillis) >= budget.answerDueAt) reason = 'time';
+    }
+    if (reason === null) return undefined;
+    if (budget?.submissionId) this.countForcedAnswer(budget.submissionId, reason);
     return {
       activeTools: [FINAL_ANSWER_TOOL],
       toolChoice: 'required',
       messages: [...step.messages, { role: 'user', content: this.task.answerNow }],
     };
   });
+
+  private countForcedAnswer(submissionId: string, reason: ForcedAnswerReason): void {
+    try {
+      const { kv } = this.ctx.storage;
+      const key = this.storageKey(TURN_USAGE_KEY);
+      const turn = turnUsageSchema.safeParse(kv.get(key)).data;
+      if (turn?.submissionId !== submissionId) return;
+      turn.forced[reason] += 1;
+      kv.put(key, turn);
+    } catch {
+      // The start is already charged. Losing the diagnostic write must still allow the last request.
+      console.warn(JSON.stringify({ event: 'agent.turn_measurement_failed', attemptId: this.name, submissionId, reason }));
+    }
+  }
 
   /**
    * Counts each model request through the synchronous API, so no other step
@@ -512,8 +601,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
     return record.success ? record.data : 'unreadable';
   }
 
-  private conversationBudget(): AgentConversationBudget | null {
-    const record = this.budgetRecord();
+  private conversationBudget(record = this.budgetRecord()): AgentConversationBudget | null {
     if (record === null) return null;
     if (record === 'unreadable') return { unreadable: true };
     const usage = readAgentModelUsage(this.ctx.storage.kv.get(this.storageKey(USAGE_KEY)));
@@ -524,13 +612,6 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
       spentTokens: Math.max(0, budgetTokens(usage) - record.startTokens),
       requestTokens: usage.peakInputTokens,
     };
-  }
-
-  /** Counts a request a step is about to send, through the synchronous API, so no other step interleaves. */
-  private countStartedRequest(): void {
-    const record = this.budgetRecord();
-    if (record === null || record === 'unreadable') return;
-    this.ctx.storage.kv.put(this.storageKey(CONVERSATION_BUDGET_KEY), { ...record, startedSteps: record.startedSteps + 1 });
   }
 
   /** A model can still emit a call to a tool it was not offered; that call never runs. */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as z from 'zod';
 
 import { scriptReviewScriptFixture } from '@daoyuan/script-review/testing/script-fixtures';
 
@@ -202,6 +203,18 @@ describe('Script Review Agent policy', () => {
     it('strips anything the answer adds', () => {
       // A turn cannot settle, approve or mark anything: unknown keys never leave the schema.
       expect(schema.parse({ ...answer, status: 'completed', approved: true })).toEqual(answer);
+    });
+
+    it('offers an inspection declaration in the final-answer tool and keeps old answers readable', () => {
+      const tool = z.toJSONSchema(schema);
+      expect(tool).toMatchObject({
+        properties: { scripts: { items: { properties: { inspection: { enum: ['complete', 'partial', 'not_inspected'] } } } } },
+      });
+      const parsed = schema.parse({
+        ...answer,
+        scripts: [answer.scripts[0], { ...answer.scripts[1], inspection: 'unrecognized' }],
+      });
+      expect(parsed.scripts.map(({ inspection }) => inspection)).toEqual([undefined, undefined]);
     });
 
     it.each([

@@ -55,15 +55,7 @@ const SCRIPT_REVIEW_AGENT_TASK = Object.freeze({
   answerNow: 'The review\'s step, token or time budget is spent, so no other tool can run. Give your final answer now from '
     + 'the evidence you gathered. In each script\'s summary, say what you could not inspect: unchecked code never '
     + 'establishes a clean review.',
-  /**
-   * The input and output tokens the review conversation may spend, its
-   * corrections and restart included. No Production telemetry records a
-   * review's tokens, so this is set from the turn's shape: a full 80-step turn
-   * whose requests average 100,000 input tokens, cache reads included, comes
-   * to 8 million, and the conversation's 160 steps to 16 million; twice that
-   * leaves room for larger material while bounding a model with a far larger
-   * context window, which the step budget alone would not.
-   */
+  /** One review attempt, including corrections and a restart. Cached input counts too. */
   conversationTokens: 32_000_000,
 });
 

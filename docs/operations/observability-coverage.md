@@ -299,6 +299,8 @@ Workers Logs (Query Builder or `wrangler`):
   dispatch, Workflow, Sandbox and report-read records, or `executionId =
   "script-review-<attemptId>"` for the run; the same identities are
   `daoyuan.action_id`/`daoyuan.execution_id` attributes on its `script_review.*` spans.
+- For Script Review and Wiki Summary, match `agent.turn` and `agent.answer` by
+  `executionId` and `stepName` to compare [usage, forced answers and quality](../../packages/agent-runtime/README.md#agent-turn-measurements).
 - A deleted package's Script Review reports: filter
   `operation = "consume_script_review_report_cleanup" AND workItemId = "<packageRecordId>"`.
 - Queue retries: filter `operation = "consume_asset_gc"` and group by `attempt`.

@@ -12,12 +12,11 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   agentBudgetExhausted,
   agentConversationFailure,
-  agentPromptTimeout,
+  agentConversationStep,
   runAgentConversation,
   type AgentAnswerVerdict,
   type AgentConversationBudget,
   type AgentConversationFailure,
-  type AgentConversationStep,
   type AgentStepPolicy,
   type AgentWorkflowStep,
 } from '@daoyuan/agent-runtime/conversation';
@@ -56,7 +55,7 @@ import type { WikiGenerationTargets } from '../server/generation-source';
 import type { WikiReleaseImagePreparation } from '../server/release-images';
 import { wikiReferenceVersionFor, type WikiReferenceIndex } from './references';
 import type { WikiSdkManifestV1 } from './sdk';
-import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES, wikiAgentSettingsPolicy } from './settings';
+import { WIKI_AGENT_MAX_PINNED_TIMEOUT_MINUTES, wikiAgentSettingsPolicy } from './settings';
 import {
   wikiGenerationSource,
   wikiSourceEntry,
@@ -510,6 +509,7 @@ export function startWikiGeneration(
 
 /** The durable step surface a lane sequences, which also waits between attempts. */
 export type WikiGenerationStep = AgentWorkflowStep & Readonly<{
+  executionId: string;
   sleep(name: string, duration: AgentDuration): Promise<void>;
 }>;
 
@@ -786,11 +786,13 @@ export function runWikiGenerationLane(
       const pending = group.filter(needsAnswer);
       for (const outcome of (yield* completedOutcomes(pending))) byEntry.set(outcome.entryId, outcome);
       const targets = pending.filter(needsAnswer);
-      if (targets.length === 0) return { accepted: inGroupOrder() };
+      if (targets.length === 0) return { accepted: inGroupOrder(), measurements: { targets: 0, passed: 0 } };
 
       const index = yield* portStep(() => runtime.readReferenceIndex(prepared.sdkRevision));
       if (index === null) return yield* Effect.fail(new Error(`The Wiki SDK commit ${prepared.sdkRevision} is no longer available`));
       const check = checkWikiGroupAnswer(answer, targets, prepared.context, index);
+      // Measure the draft against this round's targets, before selection can lose a race to another writer.
+      const measurements = { targets: targets.length, passed: check.accepted.size };
       const document = check.accepted.size > 0 ? (yield* portStep(() => runtime.loadRelease(release))) : null;
       for (const entryId of targets) {
         const accepted = check.accepted.get(entryId);
@@ -834,12 +836,13 @@ export function runWikiGenerationLane(
       }
       const outcomes = inGroupOrder();
       const remaining = outcomes.filter(outstanding).map(({ entryId }) => entryId);
-      if (remaining.length === 0) return { accepted: outcomes };
+      if (remaining.length === 0) return { accepted: outcomes, measurements };
       yield* portStep(() => runtime.narrowGroup(remaining));
       const refusals = new Map(outcomes.filter((outcome) => outcome.status === 'refused')
         .map(({ entryId, problems }) => [entryId, problems]));
       const unanswered = remaining.length - refusals.size;
       return {
+        measurements,
         returned: [
           ...wikiGroupProblemLines(refusals, prepared.context),
           ...(unanswered > 0 ? [`${unanswered} of these entries have no document yet`] : []),
@@ -1054,13 +1057,10 @@ export function runWikiGenerationLane(
           yield* portStep(() => runtime.beginGroup(group));
           return true as const;
         }));
-        const conversationStep: AgentConversationStep = {
-          do: (name, callback) => step.do(`${label}: ${name}`, POLICIES.stage, callback),
-          prompt: (name, { timeoutMinutes, ...prompt }) => step.prompt(`${label}: ${name}`, {
-            ...prompt,
-            timeout: agentPromptTimeout(timeoutMinutes, WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES),
-          }),
-        };
+        const conversationStep = agentConversationStep(
+          step, step.executionId, label, WIKI_AGENT_MAX_PINNED_TIMEOUT_MINUTES,
+          (name, callback) => step.do(name, POLICIES.stage, callback),
+        );
         const outcomes = yield* portStep((signal) => runAgentConversation<typeof wikiGroupAnswerSchema, WikiGenerationEntryOutcome[]>(conversationStep, {
           name: 'write',
           prompt: wikiGroupPrompt(group, ready.context),
