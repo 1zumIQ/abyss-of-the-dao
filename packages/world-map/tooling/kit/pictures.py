@@ -17,6 +17,9 @@ LUMA = np.float32([0.114, 0.587, 0.299])
 
 def read(path: Path) -> np.ndarray:
     """What a file holds, as bytes."""
+    if path.suffix == ".avif":
+        # OpenCV comes without a decoder for these.
+        return np.asarray(Image.open(path).convert("RGB"))[..., ::-1]
     picture = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
     if picture is None:
         raise FileNotFoundError(f"There is no picture {path}")
@@ -29,6 +32,16 @@ def keep(picture: np.ndarray, path: Path) -> None:
         picture = picture[..., [2, 1, 0, 3][: picture.shape[2]]]
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(picture).save(path, "WEBP", lossless=True, quality=100, method=6, exact=True)
+
+
+def keep_smaller(picture: np.ndarray, path: Path, wide: int) -> None:
+    """Writes a painting down only so many pixels wide, for drawings that get far smaller still on the map. That takes
+    a twentieth of the room, and what is lost on the way to the map cannot be seen."""
+    size = wide, round(picture.shape[0] * wide / picture.shape[1])
+    small = cv2.resize(picture[..., :3], size, interpolation=cv2.INTER_AREA)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # With half as many colours as pixels the magenta behind a figure would creep into its edges.
+    Image.fromarray(small[..., ::-1]).save(path, "AVIF", quality=80, subsampling="4:4:4", speed=4)
 
 
 def keep_numbers(picture: np.ndarray, path: Path, quality: int) -> None:

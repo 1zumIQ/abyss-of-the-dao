@@ -2,6 +2,7 @@
 
 /** What the programs in `tooling` have to know of the painting and of the wonders whose art they make. The map itself takes nothing from here. */
 export { BARED, BARED_SIZE, FALL_SCALE, FALLS_ON, GAP, GLIMPSED, GLIMPSED_SIZE } from './art/army';
+export { CHEST_SHEET } from './art/chest';
 export { CITY, CITY_SHEET } from './art/city';
 export { EYES, FILMED, FILMED_SCALE, LANDS, LANDS_SIZE, SCENES, STANDING_SCALE, STANDS_ON, SWELLS } from './art/deer';
 export { DRAGON, EMBERS_SHEET, FIRE_LIGHT, FIRE_REACH, FIRES, GLOW_WIDTH, sheetOf } from './art/dragon';

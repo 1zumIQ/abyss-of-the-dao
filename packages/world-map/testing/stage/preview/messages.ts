@@ -69,6 +69,7 @@ export const descriptions = {
   feather: scene(['A Sinking Feather', 'Xuanming Realm', 'Tap the white feather at the first bend below the palace.'], ['弱水沉羽', '玄冥仙域', '轻点宫阶下第一道河湾中的白羽。']),
   ape: scene(['A Star for the Cub', 'Myriad Beasts', 'Tap the star above the young ape on the red peak.'], ['神猿摘星', '万妖山脉', '轻点赤峰上小猿伸手去摘的星光。']),
   desk: scene(['The Unfinished Map', 'Beyond the Wall', 'Tap the brush on the scroll by the lamplight.'], ['画不完的地图', '界壁之外', '轻点灯下画卷上方的毛笔。']),
+  chest: scene(['The Glutton Chest', 'Fallen Saints', 'Tap the chest under the giant ribs and see who hangs in it.'], ['饕餮匣', '陨圣乱墟', '轻点巨肋下的宝箱，看看是谁一头栽在里面。']),
   market: scene(['The Night Market', 'World Tree', 'Hover over the four lanterns in the hollow, then move away.'], ['树下夜市', '建木', '靠近树洞里的四盏灯，稍作停留后移开。']),
   skiff: scene(['The Sand Skiff', 'Western Desert', 'Approach the boat as it passes the notch below the stupa.'], ['沙海行舟', '西漠佛国', '等小舟驶过白塔下的缺口，再靠近船身。']),
   wedding: scene(['The Wedding Chair', 'Luoyang', 'Tap the red sedan chair as it crosses the bridge.'], ['桥上花轿', '神都洛阳', '等迎亲队伍走上拱桥，轻点红色花轿。']),

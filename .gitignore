@@ -63,6 +63,10 @@ blob-report/
 # Local third-party runtimes
 /third-party/
 
+# Paintings that were not chosen for the world map stay on the machine that asked for them. The army's came before that.
+/packages/world-map/tooling/originals/takes/*
+!/packages/world-map/tooling/originals/takes/army/
+
 # Local agent artifacts
 /.daoyuan/
 /.worktrees/

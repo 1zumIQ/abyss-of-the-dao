@@ -5,7 +5,7 @@ without a break from the whole scroll to a single hall, and a location selector 
 The Wiki's version galleries filter characters with it, by land, sect or secret realm.
 It has no Workshop counterpart, because Workshop characters carry nothing that places them.
 
-[Preview the map locally](#local-preview) or [find all 38 hidden scenes](#hidden-scenes) in the painting.
+[Preview the map locally](#local-preview) or [find all 39 hidden scenes](#hidden-scenes) in the painting.
 
 | Entry | Holds |
 | --- | --- |
@@ -176,9 +176,9 @@ and uses the same graphics devices and local artwork as the map. No app imports 
 
 ## Hidden scenes
 
-Follow any of the **38 scenes** below for directions and timing.
+Follow any of the **39 scenes** below for directions and timing.
 
-The first 22 are [wonders](#wonders). Hover for the clue, then tap to see the action in the last column.
+The first 23 are [wonders](#wonders). Hover for the clue, then tap to see the action in the last column.
 The next 14 are [other encounters](#other-encounters) that play out up close or respond to a moving hand.
 The last two are [hidden details](#hidden-details) in the landscape.
 
@@ -206,6 +206,7 @@ The last two are [hidden details](#hidden-details) in the landscape.
 | [`feather`](#a-feather-in-the-weak-water-玄冥仙域--弱水沉羽) | a white feather on the first bend below the palace of 玄冥仙域 | it turns slowly in the current | it sinks past wrecks, broken halberds and a ruined hall to an immortal's fingertip. His fingers close and the river clears |
 | [`ape`](#a-star-for-the-young-ape-万妖山脉--神猿摘星) | a young ape on the red peak in 万妖山脉 | the star glints above the reaching fingers | a great hand reaches out of the cloud, plucks the star and gives it to the little one |
 | [`desk`](#the-unfinished-map-界壁之外--画不完的地图) | a brush dipping into a map of 玄天界 beyond the south-eastern wall | the ferrule catches the lamplight | the brush stops, draws a hand and steps aside. The hand reaches out of the paper and rolls the map shut |
+| [`chest`](#the-glutton-coffer-of-陨圣乱墟) | a pair of boots in the mouth of a red chest under the third of the giant ribs in 陨圣乱墟 | the boots stop swinging and fingertips drum under the lid | her sister pulls, gives up and slaps a talisman on it. It spits the girl out, and she cannot leave the gold alone |
 | [`market`](#the-market-under-the-tree) | four lamps among the roots west of the falls above 建木 | hold a finger or the pointer over the hollow, then move away | the lamps go out and relight one by one as animals visit the stalls |
 | [`skiff`](#the-skiff-south-of-the-buried-city) | a boat below the white stupa south of the buried city in 西漠佛国 | move close to the boat or touch it | the boatman draws in his paddle and sinks into the sand, hat last |
 | [`wedding`](#the-wedding-outside-luoyang) | the arched bridge outside the south-west wall of 神都洛阳 | tap the red chair as the bearers cross | one corner of the curtain lifts |
@@ -644,6 +645,25 @@ Press the brush. One line runs from the wrist around five fingers. A blue sleeve
 and the fingers take the right roller. A red cord binds the scroll. As the camera draws back the paper
 opens for another stroke. With reduced motion the brush rests above a dry page. The [drawings and replay](tooling/desk/README.md)
 use the same world coordinates for the patch of water on paper and the island in the sea.
+
+### The glutton coffer of 陨圣乱墟
+
+Follow the giant ribs down to the hall with the lit windows. Under the third rib, beside a crooked board that says
+勿开, a pair of boots dangles from the mouth of a red chest. 温小暖 has climbed in after the gold again. Her elder
+sister 温月清 waits next to it with her hands in her sleeves. A pointer makes the boots stop and the fingers drum.
+
+A tap wakes them for half a minute. An arm works its way out with a coin and the tongue takes it back. The sister
+pulls at the boots, gives up, slaps a talisman on the lacquer and walks off without looking back while the coffer
+swells and bursts open behind her. The girl turns a somersault over her head. Then every coin rolls home by itself,
+a thread of gold light shows under the lid, and the round ends where it began.
+
+- [`life/chest.ts`](src/ui/life/chest.ts) is an exposure sheet, as for a drawn film: which of the 329 drawings is seen
+  for how many twenty-fourths of a second. Nothing is blended and nothing is bent. Only the way of the sisters, the
+  somersault and the coins follow the clock of the screen.
+- `ground` lays the [repainted turf](tooling/chest/README.md) under the light and mist of the map. The blades before
+  the paws hide them, because the shader lets that ground show through.
+- The boots go on swinging from the drawing with which the scene ends, and so does the breath of wind in which the
+  sister stands. Pressing again plays the same round.
 
 ## Other encounters
 

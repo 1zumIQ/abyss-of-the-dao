@@ -4,6 +4,7 @@ import { APE_COURSE } from '../life/ape';
 import { ARMY_COURSE } from '../life/army';
 import { BARGAIN_COURSE } from '../life/bargain';
 import { BOTTLE_COURSE } from '../life/bottle';
+import { CHEST_COURSE } from '../life/chest';
 import { CITY_COURSE } from '../life/city';
 import { DEER_COURSE } from '../life/deer';
 import { DESK_COURSE } from '../life/desk';
@@ -27,6 +28,7 @@ import { createArmy } from './army';
 import { createBargain } from './bargain';
 import { createBottle } from './bottle';
 import { createCaravan } from './caravan';
+import { createChest } from './chest';
 import { createCity } from './city';
 import { createCranes } from './cranes';
 import { createDeer } from './deer';
@@ -101,6 +103,7 @@ export function createEncounters() {
     feather: { course: FEATHER_COURSE, still: true, mount: createFeather },
     ape: { course: APE_COURSE, still: true, mount: (palette) => createApe(palette, palette.still) },
     desk: { course: DESK_COURSE, still: true, mount: (palette) => createDesk(palette, palette.still) },
+    chest: { course: CHEST_COURSE, still: true, mount: (palette) => createChest(palette, palette.still) },
   } satisfies Readonly<Record<EncounterId, Encounter>>;
 }
 export type Encounters = ReturnType<typeof createEncounters>;

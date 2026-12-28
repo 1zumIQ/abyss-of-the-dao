@@ -58,6 +58,8 @@ export const ROWS = {
   ghost: [4, 2],
   /** Which surface of a fish a grid carries, in painting order. */
   fin: [1],
+  /** The middle of a coin and half its width in pixels, then how wide its face is turned to us, or 0 for its shadow, how far it has rolled, how it shines and how much of it shows. */
+  coin: [4, 4],
   /** Two sections across a skin, their rectangle on the sheet and their heights and opacities. */
   fold: [4, 4, 4, 4],
   /** A moon's middle and radius in pixels, how much shows, how broken it is, how far it has risen, when the fish takes it and the handles of its arc. */
@@ -348,6 +350,18 @@ const ON_DEMAND = {
     on: 'canvas', blend: 'over', vertices: 'corner', instances: 'fin', textures: ['picture', 'grainMap'],
     numbers: { origin: 2, span: 1, surface: 1, flight: 1, feeding: 1, gulp: 1, mirror: 1, amount: 1, spine: { rows: CARP_JOINTS } },
   },
+  /**
+   * A drawing of the chest or the sisters: its spot on the ground in pixels, how many of them a pixel of the sheet has, its cell with the spot in that, and its number on the sheet.
+   * `turn` is the cosine and the sine by which someone in the air has turned over, `high` how far above the spot that is, `shade` the soft shadow under it, `beside` how far it stands
+   * from the paw of the coffer, all in pixels of the sheet, and `warm` how much of the gold light it catches. `home` holds the grass before the paw.
+   */
+  coffer: {
+    ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home'],
+    numbers: { foot: 2, unit: 1, cell: 4, grid: 2, pose: 1, turn: 2, high: 1, shade: 4, beside: 1, warm: 1, opacity: 1 },
+  },
+  gold: { on: 'canvas', blend: 'over', vertices: 'corner', textures: [], numbers: { area: 4, amount: 1 } },
+  coins: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'coin', textures: [], numbers: {} },
+  turf: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [], numbers: { foot: 2, age: 1, hard: 1, opacity: 1 } },
   market: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'market', textures: ['picture'], numbers: {} },
   wedding: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'wedding', textures: ['picture'], numbers: { origin: 2, opacity: 1 } },
   /** The drawing and its cast shadow on the paving, then the petals shaken loose. */

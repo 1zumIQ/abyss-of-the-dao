@@ -3,6 +3,7 @@ import { APE } from './ape';
 import { ARMY } from './army';
 import { BARGAIN } from './bargain';
 import { BOTTLE } from './bottle';
+import { CHEST } from './chest';
 import { CITY } from './city';
 import { DEER } from './deer';
 import { DESK } from './desk';
@@ -41,7 +42,7 @@ export const TARGETS = {
   alchemy: ALCHEMY, web: WEB, moons: MOONS,
   tenth: TENTH, sunset: SUNSET, fox: FOX, rabbit: RABBIT, shed: SHED,
   falls: FALLS, hundred: HUNDRED, bargain: BARGAIN, bottle: BOTTLE,
-  feather: FEATHER, ape: APE, desk: DESK,
+  feather: FEATHER, ape: APE, desk: DESK, chest: CHEST,
 } as const satisfies Readonly<Record<string, Target>>;
 export type TargetId = keyof typeof TARGETS;
 export const TARGET_IDS = Object.keys(TARGETS) as readonly TargetId[];

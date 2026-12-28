@@ -6,6 +6,7 @@ import { EAVES, RIDER } from './bargain';
 import { BOTTLE, CREASES, PAPER } from './bottle';
 import { BRUSH } from './brush';
 import { CARAVAN } from './caravan';
+import { CASH, COFFER, COINS, CRUMB, GOLD, LACQUER, TURF } from './chest';
 import { BLOCKS, CITY, GRAINS, MASONRY, SAND, STREET, TRAVELLERS } from './city';
 import { CRANES } from './cranes';
 import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
@@ -82,6 +83,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   shed: [FOLD, SHED], spring: [RECTANGLE, SPRING],
   moon: [MOON, MOONLIGHT], moonTrail: [MOON_TRAIL, THREAD], eddy: [RECTANGLE, EDDY], carp: [CARP, SCALES], splash: [SPLASH, SPRAY], beads: [DROPS, SPRAY],
   city: [RECTANGLE, CITY], masonry: [BLOCKS, MASONRY], sand: [GRAINS, SAND], street: [TRAVELLERS, STREET],
+  coffer: [COFFER, LACQUER], gold: [RECTANGLE, GOLD], coins: [COINS, CASH], turf: [TURF, CRUMB],
   market: [MARKET, STALLS], wedding: [WEDDING, ROAD],
   gate: [THROUGH, GATE], poses: [RECTANGLE, POSES], leaves: [LEAVES, LEAF], drifts: [DRIFTS, DRIFT],
   fox: [FOX, CUB], peach: [PETALS, SHEET],

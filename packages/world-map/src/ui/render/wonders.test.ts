@@ -8,7 +8,7 @@ import { TARGET_IDS, type TargetId } from '../art/encounters';
 import type { Picture } from '../art/index';
 import { changedBy, type ChangeId } from '../art/lands';
 import {
-  ALCHEMY_PICTURES, APE_PICTURES, ARMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CITY_PICTURES, DEER_PICTURES, DESK_PICTURES,
+  ALCHEMY_PICTURES, APE_PICTURES, ARMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CHEST_PICTURES, CITY_PICTURES, DEER_PICTURES, DESK_PICTURES,
   DRAGON_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES,
   RABBIT_PICTURE, SHED_PICTURES, SUNSET_PICTURES, TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES,
 } from '../art/pictures';
@@ -34,7 +34,7 @@ const AT: Readonly<Record<TargetId | 'nothing', readonly [...spot: Point, scale:
   alchemy: [139, -1034, 5], web: [4040, -1390, 1], moons: [-462, -690, 5], sunset: [-1632, 3085, 1],
   fox: [3046, 959, 5], rabbit: [74, 3102, 5], shed: [2989, 1335, 6], falls: [-931, -390, 6],
   hundred: [4, 3386, 6], bottle: [5641, -115, 6], feather: [816, 10_783, 6], ape: [1778, 1155, 6],
-  desk: [6470, -3075, 1], nothing: [1900, -900, 1],
+  desk: [6470, -3075, 1], chest: [5658, 163, 5], nothing: [1900, -900, 1],
 };
 
 describe('the wonders', () => {
@@ -90,6 +90,7 @@ describe('the wonders', () => {
       ['the cub under the pine', 'fox', FOX_PICTURES.cub, true],
       ['the skin on the bank', 'shed', SHED_PICTURES.bank, true],
       ['the desk without the hand', 'desk', DESK_PICTURES.table, true],
+      ['the boots that hang out of the chest', 'chest', CHEST_PICTURES.quiet, true],
     ] as const)('load %s and nothing else, only where that lies', (_, id, { key }, still) => {
       const wonders = begin();
       expect(keysOf(...wonders.asleep(over(id).look, untouched))).toEqual([key]);
