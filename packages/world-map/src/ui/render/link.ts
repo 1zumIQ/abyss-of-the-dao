@@ -3,22 +3,31 @@ import { KNOTS, LINK, SENSES } from '../art/link';
 import { overlap } from '../art/ground';
 import { SEA_PICTURE } from '../art/index';
 import { CAPITALS, setLine, THICK } from '../art/thread-type';
-import { BECKONS, clothAway, hemAt, knotsAt, LINK_TIME, paceAt, part, ringsAt, sashes, spokenAt, travelled, type Login } from '../life/link';
-import { mix, smooth } from '../math';
+import {
+  BECKONS, clothAway, flightAt, hemAt, knotsAt, lightAt, LINK_TIME, pullAt, ringsAt, roomAt, sashes, sealAt, settlesAt, spokenAt, STOPS, THREAD, threadAt, weavingAt, type Login,
+} from '../life/link';
+import { smooth } from '../math';
 import { atOnce, type Texture } from './device';
 import type { Encounter, Drawing } from './encounter';
 import { areaOf, type Look } from './look';
 import { gridOf, QUAD, WHOLE } from './meshes';
 import type { Draw } from './recorder';
 
-const { bare, dives, ties, parts, seals, folds, weaves, inks, end } = LINK_TIME;
+const { bare, dives, ties, parts, weaves } = LINK_TIME;
 const TITLE = 'THREAD IN';
 type Ink = readonly [red: number, green: number, blue: number];
 const [INK, CINNABAR, PALE, FAINT]: readonly Ink[] = [[.078, .137, .247], [.78, .235, .165], [.90, .945, .975], [.36, .43, .54]];
 /** Pieces across a sash and along it, fine enough for it to turn over without a kink in its stripes. */
 const [ACROSS, ALONG] = [7, 150];
-/** What the login takes until the title is gone, and what all of it does. */
-const PIPELINES = ['bleach', 'capital', 'cord', 'warp', 'sash', 'cloth', 'knot', 'legend', 'seal', 'woven'] as const;
+/** What the title is drawn with, and then all else. */
+const TITLED = ['bleach', 'capital', 'cord', 'legend'] as const;
+const PIPELINES = [...TITLED, 'warp', 'sash', 'cloth', 'knot', 'seal', 'woven'] as const;
+/** From this second on the login needs all of them. Until then the title stands, and it can stand a little longer. */
+const READY_BY = .4;
+/** Seconds a frame may take on average. A device that is slower goes without the narrow sashes and the far threads of the warp. All that the login has to say stays. */
+const KEEPS_UP = .026;
+/** Half of what the words in the roundel take of the thread. */
+const ROOM = .092;
 
 /** Whether the rift is in sight and near enough to be told from the wall. */
 const isNear = (look: Look) => LINK.reach * 2 * look.view.scale > LINK.meantFrom * .7 && overlap(look.ground, LINK.body);
@@ -28,9 +37,12 @@ const halvesOf = ({ width, height }: Look) => { const short = Math.min(width, he
 
 export function createLink({ mesh, quad, surroundings, show, blank, device }: Parameters<Encounter['mount']>[0], login: Pick<Login, 'legend' | 'stay' | 'beckoning'>): Drawing {
   const whole = mesh({ row: 'corner', data: WHOLE });
-  const silk = mesh({ row: 'corner', data: gridOf(ACROSS, ALONG) }, { row: 'sash', data: sashes() });
+  const silk = [false, true].map((plain) => mesh({ row: 'corner', data: gridOf(ACROSS, ALONG) }, { row: 'sash', data: sashes(plain) }));
+  /** How long a frame has taken of late. */
+  let took = 1 / 60;
   const knots = mesh({ row: 'corner', data: QUAD }, { row: 'knot' });
   const capitals = mesh({ row: 'corner', data: QUAD }, { row: 'capital' });
+  const strand = mesh({ row: 'corner', data: gridOf(1, 40) });
   const { grainMap, scene } = surroundings;
   const textures = { grainMap };
   let sheet: Readonly<{ legend: Legend; texture: Texture; width: number; height: number }> | undefined;
@@ -76,65 +88,72 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
     const { width, height } = look;
     const short = Math.min(width, height);
     const [east, north] = look.on(LINK.rift);
-    const reach = smooth(since / bare);
-    const opens = Math.max(0, since - .8);
+    const { pulled, trembles, zoom, open } = pullAt(since);
     draw({
       pipeline: 'bleach', mesh: whole, textures: { ...textures, scene },
-      numbers: {
-        source: [(east - width / 2) / short, (north - height / 2) / short], reach: [2.6 * reach, .3 + 1.5 * reach, .95 + 3 * reach],
-        zoom: Math.exp(7.6 * Math.max(0, since - .62) ** 1.15), open: opens * opens * 15,
-      },
+      numbers: { source: [(east - width / 2) / short, (north - height / 2) / short], reach: lightAt(since), zoom, open },
     });
-    const pulled = smooth(part(since, .64, dives + .1));
-    const { long } = setLine(TITLE);
-    const high = Math.min(.86, wide * 1.76) / long;
-    if (since < dives + .2) thread(draw, 0, .0036, { trembles: since > dives ? .012 * Math.sin((since - dives) * 60) * Math.exp((dives - since) * 14) : 0 });
-    if (pulled < 1) write(draw, TITLE, [0, THICK * high * (1.3 - pulled), high * (1 + .16 * pulled)], [[...INK, 1], [...CINNABAR, 1]], 1 - pulled);
+    if (pulled === 1) return;
+    const high = Math.min(.86, wide * 1.76) / setLine(TITLE).long;
+    const stands = 1 - pulled;
+    thread(draw, 0, .8 * THREAD, { trembles });
+    write(draw, TITLE, [0, THICK * high * (.3 + stands), high * (1.16 - .16 * stands)], [[...INK, 1], [...CINNABAR, 1]], stands);
     // What stands below the thread goes up into it.
-    if (pulled < 1) say(draw, 'motto', [0, -.054 * (1 - pulled)], INK, { stands: 1 - pulled });
+    say(draw, 'motto', [0, -.054 * stands], INK, { stands });
   }
 
-  /** Between floor and roof of the warp, until the cloth fills the picture. */
-  function dive(draw: Draw, since: number, away: number, rest: number) {
-    const day = 1 - smooth(part(since, .95, 1.75));
-    const gone = travelled(since);
-    draw({ pipeline: 'warp', mesh: whole, numbers: { gone, away, day, pace: paceAt(since) }, textures });
-    draw({ pipeline: 'cloth', mesh: whole, numbers: { away, rest, hem: 0, weft: 0 }, textures });
-    thread(draw, 0, mix(.0017, .0045, smooth(part(since, 2.2, ties))));
-    if (since < ties + .14) draw({ pipeline: 'sash', mesh: silk, numbers: { gone, away, day, left: part(since, 2.38, ties + .12), since }, textures });
+  /** Between floor and roof of the warp, until the reader has come to the cloth. */
+  function dive(draw: Draw, since: number, away: number) {
+    const { gone, pace, day, left } = flightAt(since);
+    const plain = took > KEEPS_UP;
+    draw({ pipeline: 'warp', mesh: whole, numbers: { gone, away, day, pace, fine: Number(!plain) }, textures });
+    return () => {
+      thread(draw, 0, threadAt(since));
+      draw({ pipeline: 'sash', mesh: silk[Number(plain)], numbers: { gone, away, day, left, since }, textures });
+    };
   }
 
-  /** Ring after ring of the roundel on the thread, and then the pass between its two halves. */
-  function pass(draw: Draw, since: number, rest: number) {
-    const { high, trembles } = hemAt(since);
-    const glow = smooth(part(since, folds + .06, weaves));
-    draw({ pipeline: 'cloth', mesh: whole, numbers: { away: rest, rest, hem: high, weft: 0 }, textures });
-    if (since < parts) {
-      const spoken = spokenAt(since);
-      thread(draw, 0, .0045, { gap: .092 * smooth(part(since, ties, ties + .1)) * (1 - smooth(part(since, parts - .1, parts))) });
-      if (spoken) say(draw, SENSES[spoken.sense].id, [0, 0], PALE, { opacity: spoken.shown });
-    } else {
-      const within = high - .012;
-      say(draw, 'bound', [0, .158], FAINT, { within });
-      say(draw, 'destination', [-.012, .042], INK, { within });
-      say(draw, 'tongue', [-.088, -.1], FAINT, { within });
-      say(draw, 'language', [.072, -.1], INK, { within });
-      const struck = part(since, seals - .1, seals);
-      if (struck > 0 && since < folds) draw({ pipeline: 'seal', mesh: quad, numbers: { seal: [.372, -.012, .05 * (1 + .9 * (1 - struck) ** 2), smooth(struck * 1.6)] }, textures });
-      thread(draw, high, .0045, { trembles: -trembles, glow });
-      thread(draw, -high, .0045, { trembles, glow });
-    }
-    const draws = 1 + .05 * (1 - smooth(part(since, ties, parts)));
+  /** Ring after ring of the roundel, tied on the thread round the word for each sense. */
+  function roundel(draw: Draw, since: number) {
+    const spoken = spokenAt(since);
+    thread(draw, 0, THREAD, { gap: ROOM * roomAt(since) });
+    if (spoken) say(draw, SENSES[spoken.sense].id, [0, 0], PALE, { opacity: spoken.shown });
+  }
+
+  /** The pass between the two halves of the thread, with a knot left of every ring. */
+  function pass(draw: Draw, since: number, { high, trembles, glow }: ReturnType<typeof hemAt>) {
+    const within = high - .012;
+    say(draw, 'bound', [0, .158], FAINT, { within });
+    say(draw, 'destination', [-.012, .042], INK, { within });
+    say(draw, 'tongue', [-.088, -.1], FAINT, { within });
+    say(draw, 'language', [.072, -.1], INK, { within });
+    const struck = sealAt(since);
+    if (struck > 0) draw({ pipeline: 'seal', mesh: quad, numbers: { seal: [.372, -.012, .05 * (1 + .9 * (1 - struck) ** 2), smooth(struck * 1.6)] }, textures });
+    thread(draw, high, THREAD, { trembles: -trembles, glow });
+    thread(draw, -high, THREAD, { trembles, glow });
+  }
+
+  /** What is tied just now: the rings of the roundel, and the knots on the lower hem. */
+  function tie(draw: Draw, since: number, hem: number) {
+    const settles = settlesAt(since);
     const rings = ringsAt(since).flatMap(({ tied, loosed, lit }, sense) => {
       const { radius, thick, strands, lobes, swing, dye } = SENSES[sense];
-      return tied > 0 && loosed < 1 ? [0, 0, radius * draws, thick, strands, lobes, swing, Math.PI * (sense % 2), dye, 0, 0, lit, tied, loosed, 0, 0] : [];
+      return tied > 0 && loosed < 1 ? [0, 0, radius * settles, thick, strands, lobes, swing, Math.PI * (sense % 2), dye, 0, 0, lit, tied, loosed, 0, 0] : [];
     });
-    const small = since > parts ? knotsAt(since).flatMap(({ at, tied, radius }, seat) => {
+    const left = knotsAt(since).flatMap(({ at, tied, radius }, seat) => {
       const { sense, strands, lobes, swing } = KNOTS[seat];
-      return tied > 0 && radius > .002 ? [at, -high, radius, radius * .15, strands, lobes, swing, Math.PI / 2, SENSES[sense].dye, 0, 0, 0, tied, 0, 0, 0] : [];
-    }) : [];
-    const stream = Float32Array.from([...rings, ...small]);
+      return tied > 0 && radius > .002 ? [at, -hem, radius, radius * .15, strands, lobes, swing, Math.PI / 2, SENSES[sense].dye, 0, 0, 0, tied, 0, 0, 0] : [];
+    });
+    const stream = Float32Array.from([...rings, ...left]);
     if (stream.length) draw({ pipeline: 'knot', mesh: knots, stream, numbers: {}, textures });
+  }
+
+  /** The world is woven from the white horizon outwards. */
+  function arrival(draw: Draw, since: number, rest: number, now: number) {
+    const { weft, ink, lit, glow } = weavingAt(since);
+    if (weft < 1) draw({ pipeline: 'cloth', mesh: whole, numbers: { away: rest, rest, hem: 0, weft: Math.max(weft, 1e-4) }, textures });
+    draw({ pipeline: 'woven', mesh: whole, textures: { ...textures, scene, sea: show(SEA_PICTURE, now)?.texture ?? blank }, numbers: { weft, ink, lit } });
+    if (glow > 0) thread(draw, 0, .7 * THREAD * glow, { glow });
   }
 
   /** A spark sets out from the seal towards the rift, wherever that is from here. It tells the direction, and burns out before it is there. */
@@ -155,33 +174,27 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
     });
   }
 
-  /** The world is woven from the white horizon outwards. */
-  function arrival(draw: Draw, since: number, rest: number, now: number) {
-    const gone = part(since, weaves, 6.62);
-    const weft = smooth(gone) * .4 + gone * .6;
-    if (weft < 1) draw({ pipeline: 'cloth', mesh: whole, numbers: { away: rest, rest, hem: 0, weft: Math.max(weft, 1e-4) }, textures });
-    draw({
-      pipeline: 'woven', mesh: whole, textures: { ...textures, scene, sea: show(SEA_PICTURE, now)?.texture ?? blank },
-      numbers: { weft, ink: part(since, inks, end), lit: 1 - smooth(part(since, 6.5, 6.86)) },
-    });
-    const fades = 1 - smooth(part(since, weaves, weaves + .3));
-    if (fades > 0) thread(draw, 0, .003 * fades, { glow: fades });
-  }
-
   /** How far the rift has opened for the pointer, and whether it holds the reader. Both come and go within a moment. */
   let [gaze, held] = [0, 0];
-  /** Pipelines the driver makes while the rift is near, one after the other, so that the title is there with the first frame. */
+  /** Pipelines the driver has made while the rift was near, one after the other, so that the title is there with the first frame. */
   let made = 0;
-  const strand = mesh({ row: 'corner', data: gridOf(1, 40) });
+  /** How far the login had come in the last frame. */
+  let played = 0;
 
   return {
-    draws: PIPELINES,
-    needs: ({ look }) => {
-      if (made === PIPELINES.length || !isNear(look)) return undefined;
-      if (device.ready(PIPELINES[made])) made += 1;
-      return made < PIPELINES.length ? { pictures: [], prepare: PIPELINES[made] } : undefined;
+    get draws() { return played < READY_BY ? TITLED : PIPELINES; },
+    needs({ look, awake: { link: since } }) {
+      played = since ?? 0;
+      if (made === PIPELINES.length) return undefined;
+      if (since !== undefined) made = device.ready(...PIPELINES) ? PIPELINES.length : made;
+      else if (isNear(look)) {
+        if (device.ready(PIPELINES[made])) made += 1;
+        else return { pictures: [], prepare: PIPELINES[made] };
+      }
+      return undefined;
     },
     paint(draw, { look, seconds, pointer, awake: { link: since } }) {
+      took += (seconds - took) * .08;
       if (since !== undefined && since > bare && since < weaves) return;
       const nearest = pointer ? Math.hypot(pointer[0] - LINK.rift[0], pointer[1] - LINK.rift[1]) : Infinity;
       const goes = 1 - Math.exp(-seconds * 5);
@@ -190,7 +203,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
       if (!overlap(look.ground, LINK.body)) return;
       draw({
         pipeline: 'hairline', mesh: quad, textures: { ...textures, scene },
-        numbers: { area: areaOf(look, LINK.body), origin: look.on(LINK.rift), amount: 1, gaze: gaze < .002 ? 0 : gaze, held: held < .002 ? 0 : held },
+        numbers: { area: areaOf(look, LINK.body), origin: look.on(LINK.rift), gaze: gaze < .002 ? 0 : gaze, held: held < .002 ? 0 : held },
       });
     },
     over(draw, { look, now, stage, signage, awake: { link: since } }) {
@@ -201,12 +214,22 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
       // On a minimap it waits until the page has given it the screen.
       if (signage.mini) return;
       const halves = halvesOf(look);
+      // The cloth hangs so close that it fills the picture, however tall that is.
       const rest = .5 / (halves[1] * 1.12);
-      const away = clothAway(since, rest);
-      if (since > dives && since < ties + .16) dive(draw, since, away, rest);
-      if (since < dives + .5) entrance(draw, since, look, halves);
-      else if (since >= weaves) arrival(draw, since, rest, now);
-      else if (since >= ties) pass(draw, since, rest);
+      if (since >= weaves) {
+        arrival(draw, since, rest, now);
+        return;
+      }
+      if (since > dives) {
+        const [away, hems] = [clothAway(since, rest), hemAt(since)];
+        const flies = since < STOPS ? dive(draw, since, away) : undefined;
+        draw({ pipeline: 'cloth', mesh: whole, numbers: { away, rest, hem: hems.high, weft: 0 }, textures });
+        if (since < ties) flies?.();
+        else if (since < parts) roundel(draw, since);
+        else pass(draw, since, hems);
+        tie(draw, since, hems.high);
+      }
+      if (since < LINK_TIME.open) entrance(draw, since, look, halves);
     },
   };
 }

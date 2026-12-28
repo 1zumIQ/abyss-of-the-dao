@@ -63,7 +63,7 @@ fn noise(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.
     let line = exp(-q * q) * smoothstep(1., .68, far) * smoothstep(0., .05, far);
     c += vec4f(mix(vec3f(.60, .78, 1.), vec3f(.34, .50, .95), smoothstep(0., .6, far)) * line * threads * (.34 + .42 * run) * its.held, 0.);
   }
-  return c * shown * its.amount;
+  return c * shown;
 }`;
 
 /** A spark that runs out from the seal towards the rift, on the thread it draws behind it, and burns out on the way. */
@@ -183,6 +183,7 @@ fn sheet(x: f32, z: f32, roof: f32) -> vec2f {
   var tone = (thread - .5) * .8 * near;
   var wide = .34;
   for (var i = 0; i < 4; i++) {
+    if (its.fine < .5 && i > 1) { break; }
     let v = x / wide; let f = fract(v); let n = floor(v) + f32(i) * 57. + roof * 131.;
     tone += (mix(own(n), own(n + 1.), f * f * (3. - 2. * f)) - .5) * .8 * smoothstep(.34, .1, pixel / wide);
     wide *= 3.7;
@@ -203,7 +204,7 @@ fn sheet(x: f32, z: f32, roof: f32) -> vec2f {
   var c = body * (1. + tone * mix(.8, .06, its.day)) * mix(1., .55 + .45 * round_, near * (1. - .8 * its.day));
   c += lit * shine * (.5 + .9 * tone) * mix(1., .22 + 1.1 * line, near) * (1. - smoothstep(0., .8, its.day)) * .78;
   // Sparks run along single threads towards the reader.
-  let lane = floor(x / .255); let luck = own(lane + roof * 77.);
+  let lane = floor(x / .255); let luck = own(lane + roof * 77.) + (1. - its.fine);
   let at = fract((z + its.gone * 1.35) / 34. + luck * 9.);
   let run = exp(-at * 30.) * step(luck, .3) * exp(-pow((fract(x / .255) - .5) / max(.05, pixel / .5), 2.)) * smoothstep(.5, .1, pixel);
   c += vec3f(.75, .9, 1.) * run * its.pace * (1. - its.day) * .8;

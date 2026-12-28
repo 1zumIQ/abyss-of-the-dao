@@ -69,6 +69,11 @@ Some scenes are drawn as the map runs. They need no separate picture to fetch or
   1920 by 1008 view at `-1584,105,16`. The [two walks](../src/ui/life/caravan.ts) use the same poses.
   The [shadow](../src/ui/render/shaders/caravan.ts) takes its colour from the sand under each stroke.
 
+- Behind the rift in the north-west wall the login is drawn from [its times](../src/ui/life/link.ts), the
+  [dyes and knots](../src/ui/art/link.ts) and the [strokes of its letters](../src/ui/art/thread-type.ts). The
+  [shaders](../src/ui/render/shaders/link.ts) follow in the order of its acts. `stage.ts` takes `en` for its English words, and
+  with `changed` it shows the wall as a reader sees it who is held there.
+
 The walkers on 黄泉冥河引 have a [sheet drawn with the other maps](map/maps/README.md).
 Across from them, the [boat and the travellers](../src/ui/render/ferry.ts) and
 the [queue and the crossing](../src/ui/life/ferry.ts) use map units east and north of the black point at `-315,-2168`.

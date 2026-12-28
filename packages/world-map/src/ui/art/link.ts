@@ -54,7 +54,6 @@ export const SENSES = [
   { id: 'smell', dye: 3, radius: .1655, thick: .0105, strands: 2, lobes: 11, swing: .1 },
   { id: 'touch', dye: 4, radius: .1175, thick: .0092, strands: 2, lobes: 9, swing: .11 },
 ] as const;
-export type Sense = typeof SENSES[number]['id'];
 /** The knots that are left of them on the hem of the pass, from the west, with touch in the middle. */
 export const KNOTS = [
   { sense: 0, strands: 2, lobes: 5, swing: .34 }, { sense: 2, strands: 2, lobes: 3, swing: .38 }, { sense: 4, strands: 3, lobes: 4, swing: .34 },

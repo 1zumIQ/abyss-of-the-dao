@@ -10,14 +10,16 @@ import { stayAfter, type Stay } from './stay';
 export const LINK_TIME = {
   /** The light has washed the last of the painting away. From here on nobody sees where the camera goes. */
   bare: .62,
-  /** The silk opens along the thread. */
-  dives: .7,
-  /** The cloth at the end of the warp fills the picture, and the first knot is tied. */
+  /** The thread is drawn tight, which takes the title with it, and then the silk opens along it. */
+  pulled: .64, dives: .7, opens: .8, open: 1.2,
+  /** The far ends of the sashes come past, and the cloth behind them fills the picture. */
+  leaves: 2.38,
+  /** The first ring is tied. */
   ties: 2.8,
   /** The thread parts into the two hems of the pass, all five knots are drawn tight and the seal comes down. */
   parts: 4.4, seals: 4.92,
-  /** The pass folds into the horizon, then the sea and the sky are woven, and the land takes its ink. */
-  folds: 5.8, weaves: 6.02, inks: 6.28, names: 6.62,
+  /** The pass folds into the horizon. From there the weft goes in, sea and sky first. The land takes its ink, and at the last the names come up. */
+  folds: 5.8, weaves: 6.02, inks: 6.28, woven: 6.62, names: 6.62,
   end: 7,
 } as const;
 
@@ -73,15 +75,48 @@ const setsOut = (t: number) => { const u = clamp(t); return u ** 3 - u ** 4 / 2 
 /** The dive: slow at first, then faster and faster, and brought up short before the cloth. In heights of the shed, which is where the reader is between floor and roof. */
 const [SLOW, FAST] = [5, 40];
 const [SPEEDS_UP, BRAKES] = [{ from: .85, takes: 1.4 }, { from: 2.2, takes: .72 }] as const;
-export const travelled = (since: number) => {
+const travelled = (since: number) => {
   const slow = SLOW * Math.max(0, since - LINK_TIME.dives);
   const fast = (FAST - SLOW) * SPEEDS_UP.takes * setsOut((since - SPEEDS_UP.from) / SPEEDS_UP.takes);
   return slow + fast - FAST * BRAKES.takes * setsOut((since - BRAKES.from) / BRAKES.takes);
 };
-/** How far it still is to the cloth, which hangs `rest` before the reader once they have come to it. */
-const STOPS = BRAKES.from + BRAKES.takes;
+/** When the reader has come to the cloth, and how far it still is until then. It hangs `rest` before them in the end. */
+export const STOPS = BRAKES.from + BRAKES.takes;
 export const clothAway = (since: number, rest: number) => rest + travelled(STOPS) - travelled(Math.min(since, STOPS));
-export const paceAt = (since: number) => (travelled(since + .01) - travelled(since - .01)) / .02 / FAST;
+
+/** The light behind the title: how far it has come from the rift, and how high and how long it stands along the thread. It covers the title from the first frame on. */
+export function lightAt(since: number) {
+  const comes = smooth(since / LINK_TIME.bare);
+  return [2.6 * comes, .3 + 1.5 * comes, .95 + 3 * comes] as const;
+}
+/** How far the title has been pulled into the thread, how far that still trembles, how much closer the silk has come and how wide it has opened. */
+export function pullAt(since: number) {
+  const plucked = since - LINK_TIME.dives;
+  return {
+    pulled: smooth(part(since, LINK_TIME.pulled, LINK_TIME.opens)),
+    trembles: plucked > 0 ? .012 * Math.sin(plucked * 60) * Math.exp(-plucked * 14) : 0,
+    zoom: Math.exp(7.6 * Math.max(0, since - LINK_TIME.bare) ** 1.15), open: 15 * Math.max(0, since - LINK_TIME.opens) ** 2,
+  };
+}
+/** What the dive goes by: how far it has come and how fast it is, how light it still is, and how far the far ends of the sashes have come. */
+export const flightAt = (since: number) => ({
+  gone: travelled(since), pace: (travelled(since + .01) - travelled(since - .01)) / .02 / FAST,
+  day: 1 - smooth(part(since, .95, 1.75)), left: part(since, LINK_TIME.leaves, STOPS),
+});
+/** The thread, half as broad as it is: a hair while it is the far horizon, and then a cord. */
+export const THREAD = .0045;
+export const threadAt = (since: number) => mix(.0017, THREAD, smooth(part(since, BRAKES.from, LINK_TIME.ties)));
+/** How much of the thread has gone under the cloth in the middle of the roundel, where the words stand. */
+export const roomAt = (since: number) => smooth(part(since, LINK_TIME.ties, LINK_TIME.ties + .1)) * (1 - smooth(part(since, LINK_TIME.parts - .1, LINK_TIME.parts)));
+/** The roundel settles as it grows. */
+export const settlesAt = (since: number) => 1 + .05 * (1 - smooth(part(since, LINK_TIME.ties, LINK_TIME.parts)));
+/** How near the seal has come to the pass, from 0 until it has struck. */
+export const sealAt = (since: number) => (since < LINK_TIME.folds ? part(since, LINK_TIME.seals - .1, LINK_TIME.seals) : 0);
+/** The world as it is woven: how far the weft has gone in, how far the land has taken its ink, how fresh the threads still are, and what is left of the light they come from. */
+export function weavingAt(since: number) {
+  const gone = part(since, LINK_TIME.weaves, LINK_TIME.woven);
+  return { weft: smooth(gone) * .4 + gone * .6, ink: part(since, LINK_TIME.inks, LINK_TIME.end), lit: 1 - smooth(part(since, LINK_TIME.woven - .12, LINK_TIME.woven + .24)), glow: 1 - smooth(part(since, LINK_TIME.weaves, LINK_TIME.weaves + .3)) };
+}
 
 /** When each ring is begun, and how long its thread takes to go round. The next one sets out while the last is still on its way. */
 const [EVERY, GOES_ROUND] = [.28, .44];
@@ -110,23 +145,23 @@ export const knotsAt = (since: number) => KNOTS.map((_, seat) => ({
   radius: mix(.05, .0385, smooth(part(since, LINK_TIME.seals - .05, LINK_TIME.seals + .08))) * (1 - smooth(part(since, LINK_TIME.folds, LINK_TIME.folds + .14))),
 }));
 
-/** How far the two hems of the pass stand from the thread, in shares of the shorter side. They tremble when the seal comes down. */
+/** How far the two hems of the pass stand from the thread, in shares of the shorter side, how they tremble once the seal has struck, and how far they have turned to light. */
 export function hemAt(since: number) {
   const opens = smooth(part(since, LINK_TIME.parts, LINK_TIME.parts + .36));
   const folds = part(since, LINK_TIME.folds, LINK_TIME.weaves - .02);
   const struck = since - LINK_TIME.seals;
   const trembles = struck > 0 ? .006 * Math.sin(struck * 46) * Math.exp(-struck * 7) : 0;
-  return { high: .225 * opens * (1 - folds * folds * (3 - 2 * folds)), trembles };
+  return { high: .225 * opens * (1 - smooth(folds)), trembles, glow: smooth(part(since, LINK_TIME.folds + .06, LINK_TIME.weaves)) };
 }
 
-/** The silk that streams along with the reader: five broad sashes, one of each colour, and a few narrow ones. */
-export function sashes() {
+/** The silk that streams along with the reader: five broad sashes, one of each colour, and a few narrow ones unless they are to be `plain`. */
+export function sashes(plain = false) {
   const rows = [
     // Where it runs, how broad it is, its dye; how it is turned, how far and how often it turns over, its near end; how often, when and how far it sways, and when it turns.
     [-.95, -.5, .78, 0, .3, 1.2, 1.5, 5, 1.7, .4, .34, .2], [1.02, .56, .72, 1, 2.7, 1.25, 1.35, 9, 1.5, 2.1, .32, 1.9],
     [.66, -.74, .74, 2, 1.2, 1.15, 1.6, 13.5, 1.8, 4.4, .3, 3.3], [-1.06, .62, .62, 3, .9, 1.3, 1.4, 19, 1.6, 5.6, .34, 4.6], [-.08, .92, .66, 4, 2.1, 1.1, 1.55, 25, 1.7, 1.2, .3, .8],
   ];
-  for (let index = 0; index < 9; index += 1) {
+  for (let index = 0; index < (plain ? 0 : 9); index += 1) {
     const turn = 6.28 * (index + .8 * chance(index, 4)) / 9;
     const out = .8 + .9 * chance(index, 5);
     rows.push([out * Math.cos(turn) * 1.3, out * Math.sin(turn) * .9, .035 + .04 * chance(index, 6), 5 + index % 2, chance(index, 9) * 6.28, 1.2, 1.4, 6 + 40 * chance(index, 12), 1.2 + .9 * chance(index, 7), 6.28 * chance(index, 8), .3 + .2 * chance(index, 10), 6.28 * chance(index, 11)]);

@@ -435,14 +435,14 @@ const ON_DEMAND = {
   pollen: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], instances: 'pollen', numbers: { origin: 2, since: 1, amount: 1, valleys: { rows: 12 } } },
   drizzle: { ...RAIN, textures: ['grainMap', 'haze', 'picture'] },
   silk: THREAD, dew: { ...THREAD, textures: ['grainMap', 'scene'] },
-  /** The hairline in the wall of heaven: its middle, how much of it shows, how far it opens for a pointer that comes near, and whether it holds the reader. */
-  hairline: { ...LIVING, vertices: 'corner', textures: ['grainMap', 'scene'], numbers: { area: 4, origin: 2, amount: 1, gaze: 1, held: 1 } },
+  /** The hairline in the wall of heaven: its middle, how far it opens for a pointer that comes near, and whether it holds the reader. */
+  hairline: { ...LIVING, vertices: 'corner', textures: ['grainMap', 'scene'], numbers: { area: 4, origin: 2, gaze: 1, held: 1 } },
   /** The way of a spark from the seal, bent over a spot, and how much of it has been flown. */
   guide: { ...LOGIN, textures: [], numbers: { from_: 2, over_: 2, to_: 2, run: 1 } },
   /** The login behind the rift, over all of the map. `source` is where the rift is, and `reach` how far the light has come from there, then how high and how long it stands behind the title. */
   bleach: { ...LOGIN, textures: ['scene', 'grainMap'], numbers: { source: 2, reach: 3, zoom: 1, open: 1 } },
-  /** `gone` is how far the reader has flown and `away` how far it is to the cloth, `day` how light it still is in there, and `pace` how fast it goes. */
-  warp: { ...LOGIN, numbers: { gone: 1, away: 1, day: 1, pace: 1 } },
+  /** `gone` is how far the reader has flown and `away` how far it is to the cloth, `day` how light it still is in there, and `pace` how fast it goes. `fine` is 0 on a device that has no time for the far threads. */
+  warp: { ...LOGIN, numbers: { gone: 1, away: 1, day: 1, pace: 1, fine: 1 } },
   sash: { ...LOGIN, instances: 'sash', numbers: { gone: 1, away: 1, day: 1, left: 1, since: 1 } },
   /** How far it still is to the cloth and how far once the reader has come to it, half the height of the pass, and how far the weft has gone in. */
   cloth: { ...LOGIN, numbers: { away: 1, rest: 1, hem: 1, weft: 1 } },

@@ -38,7 +38,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. The worker decodes the canvas and orders. The page decodes reports, including the ids of started encounters handed back if the worker loses graphics. No call survives the map instance. |
+| Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. The worker decodes the canvas and orders. The page decodes reports, including the ids of started encounters handed back if the worker loses graphics and how the reader stands with the login, which goes to the map that takes over. What the login says comes from the page, as letters or a sheet of them. No call survives the map instance. |
 | Picture requests, cancellations and bitmap replies | Same build | `render/decoding.ts` loads its dedicated decoder by a bundler-generated URL. Each receiver checks its messages with `render/bitmap.ts`. No message survives the session. |
 
 ## Where positions come from
@@ -212,7 +212,7 @@ The last two are [hidden details](#hidden-details) in the landscape.
 | [`gourd`](#caught-at-灵墟宗) | a small round beast and a berry on the grass below the stone bridge of 灵墟宗 | a straw hat and a red cord show behind the reeds | a gourd swallows the beast, shakes twice and lets it go. Then the beast turns the gourd round |
 | [`suns`](#the-pilgrim-of-炎极仙域) | a pilgrim in gold armour on the ledge south of the gate of 炎极仙域, both arms raised | the shadow behind the pilgrim draws a perfect Y | the pilgrim praises whichever sun is touched. After all three, one pair of arms is not enough |
 | [`duel`](#blades-against-gold-at-庚金剑冢) | the great blade that leans against the cliff west of the sword heap | a glint of blue light slides up its edge | the canyon turns to sunset. Gold weapons rain out of rings in the sky, and the buried swords rise to meet them |
-| [`link`](#the-rift-in-the-northwest-wall) | the wall of heaven north-west of 北冥雪原, across the sea | a streak of light slips out of line at a hairline crack | Link Start. The map cannot be closed after that until the crack is found again |
+| [`link`](#the-rift-in-the-northwest-wall) | the wall of heaven north-west of 北冥雪原, across the sea | a streak of light lies out of line, and its edges part for a pointer | the map logs its reader in. It cannot be closed after that until the rift is found again |
 | [`market`](#the-market-under-the-tree) | four lamps among the roots west of the falls above 建木 | hold a finger or the pointer over the hollow, then move away | the lamps go out and relight one by one as animals visit the stalls |
 | [`skiff`](#the-skiff-south-of-the-buried-city) | a boat below the white stupa south of the buried city in 西漠佛国 | move close to the boat or touch it | the boatman draws in his paddle and sinks into the sand, hat last |
 | [`wedding`](#the-wedding-outside-luoyang) | the arched bridge outside the south-west wall of 神都洛阳 | tap the red chair as the bearers cross | one corner of the curtain lifts |
@@ -274,6 +274,7 @@ They mark when the camera sets out, arrives, turns back and returns to the origi
    The [runtime](src/ui/stage/runtime.ts) counts an encounter once its clock advances. Cancelling while the first frame loads leaves the shot available.
 
 Dragging, zooming or visiting another place takes the camera back at once. Folding the map clears the playback history.
+Only [the login](#the-rift-in-the-northwest-wall) moves the camera without a shot, while it covers the map.
 
 **How one is built.** Each has a module of its own name in every part of the map:
 
@@ -705,9 +706,32 @@ line on which their weapons meet tells who is winning.
 
 ### The rift in the northwest wall
 
-Follow the wall of heaven across the sea between 西漠佛国 and 北冥雪原 to where one streak of light is out of line. Tap the
-crack. The login takes seven seconds and ends on the ordinary view of 玄天界, whose close button now carries a seal. The
-only way out is the way in: find the crack a second time.
+Follow the wall of heaven across the sea between 西漠佛国 and 北冥雪原 to where one streak of light is out of line. Close by
+it is a hairline between the strands of the wall, and what shows in it runs against them. Tap it and the map logs its
+reader in. Seven seconds later it shows its ordinary view of 玄天界 again, with a seal on the close button. The only way
+out is the way in: find the rift a second time.
+
+One level thread runs through the whole login. Light washes the painting off the silk behind the title. The thread is drawn
+tight and the silk opens along it. Five brocade sashes stream past between two sheets of warp threads, up to a cloth of
+night-blue silk. There a ring is tied for each of the five senses, in the dye that tradition gives it. The thread parts into
+the hems of a pass to 玄天界, which is sealed and folded away. From the line that is left the world is woven again: sea and
+sky first, then bare land that takes its ink, then the names.
+
+- All of it is worked out as it is drawn, without a picture, a film or a key frame. [`life/link.ts`](src/ui/life/link.ts) has
+  every time by name. [`render/link.ts`](src/ui/render/link.ts) draws one act after the other in lengths of the shorter side,
+  so that a phone shows the same composition. The [letters](src/ui/art/thread-type.ts) are strokes and arcs. What they cannot
+  write the page writes with its own serif on [a sheet](src/ui/stage/legend.ts) as soon as the reader comes near the rift.
+- **The rings stay once they are tied.** If they took turns in one spot, that would flash up to seven times a second. Run
+  `tooling/kit/flashes.py` over a film of the login after every change, in landscape and portrait.
+- [`life/stay.ts`](src/ui/life/stay.ts) says how the reader stands with the login: free, entering, held or leaving. The encounter
+  owns that for as long as the map is open and tells the page every change. The page then shuts every way out: the close button,
+  Escape, the minimap and the button that shows the characters. It leaves the browser's own navigation alone. A try to leave
+  lights the hairline in the seal, sends a spark towards the rift and says where to look.
+- A course that `covers` the map takes no input until it is over, not even the rest of the tap that began it. On a minimap it waits
+  until the page has given it the whole screen. Unseen, the camera goes to the view with which the map opens.
+- While it holds the reader, two streaks of the wall run together in the rift, the wall around it takes a tap as well, and a key can
+  touch it once it is in sight. A first login that cannot begin holds nobody, and neither does a map that has lost its graphics
+  for good. On a still map there is no rift.
 
 ## Other encounters
 
