@@ -396,6 +396,9 @@ catalogs:
     shiki:
       specifier: ^4.6.1
       version: 4.6.1
+    smol-toml:
+      specifier: 1.9.1
+      version: 1.9.1
     swr:
       specifier: ^2.5.1
       version: 2.5.1
@@ -5356,6 +5359,9 @@ importers:
       react:
         specifier: 'catalog:'
         version: 19.3.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -5363,6 +5369,9 @@ importers:
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../content
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.61.1
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.10.0(@testing-library/dom@10.4.1)
@@ -5393,9 +5402,18 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.6(@types/node@24.19.5)
+      smol-toml:
+        specifier: 'catalog:'
+        version: 1.9.1
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
+      tsx:
+        specifier: 'catalog:'
+        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 5.9.3

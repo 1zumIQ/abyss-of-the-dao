@@ -77,9 +77,11 @@ export const OUTLINE = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   // An isle stands in the mist with its foot. The glow round the lamps of a boat belongs to it, and their mirrored light below its hull to the water.
   let a = textureSample(picture, clamped, in.at).a; let boat = in.layer == BOAT;
-  let firm = select(smoothstep(.62, .85, a), smoothstep(.10, .34, a), boat);
+  var firm = select(smoothstep(.62, .85, a), smoothstep(.10, .34, a), boat);
+  // Mist displaced past a soft silhouette can pick up the tips of the pines a second time.
+  if (its.halo > 0.) { firm = smoothstep(.015, .24, textureSampleLevel(picture, clamped, in.at, log2(its.halo)).a); }
   let bare = select(select(1., smoothstep(-.34, -.22, in.high), boat), smoothstep(1., .62, in.over.y), in.layer == ISLE);
-  return vec4f(its.opacity * firm * bare);
+  return vec4f(its.opacity * in.shown * firm * bare);
 }
 `;
 
@@ -91,7 +93,7 @@ export const STILL = `
 ${WRITTEN}
 ${LUMA}
 @fragment fn fragment(in: Between) -> Written {
-  let layer = in.layer; let over = in.over; let opacity = its.opacity;
+  let layer = in.layer; let over = in.over; let opacity = its.opacity * in.shown;
   let size = vec2f(textureDimensions(picture)); let at = (in.sheet.xy + clamp(over, vec2f(0.), vec2f(1.)) * in.sheet.zw) / size;
   // The maps are coarser than the sheet, so the pole of a lamp is looked for in the sheet's own pixels, or water would bend it.
   // The water goes on under a boat: its outline alone holds the ripples off.

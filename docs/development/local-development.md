@@ -21,6 +21,9 @@ Wiki build and the Wiki development server replace the pointers through
 [`lfs.sh`](../../tooling/agent-environment/lfs.sh), from objects any worktree
 of the clone already has where possible. Do not run `git lfs install`: Husky
 owns the hooks, and its `pre-push` uploads new objects.
+The public repository contains the finished world map artwork. Only artists
+rebuilding it need access to the [private originals submodule](../../packages/world-map/tooling/README.md#originals).
+Bootstrap, preview and CI leave that submodule uninitialized.
 [`.gitattributes`](../../.gitattributes) lists the file types, and the
 older binaries that stay ordinary Git files.
 See [cloud development](../operations/cloud-development.md) for platform setup,

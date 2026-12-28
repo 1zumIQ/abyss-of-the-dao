@@ -162,24 +162,28 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
     const { mark, land } = (target as Element).closest<HTMLElement>('[data-mark], [data-land]')?.dataset ?? {};
     return mark ?? land ?? null;
   };
-  /** The mouse points, for as long as it drags nothing; a finger does not. */
-  const follow = ({ clientX, clientY, pointerType, buttons, currentTarget }: PointerEvent) => {
+  /** A hand dragging the map can stir the sand. Only a free pointer points at names. */
+  const follow = ({ clientX, clientY, pointerType, buttons, currentTarget, isPrimary }: PointerEvent) => {
     finger.current = pointerType === 'touch';
-    scene.current?.hover(finger.current || buttons !== 0 ? null : pointOn(currentTarget, clientX, clientY));
+    const held = buttons === 1 && isPrimary;
+    const here = held || (!finger.current && buttons === 0);
+    scene.current?.hover(here ? pointOn(currentTarget, clientX, clientY) : null, held || finger.current);
   };
   const click = (event: MouseEvent) => {
     const id = namedBy(event.target);
     // A key presses the button itself; a pointer presses what the map shows under it.
     if (event.detail === 0 && id !== null) choose(id);
-    else if (event.detail <= 1) scene.current?.press(pointOn(event.currentTarget, event.clientX, event.clientY), finger.current);
+    else if (id === null || event.detail <= 1) scene.current?.press(pointOn(event.currentTarget, event.clientX, event.clientY), finger.current, event.detail);
   };
 
   const state = (id: string) => ({ 'aria-pressed': selected.has(id), 'aria-disabled': !people.has(id) && !selected.has(id) });
   return (
     <>
       <div ref={stage} className="c-world-map__stage" role="group" tabIndex={0} aria-label={t('mapHelp')}
+        onPointerDown={follow}
         onPointerMove={follow}
         onPointerUp={follow}
+        onPointerCancel={() => { scene.current?.hover(null); }}
         onPointerLeave={() => { scene.current?.point(null); }}
         onFocus={({ target }) => { if (target.matches(':focus-visible')) scene.current?.point(namedBy(target)); }}
         onBlur={() => { scene.current?.point(null); }}

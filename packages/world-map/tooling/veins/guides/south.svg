@@ -1,0 +1,18 @@
+<!-- Along which crests the `south` was to be painted, and how the horns of heads were to lie on them that are seen from
+     behind. Drawn by hand over its piece of the map. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 862" width="1480" height="862">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#fdb148" stroke-width="4" opacity=".52">
+      <path d="M87 468 L260 422 Q337 407 412 356 L492 309 L510 275"/>
+      <path d="M629 556 Q668 495 716 438 L777 379 Q794 338 814 285 L786 232"/>
+      <path d="M1105 563 L1024 514 Q1008 433 1049 327 L1004 219 Q972 162 929 145"/>
+      <path d="M1472 300 Q1430 317 1355 260 L1265 290 L1173 224 L1116 209 L1060 159"/>
+    </g>
+    <g stroke="#fff4be" stroke-width="3" opacity=".83">
+      <path d="M468 315 C430 339 404 334 373 356 L255 406 Q355 388 390 370 M468 315 L440 345 Q404 360 378 384 L323 423 L393 393 L433 365 L464 325 Q457 318 468 315"/>
+      <path d="M806 282 C785 317 744 351 740 378 Q729 432 653 471 L731 432 L760 370 M807 286 Q812 337 776 380 Q756 443 693 469 L777 420 Q809 377 809 321 L806 282"/>
+      <path d="M984 188 C1038 226 1003 278 998 301 L1001 396 Q1010 409 1010 323 M984 188 C1045 217 1051 275 1074 292 L1097 347 Q1039 304 1028 272"/>
+      <path d="M1094 194 Q1140 193 1169 239 L1218 255 L1263 236 L1240 266 L1201 261 M1094 194 L1128 222 Q1152 259 1211 275 L1274 254 L1228 297 L1173 276"/>
+    </g>
+  </g>
+</svg>

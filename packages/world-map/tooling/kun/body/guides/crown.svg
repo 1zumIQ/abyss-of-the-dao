@@ -1,0 +1,16 @@
+<!-- The outline over which the `crown` was painted, drawn by hand: the head and the front of the back, from straight above. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1616 858" width="1616" height="858">
+  <defs>
+    <linearGradient id="skin" x2="0" y2="1"><stop stop-color="#15293e"/><stop offset=".26" stop-color="#2a4359"/><stop offset=".5" stop-color="#5d7887"/><stop offset=".7" stop-color="#355168"/><stop offset="1" stop-color="#172838"/></linearGradient>
+    <g id="brow" stroke-linejoin="round" fill="none" stroke-linecap="round">
+      <path d="M115 421 Q198 388 314 355 Q521 307 652 219 Q608 275 539 297 Q430 326 461 371 Q512 400 652 333 T885 262" stroke-width="19" stroke="#91afbd"/>
+      <path d="M206 415 Q341 390 440 342 Q499 321 587 280 M395 414 C464 411 506 387 543 377 S690 293 811 311 Q899 322 878 285 Q853 249 824 289 M190 323 Q366 304 486 237 Q564 205 547 185 Q532 167 520 194" stroke-width="4" stroke="#c4ac7e"/>
+      <path d="M201 325 Q378 200 648 154 Q547 198 492 245 M673 380 Q763 349 831 354 M801 205 Q947 147 1131 208 T1538 301" stroke-width="12" stroke="#264052"/>
+      <path d="M852 392 Q937 369 974 339 Q952 377 925 389 Q1033 322 1100 353 T1363 388 M1048 196 Q1122 241 1197 236 T1439 278" stroke-width="5" stroke="#a89673"/>
+    </g>
+  </defs>
+  <path d="M50 429 C56 199 427 68 779 68 Q1205 80 1560 214 L1560 644 Q1205 778 779 790 C427 790 56 659 50 429Z" fill="url(#skin)"/>
+  <use href="#brow"/>
+  <use href="#brow" transform="translate(0,858) scale(1,-1)"/>
+  <path d="M146 429 Q241 433 442 429 T813 429 T1471 429" fill="none" stroke="#9ebac3" stroke-width="13"/>
+</svg>

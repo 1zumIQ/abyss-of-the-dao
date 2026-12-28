@@ -1,0 +1,33 @@
+<!-- The outline over which the `side` was painted, drawn by hand. The straight edge on the right is the joint of the tail. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1780 730" width="1780" height="730">
+  <defs>
+    <linearGradient id="skin" x2="0.12" y2="1"><stop stop-color="#839db2"/><stop offset=".2" stop-color="#37546c"/><stop offset=".52" stop-color="#182d42"/><stop offset=".76" stop-color="#122130"/><stop offset="1" stop-color="#365368"/></linearGradient>
+    <linearGradient id="pale" x2=".12" y2="1"><stop stop-color="#adac9e"/><stop offset=".31" stop-color="#a4aeb1"/><stop offset=".67" stop-color="#788084"/><stop offset="1" stop-color="#495564"/></linearGradient>
+  </defs>
+  <path fill="url(#skin)" d="M63 387 C78 292 135 226 259 189 Q359 145 506 124 Q677 99 831 125 C1050 153 1143 252 1317 286 Q1473 318 1708 307 L1709 417 Q1478 413 1321 457 C1086 503 954 597 711 620 Q509 646 275 602 C102 577 59 475 63 387Z"/>
+  <path fill="url(#pale)" d="M63 423 Q185 473 340 450 Q456 444 570 381 Q484 512 750 514 Q956 558 1162 497 Q850 626 682 623 Q337 649 163 558 Q69 503 63 423Z"/>
+  <g fill="none" stroke="#283744" stroke-width="7" stroke-linecap="round">
+    <path d="M64 418 Q238 477 420 430 L553 374"/>
+    <path d="M91 455 Q275 577 577 539 Q746 515 829 541"/>
+    <path d="M95 477 Q230 595 565 571 Q794 544 985 543"/>
+    <path d="M124 521 Q310 624 649 600 L861 577"/>
+    <path d="M209 467 Q329 519 504 474 L551 462"/>
+    <path d="M543 352 Q631 287 661 237 M546 405 Q670 335 705 267 M589 423 Q682 403 753 319"/>
+  </g>
+  <g fill="none" stroke="#8faeba" stroke-width="6">
+    <path d="M91 315 Q141 222 311 177 Q380 162 419 160 Q359 203 338 210 Q421 174 546 162"/>
+    <path d="M158 319 Q316 348 457 241 Q433 289 361 322"/>
+    <path d="M402 347 Q539 305 536 222 Q551 254 546 272 Q631 216 622 173"/>
+    <path d="M733 288 Q826 185 1088 260 Q1290 350 1430 351 M725 343 Q866 261 954 308"/>
+  </g>
+  <g fill="none" stroke="#bba16e" stroke-width="3.8">
+    <path d="M94 372 Q186 395 310 351 T532 225 M353 383 Q402 361 475 364 Q559 330 610 257"/>
+    <path d="M258 311 Q379 281 385 231 Q364 216 366 238 Q396 236 450 196"/>
+    <path d="M590 366 Q669 310 687 244 Q711 185 743 206 Q764 233 727 230"/>
+    <path d="M732 416 C875 289 1084 329 1293 374 Q1537 400 1708 349 M971 366 Q1114 325 1258 368"/>
+    <path d="M503 443 Q538 444 560 398"/>
+  </g>
+  <path d="M306 359 Q347 323 387 340 Q344 384 306 359Z" fill="#13171e"/>
+  <ellipse cx="345" cy="351" rx="11.3" ry="8" fill="#f5c077" stroke="#977e52" stroke-width="3"/>
+  <circle cx="343" cy="350" r="4" fill="#161722"/>
+</svg>

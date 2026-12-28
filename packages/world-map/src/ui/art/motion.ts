@@ -1,4 +1,15 @@
 import type { Window } from './ground';
+import type { ChangeId } from './lands';
+import { MARKET_WINDOW } from './market';
+
+/**
+ * How maps tell how far it is to the shore, from 0 to 1: what they say at the shore itself, with less on land, and how many 亿里 out on the water they have come half of the way from there to 1. The first holds for
+ * the blue of a window, turned so that still ground has 0 and water more, the second for the red and the green of `sea.webp`.
+ */
+export const [WINDOW_SHORE, SEA_SHORE] = [{ at: 0.3, halfway: 3 }, { at: 0.12, halfway: 90 }] as const;
+
+/** How many pixels wide each of the three maps of a window is, and the outline of what stands in it. */
+export const [MAP_PIXELS, OUTLINE_PIXELS] = [1024, 2048] as const;
 
 /** Windows whose maps are in `./motion`, by file. */
 export const MOTION: Readonly<Record<string, Window>> = {
@@ -25,6 +36,7 @@ export const MOTION: Readonly<Record<string, Window>> = {
   biyu: [3010, 1345, 112],
   wanyao: [1830, 1040, 132],
   wuse: [2720, -722, 162],
+  market: MARKET_WINDOW,
   penglai: [5600, -28, 122],
   guanghan: [0, 3042, 138],
   jingyue: [5, 2832, 104],
@@ -103,4 +115,13 @@ export const MOTION: Readonly<Record<string, Window>> = {
   'wide-s01': [-1420, -4020, 850],
   'wide-s11': [0, -4020, 850],
   'wide-s21': [1420, -4020, 850],
+};
+
+/**
+ * Replacement motion maps, in `./changed/<id>/motion`: both over the coast that the deer has broken, with one more over each of its trees, and both over the glacier from which the ice has fallen. The trees
+ * stand before open water, so they have an outline in `./changed/deer/fronts` as well.
+ */
+export const CHANGED_MOTION: Readonly<Record<ChangeId, Readonly<Record<string, Window>>>> = {
+  deer: { 'wide-e10': MOTION['wide-e10'], 'wide-e20': MOTION['wide-e20'], 'deer-west': [4640, 2385, 450], 'deer-east': [5320, 2290, 470] },
+  army: { 'ground-g3': MOTION['ground-g3'], 'ground-g4': MOTION['ground-g4'] },
 };

@@ -1,0 +1,36 @@
+<!-- The outline over which the `whole` Kun was painted, drawn by hand. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 20 1560 960" width="1560" height="960">
+  <defs>
+    <linearGradient id="back" x2=".3" y2="1"><stop stop-color="#a1b5c4"/><stop offset=".15" stop-color="#517185"/><stop offset=".55" stop-color="#24394d"/><stop offset=".85" stop-color="#152332"/><stop offset="1" stop-color="#324657"/></linearGradient>
+    <linearGradient id="fin" x1=".14" x2=".9" y2=".7"><stop stop-color="#1b2935"/><stop offset=".47" stop-color="#345469"/><stop offset="1" stop-color="#86a4b6"/></linearGradient>
+    <linearGradient id="edge" x1=".1" x2=".84" y2=".6"><stop stop-color="#c8c4ae"/><stop offset=".54" stop-color="#678496"/><stop offset="1" stop-color="#294058"/></linearGradient>
+    <linearGradient id="fan" x1=".04" x2=".4" y2=".9"><stop stop-color="#9eb5c3"/><stop offset=".28" stop-color="#597b91"/><stop offset=".79" stop-color="#304b65"/><stop offset="1" stop-color="#203445"/></linearGradient>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round" stroke="#182835" stroke-width="4">
+    <path fill="url(#fan)" d="M413 324 Q405 245 469 208 C531 176 636 188 705 95 C679 146 676 184 625 204 Q686 190 716 165 Q695 218 618 234 Q586 253 575 288Z"/>
+    <path fill="url(#fan)" d="M1106 449 C1171 415 1206 379 1178 327 C1149 269 1097 264 1073 217 Q1104 242 1137 236 C1066 208 1070 146 996 116 C1131 109 1219 186 1251 278 C1301 179 1419 192 1535 118 C1506 178 1465 213 1416 237 L1463 224 C1394 312 1306 280 1278 365 C1261 429 1213 488 1164 511Z"/>
+    <path fill="url(#back)" d="M256 466 C257 390 332 309 478 262 Q529 243 574 224 Q716 171 876 268 C996 340 1003 462 1157 418 Q1218 397 1205 325 L1251 347 C1257 453 1165 550 1023 530 C948 520 911 481 818 529 C702 605 565 657 398 620 Q296 609 261 547 Q245 534 256 466Z"/>
+    <path fill="url(#edge)" d="M255 501 C296 556 385 569 454 559 Q554 547 594 487 Q565 553 465 592 Q540 581 604 526 C579 577 529 600 450 608 Q527 614 628 559 Q524 652 363 614 C276 590 241 549 255 501Z"/>
+    <path fill="url(#fan)" d="M643 234 C750 201 759 134 914 149 C873 165 843 178 821 212 Q866 180 952 194 Q911 207 877 241 Q916 226 988 258 Q951 250 916 298 C857 284 839 238 723 244Z"/>
+    <path fill="url(#fin)" d="M591 484 C566 562 595 655 690 701 Q790 750 806 784 L791 751 C829 803 879 801 930 855 Q912 797 852 737 L913 778 C879 727 854 698 781 650 Q828 662 866 704 C813 616 735 620 703 512 Q675 459 620 466Z"/>
+    <g fill="none" stroke="#92adba" stroke-width="5">
+      <path d="M296 382 Q359 293 555 247 C433 289 452 341 350 356 Q441 344 479 314 C543 272 552 298 617 245"/>
+      <path d="M291 419 C329 412 341 380 404 386 Q473 374 504 337 Q502 385 451 405 L502 385"/>
+      <path d="M580 320 Q609 288 680 280 Q644 304 620 362 T540 438 Q590 430 638 383"/>
+      <path d="M692 296 C777 251 855 322 919 388 Q803 309 765 345 T651 409"/>
+      <path d="M618 492 C604 606 686 658 793 741 M642 484 Q642 567 727 639 T843 749 M667 494 Q674 554 752 623"/>
+      <path d="M1066 139 C1181 189 1205 266 1213 317 M1140 175 Q1211 224 1231 318 M1263 321 Q1303 245 1438 201 M1285 318 Q1321 266 1411 242 M1048 470 Q1177 487 1220 383"/>
+    </g>
+    <g fill="none" stroke="#b29b71" stroke-width="3">
+      <path d="M293 459 Q376 450 460 414 T551 336 Q546 386 480 427 M507 443 Q580 400 579 350"/>
+      <path d="M439 475 Q488 451 521 457 T594 421 Q623 391 638 401 Q654 415 630 430 Q608 433 623 420"/>
+      <path d="M863 374 C961 400 997 520 1146 465 M832 322 Q983 409 1012 438"/>
+    </g>
+    <path d="M437 451 Q459 423 493 430 Q463 472 437 451Z" fill="#101621"/>
+    <ellipse cx="462" cy="445" rx="8.7" ry="6" fill="#ffd887" stroke="#c7985c" stroke-width="3"/>
+    <path fill="none" d="M254 498 C310 574 478 593 566 517 M505 485 C617 437 679 274 733 291 M736 322 Q706 427 576 487 M759 340 Q771 382 689 441"/>
+    <g fill="none" stroke="#acc4c8" stroke-width="2.6">
+      <path d="M280 541 C317 649 495 673 509 776 T594 867 M269 537 C304 636 431 662 442 747 M616 577 Q635 717 817 812 T1025 900 M1167 473 Q1343 462 1397 335 T1544 244 M473 210 Q537 194 661 136"/>
+    </g>
+  </g>
+</svg>

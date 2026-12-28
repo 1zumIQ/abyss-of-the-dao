@@ -1,0 +1,43 @@
+# What the eye has to say about the drawings, because no program finds it. "1-4 0.88, 5 0.92" says one thing about the first four
+# drawings of a sheet and another about the fifth.
+
+# How many times too large a drawing was painted.
+[size]
+# The coffer, against the one in `stuck`.
+reach = "1-4 0.88, 5-6 0.92, 7-8 0.94"
+lift = "1-14 0.88, 15 0.92"
+lean = "1-7 0.92, 8-14 0.94"
+# The elder sister. From here on she measures 3.08 map units to the top of her knot in every drawing, as she does where she pulls
+# at the boots.
+idle = "1-15 1.058"
+sigh = "1-15 1.065"
+stroll = "1-12 1.03"
+turn-away = "1-15 0.99"
+depart = "1-12 0.985"
+gust = "1-12 0.985"
+blown = "1-15 0.985"
+turn-back = "1-3 0.985, 4-6 0.995, 7-10 1.005, 11 1.03, 12 1.04, 13-15 1.065"
+return = "1-12 1.065"
+# The younger one. Standing she would measure 2.45 without her ponytail, 142 to the 169 centimetres of her sister. The drawings in
+# `build.toml` have sizes of their own.
+tumble = "1-12 1.357"
+dizzy = "1-16 1.527"
+notice = "1-12 1.527"
+
+# Which drawings show the younger sister sitting on one spot, which in the air and which on the run. In all others, and for
+# the elder one always, the spot lies under the head.
+[seated]
+tumble = "10-12"
+dizzy = "1-16"
+notice = "1-12"
+
+[flying]
+tumble = "1-9"
+
+[running]
+dash = "2-12"
+
+# How far to the right of all that the spot really lies, in map units as they were painted.
+[aside]
+notice = "13 0.85, 14 0.65, 15 0.78"
+dash = "1 0.78, 2-12 0.64"

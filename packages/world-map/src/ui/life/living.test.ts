@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LAYERS } from './atmosphere';
+import { ghostsOf } from './ghosts';
 import { flownBy, lengthOf, milesOf, presence, processionOf, reachOf, samplesOf, surgeAt, turnsAt, type Flight, type Path, type Procession, type Way } from './living';
 
 const RING: Path = { form: 'ellipse', at: [10, 20], radius: 8, squash: 0.5 };
@@ -110,6 +111,38 @@ describe('processionOf', () => {
     expect(Math.min(...heights([...first, ...last]))).toBeGreaterThan(8 * 0.7);
     expect(Math.max(...heights([...first, ...last]))).toBeLessThan(16);
     for (const { seed, height } of last) for (const earlier of first.filter((other) => other.seed === seed)) expect(height).toBeGreaterThan(earlier.height);
+  });
+});
+
+describe('the ghost with the red scarf', () => {
+  // On a straight bank the walkers travel west and a step to the north is a step out of the way.
+  const walk = ghostsOf({ way: [[60, 0], [0, 0]], height: 7 });
+  const line = (time: number) => {
+    const all = walk(time);
+    return { scarf: all.at(-1)!, others: all.slice(0, -1) };
+  };
+
+  it('runs from the front to the back and falls into step there', () => {
+    const before = line(3);
+    const joined = line(9);
+    const later = line(9.5);
+    expect(before.scarf.at[0]).toBeLessThan(Math.min(...before.others.map(({ at }) => at[0])));
+    const gap = ({ scarf, others }: typeof joined) => scarf.at[0] - Math.max(...others.map(({ at }) => at[0]));
+    expect(gap(joined)).toBeGreaterThan(0);
+    expect(later.scarf.at[0]).toBeLessThan(joined.scarf.at[0]);
+    expect(gap(later)).toBeCloseTo(gap(joined));
+  });
+
+  it('has each walker step aside in turn as the scarf passes, then close up again', () => {
+    const passed = new Set<number>();
+    for (let frame = 0; frame <= 60; frame++) {
+      const { scarf, others } = line(4.5 + frame / 20);
+      for (const [index, { at: [x, y] }] of others.entries()) {
+        if (Math.abs(scarf.at[0] - x) < .5 && y > 1 && scarf.at[1] < -1) passed.add(index);
+      }
+    }
+    expect([...passed]).toEqual([0, 1, 2, 3, 4]);
+    expect(walk(9).every(({ at }) => Math.abs(at[1]) < .5)).toBe(true);
   });
 });
 

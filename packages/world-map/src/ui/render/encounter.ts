@@ -1,0 +1,52 @@
+import type { Point } from '@daoyuan/world-map/atlas';
+import type { Land } from '../art/ground';
+import type { Picture } from '../art/index';
+import type { Changed } from '../art/lands';
+import type { Course } from '../life/course';
+import type { Drag, Hand, Press, Touch } from '../life/interaction';
+import type { Cutouts, Laid } from './cutouts';
+import type { Device } from './device';
+import type { Frame, Look } from './look';
+import type { Needs, Palette } from './painter';
+import type { Pipeline } from './pipelines';
+import type { Draw } from './recorder';
+
+/** An encounter lives as long as the map. Only its drawing is made anew on a new graphics device. */
+export type Encounter = Readonly<{
+  mount(palette: Palette & Readonly<{ device: Device; cutouts: Cutouts; still: boolean }>): Drawing;
+  /** Leave a resting picture on a map without motion. */
+  still?: boolean;
+  course?: Course;
+  /** Whether it listens for more taps, so that a double click on it does not zoom. */
+  taps?: boolean;
+  /** Refine a hit inside the outline. A negative part leaves the press to the place below. */
+  part?(spot: Point, scale: number, room: number, since?: number): number;
+  /** A press normally plays the course. Return false while waiting for more input. */
+  press?(event: Press): boolean;
+  /** The reader took the camera or pressed elsewhere. */
+  interrupt?(): void;
+  /** Keep the last touch lit while waiting for another. */
+  lit?(now: number): boolean;
+}>;
+
+/** The device-bound part of an encounter, including input that depends on its last drawing. */
+export type Drawing = Readonly<{
+  asleep?(look: Look, changed: Changed): readonly Picture[];
+  needs?(frame: Frame, stays: boolean): Needs | undefined;
+  draws?: readonly Pipeline[];
+  filmed?: boolean;
+  /** Whether the pictured target is currently open to a press. */
+  open?: boolean;
+  lies?(frame: Frame): Readonly<{ land: Land; share: number }> | undefined;
+  lay?(frame: Frame): Laid | undefined;
+  ground?(draw: Draw, frame: Frame): void;
+  paint?(draw: Draw, frame: Frame, laid: readonly Laid[], rush: number): void;
+  over?(draw: Draw, frame: Frame): void;
+  /** Without a tap a figure covers the ground beneath it but offers nothing. */
+  under?(spot: Point, room: number): Readonly<{ tap?(clock: number): void }> | undefined;
+  approach?(spot: Point, clock: number): boolean;
+  /** A stroke can start the same action as a tap. */
+  brush?(hand: Hand): Touch | void;
+  lift?(): void;
+  drag?(drag: Drag): void;
+}>;

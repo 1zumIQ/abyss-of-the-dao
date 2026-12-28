@@ -28,6 +28,13 @@ ${packingOf(way)}
 }
 `;
 
+/** Every channel must end on a whole block at every mip, including non-power-of-two sheets. */
+export function channelLevels(width: number) {
+  let count = 1;
+  for (let pixels = width / 2; pixels >= BLOCK && pixels % BLOCK === 0; pixels /= 2) count++;
+  return count;
+}
+
 /** Packs pictures on the graphics card itself, into a quarter of their memory at most, from which it also reads them faster. */
 export function createPacking(gpu: GPUDevice, whenMade: WhenMade) {
   const table = gpu.features.has('texture-compression-bc') ? DESKTOP : MOBILE;
@@ -43,8 +50,7 @@ export function createPacking(gpu: GPUDevice, whenMade: WhenMade) {
     *pack(plain: GPUTexture, keeping: keyof typeof table): Generator<undefined, GPUTexture, undefined> {
       const [{ width, height }, { format, bytes, channels }, pipeline] = [plain, table[keeping], pipelines.get(keeping)];
       if (!pipeline) throw new Error('The map took a picture before it could pack one');
-      // Channels that stand side by side have to be whole blocks wide.
-      const mipLevelCount = channels > 1 ? Math.floor(Math.log2(width / BLOCK)) + 1 : plain.mipLevelCount;
+      const mipLevelCount = channels > 1 ? channelLevels(width) : plain.mipLevelCount;
       let size = 0;
       const levels = Array.from({ length: mipLevelCount }, (_, mipLevel) => {
         const [own, up] = [width, height].map((side) => Math.ceil(Math.max(side >> mipLevel, 1) / BLOCK));

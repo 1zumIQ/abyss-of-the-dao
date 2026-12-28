@@ -1,10 +1,11 @@
+import type { Layout } from './contract';
 import type { Box, Size } from './labels';
 
 /** What React lays over the stage and never moves, as boxes on it: the tools, and the inscription that tells a location. */
-export type Overlays = Readonly<{ mini: boolean; tools: readonly Box[]; tale: Box | null }>;
+export type Overlays = Readonly<Layout['overlays']>;
 
 /** How the stage goes to another size: from which, since when on the clock that all threads share, for how long, and how far it is by then at even steps of that time. */
-export type Course = Readonly<{ from: Size; begun: number; milliseconds: number; shares: readonly number[] }>;
+export type Resize = NonNullable<Layout['course']>;
 
 /** Measures what lies beside the stage in the element that holds both, marked `data-overlay`. */
 export function overlaysOf(stage: HTMLElement): Overlays {
@@ -40,13 +41,13 @@ const resizes = ({ transitionProperty }: CSSTransition) => transitionProperty ==
 export const isGrowing = (element: Element) => transitionsOf(element).some(resizes);
 
 /** Reads the layout that an element will have at the end of its transitions, and how it goes there from the size it has. */
-export function atRest<T>(element: HTMLElement, read: () => T): Readonly<{ found: T; course: Course | null }> {
+export function atRest<T>(element: HTMLElement, read: () => T): Readonly<{ found: T; course: Resize | null }> {
   const from = sizeOf(element);
   const transitions = transitionsOf(element);
   const times = transitions.map(({ currentTime }) => currentTime);
   const endOf = (transition: CSSTransition) => Number(transition.effect?.getComputedTiming().endTime);
   const growing = transitions.findIndex(resizes);
-  let course: Course | null = null;
+  let course: Resize | null = null;
   if (growing >= 0) {
     const transition = transitions[growing];
     const milliseconds = endOf(transition);

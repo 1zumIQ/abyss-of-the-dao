@@ -1,15 +1,14 @@
-import type { Window } from '../art/ground';
-import { FINEST_LEVEL, scaleOf } from '../art/index';
+import { FINEST_LEVEL, scaleOf } from '../art/scroll';
 import { eased, PAINTED, poseOf, wakeOf, type Piece, type Pose, type Sheet } from '../life/movement';
 import { LAYER, MANNER } from './contract';
 import type { Device, Texture } from './device';
-import { windowOf, type Frame, type Look } from './look';
+import type { Frame, Look } from './look';
 import { gridOf, joined } from './meshes';
 import { lengthOf, type Numbers } from './pipelines';
 import type { Area, Draw } from './recorder';
 
 /** The maps of the window a sheet was cut out of, and how far they have come in. */
-type Home = Readonly<{ texture: Texture; at: Window; opacity: number }>;
+type Home = Readonly<{ texture: Texture }> & Pick<Numbers<'window'>, 'area' | 'opacity'>;
 type State = Readonly<{
   sheet: Sheet;
   texture: Texture;
@@ -19,9 +18,13 @@ type State = Readonly<{
   settled: number;
   /** Seconds since the sheet came in. */
   age: number;
+  /** Pixels of feathered edge to keep the rolling mist from carrying a second image of the piece. */
+  fringe?: number;
 }>;
 /** A picture on a sheet, and what it is to the maps. With `ground` it is the ground behind its piece. */
 type Part = Readonly<{ piece: Piece; ground?: Piece['ground']; layer: number }>;
+/** A scene can pose several pieces together, including wisps that disperse. */
+type Placement = Pose & Readonly<{ shown?: number }>;
 /** A sheet row by row: what lies behind the pieces, the wakes of the boats, then the pieces themselves. It is kept, and its lists are filled anew for every frame. */
 type Table = Readonly<{
   behind: readonly Part[];
@@ -37,18 +40,18 @@ type Table = Readonly<{
 /** What of a sheet moves only with the view: where the ground behind its pieces is, and its wheels with their rings. */
 type Still = Readonly<{ look: Look; behind: readonly Area[]; wheels: readonly Readonly<{ wheel: NonNullable<Sheet['wheels']>[number]; stream: Float32Array; area: Area }>[] }>;
 /** What lies on one sheet, laid out for a moment. */
-type Laid = State & Pick<Table, 'both' | 'grounds' | 'pieces' | 'solid'> & Pick<Still, 'wheels'> & Readonly<{
+export type Laid = State & Pick<Table, 'both' | 'grounds' | 'pieces' | 'solid'> & Pick<Still, 'wheels'> & Readonly<{
   /** Where all of it is on the canvas, with some room around it. */
   within: readonly Area[];
 }>;
 
 export type Cutouts = Readonly<{
   /** Works out where everything on a sheet is at a moment. */
-  lay(state: State, frame: Frame): Laid;
+  lay(state: State, frame: Pick<Frame, 'look' | 'clock'>, place?: (piece: Piece) => Placement): Laid;
   /** Paints them over the tiles. */
-  paint(draw: Draw, laid: readonly Laid[], frame: Frame): void;
+  paint(draw: Draw, laid: readonly Laid[], frame: Pick<Frame, 'clock'>): void;
   /** Writes into the maps that the paint of a piece holds still, wherever it is now, and takes its lamps and leaves along. */
-  hold(draw: Draw, laid: readonly Laid[], frame: Frame): void;
+  hold(draw: Draw, laid: readonly Laid[]): void;
   /** Draws the outlines of what is solid, wherever it is now. */
   stand(draw: Draw, laid: readonly Laid[]): void;
 }>;
@@ -99,7 +102,7 @@ function put(list: Float32Array, at: number, a: number, b: number, c: number, d:
 }
 
 /** Writes the row of a part in a pose, and says where on the canvas that is. */
-function layPart(list: Float32Array, at: number, { scale, on }: Look, { piece, ground, layer }: Part, { move, tilt, root, tip, wave, phase, swell, wide }: Pose): Area {
+function layPart(list: Float32Array, at: number, { scale, on }: Look, { piece, ground, layer }: Part, { move, tilt, root, tip, wave, phase, swell, wide, shown = 1 }: Placement): Area {
   const { kind, sheet, hinge, end, flat = 1 } = piece;
   const size = scale / SHEET_SCALE;
   const smaller = ground ? ground[2] : 1;
@@ -110,7 +113,7 @@ function layPart(list: Float32Array, at: number, { scale, on }: Look, { piece, g
   put(list, at + HELD, held[0], held[1], (end[0] - hinge[0]) * scale, (end[1] - hinge[1]) * scale);
   put(list, at + MOVED, move[0] * scale, move[1] * scale, tilt, flat);
   put(list, at + BENT, root, tip, wave, phase);
-  put(list, at + MEANS, hinge[0], hinge[1], layer, 1);
+  put(list, at + MEANS, hinge[0], hinge[1], layer, shown);
   put(list, at + GIVES, mannerOf(piece), wide, swell * scale, kind === 'ghost' ? WAVES.spirit : WAVES.cloth);
   return areaOf(list, at);
 }
@@ -207,7 +210,7 @@ export function createCutouts(device: Device, { grainMap, blank }: Readonly<{ gr
   }
 
   return {
-    lay(state, { look, clock }) {
+    lay(state, { look, clock }, place) {
       const { sheet, age, settled } = state;
       const { table: { boats, parts, both, grounds, pieces, solid }, still: { behind, wheels } } = keptOf(sheet, look);
       const within = [...behind];
@@ -215,7 +218,7 @@ export function createCutouts(device: Device, { grainMap, blank }: Readonly<{ gr
       let stands = 0;
       for (const part of parts) {
         const at = within.length * PIECE_LENGTH;
-        within.push(layPart(both, at, look, part, eased(poseOf(part.piece, clock, age), settled)));
+        within.push(layPart(both, at, look, part, place ? place(part.piece) : eased(poseOf(part.piece, clock, age), settled)));
         if (!SOLID.has(part.layer)) continue;
         solid.set(both.subarray(at, at + PIECE_LENGTH), stands);
         stands += PIECE_LENGTH;
@@ -234,15 +237,15 @@ export function createCutouts(device: Device, { grainMap, blank }: Readonly<{ gr
         draw({ pipeline: 'piece', ...piecesOf(each, each.pieces) });
       }
     },
-    hold(draw, laid, frame) {
+    hold(draw, laid) {
       for (const each of laid) {
-        const { texture, at, opacity } = each.home ?? { texture: blank, at: each.sheet.at, opacity: 0 };
-        const pieces = piecesOf(each, each.both, { awake: opacity, halo: HALO, window: windowOf(frame.look, at).slice(0, 3) });
-        draw({ pipeline: 'pieceMaps', ...pieces, textures: { ...pieces.textures, home: texture } });
+        const { home } = each;
+        const pieces = piecesOf(each, each.both, { awake: home?.opacity ?? 0, halo: HALO, window: home?.area.slice(0, 3) ?? ALONE.window });
+        draw({ pipeline: 'pieceMaps', ...pieces, textures: { ...pieces.textures, home: home?.texture ?? blank } });
       }
     },
     stand(draw, laid) {
-      for (const each of laid) draw({ pipeline: 'pieceOutline', ...piecesOf(each, each.solid) });
+      for (const each of laid) draw({ pipeline: 'pieceOutline', ...piecesOf(each, each.solid, each.fringe ? { ...ALONE, halo: each.fringe } : ALONE) });
     },
   };
 }

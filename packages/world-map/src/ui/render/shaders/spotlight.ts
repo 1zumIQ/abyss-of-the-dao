@@ -12,7 +12,7 @@ ${LUMA}
   let come = smoothstep(0., 1., its.come * 1.8 - distance(in.at, its.mark) * 1.6);
   let light = smoothstep(0., 1., textureSampleLevel(picture, clamped, in.at, 0.).r * cloud) * come;
   // The colour around a pixel, so that nothing painted shows through what moves over it, and what stands out bright from it.
-  let spot = pixelOf(in.position) / frame.pixels; let finest = log2(frame.ratio);
+  let spot = pixelOf(in.position) / frame.pixels; let finest = log2(frame.detail);
   let paint = textureSampleLevel(scene, clamped, spot, finest + 3.).rgb;
   let bright = max(dot(paint, LUMA), dot(textureSampleLevel(scene, clamped, spot, finest + .8).rgb, LUMA));
   let hue = paint / max(max(paint.r, paint.g), max(paint.b, .05));

@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { bezier, chance, clamp, wander } from './math';
+import { along, bezier, chance, clamp, wander } from './math';
 
 describe('clamp', () => {
   it('gives the lower bound where the two leave no room', () => {
     expect([clamp(-3), clamp(0.4), clamp(9, 0, 5), clamp(4, 6, 2)]).toEqual([0, 0.4, 5, 6]);
+  });
+});
+
+describe('along', () => {
+  const keys = [[0, 0], [1, 10], [2, 10], [4, 60], [5, 20]] as const;
+
+  it('goes through its keys and never beyond them', () => {
+    for (const [time, value] of keys) expect(along(keys, time)).toBeCloseTo(value);
+    const values = Array.from({ length: 601 }, (_, step) => along(keys, step / 100 - 0.5));
+    expect(Math.min(...values)).toBe(0);
+    expect(Math.max(...values)).toBe(60);
+    for (let time = 1; time <= 2; time += 0.1) expect(along(keys, time)).toBeCloseTo(10);
   });
 });
 

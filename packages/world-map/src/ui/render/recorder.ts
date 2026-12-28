@@ -2,8 +2,7 @@ import { clamp } from '../math';
 import type { Device, Mesh, RecordedDraw, RecordedPass, Recording, Shares, Texture } from './device';
 import { FRAME_PLACES, lengthOf, PIPELINES, PLACES, type FRAME, type Numbers, type Pipeline, type Places, type Reads, type TargetName, type Values } from './pipelines';
 
-/** Draws a mesh, or nothing while its pipeline is not ready. */
-export type Draw = <Name extends Pipeline>(call: Readonly<{
+export type DrawCall<Name extends Pipeline> = Readonly<{
   pipeline: Name;
   mesh: Mesh;
   /** The numbers the mesh was made without. */
@@ -11,7 +10,9 @@ export type Draw = <Name extends Pipeline>(call: Readonly<{
   count?: number;
   numbers: Numbers<Name>;
   textures: Readonly<Record<Reads<Name>, Texture>>;
-}>) => void;
+}>;
+/** Draws a mesh, or nothing while its pipeline is not ready. */
+export type Draw = <Name extends Pipeline>(call: DrawCall<Name>) => void;
 /** A rectangle of the canvas by its south-west and its north-east corner, in pixels. */
 export type Area = readonly [west: number, south: number, east: number, north: number];
 /**

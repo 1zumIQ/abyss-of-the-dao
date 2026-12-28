@@ -1,6 +1,7 @@
+import type { Lettering } from './contract';
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
-import { heavier, type Lettering } from '../render/signs';
+import { heavier } from '../render/lettering';
 import type { Size } from './labels';
 
 /** The longest row of the sheet, in pixels. */

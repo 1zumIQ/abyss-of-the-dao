@@ -1,0 +1,85 @@
+# Codex's image tool painted the three originals. It did not report a model version.
+# The guides in before/ show the last steps and the island, then the wider ledge with the first cottage in place.
+[shared]
+
+[house]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/steps", "before/island"]
+prompt = '''
+Use case: precise-object-edit. Asset for the detailed close view of a hand-painted Chinese fantasy world map,
+one landscape 1536x1024 painting. FIRST input is the exact scene to edit. SECOND is the same place from further
+away, strictly a reference for brushwork, palette, roof tiles and atmosphere. Keep the framing of the FIRST
+picture. Add only a secluded little single-storey Chinese hermit's house on that grass ledge at the end of the
+stone steps, snuggled beside the lilac tree, surrounded by the mist of the waterfall. Its centre is the exact
+centre of the frame. House including the tips of the eaves should be about 40 percent of the image width
+(x=32-72%, y=22-69%). The lilac tree on left reaches over the back left part of the roof, the white flowering
+tree at right foreground stays in front of the lower right corner of the cottage and must not hide the window.
+Maintain the two original distant trees' positions, the narrow mossy path, rocks and blue-green void of
+waterfall mist around them, softly resolve this blur into beautiful fine painted strokes like the second image.
+House seen in a slightly elevated 3/4 view, long facade facing us and a little to the right. Weather-beaten dark
+timber frame and faded warm ivory plaster, small mossy stone foundation, two stone steps, wooden door to left
+and ONE prominent wide perfectly readable rectangular dark UNLIT paper lattice window in the middle-right of the
+front wall with a few old wooden mullions and a generous EMPTY projecting wooden sill clear for a small bird to
+perch on later. Window unlit dull indigo-blue translucent paper, dark yet legible against beams. Under a
+beautiful sweeping blue-black charcoal ceramic tiled roof with gently lifted corners, silver highlights shining
+on the ridges. Modest, lived in, aged. A trailing vine, tiny violets and one earthenware jar by steps. Soft
+silvery gold light high from upper left and deep cool blue shadows. The restrained, exquisite old guohua
+painterly realism of this map, finely picked out pale edges, sumptuous little strokes, no grain or distracting
+details. Do not add any lamp, amber glow, animal, crane, person, another structure, text, signature, sign,
+border, UI. No sky, no horizon, no 3D render, no cartoon outlines. Keep original layout; one painting only.
+'''
+
+[glass]
+by = "gpt"
+size = "1536x1024"
+transparent = true
+shows = ["before/island"]
+prompt = '''
+Use case: stylized-concept. A small isolated asset to cut out for a hand-painted Chinese xianxia map animation,
+with a TRUE TRANSPARENT BACKGROUND. One single handblown TRANSLUCENT jade-turquoise glass drift bottle with a
+little fraying bright cinnabar-red cord tightly tied just under the lip and two short loose scarlet ribbon tails
+fluttering to the LEFT. The EMPTY open bottle stands straight upright, before use. A separate small hand-carved
+amber cork stopper is lying by itself to its right with ample air between, also upright. Both seen slightly from
+above, so that we see the dark, open oval mouth of the bottle. It MUST have an OPEN MOUTH. No cork in the neck.
+No message, paper, decoration or liquid inside the bottle, the glass needs to have delicate translucent areas.
+The bottle takes 80 percent of image height near center; the tiny stopper is the size to fit the bottle neck and
+completely separate on right. Entire contours within canvas. Nothing else. Form of an old Chinese medicine vial
+meant to be sealed and carried at sea: lovely generous rounded shoulder, softly squared sides, heavy curved
+base, tall slim neck, flared thick glass rim, tiny imperfections, small golden ornate brass band on the neck
+just below the red tie and a couple of very delicate painted gold cloud swirls near the base. Beautiful simple
+distinctive silhouette. Glass itself should be about twice as tall as it is wide. The warm little cork is
+slightly tapered at the bottom, coarse bark grain with gold sunlit top, no cord on it. Painted in the style of
+this image (reference for brushstrokes, colours, perspective and lighting only). Delicious cool blue-green
+shadow, pale sea-glass mint and turquoise caustics, thin strong warm-ivory specular strokes reflecting sunlight
+from high left along top edges, atmospheric old Chinese fantasy map in miniature. Detailed but with strong
+contrast to read at tiny scale over deep blue water. Irregular, painterly jewel, not photographic, no graphic
+outline, no cartoon, no hard shiny 3D. No floor, shadow on ground, halo, sky, water, scenery, UI, words, text,
+borders or watermark.
+'''
+
+[shore]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/ledge", "house"]
+prompt = '''
+Use case: precise-object-edit. Restore the FIRST reference painting at the same landscape 1536x1024 composition.
+This is a close crop of a Chinese xianxia illustrated game map. Only change the blurry brushwork around the
+SHARP focal point to match that focal point. A few metres from the front door, the path, moss, white blossom
+tree and rock ledge in the foreground are currently much too blurry. Resolve them into exquisite painted detail
+in the same plane of focus, with the brushwork of the cottage, while keeping EXACT original arrangement, scale
+and perspective. Distant waterfalls and mist remain soft. Keep both edges out of focus. Keep the subject's
+footprint unchanged. The little timber and faded plaster cottage with its vine, urn, door, empty sill and ONE
+closed blue unlit rectangular wood-lattice window stays at the exact spot, the exact size and same angle as in
+the first picture, on the path by the lilac cherry tree, tucked into the green ledge. The SECOND image is ONLY a
+reference for these details up close. Please preserve especially the placement, architecture and colours of the
+window and sill of this cottage very precisely. THE WINDOW MUST BE COLD UNLIT DARK BLUE. There is NO LIGHT
+inside. Keep the right foreground WHITE blossoming tree on the tiny rock outcrop growing above dark, cold blue
+sea, filling in all its leaves, individual ivory petals and branches from its roots to its tips with beautifully
+defined painterly brush strokes, the same level of detail as the lilac tree to the left. Delicate mossy stone
+path bending down to its left. Cliff, path and flowering shrubs directly below the house have air and depth.
+Keep all original geography and all the same edges of the waves as they meet the rocks. Restore the pink and
+white peonies at far left too. One seamless landscape built of confident small strokes, a little warm rim light
+from high left as in the original. No people, no birds, no lamp, no movement, no additional buildings, no signs,
+labels, text, user interface or borders. No tilt shift on the near tree or its rock. Don't zoom in or reframe.
+'''

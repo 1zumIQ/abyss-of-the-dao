@@ -1,6 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { under } from '../art/ground';
-import { chance, clamp, smooth, TURN } from '../math';
+import { middleOf, under } from '../art/ground';
+import type { Picture } from '../art/index';
+import { chance, clamp, mix, smooth, TURN } from '../math';
 
 /** What moves over the painting, as data. Every layer is drawn from these numbers and the clock alone, so nothing is kept between frames. */
 export type Hue = readonly [red: number, green: number, blue: number];
@@ -177,6 +178,9 @@ export type Procession = Readonly<{
   strength: number;
 }>;
 
+/** The walkers at the water's edge, with their poses on one sheet. */
+export type Ghosts = Pick<Procession, 'way'> & Readonly<{ kind: 'ghosts'; height: number; picture: Picture }>;
+
 /** A way through the air: its points, each with how near to the reader it passes there, from 0 behind all that stands to 1 in front of it. */
 export type Way = readonly (readonly [east: number, north: number, near: number])[];
 
@@ -203,7 +207,7 @@ export type Motes = Readonly<{
   /** A petal's root, a leaf's veins, a slip's ink or an ember that cools. */
   second?: Hue;
   count: number;
-  /** Width of the largest in CSS pixels. */
+  /** Width of the largest in CSS pixels close up, or at any zoom for foreground weather. */
   size: number;
   speed: readonly [x: number, y: number];
   sway?: number;
@@ -231,7 +235,7 @@ export type Birds = Readonly<{
   size: number;
 }>;
 
-export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Flight | Swarm | Birds;
+export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Ghosts | Flight | Swarm | Birds;
 
 /** A layer comes in between these widths, in pixels of the device. */
 const [UNREAD, READ] = [28, 52];
@@ -302,6 +306,19 @@ export function samplesOf(path: Path): readonly Sample[] {
 
 export const lengthOf = (samples: readonly Sample[]) => samples.reduce((sum, { x, y }, index) => (index === 0 ? sum : sum + Math.hypot(x - samples[index - 1].x, y - samples[index - 1].y)), 0);
 
+/** A point at a share of the distance along a sampled curve, from 0 to 1. */
+export function alongCurve(samples: readonly Sample[], share: number): Point {
+  let [low, high] = [0, samples.length - 1];
+  while (high - low > 1) {
+    const middle = (low + high) >>> 1;
+    if (samples[middle].along < share) low = middle;
+    else high = middle;
+  }
+  const [before, after] = [samples[low], samples[high]];
+  const part = (share - before.along) / (after.along - before.along || 1);
+  return [mix(before.x, after.x, part), mix(before.y, after.y, part)];
+}
+
 /** Leads a procession on its way: where each of it is at a moment, how high it is, and how far it has come out of the dark. */
 export function processionOf({ way, count, speed, size: [first, last] }: Procession): (clock: number) => readonly Readonly<{ at: Point; height: number; shown: number; seed: number }>[] {
   const samples = samplesOf({ form: 'curve', points: way });
@@ -311,12 +328,10 @@ export function processionOf({ way, count, speed, size: [first, last] }: Process
     const rounds = (clock * speed) / length + (each + 0.9 * chance(count, each, 41)) / count;
     const seed = Math.floor(rounds) * count + each;
     const share = rounds % 1;
-    const next = samples.findIndex(({ along }) => along >= share);
-    const [before, after] = [samples[Math.max(0, next - 1)], samples[next]];
-    const part = (share - before.along) / (after.along - before.along || 1);
+    const [east, north] = alongCurve(samples, share);
     const [height, sway] = [(first + (last - first) * share) * (0.7 + 0.3 * chance(seed, 43)), Math.sin(clock * 0.37 + chance(seed, 42) * TURN)];
     return {
-      at: [before.x + (after.x - before.x) * part + 0.35 * height * sway, before.y + (after.y - before.y) * part + 0.1 * height * Math.sin(clock * 0.9 + seed)],
+      at: [east + 0.35 * height * sway, north + 0.1 * height * Math.sin(clock * 0.9 + seed)],
       height, shown: smooth(share / 0.12) * smooth((1 - share) / 0.12), seed: seed % 97,
     };
   });
@@ -387,6 +402,7 @@ export function gaugeOf(layer: Living): number {
     // A swarm is mostly air, and what passes close to the reader belongs to a place that is close as well.
     case 'motes': return (layer.radius * 0.62) / (1 + 2 * (layer.depth ?? 0));
     case 'birds': return layer.size * 4;
+    case 'ghosts': return layer.height;
     case 'trail': return layer.stars * 5.5;
     case 'flight': return CLOSE;
     case 'patch': return layer.look === 'twinkle' ? CLOSE : reachOf(layer).radius * 2;
@@ -394,13 +410,15 @@ export function gaugeOf(layer: Living): number {
   }
 }
 
+type Circle = Readonly<{ at: Point; radius: number }>;
+/** A circle that holds some spots. */
+export function circle(points: readonly Point[]): Circle {
+  const at = middleOf(under(points));
+  return { at, radius: Math.max(...points.map(([x, y]) => Math.hypot(x - at[0], y - at[1]))) };
+}
+
 /** A circle that holds all a layer draws. */
-export function reachOf(layer: Living): Readonly<{ at: Point; radius: number }> {
-  const circle = (points: readonly Point[]) => {
-    const [west, south, east, north] = under(points);
-    const at: Point = [(west + east) / 2, (south + north) / 2];
-    return { at, radius: Math.max(...points.map(([x, y]) => Math.hypot(x - at[0], y - at[1]))) };
-  };
+export function reachOf(layer: Living): Circle {
   switch (layer.kind) {
     // A little more than its line, for the light around it.
     case 'halo': return { at: layer.at, radius: layer.radius * 1.3 };
@@ -417,6 +435,10 @@ export function reachOf(layer: Living): Readonly<{ at: Point; radius: number }> 
       return { at: [layer.at[0], layer.at[1] + (lies(layer) ? 0 : layer.size[1] / 2)], radius: Math.hypot(...layer.size) * 0.6 };
     }
     case 'procession': return circle(layer.way);
+    case 'ghosts': {
+      const { at, radius } = circle(layer.way);
+      return { at, radius: radius + layer.height };
+    }
     case 'flight': return circle(layer.turns.flat(2).map(([x, y]) => [x, y]));
     case 'motes': return { at: layer.at, radius: layer.radius * 1.25 };
     case 'birds': return { at: layer.at, radius: layer.radius * 1.2 + layer.size * 2 };

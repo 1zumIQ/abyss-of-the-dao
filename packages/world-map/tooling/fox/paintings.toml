@@ -1,0 +1,238 @@
+# The built-in image tool painted the originals and did not report its model version.
+# Repacking the published drawings takes no model calls.
+[shared]
+
+[terrace]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/spring", "before/lake"]
+prompt = '''
+Use case: precise-object-edit. A close-up detail inset in an already finished Chinese xianxia map. The FIRST image
+is the EXACT restoration target, a magnified view from the map. The SECOND image shows a wider view of the same
+place for painterly brushwork, color harmony and light only. Output exactly image 1's framing and placement of
+every object, landscape 3:2 edge to edge, no zoom or shift or change of perspective. Reconstruct the fine brushwork
+lost to magnification. A PAINTING like the original, with a slightly elevated oblique view down onto the same small
+stone terrace. Preserve every existing contour at the same place. Retain the exact muted pigments, silvery
+peach-pink sunlight coming from the upper right, blue-violet shadows to the left, mossy banks, and ethereal
+atmospheric haze. Airy, restrained and luminous, immersive hand-painted landscape with exquisite detail in small
+broken strokes and a few sharp accents, never a photograph.
+The single high pine trunk exits the top edge as in image one. Its roots in a low round stone bed at x=43% y=46%,
+its twisted limbs reaching over the rocks and cool turquoise lake in upper left. Just restore its warm umber bark
+and gnarled roots in the existing silhouette. The tiny circular clearing of pale warm pink-white flagstones stays
+the EXACT flat ellipse at left 19%, right 64%, top 38%, bottom 56%, and is OPEN to the near side, continuing as the
+empty footpath down the middle towards the blossom trees, no wall across it. Refine old worn flagstone joints,
+dappled sunlight and shade from branches, a few tiny fallen pink petals, one existing low carved stone lamp to the
+right at x=61% y=43%. Keep the pale paving especially along its lower right edge clear and empty, that is where a
+character will walk. Do NOT add railings, statues, gates, buildings, water features or people. In front of the
+terrace at bottom right the same close sprays of wild pink peach blossoms and dark branches like rosy clouds,
+bunches of delicately painted five-petal flowers with ivory sunlit edges and deeper mauve shadows. Keep the edge of
+these flowers EXACTLY where the pink is in the first painting, leaving the step clear, and fill the same bottom and
+right edges as before. All shapes and tones MUST line up with image 1. Retain the quiet stream at lower left. No
+sky, no horizon, no airborne petals or glints, no figures, no creatures, no text, no UI, no signatures, no borders.
+'''
+
+[cub]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = []
+prompt = '''
+Produce an actual transparent animation cel sheet for a tiny hidden character in a hand-painted Chinese fantasy
+landscape. WIDE LANDSCAPE image, 4 columns across and 3 rows down of equally sized invisible square cells. EXACTLY
+TWELVE separated, complete drawings of the same little red fox cub. Show the full body and every tail tip in every
+cell, ample transparent gutter between them on all sides. No lines of a grid, no lettering or numbering, no
+scenery, no ground shadow, no effects.
+
+Miniature gouache with broken brush marks, fine lost-and-found edges like an exquisite old Chinese handscroll
+painted in mineral pigments. A lively and very endearing little wild red fox cub with big expressive triangular
+ears, rich russet-orange and chestnut shaded fur, cream cheeks and ruff, dark stockings, narrow snout, dark almond
+eyes, beautiful big soft curling plume with a warm ivory tip. Only a short kingfisher-teal silk neck ribbon with a
+tiny round brass bell at its throat. Natural proportions, lovely clear silhouette at small size. Sun from high on
+the RIGHT, cool violet reflected skylight under the chin. Viewed from a little above at a three-quarter angle.
+Throughout the sheet the little fox's head is on our RIGHT, turned toward us, rump on left, tails sweep out to the
+LEFT. Same scale, identity and markings. No thick outlines, no sticker border, no vector style or chibi. Each row
+shows four successive poses of one small action.
+
+TOP ROW, one tail each, left to right: (1) sitting up on haunches, forepaws planted, alert, tail resting on the
+ground curling out left. (2) same seated stance, head tilted inquisitively toward us, ears pricked. (3) eyes shut
+tight, forepaws lifted and pressed together under its nose, bracing to make a wish. (4) crouched very low with head
+bowed, ears laid back, eyes shut, tail waving up.
+MIDDLE ROW, still a cub: (1) little hop up to the right, eyes wide, paws up, one large tail. (2) same as it lands,
+now TWO separate white-tipped red tails sprout behind, one low, one rising high. (3) seated turning its head back
+to look at its two tails in astonishment. (4) seated alert toward us like pose 1 but TWO distinctly separate tails,
+one curving up and one on ground.
+BOTTOM ROW, exactly two bushy white-tipped tails in each: (1) sitting up, eyes pressed shut, paws praying together
+under nose. (2) bowing down low, winding up. (3) springing upright forepaws up, surprised. (4) sits looking down at
+its front paws, ears drooping in dismay. No shoes or other clothes.
+'''
+
+[shoes]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = ["cub"]
+prompt = '''
+Use this transparent sheet as the character model. Paint the NEXT 8 key drawings of exactly this little red fox
+trying to stand in a pair of MUCH TOO BIG traditional red embroidered cloth shoes. WIDE landscape 2:1 image, FOUR
+equal invisible columns by TWO rows. Exactly eight full-body foxes carefully separated by transparent space on
+every side. Each fox has TWO separate large curling white-tipped red tails on our LEFT. Identical little muzzle,
+teal neck ribbon with the golden bell, red fur, ears and eyes from the source image, matching the scale and
+miniature gouache brushwork with warm sunlight from the upper right, a slightly elevated view, head toward our
+right and turned toward us. Clear expressive silhouette at tiny size. No other clothes. There are TWO oversize
+shoes on the FRONT paws of each fox. Make this a VISUAL GAG! Human-sized vermilion silk slippers with upturned
+toes, golden flower embroidery and pale thick soles, comically enormous and the wrong size for the tiny dark paws.
+Both clearly visible and pointing apart, both much wider than the paws. The hind paws are bare. Each cell a
+different pose in sequence. DO NOT CROP PAWS, SHOES OR TAIL TIPS.
+Row 1, four frames left to right. 1) Airborne, flinging the front paws apart, startled at the two huge red shoes.
+2) Landing with a comical jolt, ears straight up, forepaws in the two red shoes with toes splayed on the ground,
+body pitched forward. 3) Tries to lift one big shoe and teeters precariously backward, paws flailing, tail low. 4)
+Ends up sitting on its rump with both outsize slippers planted in front, one at a funny angle, ears drooping and
+peering down.
+Row 2, four frames. 1) Sitting looking back up at us in dismay, the two oversized red shoes sticking out in front
+at odd angles. 2) Sits with each big red shoe raised clumsily to either side of its face, eyes shut trying another
+spell. 3) Bows down, curling up very low between the two big red shoes, tails high. 4) Leaping up, astonished with
+mouth open, paws raised, two big red slippers still on them, both tails streaming behind.
+No text, no gridlines, no floor, no cast shadows, no effects, transparent background throughout, no miscellaneous
+objects.
+'''
+
+[spirit]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = ["cub"]
+prompt = '''
+Transform the fox in the reference sheet into the HUMAN form of the same woodland spirit. The output must be a
+single clean TRANSPARENT ANIMATION CEL SHEET with exactly 12 small full-length drawings of ONE HUMAN fox spirit in
+Hanfu, 4 across and 3 rows. The invisible cells have ample transparent gutters. Every figure shown entirely from
+ears to feet. No numbers, no grid lines, no boxes, no lettering, no ground or shadows, effects or other objects.
+Draw every frame in the same scale and same color palette.
+
+She is a petite young adult Chinese immortal in human form with a human face and hands, but with a pair of very
+obvious large russet fox ears and TWO fluffy russet fox tails with creamy white tips curling out separately to the
+left. Delicate face with expressive dark eyes, small cherry lips and rosy cheeks, dark chestnut hair in a high loop
+bun with a single little pink blossom, long flowing locks. She wears a short warm-white and pale peach
+cross-collared outer robe with billowing sleeves over a calf-length KINGFISHER TEAL pleated skirt, vermilion sash,
+tiny gold bell at the neck. Her TWO feet wear vermilion red upturned cloth shoes with gold embroidery, now fitting
+well. A lively little figure for a Chinese fantasy landscape seen at a slightly elevated angle, hand painted in the
+refined miniature gouache style of the source, fresh expressive brushwork, soft edges, crisp clear forms legible at
+small size. Warm light from the upper right with cool violet underpainting. No exaggeration or chibi. Ensure the
+large orange fox ears and both bushy orange tails are prominent and visible.
+
+Top row of four full figures. (1) Mid-air at the instant of transformation, front view, arms thrown up, robe and
+hair floating, both shoes just off ground. (2) Lands on two feet in a bent-kneed crouch, arms out low to balance.
+(3) Standing up in delight, looking down at her human hands held out in front of her. (4) Standing happy and tall,
+arms opened widely to show the new sleeves, facing us.
+Middle row is a pantomime sequence with very clear gestures. (1) Surprised, reaching one hand UP to the tip of a
+fox EAR. (2) Both hands NOW REST ON THE EARS ON TOP OF HER HEAD, elbows out in alarm, eyes wide open. (3) She
+twists to look back down at her two tails on our left, one hand still on her ear, other reaching toward the fluffy
+tails. (4) Turns further to her left and cradles the end of a large fox tail in both hands in front, dismayed.
+Bottom row: (1) Holding the big ivory tail tip in front, looking up at us, deeply blushing, ears droop. (2) Front,
+blushes red hiding her face behind both raised long sleeves, ears droop. (3) Bows, covering her face with both
+hands in embarrassment, two tails up. (4) Turns to run off to the RIGHT, head ducks behind raised sleeve, one foot
+raised and two tails swing out left.
+'''
+
+[flight]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = ["spirit", "cub"]
+prompt = '''
+Use both transparent character sheets as model references. Paint a new transparent ANIMATION SHEET of the next
+twelve poses. 4 columns by 3 rows, equally spaced with empty margins. FULL complete figures from toes to ears and
+tails all around, nothing cut off. Exactly same miniature traditional Chinese gouache brushwork, viewing angle
+slightly from above, delicate painterly detail and colors as the references. Light from the upper right. Nothing
+underneath, no shadows, writing, labels, grids or other objects.
+
+The first eight frames are a continuous brief run. A different silhouette in EVERY cell, showing that the feet
+actually stride. Same blushing young woman with two rust fox ears, two long russet plumes with ivory tips, a dark
+chestnut flowing hairstyle with one loop bun and little peach blossom, ivory long broad billowing hanfu sleeves,
+teal calf-length pleated skirt, red ribbons and small red embroidered cloth shoes. The SAME person in all 8 at the
+SAME SCALE. She faces RIGHT and runs RIGHT in a hurry with both hands and long sleeves up covering her face in
+embarrassment. Her hair and both tails stream left behind her. Delicate, charming and full of movement.
+TOP ROW. Four consecutive run-cycle poses leading to the RIGHT. (1) starts running right from standing, body leans
+and one leg steps, both sleeves still hiding her face. (2) under her center of gravity her two legs crossing in
+passing, lifts her near knee, (3) full long stride airborne, near knee forward and other leg trails high, (4) lands
+front foot, knees fold under her, back foot still up, body low.
+MIDDLE ROW. (1) other leg crossing into passing phase; legs close under center of gravity, face hidden in sleeves.
+(2) opposite full stride, arms flung forward, tails streamed high and back. (3) Leaping and diving head first
+toward the lower RIGHT as if to hide in a bush, body tipped almost horizontal, head and sleeves lower than bottom.
+(4) End of the dive, head tucked down to right, both tails sticking UP, feet kick back, body a compact ball. No
+bushes or environment.
+
+BOTTOM ROW ONLY. Change back to the little four-legged red fox cub as in the second reference, with NO clothes, NO
+shoes, one tail only and little bell on teal ribbon. Four drawings of the cub bounding back the OTHER WAY to the
+LEFT, tail on our right, head on left. (1) emerging low ears forward, (2) fully extended leap both forepaws
+reaching left, (3) lands, low, front paws planted, hind feet up, (4) trots to stop and looks up at us.
+Keep clean, distinct alpha cutouts with transparent gutters. No cast shadows.
+'''
+
+[turns]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = ["spirit"]
+prompt = '''
+This sheet is the model sheet of a character in an animation. Draw a second transparent ANIMATION SHEET, exactly
+twelve hand-painted in-between drawings to go BETWEEN those poses. FOUR equal-width columns and THREE rows. Full
+figures, shoes and tips of tails on transparent alpha, generous clear gutters, no text, no numbers, lines, cast
+shadows or other objects. Redraw the SAME young woman very accurately, from the same view, gentle miniature
+gouache, exactly matching the original hair, two ears, two white-tipped russet tails on the left, soft hanging
+ivory sleeves, teal and gold skirt and red shoes from the attached reference. Same small size and proportions with
+her feet together on the same line. The pose and expression vary as specified, never the angle of the camera. Pay
+close attention to the individual HANDS, arms and poised gestures. All of the drawings face us like the first sheet
+until turning in the last cell.
+
+FOUR top row poses, rising from a crouch to her feet: 1. arms stretched horizontally to balance as she lands with
+knees a little bent, just before her low crouch. 2. half risen, still bent at the waist with hair, hands and
+sleeves hanging down over her knees. 3. Standing, holding out her hands at chest height a little ways apart looking
+down at them in delight. 4. Spreading her arms to the sides with a smile, open hands still below her shoulders,
+looking up joyfully.
+FOUR middle row poses of slow realization: 1. Still standing with arms open, her gaze suddenly shifts up to the
+right, ears twitch, shocked and puzzled. 2. Lifts her right hand part way towards her ear, wrist at eye level and
+looks up questioningly, the other hand near the heart. 3. One hand is touching the fox ear, the second hand still
+coming up beside her cheek to touch the other ear. 4. Both hands still up by her ears but looks suddenly down to
+her left toward her tails.
+FOUR bottom row poses of embarrassment: 1. Turned a little to look toward her tails on our left, bending slightly,
+both hands reaching out low toward the ivory tip with a concerned expression. 2. She holds the fluffy tip close
+against her chest with both hands, looking down and blushing, ears starting to flop. 3. Ears drooping, cheeks
+bright red, with both hands lifting big sleeves up to her chin to cover a bashful face, looking straight at us. 4.
+Body turned three quarters toward the right, head down hiding her face in her billowing sleeves, knees bent in
+preparation to run to the RIGHT, both red shoes still together.
+THIS IS A TRANSPARENT CEL SHEET OF TWELVE DIFFERENT SEPARATE CLIPPINGS. All feet and tails inside frame.
+'''
+
+[bows]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = ["cub", "shoes"]
+prompt = '''
+These two reference images are the character model sheets of our SAME little fox in a short animation. Make a wide
+landscape transparent cel sheet with twelve NEW transitional poses. Precisely 4 equal columns times 3 rows of
+invisible square cells. Exactly 12 complete cut-out miniature paintings on true transparent alpha. Preserve the
+hand-painted russet fur, gentle gouache brushstrokes, ivory cheeks and ruff, teal ribbon and small bell and brown
+stockings of the original. Keep the fox the same size in every frame. Same viewing angle, three quarters view from
+just above, head on our right and plume-like tails on our left. Every character must have considerable transparent
+space around all edges including tails and shoes. No shadows, text, cell edges or props.
+
+TOP ROW: four new in-between poses, only ONE tail, without shoes.
+1. Sitting like the first fox of the first model sheet, head looking down shyly, ears a little out to sides, closed
+eyes; fluffy tail tip curves slightly up to our left. 2. Sitting same position with one front paw lifted
+delicately, mischievous glance toward us, the other planted. 3. With closed eyes, praying paws held together, bows
+forward halfway down, tip of one tail swings up a little. 4. Rises up from its low crouch to begin a leap, hind
+paws still planted, body reaching diagonally up, eyes shut, forepaws curling, tail sweeps horizontally.
+MIDDLE ROW: four new actions, NO shoes.
+1. Leaping through air toward our right, both forepaws pulled up, suddenly a second, SHORTER russet and ivory tail
+pokes up over the first long outstretched tail. 2. Settling from a jump to a low crouch with paws apart, TWO large
+tails sticking straight up. 3. Seated facing us with head tilted, wide eyes just starting to look back to the LEFT
+at TWO tails. 4. Sitting down low with TWO tails, one paw up to cheek in puzzlement.
+BOTTOM ROW ONLY: The same TWO-TAILED fox wearing the very same pair of giant red silk shoes on its FRONT PAWS as in
+second reference.
+1. Sits, both giant shoes firmly planted on the ground in front, looks down at them, ears slightly raised, puzzled.
+2. Sitting, struggling to lift one heavy shoe, one foot barely raised off the ground. 3. Teetering back with one
+shoe lifted high, eyes shut tightly. 4. Seated, pulling both heavy shoes together under its chin, eyes shut,
+bending forward.
+Every drawing cut out on its own, no thick outlines, no extra elements, retain alpha.
+'''

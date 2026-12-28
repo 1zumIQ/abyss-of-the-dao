@@ -1,0 +1,224 @@
+# What was placed by hand for the ruin of the dragon. All places but the first are pixels of the stage
+# (`../skeleton.py`), to the east and to the south.
+
+# The piece of the map that changes: west, south, east and north in map units, all of them borders of pixels of level 3.
+piece = [-1155.3125, -3739.1875, 1152.5, -2654.8125]
+
+# What the programs of the map have to know of the ruin, and where among the originals they look for it. `map/levels.py`
+# puts it there.
+[tells]
+"bones.npz" = "map/bones.npz"
+"cover.webp" = "map/maps/ruin/cover.webp"
+"glow.webp" = "map/maps/ruin/glow.webp"
+
+# What the painters were shown: west, north, east and south.
+[windows]
+tail = [110, 190, 710, 550]
+bend = [640, 226, 1100, 502]
+ribs = [760, 400, 1240, 880]
+neck = [1110, 560, 1650, 884]
+skull = [1395, 480, 1925, 1010]
+foreleg = [1060, 590, 1500, 854]
+tail-west = [140, 214, 480, 418]
+tail-east = [450, 196, 790, 400]
+stump = [880, 420, 1100, 552]
+# A finished part, by which the painter of the last three went.
+like = [770, 300, 970, 420]
+
+[design]
+# Where it shows something beside the bones of the whole dragon: the fallen antler, and what is left of the tail in the
+# west.
+beside = [[1380, 840, 1690, 1010], [170, 380, 260, 470]]
+
+# ---- The ash over the first painting of the whole
+
+[ash]
+# A heap swallows what lies in it: its middle, how far it reaches along and across, its turn in degrees, and how much of
+# it there is where that is not all.
+heaps = [
+  # Three times all of the tail is gone.
+  [262, 284, 26, 20, -24], [372, 256, 24, 22, -6], [545, 262, 46, 20, 6], [196, 306, 14, 14, 0],
+  [222, 408, 24, 16, 30],
+  # The bend.
+  [842, 318, 20, 20, 20], [985, 398, 34, 26, 30], [800, 356, 60, 18, 14], [890, 416, 26, 14, -20],
+  # The ribs.
+  [800, 520, 18, 40, 12, 0.9], [1030, 640, 44, 24, 30], [1090, 560, 60, 20, 18], [1150, 590, 50, 22, 20],
+  [1100, 650, 20, 24, 0],
+  # Of the foreleg only the elbow and a few knuckles are left.
+  [1318, 742, 30, 34, 0], [1330, 800, 44, 18, 8], [1392, 812, 16, 12, 20], [1425, 838, 20, 12, 20],
+  [1360, 838, 24, 14, 10], [1290, 786, 16, 14, 0, 0.8],
+  # Two vertebrae of the neck are lost.
+  [1412, 706, 26, 26, 14], [1524, 748, 20, 22, 26], [1240, 690, 24, 22, 10],
+  # The cheek is full of it.
+  [1650, 862, 34, 20, 30], [1712, 862, 16, 7, 35, 0.75], [1870, 962, 34, 16, 20], [1622, 800, 22, 14, 20, 0.85],
+  [1660, 762, 22, 12, 10, 0.8],
+  # Three pieces of the fallen antler look out.
+  [1478, 926, 22, 14, 24], [1568, 960, 28, 14, 22], [1640, 976, 40, 14, 14],
+]
+
+# A dune lies below its crest, which goes from west to east, and thins out so many pixels below it. What stands above
+# the crest stays bare. How soft the crest is stands there only where it is not 7.
+
+# The tail: the lower half of it is gone everywhere.
+[[ash.dunes]]
+crest = [[165, 322], [240, 290], [320, 262], [410, 251], [500, 252], [590, 262]]
+deep = 26
+
+# The bend is a ridge that comes out of the slope and sinks back.
+[[ash.dunes]]
+crest = [[720, 318], [780, 330], [850, 352], [920, 376], [965, 396]]
+deep = 34
+[[ash.dunes]]
+crest = [[860, 432], [900, 440], [960, 446], [1010, 436]]
+deep = 26
+
+# The ribs stand in it to their knees, and the last of them to its neck.
+[[ash.dunes]]
+crest = [[785, 560], [830, 596], [880, 628], [930, 660], [985, 700], [1040, 716]]
+deep = 46
+soft = 9
+[[ash.dunes]]
+crest = [[1060, 668], [1110, 684], [1160, 694], [1220, 706]]
+deep = 40
+
+# The neck is half sunk.
+[[ash.dunes]]
+crest = [[1260, 706], [1330, 712], [1400, 722], [1470, 742], [1540, 774], [1610, 818]]
+deep = 36
+
+# The skull lies on its side in a drift that reaches to its teeth. Its jaw is under that.
+[[ash.dunes]]
+crest = [[1600, 842], [1650, 872], [1700, 896], [1750, 918], [1800, 938], [1850, 958], [1905, 962]]
+deep = 60
+soft = 8
+
+# The fallen antler.
+[[ash.dunes]]
+crest = [[1400, 912], [1470, 934], [1560, 966], [1660, 990]]
+deep = 20
+
+# ---- The hand of the foreleg goes under as well
+
+[foreleg]
+heaps = [
+  [1336, 803, 42, 17, 8], [1384, 820, 34, 19, 24], [1432, 826, 40, 15, 22], [1312, 790, 22, 13, 0],
+  [1366, 836, 13, 10, 60], [1398, 834, 14, 9, 40],
+]
+# The dune beside it, from which the ash is taken: west, north, east and south.
+ash = [1380, 716, 1450, 742]
+# What is taken from each of the two paintings, and how soft the edge of that is.
+[foreleg.taken]
+foreleg = [
+  [1252, 756], [1290, 742], [1326, 738], [1352, 752], [1420, 772], [1492, 800], [1492, 860], [1240, 860], [1236, 800],
+]
+rubble = [[1108, 600], [1140, 594], [1200, 600], [1232, 640], [1216, 676], [1176, 676], [1130, 652], [1110, 636]]
+[foreleg.soft]
+foreleg = 9
+rubble = 7
+
+# ---- The tail as a broken wall
+
+# Worn bones of the neck and the back, by rough outlines around them. The tail was laid out of these.
+[bones]
+anvil = [
+  [879, 358], [889, 351], [903, 353], [922, 356], [931, 354], [937, 343], [944, 344], [943, 358], [946, 370],
+  [933, 372], [920, 375], [906, 381], [892, 383], [882, 376], [884, 367],
+]
+block = [
+  [845, 344], [858, 340], [872, 338], [887, 341], [884, 349], [877, 353], [876, 364], [868, 371], [856, 371],
+  [847, 369], [850, 358], [845, 351],
+]
+hook = [
+  [1452, 726], [1464, 718], [1480, 721], [1485, 725], [1472, 729], [1467, 734], [1475, 741], [1469, 748], [1456, 743],
+  [1450, 735],
+]
+loaf = [[909, 378], [917, 372], [930, 369], [948, 376], [959, 380], [944, 386], [927, 394], [916, 391]]
+lump = [
+  [1418, 715], [1428, 709], [1441, 711], [1453, 719], [1452, 730], [1440, 736], [1428, 734], [1418, 739], [1415, 728],
+]
+post = [
+  [1508, 716], [1513, 704], [1521, 711], [1527, 723], [1526, 742], [1540, 752], [1520, 757], [1500, 752], [1494, 745],
+  [1507, 734],
+]
+seat = [
+  [1327, 688], [1345, 686], [1360, 684], [1362, 691], [1353, 697], [1351, 708], [1343, 713], [1333, 715], [1331, 700],
+]
+twin = [
+  [1573, 785], [1584, 778], [1595, 784], [1606, 788], [1617, 795], [1613, 806], [1601, 809], [1590, 803], [1580, 799],
+  [1574, 793],
+]
+winged = [
+  [1361, 703], [1372, 694], [1390, 697], [1401, 697], [1409, 690], [1410, 686], [1419, 686], [1417, 698], [1421, 707],
+  [1411, 714], [1399, 724], [1391, 716], [1390, 733], [1381, 733], [1383, 718], [1370, 715], [1360, 711],
+]
+
+[tail]
+# All that the under-drawing changes: west, north, east and south.
+window = [130, 196, 800, 424]
+# Here the ground comes back that was there before, with its plates and its river of lava.
+cleared = [
+  [
+    [160, 366], [166, 316], [178, 294], [236, 268], [320, 238], [420, 228], [514, 226], [520, 266], [420, 276],
+    [330, 290], [262, 312], [214, 336], [206, 366],
+  ],
+  [
+    [520, 226], [640, 222], [700, 222], [752, 236], [800, 262], [800, 286], [775, 292], [757, 292], [744, 302],
+    [736, 318], [716, 322], [690, 312], [640, 300], [560, 300], [520, 290],
+  ],
+]
+# The bones, from the root to the tip: where the middle of each is, its size, its turn in degrees, and whether it is
+# mirrored. They get ever smaller, no two are alike, none is quite in line, and most have grown together.
+laid = [
+  ["winged", 713, 293, 1.12, -7, true], ["twin", 662, 283, 1.22, 24, false], ["anvil", 612, 272, 0.88, -4, true],
+  ["loaf", 566, 268, 0.88, 3, false], ["seat", 533, 260, 0.74, 12, false], ["lump", 504, 252, 1.06, 4, true],
+  # Here the river has eaten its way through.
+  ["block", 430, 253, 1.0, 5, true], ["loaf", 395, 260, 0.82, -4, true], ["anvil", 340, 264, 0.68, 13, false],
+  ["post", 308, 268, 0.68, 10, false], ["hook", 285, 280, 0.86, 22, false], ["twin", 257, 290, 0.77, -3, true],
+  ["seat", 233, 301, 0.78, 20, false], ["loaf", 210, 314, 0.62, 34, true], ["lump", 193, 331, 0.58, 50, false],
+  ["block", 180, 353, 0.44, 74, false],
+  # A little rubble that has come off them.
+  ["seat", 650, 306, 0.3, 40, false], ["loaf", 600, 294, 0.26, -20, false], ["block", 520, 280, 0.26, 60, false],
+  ["loaf", 412, 284, 0.24, 15, false], ["seat", 352, 288, 0.24, 100, false], ["loaf", 296, 304, 0.22, 40, false],
+  ["hook", 250, 318, 0.26, 0, false], ["seat", 208, 342, 0.2, 70, false],
+]
+dunes = [
+  { crest = [[556, 279], [600, 282], [640, 293], [680, 301], [716, 307], [744, 318]], deep = 24 },
+  { crest = [[484, 262], [520, 266], [556, 273], [596, 280]], deep = 18 },
+  { crest = [[376, 268], [404, 268], [430, 266], [452, 268]], deep = 17 },
+  { crest = [[228, 312], [262, 300], [300, 285], [340, 275], [386, 270]], deep = 20 },
+  { crest = [[166, 366], [184, 354], [204, 334], [226, 318], [246, 308]], deep = 17 },
+]
+heaps = [
+  [688, 296, 12, 16, 40], [638, 284, 10, 15, 20], [588, 274, 9, 12, 0], [549, 268, 13, 13, 4], [367, 264, 15, 15, -10],
+  [322, 277, 7, 10, 0], [272, 291, 6, 9, 0], [245, 303, 6, 9, 0], [221, 314, 6, 8, 0], [412, 266, 7, 12, 0],
+]
+# Dunes that the wind has drawn out from a bone: where their sharp crest begins and ends, and how wide they are in the
+# light and in the shade.
+ridges = [
+  { from = [689, 290], to = [648, 326], light = 30, shade = 14 },
+  { from = [640, 280], to = [598, 310], light = 26, shade = 12 },
+  { from = [550, 264], to = [518, 290], light = 22, shade = 11 },
+  { from = [413, 262], to = [384, 290], light = 22, shade = 11 },
+  { from = [368, 261], to = [330, 296], light = 26, shade = 12 },
+  { from = [273, 288], to = [238, 320], light = 20, shade = 10 },
+  { from = [222, 311], to = [196, 346], light = 17, shade = 8 },
+]
+# Within this outline everything that is new was measured anew after the repaints.
+around = [
+  [100, 225], [520, 212], [650, 212], [800, 240], [812, 288], [776, 297], [738, 308], [716, 330], [640, 336],
+  [560, 316], [480, 306], [330, 316], [260, 336], [216, 362], [190, 372], [100, 372],
+]
+
+# A smooth cone stood on the spine above the ribs. It goes down to its foot, and a bent, hollow stump stands there.
+[stump]
+cleared = [[975, 519], [979, 498], [981, 480], [990, 480], [993, 498], [1001, 521], [992, 524], [985, 521]]
+laid = [["hook", 983, 511, 0.82, 38, true], ["seat", 1003, 517, 0.42, -30, false]]
+
+# How far from what was laid down something is taken from each painting of it, and between which meridians. The tip of
+# the tail comes from another take of `tail-west`.
+[finish]
+tail-east = { window = "tail-east", reach = 34, west = 462 }
+tail-west = { window = "tail-west", reach = 34, west = 212 }
+tail-tip = { window = "tail-west", reach = 26, east = 222 }
+# The stump: its middle, how far it reaches, and how far around it something is taken.
+stump = { window = "stump", middle = [990, 508], reach = [34, 26], taken = [34, 24] }

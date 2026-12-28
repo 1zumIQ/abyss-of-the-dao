@@ -1,0 +1,53 @@
+import { ALCHEMY } from '../art/alchemy';
+import { overlap } from '../art/ground';
+import { ALCHEMY_PICTURES } from '../art/pictures';
+import { ALCHEMY_TIME, discipleAt, roofAt } from '../life/alchemy';
+import { smooth } from '../math';
+import { fitted, MOVING_FROM } from './contents';
+import type { Mesh } from './device';
+import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
+import { areaOf, latest, type Look } from './look';
+import { QUAD, seedsOf } from './meshes';
+import type { Palette } from './painter';
+import { paintOpacity } from './pictures';
+
+const { house, action } = ALCHEMY_PICTURES;
+const QUIET = [house] as const;
+
+/** A single little alchemy house. The tiles show it from afar. Nearby an inset resolves the smoke hole, the steps and the flagstones in front of it. */
+export function createAlchemy({ mesh, quad, surroundings: { grainMap }, blank, show }: Palette, still: boolean): Drawing {
+  const attention = createEased();
+  let cinders: Mesh | undefined;
+  const seenIn = latest((look: Look) => {
+    const fade = smooth((house.units * look.view.scale - MOVING_FROM) / 10);
+    return fade && overlap(look.ground, ALCHEMY.body) ? { area: areaOf(look, ALCHEMY.body), fade } : undefined;
+  });
+  return {
+    draws: ['alchemy', 'cinders'],
+    asleep: (look) => seenIn(look) ? QUIET : [],
+    needs({ look, awake: { alchemy: since } }, stays) {
+      if ((since === undefined && !stays) || !seenIn(look)) return undefined;
+      cinders ??= mesh({ row: 'corner', data: QUAD }, seedsOf(58, 19));
+      return { pictures: since !== undefined && since >= ALCHEMY_TIME.inside ? QUIET : [house, fitted(action, look.scale)], waits: since !== undefined };
+    },
+    paint(draw, { look, now, pointed, awake: { alchemy: since = -1 } }) {
+      const seen = seenIn(look);
+      if (!seen) return;
+      const base = show(house, now);
+      if (!base) return;
+      const { area, fade } = seen;
+      const opacity = fade * paintOpacity(now - base.since);
+      draw({ pipeline: 'inset', mesh: quad, textures: { picture: base.texture }, numbers: { area, opacity } });
+      if (still) return;
+      const gaze = attention(Number(pointed === 'alchemy'), now, [520, EASE.soft]);
+      const sheet = since >= 0 && since < ALCHEMY_TIME.inside ? show(action, now) : undefined;
+      draw({
+        pipeline: 'alchemy', mesh: quad, textures: { picture: sheet?.texture ?? blank, grainMap },
+        numbers: { area, opacity, gaze, since, roof: roofAt(since), disciple: discipleAt(since) ?? [0, 0, 0, -1] },
+      });
+      const age = since - ALCHEMY_TIME.burst;
+      if (cinders && age > 0 && age < 1.28) draw({ pipeline: 'cinders', mesh: cinders, numbers: { area, age, opacity }, textures: {} });
+    },
+  };
+}

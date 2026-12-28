@@ -1,3 +1,4 @@
+import { TILE_FADES } from '../../art/scroll';
 import { MOST_COVERS, WINDOW_EDGE } from '../contract';
 import { TARGETS, type Plane } from '../pipelines';
 import { float, inMaps, MAPS } from './numbers';
@@ -38,6 +39,20 @@ export const PICTURE = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f { return textureSample(picture, clamped, in.at) * its.opacity; }
 `;
 
+/** Adjacent drawings of a figure, or a single cell for an integer pose. */
+export const POSES = `
+fn pose(at: vec2f, index: f32, level: f32) -> vec4f {
+  let row = floor(index / its.grid.x);
+  return textureSampleLevel(picture, clamped, (vec2f(index - row * its.grid.x, row) + at) / its.grid, level);
+}
+@fragment fn fragment(in: Between) -> @location(0) vec4f {
+  let size = vec2f(textureDimensions(picture)) / its.grid;
+  let level = clamp(log2(size.x * frame.grain.x / its.area.z), 0., 3.);
+  let first = floor(its.pose);
+  let ink = mix(pose(in.at, first, level), pose(in.at, min(first + 1., its.grid.x * its.grid.y - 1.), level), fract(its.pose));
+  return ink * its.opacity;
+}`;
+
 /**
  * A tile of the painting. Every tile is compressed on its own, so two of them never meet quite evenly:
  * where they overlap one hands over to the other, and towards ground that was not painted this closely
@@ -52,7 +67,7 @@ fn wayTo(row: vec3f, bits: u32) -> vec3f { return select(vec3f(1.), row, (vec3u(
   let across = vec3f(near.x, beyond.x, far.x) * vec3f(near.x, beyond.x, far.x); let down = vec3f(near.y, beyond.y, far.y) * vec3f(near.y, beyond.y, far.y);
   let bits = vec3u(u32(its.bare)) >> vec3u(0u, 3u, 6u);
   let ways = min(min(wayTo(across + down.x, bits.x), wayTo(across + down.y, bits.y)), wayTo(across + down.z, bits.z));
-  let shown = its.opacity * smoothstep(0., .12, sqrt(min(ways.x, min(ways.y, ways.z))));
+  let shown = its.opacity * smoothstep(0., ${float(TILE_FADES)}, sqrt(min(ways.x, min(ways.y, ways.z))));
   // The shares of the neighbours. Those to the east and the south are drawn later and cover this one, so it gives way by that much less.
   let before = 1. - smoothstep(vec2f(-overlap), vec2f(overlap), spot); let after = smoothstep(vec2f(1. - overlap), vec2f(1. + overlap), spot); let own = 1. - before - after;
   let later = after.y + own.y * after.x;
@@ -83,12 +98,15 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
 
 export const GLOW = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let q = abs(in.at - .5) * in.size / frame.ratio;
-  let r = length(q); let wide = in.size / frame.ratio; let heart = exp(-r * r / 3.4); let full = .5 + .5 * in.breath;
-  // Its rays and its air draw breath with it, and draw in with its size until only the heart is left.
-  let rays = exp(-q.x * q.x * 1.3 - q.y / (.19 * wide * full)) + .8 * exp(-q.y * q.y * 1.3 - q.x / (.16 * wide * full)); let halo = .60 * full * exp(-r * r / (1.4 * wide)) + .12 * exp(-r / (.13 * wide));
-  let light = min(heart + rays * full + halo, 1.) * smoothstep(.5, .25, r / wide);
-  // Its air and its rays have the place's own colour, only deeper, and its heart is almost white. It covers what it outshines, so that it is a star on snow as well.
-  return vec4f(mix(pow(in.hue, vec3f(1.8)), vec3f(1.), clamp(heart * .85 + rays * .7 * exp(-r / 9.), 0., .9)) * light, light * .85);
+  // Measure the whole light in shares of its width. Only its heart keeps a little room on screen.
+  let q = abs(in.at - .5); let r = length(q); let full = .5 + .5 * in.breath;
+  let core = .024 + .8 * frame.ratio / in.size;
+  let heart = exp(-r * r / (core * core));
+  let rays = exp(-q.x * q.x * 5. / (core * core) - q.y / (.19 * full)) + .8 * exp(-q.y * q.y * 5. / (core * core) - q.x / (.16 * full));
+  let halo = .60 * full * exp(-r * r * 32.) + .12 * exp(-r / .13);
+  let light = (1. - exp(-1.6 * heart - rays * full - halo)) * smoothstep(.5, .25, r);
+  // Its almost white heart still lets a little of the painting through.
+  let colour = mix(pow(in.hue, vec3f(1.8)), vec3f(1.), min(heart * .85 + rays * .7 * exp(-r * 4.), .9));
+  return vec4f(colour, 1.) * light;
 }
 `;

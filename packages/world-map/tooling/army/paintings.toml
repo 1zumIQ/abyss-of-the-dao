@@ -1,0 +1,221 @@
+# What the painters of the army in the glacier were told and shown. `kit/paint.py` has it painted again. What stands under
+# `made/` has been worked out by the programs here, see README.md.
+
+[shared]
+map = '''
+The picture is a piece of a finished, painted fantasy map in the spirit of a dark Chinese mythological epic, seen
+obliquely from above in parallel projection, without perspective: at the top a snowfield with frozen mountains, from
+which glaciers spill over a high cliff, and at the bottom, far below, the dark, misty foothills of a green land.'''
+army = '''
+AN ARMY FROZEN IN ITS STRIDE: the host of the demonic cultivators, a million strong, was climbing this very slope towards
+the snowfield five hundred years ago when a single spell froze all of it in one instant. One looks up the slope from
+behind it and a little from above. Dense, straight ranks of soldiers in black lamellar armour, with broad shoulder
+guards, short torn cloaks and helmets with two swept-back horns, are seen from the back, rank above rank, each rank a
+little higher up the slope than the one below it and half hidden by that. Every soldier holds a long spear with a
+leaf-shaped blade, and ALL SPEARS ARE RAISED AT THE VERY SAME ANGLE, steeply up and leaning a little to the right,
+towards the snowfield. Nobody turns round; there are no faces.'''
+ice = '''
+THE ICE: they are sealed INSIDE a wall of ancient mystic ice, dark blue and clear as glass, with a few long white cracks,
+some broad smooth fracture planes and here and there a patch of cloudy frost that veils what is behind it. Those just
+under its surface are black and crisp, with a thin pale rim of light on helmet, shoulder and blade. Those deeper in it are
+only silhouettes, one layer behind the other, each bluer and paler than the one before, until they are lost in the blue.'''
+hand = '''
+IT BELONGS to this map: painted by the same hand, matte, noble and calm, crisp where the eye should rest and quiet
+everywhere else, with the same daylight from the upper left and the same blues, never brighter than the snow. Large forms
+first: the ranks are one quiet, regular pattern and never clutter. Not a photograph, not a 3D render, not a cartoon. No
+glow, no magic light, no runes, no fire, no blood, no monsters, no text, no frame.'''
+
+# The three designs, of which the first take of the wall and of the fall and the second of the banner were chosen
+# (`originals/army/designs`). Nothing of them is in the map.
+[design-wall]
+by = "gpt"
+size = "2400x1344"
+shows = ["designs/site"]
+prompt = '''
+{map}
+
+Paint the very same piece of the map again, with the same framing, the same mountains, snow, mist and foothills, as it
+looks after the whole outer layer of the glacier in the middle, and of the dark cliff to the right of it, has broken away
+and crashed into the valley. What is laid bare is one wide, steep wall of dark blue ice. It fills about two thirds of the
+width of the picture, from the broken edge of the snowfield down to the foot of the cliff. On both sides of it the pale
+turquoise glaciers still stand as they were.
+
+{army} The foremost ranks have already climbed to the upper edge of the wall, and their spear tips end just short of the
+snowfield. Behind them the ranks go on down the whole slope to the valley floor.
+
+THREE WAR BANNERS stand among them, on tall poles that lean like the spears: great, tattered, dark crimson and black
+cloths, frozen in the middle of a wave. The first and largest stands left of the middle near the top, the second lower
+down to the right, the third still lower and farther right, dimmer and deeper in the ice.
+
+{ice}
+
+THE BREAK: along the top and on both sides the outer glacier has broken off in a thick, jagged edge of pale turquoise ice
+with clean fracture faces and a dark gap under it. At the foot of the wall lie its ruins, great angular blocks of pale ice
+and snow, heaped up over the feet of the last ranks and half lost in the mist.
+
+{hand}
+'''
+
+[design-banner]
+by = "gpt"
+size = "2400x1600"
+shows = ["designs/site"]
+prompt = '''
+{map}
+
+Paint a detail of it, seven times as close: the middle of the glacier's face after its outer layer has broken away, seen
+from the same height, in the same daylight and by the same hand.
+
+{army}
+
+IN THE MIDDLE of the picture stands their war banner on a tall black pole that leans like the spears and is tipped with a
+forked iron blade: a long, heavy cloth in dark crimson and black, tattered by battle, its lower edge torn into long
+strips, frozen in the middle of a wave. It bears no letters, only the worn trace of a horned mask. Around the foot of its
+pole stand its guards, and to both sides the ranks go on out of the picture: three or four ranks are clear, with every
+plate of their armour, and all others are silhouettes.
+
+{ice}
+
+{hand}
+'''
+
+[design-fall]
+by = "gpt"
+size = "2400x1344"
+shows = ["designs/site"]
+prompt = '''
+{map}
+
+Paint the very same piece of the map again, with the same framing and light, in the moment in which the outer layer of the
+glacier in the middle and of the ice over the dark cliff to the right of it breaks away: one frame of an animated film.
+
+A deep fissure has split it along its upper edge. Below that the whole face, as thick as a fortress wall, has come apart
+along its folds into some thirty enormous upright slabs and pillars of pale turquoise ice. Those in the middle already
+lean outwards, sink and break into angular blocks as they go. At the foot of the cliff the first ones have struck the
+valley, and from there a vast cloud of snow bursts up and rolls out over the foothills: a few great round billows with
+clear edges, white where the light falls on them from the upper left and slate blue in the shade, with torn wisps at their
+rims. Fine snow pours down between the slabs like veils. In the gaps between them one sees a wall of dark blue ice.
+
+THE ICE BLOCKS are painted with a few broad, clean planes: a pale lit face, a turquoise one and a deep blue one, and one
+thin bright line along every edge. Large blocks next to small ones, and nothing finer than that.
+
+{hand}
+'''
+
+# What the army is laid out with: figures and banners, cut out of their sheets by `figures.py`.
+[soldiers]
+by = "gpt"
+size = "2400x1600"
+transparent = true
+shows = ["designs/banner"]
+prompt = '''
+A painter's pattern sheet for the army in the picture: EIGHT single soldiers, each whole from the tip of the helmet to the
+boots, in two rows of four, well apart from each other, on an empty transparent ground.
+
+They are the foot soldiers of the demonic cultivators of Chinese myth, and every one of them is seen FROM BEHIND, from a
+height of about thirty degrees above, turned a little to the right, in the middle of a heavy step up a steep slope that
+rises to the upper right: one knee bent, the weight forward, the back broad and straight. No face is seen on any of them.
+
+THEIR ARMOUR is Chinese, of the Tang and Song dynasties, black and old: small lacquered lamellar plates laced in rows over
+back and hips, broad layered shoulder guards, a long skirt of plates split at the back, dark cloth and boots below it. The
+helmet is a tall ridged bowl that ends in a short iron spike, with a neck guard of scales that falls onto the shoulders
+and two narrow dragon horns swept flat towards the back. It is NO viking helmet and no western knight. Some wear a short
+torn cloak in black or in a dull dark red, some a sash. The right arm is held forward, so that only elbow and shoulder
+guard are seen; the hand and what it holds are hidden before the body. DRAW NO SPEARS and no other weapons.
+
+They are eight different men of one troop: alike in armour and size, but no two in the same stance or with the same cloak.
+
+THE LIGHT is cold daylight from the upper left: a thin, pale blue rim along helmet, horns, shoulder and the edges of the
+plates, everything else dark blue-black, with a little frost in the folds. Painted like the picture: matte, sure, broad
+strokes, large dark forms with few crisp accents. No outline, no shadow on the ground, no ground, no text.
+'''
+
+[banners]
+by = "gpt"
+size = "2400x1600"
+transparent = true
+shows = ["soldiers"]
+prompt = '''
+The picture shows soldiers of an army of demonic cultivators of Chinese myth. Paint a pattern sheet with THREE war banners
+of this same army, by the same hand and in the same light, side by side and well apart, each whole with its pole from the
+tip to the lower end, on an empty transparent ground.
+
+Each hangs from a tall, straight, black pole that leans a little to the right and stands higher than a house. On its tip
+sits a slender iron halberd blade, and under that a thick tuft of long black yak hair. The cloth is a great square army
+banner of imperial China, of heavy silk: black, with a broad border of dull dark crimson whose outer edge was cut into a
+row of flame tongues, and all of it is now torn to rags. Long strips stream away to the right.
+
+ITS EMBLEM covers the middle of the cloth and is woven in the same dull crimson, faded, worn thin and half gone: a TAOTIE,
+the mask on the ritual bronzes of the Shang dynasty. It is a flat, strictly symmetrical ornament, made of broad bands that
+end in square hooked spirals: two great round staring eyes, thick curled brows that roll outwards like horns, a ridge down
+the middle, a wide upper jaw with fangs and no lower jaw. It is NO skull, no bull, no helmet, no face of a man, no logo.
+
+THE CLOTH IS FROZEN in the middle of a wave: deep, heavy folds that bend the emblem with them, stiff with frost, a pale
+edge of ice along the upper hem.
+
+The first banner is the largest, and its cloth is spread out wide, so that one sees the whole emblem. The second is more
+torn: the lower half of the cloth and of the emblem is gone. The third has wound itself half around its pole. No letters.
+
+THE LIGHT is cold daylight from the upper left, with a thin, pale blue rim along the pole and the upper hem. Matte, sure,
+broad strokes, large dark forms with few crisp accents. No figures, no shadow, no ground, no text.
+'''
+
+# The wall that lies bare after the fall, with all that was laid out for it by hand.
+[wall]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/wall-before"]
+prompt = '''
+{map} In the middle of it the whole front of a glacier has broken off and crashed into the valley.
+
+THREE PARTS OF THE PICTURE WERE LAID IN BY HAND and are not finished: the wall of dark ice in the middle, the broken faces
+of the glacier around it, and the ruins of the ice at its foot. Paint these to the end in the manner of the finished
+picture around them. Everything else is finished: paint it again exactly as it is, in its place, with its colours.
+
+THE WALL is a steep slope of ancient mystic ice, dark blue and clear, and in it an army of demonic cultivators stands
+frozen: rank upon rank of soldiers in black Chinese lamellar armour, seen from behind and a little from above, who climb
+towards the snowfield with raised spears, and among them three tattered war banners. EVERY SOLDIER, EVERY SPEAR AND ALL
+THREE BANNERS STAY EXACTLY WHERE THEY ARE, as large as they are, in the same ranks and at the same angle; none is added,
+left out, moved or merged with another. Make each of them crisp: helmet, shoulders, back, the shaft of the spear, with a
+thin, pale rim of light from the upper left. What is dim and blue is deeper in the ice and stays so. The first banner,
+black with a dull dark crimson border and the archaic mask of a beast, is what the eye finds first.
+THE ICE BEFORE THEM is whole. It has NO cracks, no lines, no net, no cells, no panes. One sees that it is ice by other
+things: below the snowfield and along both sides it is cloudy and pale, in folds and fringes that run down it like frozen
+curtains and thin out to nothing; three broad, soft, slanting reflections of the sky lie on it; a breath of frost hangs in
+its corners; here and there a patch of powder snow clings to it. All of this is as faint as it is laid in, and in between
+the ice is as clear as deep water. None of it hides the army.
+
+THE BROKEN FACES: beside the wall the glacier that still stands shows how thick it was, in tall, clean, upright faces of
+turquoise ice, dark at the left and pale at the right, with fine flutes, chipped edges and snow on every ledge; they grow
+out of the finished ice behind them without a seam. Over the wall the snowfield ends in a thin, jagged break of the same
+ice, uneven in height, with overhanging snow and a deep shadow under it.
+
+THE RUINS are what is left of a mountain of ice that has shattered: huge tilted slabs and shards, thrown over each other
+and half buried in heaps of crushed ice and powder snow, over the feet of the last ranks. Each has a snowy top, a lit
+turquoise side and a deep blue side, broken corners and cracks; between them everything is filled with rubble of every
+size and drifts of snow, so that they are one great heap and not single stones. Towards the front it sinks into soft mist
+before the dark hills. Its snow is a little darker and bluer than the snow on the mountains.
+
+IT IS A CALM PAINTING, matte and noble: sure, elegant brushwork, large quiet forms, the ranks one quiet pattern. No glow,
+no magic light, no lightning, no runes, no faces, no blood, no new things, no text, no frame.
+'''
+
+# The inside of the outer ice, which shows on every side of a block where that broke.
+[break]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "2K"
+shows = ["made/break-like"]
+prompt = '''
+The picture shows the broken faces of a glacier in a fantasy map painting. Paint a sheet of the very same ice for the
+painter's stock: a single wall of freshly broken glacier ice, seen straight on, that fills the WHOLE square from edge to
+edge, evenly lit, with no beginning, no end, no top and no foot.
+
+It is painted by the same hand, with the same matte, sure brushstrokes and in the same colours: broad angular planes of
+turquoise, some pale, some a deeper blue, that meet in crisp edges; fine flutes run down in some of them; here and there a
+chipped edge catches the light in a thin pale line, and a few hair-thin cracks run deep blue. Middle tones prevail: it
+is nowhere white and nowhere black. Large planes next to small ones, none of them repeated, spread evenly over the sheet.
+
+No snow, no icicles, no sky, no ground, no shadow at the borders, no objects, no figures, no text, no frame.
+'''

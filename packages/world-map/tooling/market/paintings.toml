@@ -1,0 +1,187 @@
+# The Codex image tool painted these originals. It did not report a model version.
+# Only a new take needs a painter. The accepted paintings and their guides are in originals/market.
+[shared]
+
+[hollow]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/hollow", "before/forest"]
+prompt = '''
+Use case: precise-object-edit. A small newly painted detail window for an existing enormous hand-painted Chinese
+xianxia world map. Landscape 3:2.
+
+Image 1 is the exact 1536 by 1024 crop to paint in focus. Image 2 is the wider painting for brushwork, atmosphere
+and context only. MATCH THE FIRST IMAGE FRAMING AND REGISTRATION. Resolve the first blurred crop into a very finely
+painted high resolution close level, no change of zoom. Keep the big roots, the edge of the crown at top left,
+forest in shadow, narrow turquoise water and lip of falling water on the far right and wispy cold mist bottom left
+in exactly their same places. Match the original's blue-green tonal values and patchy moss, dark petrol blue
+shadows, bluish silvery washes, restrained pale gold daylight from upper left. The delicate varied tapered strokes
+of a Chinese blue and green mineral landscape on silk, soft aerial perspective, a beautiful ancient narrative map
+seen slightly from above. Fine flowing grain in the bark, lichens, fern fronds, little roots and tendrils. No hard
+outlines, no digital noise.
+
+Only addition: a secret miniature market in the natural deep hollow UNDER the massive central buttress roots, just
+LEFT of centre (around 45% across and 59% down). The hole is an organic dark arch about ONE FIFTH image width, full
+of darkness under a knot of living tree roots. Inside it, half-lost in shadow, two or three exquisitely tiny rustic
+vendors' stalls, with imperfect sagging muted indigo and faded russet cloth awnings, trays of mountain fruits,
+little baskets, a few ceramic jars. Four or five **discrete small points** of honey-amber light at uneven heights:
+little glowing paper lanterns hanging under the roots and from the dark stalls. Amber glances touch the nearby wood
+and a few worn steps. This very small pool of warm light should draw you in when you look closely. Around it deep
+cool green. Everything old, makeshift, tiny and hidden. An open mossy footpath runs along the ledge from greenery on
+the right, curves left into the hollow between the stalls and climbs into darkness, a narrower way out between roots
+to the left. Keep the paths empty for animated travellers to be added later. The market is secret and very small in
+the frame. No people, figures, animals, fireflies, or creatures at all. No gates, palace, windows in the trunk,
+carved door, architecture outside the hollow, modern elements, text, signs, characters, frame or symbols. Do not
+zoom in or recenter, do not reinterpret the landscape.
+'''
+
+# The accepted painting is 1254 × 1254 pixels.
+[canopy]
+by = "gpt"
+size = "auto"
+shows = ["before/canopy", "hollow"]
+prompt = '''
+Use case: precise-object-edit. This square image is a magnified window of an existing hand-painted Chinese fantasy
+landscape game map. Restore fine brushwork on the tree and surroundings with complete fidelity. Remain precisely
+registered to the first input. No change in scale, placement, stylization, color, silhouette or framing. Output one
+SQUARE painting. Image 1 is the picture to resolve in very fine detail. Image 2 is the detail of the tree base, a
+little piece at lower center right of the first picture, for brushwork, tone, mood and style reference.
+
+Exactly the same immense old tree as the first picture with its wide layered canopy and smaller lower bough. Flat
+horizontal masses of rounded glistening mossy leaves, jointed old branches, a few slender descending vines,
+blue-black teal recesses, ridged pale weathered bark with touch of moss. Cold blue mist stays at the same height
+around its base, other trees and soft blue-green jungle recede behind it. Calm. Forest floor in shade. A slender
+turquoise stream and white threads of falling water at lower right precisely as in the first image. Soft upper left
+daylight, patches of very pale spring green catching the top of the leaves. Ancient Chinese blue-green mineral
+painting on silk, with delicate fine varied brushstrokes and aerial perspective in the style of image 2. The hollow
+at the base is unlit. The original first composition is perfect, add fine detail only. Keep exact tree shape and
+position matched to the blurry guide image 1. No additional objects, no lights, stalls, buildings, people, spirits,
+figures, text, lettering, markers, signs, frame, no symbols, no extra accent color, no artificial noise.
+'''
+
+[walk]
+by = "gpt"
+size = "1536x1024"
+transparent = true
+shows = ["hollow"]
+prompt = '''
+Use case: stylized-concept. A game artist's production sprite reference sheet on TRANSPARENT alpha, for the
+miniature Chinese immortal spirits living inside the painted tree in the reference. Use its palette, ink brushwork
+and quality only. Draw no environment at all. Landscape format, clean transparent gaps. A STRICT rectangular grid of
+exactly FOUR columns and THREE rows. All twelve illustrations are separate, completely visible head-to-toe and tail,
+roomy margins inside each cell. No lettering, ground, additional shapes, clouds, shadows, or borders.
+
+Each row is FOUR successive hand-painted key poses in the walking cycle of THE SAME miniature forest merchant in
+profile walking LEFT, towards x=0. Seen obliquely from slightly above, so we see shoulders, cargo and a sliver of
+their back too, 3/4 side view. In every cell the creature is small and squat, has short little stepping paws in
+straw sandals, and carries an outsize and very visible basket or load strapped to its own back on the right. All are
+stealthily trudging under the weight. Four different leg poses: forward stride, passing with leg lifted high to
+tiptoe, other leg forward stride, other leg passing. Keep their size and character designs absolutely identical
+within each row. Paint the entire set delicately, like tiny storybook details in an extremely refined old Chinese
+gongbi scroll with a little lively brush ink outlining the silhouette, matte layered gouache, high legibility at
+tiny scale. Dappled cool mossy shade with glints of soft golden light coming from the left.
+
+ROW ONE: Russet fox spirit with pointy ears and one broad flowing curved pale-tipped russet tail, cream muzzle, worn
+deep peacock blue robe with hemp sash. A round high wicker pack basket overflows above its shoulders with little
+bright persimmons.
+
+ROW TWO: warm ivory rabbit spirit with elegant long ears tipped in brown, short dried-rose red traveling coat tied
+with a blue sash. Green medicinal leaves and purple herb sprigs stand up from its deep woven backpack basket.
+
+ROW THREE: dark umber raccoon dog spirit with round ears and striped tail wearing an ochre cloth cape, straw conical
+hat, carrying a large blue cloth-wrapped wooden pack loaded with two ivory wine jars sealed with red cloth on its
+back.
+
+These are old-world Chinese woodland yaoguai couriers, no humans. Use readable, strong different silhouettes, a lot
+of life and character, traditional elegance, small dark eyes. No vector look, no hard graphic outlines, no text, no
+symbols, no label, no checkerboard. No cropping. All walk LEFT.
+'''
+
+[turn]
+by = "gpt"
+size = "1536x1024"
+transparent = true
+shows = ["walk"]
+prompt = '''
+Use case: precise-object-edit. Draw the second animation sheet for these same little ancient Chinese woodland animal
+merchants. On true transparent ALPHA, no background, no shadow. Landscape. Keep the exact same 4 columns x 3 rows
+and the same 12 miniature animal characters as the provided reference, identical cargo and costumes. This time in
+ALL cells the travellers are walking AWAY from the viewer (north) down a lane into the distance. Show THE BACKS of
+the animals. We see the goods tied on their backs very clearly. 3/4 rear view very slightly turned to the left,
+almost straight away from us. Chinese gongbi hand-painted ink and gouache, gentle light from above, fine fur
+texture, beautiful ink outlines and folds.
+
+Four different phases of a walk cycle in each row, feet alternately stepping and tails swinging gently from side to
+side. Show the whole figure standing, each entirely separate and the same scale, feet clear and aligned. ROW 1 from
+the back: same little red fox in deep teal robe, with ivory tipped red tail and large wicker backpack full of orange
+fruit and leaves. ROW 2 from the back: same elegant ivory rabbit, rose coat with hands on pack straps, ears up,
+large basket of purple-flowering herbs. ROW 3 from the back: same little tanuki in conical straw hat, mustard cape
+with a dark striped tail and heavy blue cloth-wrapped pack of porcelain wine jars with red cloth caps. Keep the
+exact 4 columns, 3 rows, same animals. All animals are facing AWAY, backs to us, going north. Generous transparent
+spacing. NO other elements, no text, no labels, no panels or boxes, no scenery, no paper, no checkerboard, no
+backdrop, no cropping.
+'''
+
+# The accepted painting is 1774 × 887 pixels.
+[mouse]
+by = "gpt"
+size = "auto"
+transparent = true
+shows = ["walk"]
+prompt = '''
+Use case: stylized-concept. A transparent game sprite sheet: eight separate illustrations of the same miniature
+field mouse peddler. Strictly two rows by FOUR columns on a wide transparent canvas, generous transparent gutters on
+every side. Image one is a style reference ONLY. Draw a new character in the same exquisite ancient Chinese gongbi
+silk painting style, soft ink and matte gouache. Small dark eyes, bright cream muzzle, warm russet-grey fur, lovely
+big round translucent ears, a little pale jade green travelling tunic closed with a russet sash, a little curved
+mouse tail. A very visible heavy sack of big golden acorns and one leaf sprig tied upon its back. Rustic old Chinese
+forest yaoguai. Beautiful readable compact shape, no digital noise. We view from a little above. Light comes softly
+from its left.
+
+Top row: four frames of a walking cycle stepping down stairs TOWARDS US, turned slightly towards the left side of
+the page, eyes and nose in view. Tiptoe, one hind foot forward, passing pose, other foot forward, passing pose.
+Leaning forwards, front paws hold the strings of the load. Keep the enormous same load visible on top of its
+shoulders, behind its head. Bottom row: four frames of the exact SAME mouse on all fours? No. Remain standing on its
+hind legs, ground level, this time seen in profile FACING LEFT. Pauses to look up, reaches up to a counter with its
+tiny front paws, carefully offers a single full brown acorn with its paws, then dips its head in a greeting. The
+counter itself is NEVER drawn. The same round sack and leaf on its back in all eight poses. Same scale, feet aligned
+on each row. Silent storybook narrative. Full body of one mouse per frame. No shadow, no ground, no staircase, no
+environmental elements, no text, no border, no signage. Genuine transparent background. All within frame and
+strictly separate.
+'''
+
+[listen]
+by = "gpt"
+size = "1536x1024"
+transparent = true
+shows = ["walk"]
+prompt = '''
+Use case: precise-object-edit. An additional sprite sheet of the same Chinese forest spirits. Six full-body painted
+miniatures in an exact grid: two rows of THREE equally sized square cells each. Landscape 3:2. A genuine transparent
+alpha background, no background color, no shadows or checkerboard. Column 1 = fox, column 2 = rabbit, column 3 =
+tanuki. Image 1 is the exact character and costume design reference. Match the reference's delicate gongbi ink and
+gouache brush, small proportions, fine outlines, hues and amount of detail. Keep the animals, colors, ears, tail
+shape and their huge tied loads IDENTICAL to the reference. We view the little traders from a little above, the top
+of their cargo visible. They stand on two short hind legs in small straw sandals, fully within frame. Clean
+transparent spacing. Only three characters per row. NO text, frames, ground, shadow, backdrop, paper, lines, labels
+or props beyond their clothing and backpacks.
+
+TOP ROW: the red fox, white rabbit and raccoon dog, side by side, ALL TURNED TOWARDS US. Frontal view. Each stepping
+towards us with both front paws gripping the shoulder straps of its pack; tired but wary, both eyes clear,
+foreground foot lifted midstep. Compact, each full load rising above the character's shoulders.
+
+BOTTOM ROW: same three in the same order, ALL PAUSED WITH BOTH FEET PLANTED, in profile with their bodies facing the
+LEFT side of the page. Heads raised listening, ears pricked, peeking over their shoulders slightly towards us as if
+startled by a sound outside the painting. Very sly. The fox looks up ahead towards the lanterns to its left. The
+rabbit's head turns towards the viewer above its shoulder, its long ears stand up. One forepaw of the tanuki lifts
+the brim of its conical hat to peek out. They are still stooped with the weight of their great loads.
+
+Column 1: red fox in petrol blue robe, white-tipped tail, basket of persimmons.
+
+Column 2: ivory rabbit in dusty red coat with blue sash and basket of green and purple herbs.
+
+Column 3: raccoon dog in yellow ochre cape under straw conical hat with striped tail, blue cloth-covered wooden box
+holding two big ivory wine jars with red covers tied to its back.
+
+All in exactly the same style, lighting and proportions as the reference. Respect the TWO by THREE grid.
+'''

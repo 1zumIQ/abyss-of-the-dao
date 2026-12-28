@@ -1,18 +1,20 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
+import type { EncounterId } from '../art/encounters';
 import { around, overlap } from '../art/ground';
 import { PAINTED, wandererAt } from '../art/sites';
+import { mix } from '../math';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
-import { groundOf, type View } from '../render/look';
+import { groundOf, type Moment, type View } from '../render/look';
 import { createPainting, type Painting } from '../render/painting';
-import type { Lettering } from '../render/signs';
-import { boundsOf, landAt, paintedAt, regionOf } from './bounds';
+import { boundsOf, regionOf } from './bounds';
 import { createCamera, HEAVEN, REALM_BORDER, sameSize, WORLD, type Mount } from './camera';
-import type { Beginning, Choice, Layout, Orders, Reports } from './contract';
+import type { Beginning, Choice, Layout, Lettering, Orders, Reports } from './contract';
 import type { Size } from './labels';
 import { createNames } from './names';
-import { sharedNow, type Course } from './overlays';
+import { sharedNow, type Resize } from './overlays';
+import { createEncounterRuntime, type Hit } from './runtime';
 
 /** A map on which nothing moves by itself only looks for new tiles so often. */
 const STILL_MS = 200;
@@ -54,28 +56,38 @@ function mountOf({ overlays: { mini, tale }, size: { width, height } }: Layout):
 }
 
 /** How far a stage has come on its way to another size. */
-function shareOf({ begun, milliseconds, shares }: Course): number {
+function shareOf({ begun, milliseconds, shares }: Resize): number {
   const step = (Math.max(0, sharedNow() - begun) / milliseconds) * (shares.length - 1);
   const [before, after] = [shares[Math.floor(step)] ?? 1, shares[Math.floor(step) + 1] ?? 1];
-  return step >= shares.length - 1 ? 1 : before + (after - before) * (step % 1);
+  return step >= shares.length - 1 ? 1 : mix(before, after, step % 1);
 }
 
 /**
  * The map itself: one loop moves the camera, finds the names their places and paints all of it. It knows no page, but hears from one what
  * the reader does and tells it what comes of that. Without graphics it goes on telling where everything lies, so that the page can show the names by itself.
  */
-export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports, life: Lifetime): Orders {
+export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning, page: Reports, life: Lifetime, graphics = openGraphics): Orders & Pick<Moment, 'awake' | 'changed'> & { readonly view: View } {
   /** Whether nothing moves by itself: the reader asked for it, or there is no graphics card to paint that with. */
   let still = asked;
-  const camera = createCamera(ratio);
+  const camera = createCamera(ratio, () => runtime.changed);
   const names = createNames(camera);
+  const runtime = createEncounterRuntime(camera, fallbackWoken);
   /** Nothing while the graphics are being opened, and null where there are none. */
   let painting: Painting | null | undefined;
   let lettering: Lettering | undefined;
 
   let clock = Math.random() * 9000;
   let following = false;
-  const letGo = () => { following = false; };
+  const letGo = (dragging = false) => {
+    following = false;
+    painting?.abandon();
+    if (!dragging) painting?.hands.lift();
+    runtime.letGo();
+  };
+  const zoom: Orders['zoom'] = (factor, about, eased = true) => {
+    letGo();
+    camera.zoom(factor, about?.[0], about?.[1], eased && !still);
+  };
   let layout: Layout | undefined;
   let pan: Point = [0, 0];
   let [movedAt, last, slow, frame] = [-Infinity, 0, 0, 0];
@@ -88,8 +100,10 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   let [toldOf, toldAt, away]: [View | null, number, boolean] = [null, 0, false];
   /** Whether the page has heard where everything lies since something moved, and when. */
   let [settled, settledAt] = [false, 0];
-  /** Where the mouse rests, the view that it was last looked up in, and when; no view where it has moved. */
-  let mouse: Point | null = null;
+  /** Undefined before entry, null after a drag, or the pointer that the map is following. */
+  let pointer: Point | null | undefined;
+  let touching = false;
+  const startle = (spot: Point) => painting?.hands.approach(spot, clock) ?? false;
   let [aimedIn, aimedAt]: [View | null, number] = [null, 0];
   let pointed: string | null = null;
   let open = false;
@@ -109,40 +123,51 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
   const prepare = () => { painting?.prepare(camera.bound, pixelsOf(camera.boundSize)); };
   const isOpen = (id: string | null) => id !== null && people.has(id) && !chosen.has(id);
 
-  const point = (id: string | null, bySign = false) => {
+  const point = (id: string | null, bySign = false, target: EncounterId | null = null) => {
     // A still map is seldom painted anew, but it answers at once.
     if (names.point(id)) [settled, drawn] = [false, still ? null : drawn];
     const chooses = isOpen(id);
-    const answers = chooses || (bySign && id !== null && chosen.has(id));
+    const answers = chooses || (bySign && id !== null && chosen.has(id)) || target !== null;
     if (answers !== open) {
       open = answers;
       page.onOpen(open);
     }
     // A land has no picture of its own, so only its name answers.
-    pointed = chooses && id !== null && PAINTED.includes(id) ? id : null;
+    pointed = chooses && id !== null && PAINTED.includes(id) ? id : target;
   };
-  /** What lies at a point of the stage: a mark or a name, a place in the picture, or the land around it as long as that has a name. */
-  const under = (at: Point, finger = false): Parameters<Reports['onPress']> => {
-    const sign = names.under(at, finger);
-    if (sign !== null) return [sign, true];
-    const spot = camera.groundAt(...at);
-    return [paintedAt(spot, clock, camera.view.scale) ?? (names.far ? landAt(spot) : null), false];
+  /** Names come first. An encounter may cover a place or let the tap through to the ground. */
+  const under = (at: Point, finger = false): Hit => {
+    const sign = runtime.unnamed ? null : names.under(at, finger);
+    if (sign !== null) return { id: sign, bySign: true };
+    return runtime.under(camera.groundAt(...at), finger, clock, last, names.far, painting);
   };
   const aim = (now: number) => {
     const { view } = camera;
-    if (!mouse || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
+    if (!runtime.answers || !pointer || (aimedIn !== null && ((view === aimedIn && still) || camera.flying || now - aimedAt < AIMS_EVERY_MS))) return;
     [aimedIn, aimedAt] = [view, now];
-    point(...under(mouse));
+    if (touching) {
+      startle(camera.groundAt(...pointer));
+      return;
+    }
+    const { id, bySign, spot, target } = under(pointer);
+    if (spot) startle(spot);
+    point(id, bySign, target);
   };
 
-  openGraphics(canvas, life, (device, session) => {
+  graphics(canvas, life, (device, session) => {
     if (device?.software) still = true;
     if (device) page.onStill(still);
-    else page.onBare();
-    painting = device ? createPainting(device, session, still) : null;
+    else page.onBare(runtime.wokenForFallback());
+    painting = device ? createPainting(device, session, still, runtime.encounters) : null;
     if (lettering) painting?.letter(lettering);
     sheet = null;
   });
+
+  /** The view as it trembles with the ground. */
+  const shaken = (view: View): View => {
+    const [east, north] = runtime.joltAt([view.east, view.north]);
+    return east === 0 && north === 0 ? view : { ...view, east: view.east + east / view.scale, north: view.north + north / view.scale };
+  };
 
   /** Tells the page what it shows of the view, and where its buttons belong. They are for the keyboard and for readers who hear the page, so they come to their places once the map rests; without graphics they are all there is to see. */
   const report = (now: number) => {
@@ -190,20 +215,36 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     const before = drawn ?? camera.view;
     // The camera waits until there is something to see.
     if (ready) camera.step(now, seconds);
-    if (following && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
+    // A wonder takes the camera along, and gives it back.
+    const follows = following && !runtime.watching;
+    if (follows && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
+    const { answers } = runtime;
+    runtime.pass(seconds, (id) => painting?.pace(id) ?? 'ends', pointer && !touching ? pointed : null);
+    // What the reader has pointed at in the meantime does not stay lit through all that comes.
+    if (answers && !runtime.answers) point(null);
+    const behindIt = runtime.frame();
     if (camera.growing && layout.course) camera.grow(shareOf(layout.course));
     const { view, size, room } = camera;
-    pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
-    if (view !== before && !following) movedAt = now;
-    const moving = now - movedAt < LINGERS;
+    if (view !== before) {
+      pan = [pan[0] - (view.east - before.east) * view.scale, pan[1] - (view.north - before.north) * view.scale];
+      if (!follows) movedAt = now;
+    }
     drawn = view;
     aim(now);
-    const signage = names.place({ now, clock, movedAt, painted: painting !== null, away });
+    const signage = names.place({ now, clock, movedAt, painted: painting !== null, away, behind: behindIt });
     if (!sheet || !fits(sheet, room)) {
       sheet = room;
       painting?.resize(pixelsOf(room), shares);
     }
-    const shown = painting === null || painting?.draw(viewOnSheet(sheet), { now, seconds, clock, pan, pointed, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
+    const onSheet = viewOnSheet(sheet);
+    const trembling = shaken(onSheet);
+    const moving = now - movedAt < LINGERS || trembling !== onSheet;
+    const over = !pointer || touching ? runtime.lit(now) ?? pointed : pointed;
+    const shown = painting === null || painting?.draw(trembling, {
+      now, seconds, clock, pan, pointed: over, pointer: pointer ? camera.groundAt(...pointer) : null, held: touching && !!pointer,
+      awake: runtime.awake, pressed: runtime.pressed, changed: runtime.changed, unnamed: runtime.unnamed,
+      chosen, moving, passing: camera.flying, stage: size, signage,
+    }) === true;
     report(now);
     if (shown && !ready) {
       ready = true;
@@ -212,7 +253,10 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     if (ready && !still) pace(seconds, moving);
   };
   frame = requestAnimationFrame(paint);
-  life.defer(() => { cancelAnimationFrame(frame); });
+  life.defer(() => {
+    cancelAnimationFrame(frame);
+    lettering?.sheet.close();
+  });
 
   const fly = (bounds: Extent) => {
     // What the reader pointed at moves away.
@@ -222,7 +266,11 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
     prepare();
   };
   return {
+    get view() { return camera.view; },
+    get awake() { return runtime.awake; },
+    get changed() { return runtime.changed; },
     arrange(next) {
+      painting?.hands.lift();
       const { size, course } = next;
       // It begins at the size of what opened it.
       if (!layout && course) camera.resize(course.from, mountOf({ ...next, size: course.from }));
@@ -245,6 +293,7 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
       [settled, toldOf, drawn] = [false, null, still ? null : drawn];
     },
     visit(id) {
+      letGo();
       following = id === WANDERER;
       fly(following ? around([...wandererAt(clock + 2), FOLLOWING]) : (id === null ? null : boundsOf(id)) ?? WORLD);
     },
@@ -256,27 +305,53 @@ export function runMap({ canvas, ratio, still: asked }: Beginning, page: Reports
       letGo();
       fly(HEAVEN);
     },
-    pan(x, y) {
-      letGo();
+    pan(x, y, drag) {
+      letGo(touching);
       camera.pan(x, y);
+      if (drag) painting?.hands.drag({ first: drag === 'start', by: [x, y], ground: groundOf(camera.view, camera.size), scale: camera.view.scale, ratio, clock });
     },
     glide(x, y) { if (!still) camera.release(x, y); },
-    zoom(factor, about, eased = true) {
-      letGo();
-      camera.zoom(factor, about?.[0], about?.[1], eased && !still);
-    },
+    zoom,
     approach(nearness) {
       letGo();
       camera.approach(nearness);
     },
-    hover(at) {
-      mouse = at;
+    hover(at, held = false) {
+      if (at && painting && runtime.answers && !camera.moving && !camera.growing) {
+        // A drag ending over a target or a moving camera crossing one is not a stroke.
+        const stroke = !held && !touching && pointer !== null && camera.view === drawn ? {
+          from: pointer ? camera.groundAt(...pointer) : undefined,
+          clear: (spot: Point) => names.under(camera.at(spot)) === null,
+        } : undefined;
+        runtime.brush({ at, spot: camera.groundAt(...at), scale: camera.view.scale, ratio, held, clock, stroke }, last, painting);
+      } else painting?.hands.lift();
+      pointer = at;
+      touching = held;
       aimedIn = null;
     },
     point(id) {
-      mouse = null;
+      painting?.hands.lift();
+      pointer = undefined;
+      touching = false;
       point(id);
     },
-    press(at, finger) { page.onPress(...under(at, finger)); },
+    press(at, finger, clicks = 1) {
+      const { id, bySign = false, press, taps, spot } = under(at, finger);
+      if (spot && startle(spot)) return;
+      if (clicks > 1 && !taps) {
+        if (clicks === 2) zoom(2, at);
+        return;
+      }
+      if (!press) {
+        if (!runtime.answers && !bySign) return;
+        runtime.interrupt();
+        page.onPress(id, bySign);
+      } else if (press()) {
+        // The ground settles even if the mouse has not moved since the press.
+        pointer = undefined;
+        touching = false;
+        point(null);
+      }
+    },
   };
 }

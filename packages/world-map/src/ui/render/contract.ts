@@ -31,6 +31,12 @@ export const JET_SPREAD = 7;
 /** How many of its own lengths something that flies draws out behind it. */
 export const STREAK = 5;
 
+/** Surfaces of the Kun in painting order. The signs of the fin numbers give their sides. */
+export const KUN_PARTS = { FAR_FIN: -1, FAR_BARBEL: 5, LOWER_RAY: 6, UPPER_RAY: 7, FLUKES: 2, TRUNK: 0, CREST: 3, NEAR_FIN: 1, NEAR_BARBEL: 4 } as const;
+
+/** From the far side of the carp to the near one. Both pairs of fins take their paint from the same leaf. */
+export const CARP_PARTS = { FAR: -1, TAIL: 2, DORSAL: 3, BELLY: 4, FLANK: 0, FIN: 1, WHISKER: 5, BARBEL: 6 } as const;
+
 /** The pipeline that draws each shape, and the number it knows it by: sparks are drawn out along their way, sheets tumble. */
 export const SHAPES = {
   glow: ['spark', 0], snow: ['spark', 1], ember: ['spark', 2], star: ['spark', 3], wisp: ['spark', 4], sand: ['spark', 5],

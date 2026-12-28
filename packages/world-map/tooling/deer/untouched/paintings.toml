@@ -1,0 +1,118 @@
+# What the painters of the land over the deer were told and shown. `kit/paint.py` has it painted again. What stands
+# under `made/` has been worked out by the programs here, see README.md.
+
+[shared]
+closer = '''
+The picture is a part of a fantasy map painting, seen obliquely from above in parallel projection: a primeval forest
+land with grey rocky ridges, giant trees, streams and mist. It was enlarged, so it is a little soft. Paint the same
+picture again as the CLOSEST level of this map, crisp and finely drawn: every tree, every cliff, every stream and
+every band of mist stays exactly where it is, with the same outline, the same size, the same light and dark, the same
+colours. Only finer things come in: leaves in the crowns, roots, cracks and ledges in the rock, moss, ripples.'''
+laid = '''
+They are right and must ALL stay, every single peak and every tree, exactly where they are, as high and as wide as
+they are, none may be left out, merged or smoothed away. But one still sees that they were laid in: their feet break
+off or fade, straight edges, dark or pale rims and torn patches stand around them. Make them one with the land: each
+row of peaks is a jagged spur of the great ridge, one peak behind the other, rock joined to rock, with moss and bushes
+in the notches; forest and a little mist close around their feet; the trees grip the last peak with their roots, and
+behind their leaves goes on the forest that lies there.'''
+calm = '''
+It is a calm painting: sure, elegant brushwork, large quiet forms, soft mist that stays soft. No grain, no speckles,
+no clutter, no outlines, no new things, no paths, no walls, no buildings, no animals, no people, no text, no frame.'''
+
+# The land in five close windows, with peaks, trees and a larger lake that were laid in by hand.
+[upper-west]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/upper-west-before"]
+prompt = '''
+{closer}
+
+SOME PIECES WERE LAID IN BY HAND from other parts of this painting: a row of FIVE pointed rock peaks that climbs from
+the lower middle to the upper left and ends in a giant tree; a second row of FIVE peaks that climbs from the lower
+middle straight up, bends a little to the left at its top and ends in a giant tree beside the waterfall. {laid}
+
+{calm}
+'''
+
+[upper-middle]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/upper-middle-before"]
+prompt = '''
+{closer}
+
+SOME PIECES WERE LAID IN BY HAND from other parts of this painting: a short row of THREE pointed peaks at the left
+that climbs from the crest of the ridge upwards and ends in a giant tree; at the upper right a giant tree on a hill,
+from which the first of a row of peaks go off to the right. {laid}
+
+{calm}
+'''
+
+[upper-east]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/upper-east-before"]
+prompt = '''
+{closer}
+
+SOME PIECES WERE LAID IN BY HAND from other parts of this painting: a giant tree at the upper left, and from it a row
+of FIVE pointed peaks that goes down in a bow to the right until it meets the great pale summit in the middle; from
+there a row of THREE peaks to the right that ends in a giant tree; and below it, at the right, another row of THREE
+peaks that ends in a smaller tree. {laid}
+
+{calm}
+'''
+
+[lower-west]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/lower-west-before"]
+prompt = '''
+{closer}
+
+Nothing in it is new: ridges, a cliff overgrown with moss in the middle, giant trees, a stream at the right that falls
+into the lake.
+
+{calm}
+'''
+
+[lower-east]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/lower-east-before"]
+prompt = '''
+{closer}
+
+In its left half lies a small still lake, dark green, into which a stream falls from the forest above: its shore is
+dark wet rock with ferns and moss, its water clear, calm and deep.
+
+{calm}
+'''
+
+# The stump of a gate and three standing stones in the saddle between the ridges.
+[stones]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/stones-before"]
+prompt = '''
+The picture is a part of a finished fantasy map painting, seen obliquely from above in parallel projection: forest and
+rock in the saddle between two ridges. Six flat grey shapes were laid in by hand. Paint these to the end, exactly
+where they are and exactly as large, in the manner of the land around them. Everything else is finished and stays
+exactly as it is, to the last pixel.
+
+WHAT THEY ARE: the last stones of an age before all history, so old that the forest has nearly swallowed them. In the
+middle two tall upright pillars of weathered grey stone and a broken lintel that lies aslant over them: the stump of a
+primordial Chinese stone gate, its worn relief of clouds and beasts hardly to be read any more. Around it three single
+standing stones, slender, cracked, uneven, each leaning a little. Moss and ferns climb up their feet, bushes and
+crowns of trees hide their lowest part, lichen and stains run down their faces. Pale on the left in the light, dark on
+the right.
+
+They stand upright. No clean edges, no new building, no western arch, no letters, no people, no paths, no glow, no
+text, no frame. Crisp, fine, calm brushwork; no grain, no outlines.
+'''

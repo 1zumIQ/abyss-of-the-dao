@@ -1,0 +1,9 @@
+<!-- What of the painted lair goes into the ground. The coins of its trail do not: the map lays them out itself. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" width="1536" height="1024">
+  <g fill="#fff">
+    <path d="M468 586 L506 566 L530 556 L566 552 L574 610 L572 636 L640 628 L752 622 L776 632 L770 676 L752 712 L700 712
+      L672 720 L630 712 L624 722 L590 758 L534 758 L532 716 L556 706 L540 694 L520 700 L524 722 L426 722 L424 700
+      L470 676 L486 690 L486 636 L470 630Z"/>
+    <path d="M684 706 L716 704 L734 716 L734 738 L688 738Z"/>
+  </g>
+</svg>

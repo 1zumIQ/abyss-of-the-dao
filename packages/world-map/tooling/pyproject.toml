@@ -1,0 +1,33 @@
+# The programs behind the art of the map that are written in Python, all with the very same packages. `kit` is what they share.
+[project]
+name = "world-map-art"
+version = "0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "numba==0.68.1",
+  "numpy==2.5.5",
+  "opencv-python-headless==5.1.0.95",
+  "pillow==13.0.0",
+  "scikit-image==0.26.0",
+  "scipy==1.18.1",
+]
+
+[dependency-groups]
+dev = ["ruff==0.16.2"]
+
+[build-system]
+requires = ["uv_build>=0.12.0,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "kit"
+module-root = ""
+
+[tool.ruff]
+line-length = 120
+src = [".", "army", "army/untouched", "deer", "deer/untouched", "dragon", "dragon/ruin", "kun", "kun/body", "city", "veins", "map", "map/maps"]
+
+[tool.ruff.lint]
+select = ["A", "ARG", "B", "C4", "E", "F", "I", "N", "PIE", "PTH", "RET", "RUF", "SIM", "UP"]
+# The texts are full of Chinese names. And what looks like a list that is added to another is often an array of numbers.
+ignore = ["RUF001", "RUF002", "RUF003", "RUF005", "RUF007", "RUF009"]

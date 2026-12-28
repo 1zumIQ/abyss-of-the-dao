@@ -1,0 +1,152 @@
+# What was laid down by hand of the army and of the ice around it. All places are map units, to the east and to the north.
+
+# The piece of the map that changes: west, south, east and north, all of them borders of pixels of level 3.
+site = [-1241.25, 1282.6875, -339.6875, 1788.9375]
+
+[windows]
+# The windows in which the wall was painted: the west and the south of each, and how wide and high it is.
+wall = [-1110, 1316, 660, 440]
+
+[wall]
+# The line along which the foremost rank stands just below the snowfield, from the west, and the valley floor on which the
+# last one does. The ruins of the outer ice lie before that.
+front = [
+  [-952, 1704], [-926, 1702], [-898, 1699], [-868, 1698], [-838, 1693], [-808, 1692], [-776, 1684], [-748, 1681],
+  [-716, 1673], [-688, 1670], [-656, 1660], [-628, 1657], [-598, 1651], [-572, 1648], [-552, 1644],
+]
+foot = [[-1002, 1474], [-940, 1444], [-880, 1420], [-820, 1402], [-740, 1392], [-640, 1390], [-580, 1396], [-545, 1408]]
+# The clean faces in which the ice that still stands broke off beside it, by their outlines and by how much light falls on
+# each, from 0 to 2: to the west of the wall in the shade, and to the east of it in the light.
+faces = [
+  { light = 0.75, outline = [[-957, 1699], [-973, 1672], [-984, 1677], [-972, 1705]] },
+  { light = 0.40, outline = [[-973, 1672], [-969, 1636], [-981, 1630], [-991, 1650], [-984, 1677]] },
+  { light = 0.95, outline = [[-969, 1636], [-988, 1618], [-1000, 1624], [-991, 1650], [-981, 1630]] },
+  { light = 0.30, outline = [[-988, 1618], [-985, 1576], [-999, 1566], [-1010, 1590], [-1000, 1624]] },
+  { light = 0.85, outline = [[-985, 1576], [-1001, 1560], [-1018, 1566], [-1010, 1590], [-999, 1566]] },
+  { light = 0.25, outline = [[-1001, 1560], [-997, 1516], [-1013, 1504], [-1027, 1530], [-1018, 1566]] },
+  { light = 0.60, outline = [[-997, 1516], [-1009, 1500], [-1010, 1448], [-1032, 1456], [-1037, 1502], [-1027, 1530], [-1013, 1504]] },
+  { light = 1.45, outline = [[-551, 1653], [-541, 1630], [-528, 1634], [-538, 1658]] },
+  { light = 1.05, outline = [[-541, 1630], [-547, 1603], [-530, 1590], [-515, 1598], [-519, 1622], [-528, 1634]] },
+  { light = 1.75, outline = [[-530, 1590], [-534, 1548], [-519, 1532], [-502, 1540], [-507, 1580], [-515, 1598]] },
+  { light = 1.10, outline = [[-519, 1532], [-524, 1492], [-505, 1483], [-489, 1500], [-494, 1530], [-502, 1540]] },
+  { light = 1.70, outline = [[-524, 1492], [-537, 1476], [-534, 1436], [-511, 1430], [-494, 1450], [-505, 1483]] },
+  { light = 1.25, outline = [[-534, 1436], [-548, 1400], [-528, 1386], [-500, 1396], [-494, 1450], [-511, 1430]] },
+]
+
+[ranks]
+# How tall a soldier is from boot to horn in the lowest rank and in the foremost one, and how far apart they stand, side
+# by side and one rank behind the other, as shares of that.
+tall = [24.5, 9.6]
+apart = [0.60, 0.40]
+# So many files and ranks make a battalion, and as wide as so many of each is the aisle to the next one.
+battalion = [15, 9]
+aisle = [1.15, 1.2]
+# They climb to the upper right: so many degrees from the east. All spears point alike, and a little lower.
+way = 69
+spears = 57
+# How long a spear is from the hand to its tip, as a share of the soldier.
+long = 1.45
+# A second host stands deeper in the ice and is seen between the first: so many times as tall, as many files farther to the
+# east and ranks farther up, and how much more of it is lost.
+behind = { tall = 0.80, files = 8, ranks = 5, lost = 0.50 }
+# The foremost man of all, whose spear ends just short of the snowfield: how far to the east.
+foremost = -852
+
+[streaks]
+# What shows of the army before the outer ice has fallen: the spears of the ranks that stand about here in the middle,
+# between these two places, each with how strongly, and how dark all of them are.
+rows = [[1546, 1.0], [1519, 0.6]]
+between = [-990, -752]
+strong = 0.86
+
+# The three banners: which one of the sheet, where the tip of the pole is, how many map units the pole is long, how deep
+# it stands in the ice, from 0 to 1, and how much its red is lifted out of that once more, so that one finds it from afar.
+[[banners]]
+which = 0
+tip = [-922, 1691]
+long = 146
+deep = 0.02
+lifted = 0.0
+[[banners]]
+which = 1
+tip = [-738, 1612]
+long = 122
+deep = 0.20
+lifted = 0.26
+[[banners]]
+which = 2
+tip = [-612, 1536]
+long = 108
+deep = 0.42
+lifted = 0.55
+
+[slabs]
+# The outer ice breaks along the dark clefts between its folds: about where each of them goes, from the snowfield to the
+# valley. `slabs.py` finds the way of each in the painting.
+clefts = [
+  [[-900, 1716], [-927, 1681], [-950, 1574], [-964, 1516], [-986, 1459], [-1006, 1400]],
+  [[-862, 1706], [-889, 1655], [-912, 1590], [-926, 1540], [-940, 1490], [-962, 1420]],
+  [[-818, 1702], [-856, 1630], [-875, 1531], [-890, 1488], [-908, 1440], [-928, 1395]],
+  [[-776, 1696], [-808, 1630], [-824, 1560], [-836, 1490], [-850, 1400]],
+  [[-738, 1690], [-770, 1620], [-792, 1540], [-800, 1480], [-808, 1390]],
+  [[-700, 1684], [-733, 1600], [-749, 1540], [-762, 1470], [-772, 1390]],
+  [[-660, 1672], [-698, 1600], [-716, 1531], [-732, 1470], [-748, 1385]],
+  [[-620, 1664], [-644, 1600], [-659, 1531], [-672, 1470], [-690, 1385]],
+  [[-582, 1658], [-606, 1600], [-624, 1520], [-634, 1470], [-644, 1385]],
+  [[-548, 1652], [-558, 1600], [-575, 1562], [-582, 1535], [-586, 1502], [-593, 1468], [-600, 1385]],
+]
+# Across each of these upright pieces, from the west, it breaks into slabs. A break is told by how high it lies at shares
+# of the way from one cleft to the next. The lower slab often keeps a point.
+breaks = [
+  [[[0, 1596], [0.55, 1622], [1, 1604]], [[0, 1508], [0.4, 1494], [1, 1518]]],
+  [[[0, 1560], [0.35, 1586], [1, 1548]]],
+  [[[0, 1624], [0.6, 1602], [1, 1618]], [[0, 1482], [0.45, 1512], [1, 1490]]],
+  [[[0, 1566], [0.62, 1596], [1, 1580]], [[0, 1470], [0.5, 1456], [1, 1476]]],
+  [[[0, 1536], [0.42, 1566], [1, 1530]]],
+  [[[0, 1610], [0.5, 1590], [1, 1622]], [[0, 1500], [0.35, 1524], [1, 1488]]],
+  [[[0, 1548], [0.6, 1578], [1, 1560]]],
+  [[[0, 1596], [0.45, 1572], [1, 1590]], [[0, 1478], [0.6, 1500], [1, 1484]]],
+  [[[0, 1530], [0.4, 1556], [1, 1522]]],
+  [[[0, 1588], [0.55, 1606], [1, 1580]], [[0, 1476], [0.5, 1494], [1, 1466]]],
+  [[[0, 1540], [0.5, 1556], [1, 1536]]],
+]
+# The pieces of its edge that roll down before all others, and how many seconds after the first of them.
+first = [
+  [0.00, [-780, 1702], [-748, 1692], [-750, 1668], [-764, 1658], [-784, 1664], [-796, 1682]],
+  [0.34, [-874, 1716], [-846, 1708], [-846, 1684], [-862, 1672], [-880, 1676], [-890, 1696]],
+  [0.60, [-714, 1696], [-684, 1690], [-680, 1666], [-696, 1656], [-714, 1660], [-724, 1676]],
+  [0.86, [-926, 1720], [-900, 1714], [-902, 1690], [-916, 1682], [-934, 1688], [-940, 1704]],
+  [1.02, [-650, 1678], [-620, 1674], [-620, 1650], [-634, 1642], [-650, 1646], [-660, 1660]],
+  [1.24, [-830, 1710], [-806, 1704], [-808, 1682], [-822, 1674], [-838, 1680], [-844, 1696]],
+  [1.40, [-598, 1670], [-570, 1666], [-572, 1642], [-586, 1634], [-602, 1640], [-610, 1654]],
+]
+# How thick a slab is, and how large the blocks are into which it breaks at the foot.
+thick = [30, 44]
+blocks = 2300
+# So many splinters come out of the cracks.
+splinters = 190
+
+[ice]
+# Broad reflections of the sky on the wall, by their outlines and by how much they veil what is behind them.
+sheens = [
+  { strong = 0.13, outline = [[-846, 1700], [-806, 1698], [-742, 1560], [-690, 1402], [-744, 1402], [-790, 1530]] },
+  { strong = 0.09, outline = [[-788, 1694], [-774, 1692], [-706, 1540], [-662, 1410], [-676, 1408], [-722, 1530]] },
+  { strong = 0.12, outline = [[-640, 1668], [-590, 1662], [-546, 1560], [-528, 1500], [-532, 1440], [-584, 1540]] },
+  { strong = 0.10, outline = [[-1000, 1556], [-984, 1590], [-930, 1470], [-908, 1430], [-946, 1442]] },
+]
+
+[ruins]
+# The great blocks at the foot of the wall, the farthest first: where the middle of each lies, how long, how deep and how
+# high it is, and how far its long side is turned, in degrees. Some slabs have come to stand upright.
+blocks = [
+  [-984, 1484, 32, 24, 66, 20], [-1004, 1462, 40, 30, 40, -10], [-954, 1460, 70, 32, 34, -14], [-906, 1438, 34, 26, 32, 40], [-864, 1424, 66, 28, 28, 14],
+  [-812, 1412, 40, 30, 36, -30], [-752, 1406, 56, 30, 26, 22], [-700, 1404, 34, 26, 40, -10], [-656, 1424, 30, 22, 74, 12], [-622, 1406, 70, 32, 36, -18],
+  [-566, 1420, 50, 32, 46, 15], [-524, 1440, 44, 30, 62, -25], [-936, 1432, 46, 26, 24, 30], [-884, 1410, 52, 30, 34, -25], [-830, 1396, 78, 30, 30, 8],
+  [-770, 1388, 42, 30, 32, 45], [-722, 1382, 62, 32, 36, -16], [-664, 1386, 48, 30, 28, 30], [-604, 1388, 56, 28, 30, -8], [-548, 1400, 42, 28, 30, 38],
+  [-798, 1370, 40, 24, 20, 20], [-742, 1364, 48, 26, 22, -30], [-686, 1364, 36, 24, 20, 12], [-636, 1368, 44, 24, 20, -40], [-582, 1374, 34, 22, 18, 25],
+]
+# The hills before them, by their crests from the west. All below that stays as it is.
+hills = [
+  [-1241, 1440], [-1200, 1432], [-1172, 1440], [-1128, 1455], [-1100, 1441], [-1075, 1426], [-1060, 1419], [-1037, 1424], [-1010, 1409],
+  [-985, 1397], [-950, 1386], [-915, 1377], [-880, 1367], [-850, 1353], [-820, 1343], [-790, 1332], [-740, 1322], [-339, 1300],
+]

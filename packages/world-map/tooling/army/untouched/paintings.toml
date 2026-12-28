@@ -1,0 +1,201 @@
+# What the painter of the wide glacier was told and shown. `kit/paint.py` has it painted again. What stands under `made/`
+# has been worked out by the programs here, see README.md.
+
+[shared]
+map = '''
+The picture is a piece of a finished fantasy map painting, seen obliquely from above in parallel projection: at the top a
+snowfield with frozen mountains, at the left a great icefall that comes down from it over a high cliff, at the bottom, far
+below, the dark misty foothills of a green land.'''
+calm = '''
+It is a calm painting: sure, elegant brushwork, large quiet forms, long flowing lines that run down with the ice, soft
+mist that stays soft. No grain, no speckles, no clutter, no outlines, no new things, no running water, no rocks, no paths,
+no buildings, no animals, no people, no text, no frame.'''
+
+# The front of the glacier, whose folds were drawn by hand as plain blue forms.
+[front]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/front-before", "made/icefall"]
+prompt = '''
+{map}
+
+ONE PART OF THE FIRST PICTURE IS EMPTY: the wide front of the glacier in the middle and right of it. There only blurred
+patches of blue and white tell where the masses of the ice lie and which way it runs. Fill this part with a finished
+painting of an icefall. THE SECOND PICTURE shows which: it is the finished icefall that stands to the left of the empty
+part, seen as closely. The empty part has to become a continuation of this very icefall, as if five more of its broad
+lobes stood there side by side, painted with the same strokes, so that nobody can tell where the one ends and the other
+begins. Everything else in the first picture is finished: paint it again exactly as it is, in its place, with its colours.
+
+WHAT THE ICE LOOKS LIKE: exactly as in the second picture. It comes out of the snowfield in long ridges, runs over the
+edge without any break and falls to the valley in broad lobes, each of them a bundle of knotty ridges. The crests are
+bright, broken, crumbly bands of snow; the faces between them are pale turquoise with fine vertical flutes; the clefts are
+narrow and deep blue. No two lobes are alike: some are broad and stand out, some are slender and set back, some end half
+way down in a step with icicles, from which the next one begins. NOTHING in it is smooth, straight or evenly spaced, and
+nothing looks like hair, cloth, a curtain or glass. There is no flat top, no rim, no roof of snow and no corner anywhere.
+Above the edge it is nearly all white, with thin blue furrows that run towards the edge. Below, the ice comes down
+unbroken into the soft mist of the valley. At its right end it thins out over the dark cliff in a few last curtains of
+ice. Its colours are those of the second picture, neither greener nor darker, with the same light from the upper left and
+the same scale of detail.
+
+{calm}
+'''
+
+# The same once more: ice between the old icefall and the new one, and at the right end.
+[between]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/between-before", "made/icefall"]
+prompt = '''
+{map}
+
+TWO PARTS OF THE FIRST PICTURE ARE EMPTY, a narrow one left of its middle, between two icefalls, and a broad one at the
+right end of the ice. There only blurred patches of blue and white tell where the masses of the ice lie and which way it
+runs. Fill both with finished ice, so that both icefalls and the glacier that comes down from the upper right become ONE
+UNBROKEN FRONT OF ICE from the left to the right. THE SECOND PICTURE shows with which strokes the ice is painted.
+Everything else in the first picture is finished: paint it again exactly as it is, in its place, with its colours.
+
+THE NARROW PART becomes one broad, round lobe that stands out a little before both icefalls and closes the gap between
+them, from the snow above down to the mist of the valley, with a few long unlike ridges.
+
+THE BROAD PART becomes the foot of the glacier that comes down from the upper right: its long ridges bend over the edge
+and fall straight down to the valley in three or four lobes that differ from all others, the first one wide and smooth,
+the next ones slender, stepped and set back, the last one leaning a little to the right, where it thins out over the dark
+cliff in curtains of ice.
+
+In both the crests are bright, broken, crumbly bands of snow, the faces between them pale turquoise with fine vertical
+flutes, the clefts narrow and deep blue. Do NOT repeat any ridge, pillar or ledge that is there already. No rock, no dark
+gap, no ledge of snow, no hanging icicles; nothing that looks like hair, cloth, a curtain or glass; no straight line. The
+ice comes down unbroken into the soft mist of the valley. The colours are those of the ice around, with the same light
+from the upper left and the same scale of detail.
+
+{calm}
+'''
+
+# The old icefall as closely as all others were painted.
+[closer]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/closer-before"]
+prompt = '''
+{map}
+
+Its left half was enlarged and is a little soft and blurred, while the ice in its right half is crisp and finely drawn.
+Paint the very same picture again so that ALL of it is as crisp as its right half. Every mountain, every ridge and every
+cleft of the ice, every ledge and every band of mist stays exactly where it is, with the same outline, the same size, the
+same light and dark and the same colours; nothing is moved, added or left out. Only finer things come in: thin bright
+edges along the crests of the ice, fine flutes in its faces, wind-packed snow, cracks in the rock.
+
+{calm}
+'''
+
+# The eastern half of the front, which had become the old icefall once more. The painter does not get to see that one, for
+# he copies what he sees.
+[east]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/east-before"]
+prompt = '''
+The picture is a piece of a finished fantasy map painting, seen obliquely from above in parallel projection: at the top the
+edge of a snowfield, over which a wide glacier spills down a high cliff, at the right the stepped end of that glacier, and
+at the bottom, far below, the dark misty ground of a valley.
+
+THE ICE IN ITS LEFT TWO THIRDS IS NOT FINISHED. It was put together out of pieces: some of them are stretched or blurred,
+they meet in hard edges and in smeared dark seams, and at the top they do not join the snowfield. Everything else is
+finished: paint it again exactly as it is, in its place, with its colours.
+
+PAINT THIS ICE AS ONE, as if one hand had painted it in one go. Every mass of it stays where it is: the same broad lobes
+follow each other from the left to the right, with the same great ridges and clefts, as wide and as long, and with the same
+light and dark. But every stroke in it is new and crisp, as finely drawn as the ice at the right. The crests are bright,
+broken, crumbly bands of snow; the faces between them are pale turquoise with fine vertical flutes and a few cracks; the
+clefts are narrow and deep blue. Where there are only smeared parallel streaks there are real ridges and hollows of ice
+instead, each of another shape. Nothing looks like hair, cloth, a curtain or glass, and nothing is repeated.
+
+AT THE TOP the long white ridges of the snowfield run on over the edge and down into the ice without any break, gap, rim or
+step, so the shoulders of all lobes are nearly white, also at the upper left. There is no flat ledge or roof of snow, no
+overhang and no bare rock anywhere in this ice: those belong to its stepped end at the right alone.
+
+ALONG ITS FOOT lies a soft pale haze. Leave it exactly as it is, soft and without any detail, for it is painted later. All of
+the ice is frozen hard: no ridge looks like falling water, and there is no spray.
+
+{calm}
+'''
+
+# The snow above its western end, joined to a piece of another slope.
+[shoulder]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "2K"
+shows = ["made/shoulder-before"]
+prompt = '''
+The picture is a piece of a finished fantasy map painting, seen obliquely from above in parallel projection: the upper edge
+of a wide glacier, where the long white ridges of a snowfield bend over and run down into blue ice.
+
+IN THE MIDDLE a piece of snow from another place was laid into it. It has a visible border, it is a little blurred, and its
+ridges do not meet those around it. Join it to all that is around it, so that nobody can tell that it was ever another
+piece: its long white ridges and the narrow blue furrows between them run on, from the snowfield above it at the right down
+to the left and into the ice below, and all of it is as crisp as the rest. Keep its ridges and furrows about where they are.
+Everything around it is finished: paint it again exactly as it is, in its place, with its colours.
+
+No flat ledge or roof of snow, no overhang, no hole and no bare rock comes in.
+
+{calm}
+'''
+
+# The snow that drifts along its foot, after that of the old icefall at the left.
+[foot]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/foot-before"]
+prompt = '''
+The picture is a piece of a finished fantasy map painting, seen obliquely from above in parallel projection: a wide glacier
+falls over a high cliff down to a dark valley with bare, misty hills.
+
+ONLY THE SNOW THAT DRIFTS ALONG THE FOOT OF THE ICE IS NOT FINISHED. At the left end of the ice it is painted as it should
+be: a bright, soft cloud of powder snow, stirred up by the wind, with torn edges and a little fine spray, which hides where
+the ice ends, and long pale wisps that drift from it over the dark ground. To the right of that there is only a blurred pale
+band, with blurred pale patches above it. Paint the same drifting snow there, all along the foot of the ice up to its right
+end, with the same strokes, the same softness and the same colours as at the left. Where the pale patches are it rises high
+before the ice and hides it, thin and torn at its upper edge, so that the ice fades into it; between them it stays low and
+the dark clefts of the ice show down to the ground. No two of these clouds are alike. Below, it thins out in long flat wisps
+over the dark ground of the valley.
+
+It is mist and fine powder, light and quiet. It is NOT water: no foam, no surf, no waves, no splashes, no puddles. It is no
+heap of solid snow either, and it has no hard edges.
+
+Everything else is finished: paint every ridge and cleft of the ice and every hill again exactly as it is, in its place, with
+its colours.
+
+{calm}
+'''
+
+# The lobe in the middle, which repeated the first one: that is not in this window.
+[middle]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/middle-before"]
+prompt = '''
+The picture is a piece of a finished fantasy map painting, seen obliquely from above in parallel projection: the front of a
+wide glacier that falls over a high cliff down to a valley, where drifting snow hides its foot.
+
+ONE LOBE OF THE ICE IS NOT FINISHED: the broad pale one in the left third, between two dark clefts. It was drawn out, so its
+ridges are blurred and too long. Paint this one lobe anew: a broad, calm, rounded face of pale turquoise ice with fine
+vertical flutes, a bright broken crest of crumbly snow all the way down its left edge, two or three long unlike ridges that
+end at different heights, and a few thin cracks. It stays between the same two clefts, as broad and as long as it is, with
+the same light from the upper left, and it is as crisp as the ice at the right. At its top the white ridges above run on
+into it. It is a lobe of its own: nothing in it repeats what stands beside it, and it has no ledge, no step, no icicles and
+no web of branching white lines.
+
+AT ITS FOOT there is only a blurred pale haze. Paint soft, torn powder snow there, as it drifts to the left and to the right
+of it, so that the ice fades into it. It is mist and fine powder and not water.
+
+Everything else is finished: paint every other ridge and cleft of the ice again exactly as it is, in its place, with its
+colours.
+
+{calm}
+'''

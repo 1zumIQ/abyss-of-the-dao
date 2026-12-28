@@ -1,0 +1,33 @@
+# The drawings in the order in which they lie on the two sheets of the map. `art/chest.ts` names the same runs and says how
+# long each is, and `life/chest.ts` says how long each drawing is seen. "coin 1-5" are the first five of the sheet `coin`.
+# Where one sheet of in-betweens ends with the drawing that the next begins with, it is taken only once.
+
+[coffer]
+rest = "swing 1-16"
+coin = "coin 1-5, coin 7-10, coin 12-15"
+# Two runs are played backwards, with something in them that has changed since: see `sheet.py`.
+slurp = "coin 14, coin 13, coin 12"
+kick = "pedal 1-12"
+heave = """heave-first 1-5, heave-first 7-10, heave-first 12-15, heave-again 2-5, heave-again 7-10, heave-again 12-15,
+  heave-last 1-5, heave-last 7-10, heave-last 12-15"""
+rise = "heave-last 14, heave-last 13, heave-last 12"
+swell = "swell 1-15"
+gasp = "gasp 1-5, gasp 7-10, gasp 12-15"
+lick = "tongue 2-5, tongue 7-10, tongue 12-15, chew 2-5, chew 7-10, chew 12-15, lick 11"
+bait = "bait 12"
+lift = "lift 1-5, lift 7-10, lift 12-15"
+lean = "lean 2-5, lean 7-10, lean 12-15"
+bite = "reach 10-12, rear 1-5, rear 7-10, rear 12-15, drop 2-5, drop 7-10, drop 12-15"
+
+[people]
+idle = "idle 1-5, idle 7-10, idle 12-14"
+stroll = "stroll 1-12"
+leave = "turn-away 1-5, turn-away 7-10, turn-away 12-15, depart 6-12"
+gust = "gust 1-3, blown 1-5, blown 7-10, blown 12-15"
+back = "turn-back 1-5, turn-back 7-10, turn-back 12-15"
+halt = "return 10-11"
+sigh = "sigh 2-5, sigh 7-10, sigh 12-14"
+tumble = "tumble 1-4, tumble 6-12"
+dizzy = "dizzy 1-16"
+notice = "notice 2-5, notice 7-10, notice 12-15"
+dash = "dash 1-12"
