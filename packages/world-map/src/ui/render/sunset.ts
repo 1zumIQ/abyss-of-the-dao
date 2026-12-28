@@ -4,15 +4,16 @@ import { SUNSET } from '../art/sunset';
 import { SUNSET_TIME } from '../life/sunset';
 import { smooth } from '../math';
 import { createEased, EASE } from './eased';
-import { areaOf, latest, type Look } from './look';
-import type { Palette, WonderFrame, WonderPainter } from './painter';
+import type { Drawing } from './encounter';
+import { areaOf, latest, type Frame, type Look } from './look';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
 const { ice, close, light } = SUNSET_PICTURES;
 const [QUIET, AWAKE] = [[ice], [close, light]] as const;
 
 /** The cliff stays under the moving water and mist. Only the light in it goes over the scene. */
-export function createSunset({ quad, rectangle, surroundings, blank, show }: Palette): WonderPainter {
+export function createSunset({ quad, rectangle, surroundings, blank, show }: Palette): Drawing {
   const attention = createEased();
   const frozen = createEased();
   const seenIn = latest((look: Look) => {
@@ -20,7 +21,7 @@ export function createSunset({ quad, rectangle, surroundings, blank, show }: Pal
     const fade = smooth((across - 20) / (SUNSET.meantFrom - 20));
     return fade && overlap(look.ground, SUNSET.body) ? { area: areaOf(look, SUNSET.body), fade } : undefined;
   });
-  const plateIn = latest(({ look, now, awake: { sunset: since = -1 } }: WonderFrame) => {
+  const plateIn = latest(({ look, now, awake: { sunset: since = -1 } }: Frame) => {
     const seen = seenIn(look);
     if (!seen) return undefined;
     const plate = (since > 0 ? show(close, now) : undefined) ?? show(ice, now);

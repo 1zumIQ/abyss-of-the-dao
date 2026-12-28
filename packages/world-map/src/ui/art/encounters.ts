@@ -22,11 +22,11 @@ import { TENTH } from './tenth';
 import { VEINS } from './veins';
 import { WEB } from './web';
 
-/**
- * A great scene of which the lore tells nothing, or only that it happened. It is painted into its land and lives there as the places do, but it has no name and no mark, and
- * nobody lives in it: a reader finds it and wakes it, and chooses nothing by it. The line around it is where it answers.
- */
-export type Wonder = Outline & Readonly<{
+/** Minimum width of a painted target in CSS pixels unless the drawing says otherwise. */
+export const MEANT_FROM = 110;
+
+/** An outline on the ground where the encounter answers. Moving figures test their last pose instead. */
+export type Target = Outline & Readonly<{
   /** The line around it once a reader has woken it, if it does not go back to where it was. */
   changed?: Outline;
   /** A place whose painting wakes it. The name and the mark of that still choose the place. */
@@ -35,13 +35,20 @@ export type Wonder = Outline & Readonly<{
   meantFrom?: number;
 }>;
 
-/** Each has a module of its own name in `art`, `life` and `render`, and its shaders and the programs that make its art are found under that as well. */
-export const WONDERS = {
+/** The original artwork is also read by the tools that produce the sheets. */
+export const TARGETS = {
   veins: VEINS, city: CITY, monk: MONK, dragon: DRAGON, kun: KUN, deer: DEER, army: ARMY,
   alchemy: ALCHEMY, web: WEB, moons: MOONS,
   tenth: TENTH, sunset: SUNSET, fox: FOX, rabbit: RABBIT, shed: SHED,
   falls: FALLS, hundred: HUNDRED, bargain: BARGAIN, bottle: BOTTLE,
   feather: FEATHER, ape: APE, desk: DESK,
-} as const satisfies Readonly<Record<string, Wonder>>;
-export type WonderId = keyof typeof WONDERS;
-export const WONDER_IDS = Object.keys(WONDERS) as readonly WonderId[];
+} as const satisfies Readonly<Record<string, Target>>;
+export type TargetId = keyof typeof TARGETS;
+export const TARGET_IDS = Object.keys(TARGETS) as readonly TargetId[];
+
+/** Paint order. This is also the priority of overlapping figures within a pass. */
+export const ENCOUNTER_IDS = [
+  'dunes', 'practice', 'woodcutter', 'caravan', 'isle', 'peaches', 'market', 'wedding',
+  'peak', 'cranes', 'fishing', 'skiff', 'tails', 'ferry', ...TARGET_IDS,
+] as const;
+export type EncounterId = typeof ENCOUNTER_IDS[number];

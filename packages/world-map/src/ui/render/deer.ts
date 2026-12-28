@@ -10,10 +10,11 @@ import { chance, smooth } from '../math';
 import { finestIn, fitted } from './contents';
 import type { Mesh, Texture } from './device';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { finely } from './films';
-import { areaOf, latest, type Look } from './look';
+import { areaOf, latest, type Frame, type Look } from './look';
 import { QUAD, seedsOf } from './meshes';
-import type { Palette, WonderFrame, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import type { Numbers } from './pipelines';
 import type { Draw } from './recorder';
 
@@ -42,7 +43,7 @@ const isScene = (name: Act['name']): name is Scene => name in SCENES;
 export type Moves = Pick<Numbers<'scene'>, 'sleeper' | 'breath' | 'swells' | 'lifts'>;
 
 /** The beast under 东极青木域: the land that breathes over it, the eye that opens when somebody comes near, how it rises, and how it lies down. */
-export function createDeer({ mesh, quad, rectangle, surroundings, show, films }: Palette): WonderPainter & Readonly<{ dusk(frame: WonderFrame): number; moves(frame: WonderFrame): Moves }> {
+export function createDeer({ mesh, quad, rectangle, surroundings, show, films }: Palette): Drawing & Readonly<{ dusk(frame: Frame): number; moves(frame: Frame): Moves }> {
   const { grainMap } = surroundings;
   let pollen: Mesh | undefined;
   const birds = mesh({ row: 'corner', data: QUAD }, seedsOf(BIRDS, 23));
@@ -64,16 +65,16 @@ export function createDeer({ mesh, quad, rectangle, surroundings, show, films }:
   }));
   const pictureOf = (name: keyof typeof DEER_PICTURES, now: number) => show(DEER_PICTURES[name], now)?.texture;
   /** What it does just now, and whether somebody is over it. */
-  function seen(frame: WonderFrame) {
+  function seen(frame: Frame) {
     const awake = awakeOf(frame);
     return { awake, act: awake && actOf(awake), near: frame.pointed === 'deer' };
   }
 
-  function paintEye(draw: Draw, { look: { on, scale } }: WonderFrame, { at, half, leans, shore }: Eye, open: number, looks: number, rung: number) {
+  function paintEye(draw: Draw, { look: { on, scale } }: Frame, { at, half, leans, shore }: Eye, open: number, looks: number, rung: number) {
     draw({ pipeline: 'gaze', mesh: quad, textures: { grainMap }, numbers: { eye: [...on(at), half[0] * scale, half[1] * scale], leans: [Math.cos(leans), -Math.sin(leans)], open, looks, shore, rung: Math.min(rung, RINGS) } });
   }
 
-  function paintFlock(draw: Draw, { look: { scale, ratio, on } }: WonderFrame, [at, around]: Roost, since: number, count: number) {
+  function paintFlock(draw: Draw, { look: { scale, ratio, on } }: Frame, [at, around]: Roost, since: number, count: number) {
     if (since < 0 || since > FLIES + 1) return;
     draw({
       pipeline: 'flock', mesh: birds, count, textures: surroundings,
@@ -82,13 +83,13 @@ export function createDeer({ mesh, quad, rectangle, surroundings, show, films }:
   }
 
   /** Paints what was filmed of it at a time. */
-  function paintFilm(draw: Draw, { look }: WonderFrame, playing: Playing, opacity: number) {
+  function paintFilm(draw: Draw, { look }: Frame, playing: Playing, opacity: number) {
     const shown = films.show(playing);
     if (shown) draw({ pipeline: 'body', mesh: quad, textures: { picture: shown.picture, grainMap }, numbers: { area: areaOf(look, FILMED), opacity } });
   }
 
   /** Paints it as it has stood for so many seconds, beside a film that shows so far as well. The wind is in its crown only once that is gone, and until the next one comes. */
-  function paintStanding(draw: Draw, { look }: WonderFrame, picture: Texture, time: number, filmed: number) {
+  function paintStanding(draw: Draw, { look }: Frame, picture: Texture, time: number, filmed: number) {
     const lies = time - STANDS + 2 * HANDS_OVER;
     draw({ pipeline: 'standing', mesh: quad, textures: { picture, grainMap }, numbers: {
       area: areaOf(look, STANDS_ON), opacity: Math.min(handover(time)[0], handover(lies)[1]), loose: smooth((time - HANDS_OVER - AIRS) / 2) * smooth(-lies / 1.6), shade: 1 - filmed,

@@ -26,7 +26,16 @@ import { runMap } from './map';
 let surroundings: ReturnType<typeof createSurroundings>;
 /** What the last frame showed. */
 let last: Readonly<{ view: View; moment: Moment; hands: Painting['hands'] }> | undefined;
-vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => { begin(surroundings.device, life); }) satisfies Graphics }));
+let replaceDevice: () => void;
+vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => {
+  let session = life.child();
+  begin(surroundings.device, session);
+  replaceDevice = () => {
+    session.close();
+    session = life.child();
+    begin({ ...surroundings.device }, session);
+  };
+}) satisfies Graphics }));
 vi.mock('../render/painting', async (original) => {
   const { createPainting } = await original<typeof import('../render/painting')>();
   return {
@@ -89,6 +98,21 @@ describe('a map as a whole', () => {
     life.current.close();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('still answers on the second reflection after replacing the graphics device', async () => {
+    const onPress = vi.fn<Reports['onPress']>();
+    const map = await begin(onPress);
+    map.visit('qingyinhu');
+    await pass(4);
+    map.press(at(REFLECTIONS[0].at), true);
+    await pass(MOON_TIME.calm + .2);
+    replaceDevice();
+    await pass(1);
+    map.press(at(REFLECTIONS[1].at), true);
+    await pass(.2);
+    expect(awake().moons).toBeGreaterThan(0);
+    expect(onPress).not.toHaveBeenCalled();
   });
 
   it('paints one more moon per calm, then the carp takes eight and leaves the first where it was', async () => {

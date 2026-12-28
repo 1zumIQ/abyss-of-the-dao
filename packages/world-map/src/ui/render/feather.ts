@@ -5,8 +5,9 @@ import { FINEST_LEVEL, scaleOf } from '../art/scroll';
 import { featherAt } from '../life/feather';
 import { smooth, TURN } from '../math';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { areaOf } from './look';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 
 const DEEP = { pictures: Object.values(FEATHER_PICTURES), waits: true } as const;
 const { bend, abyss, sage } = FEATHER_PICTURES;
@@ -14,7 +15,7 @@ const origin = onBend(0, 0);
 const across = FEATHER.bounds[2] - FEATHER.bounds[0];
 const fine = scaleOf(FINEST_LEVEL);
 
-export function createFeather({ quad, blank, show, surroundings: { grainMap } }: Palette): WonderPainter {
+export function createFeather({ quad, blank, show, surroundings: { grainMap } }: Palette): Drawing {
   const attention = createEased();
   let [turn, last] = [0, 0];
   return {

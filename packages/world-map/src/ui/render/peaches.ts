@@ -3,7 +3,7 @@ import { BEND, footAt, lastPetal, LAST_STEP, lowerPath, peachesAt, REST, ROUND, 
 import { chance, mix, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device, Mesh } from './device';
-import type { Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import type { Draw, DrawCall } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
@@ -228,5 +228,5 @@ export function createPeaches(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh
         draw({ pipeline: 'peachMist', mesh: quad, textures, numbers: { area: [x - w, y - h, 2 * w, 2 * h], since: t, amount: amount * mist } });
       }
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

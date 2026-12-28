@@ -8,9 +8,10 @@ import { createBrush, type Stroke } from './brush';
 import { fitted } from './contents';
 import type { Mesh } from './device';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { areaOf, latest, type Look } from './look';
 import { QUAD } from './meshes';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
 const { shore, water, lamp, flowers, meantFrom, bounds } = BOTTLE;
@@ -86,7 +87,7 @@ function atWindow(stroke: Stroke, age: number, shadow: number) {
   }
 }
 
-export function createBottle({ mesh, quad, show, surroundings: { grainMap } }: Palette, still: boolean): WonderPainter {
+export function createBottle({ mesh, quad, show, surroundings: { grainMap } }: Palette, still: boolean): Drawing {
   let folds: Mesh | undefined;
   let brush: ReturnType<typeof createBrush> | undefined;
   const attention = createEased();

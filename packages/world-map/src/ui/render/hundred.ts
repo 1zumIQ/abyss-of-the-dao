@@ -3,17 +3,18 @@ import { HUNDRED } from '../art/hundred';
 import { HUNDRED_PICTURE } from '../art/pictures';
 import { createHundredStars } from '../life/hundred';
 import { smooth } from '../math';
-import { createEased, EASE } from './eased';
-import { areaOf } from './look';
 import type { Mesh } from './device';
+import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
+import { areaOf } from './look';
 import { QUAD } from './meshes';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 
 const { body, bounds, meantFrom, tip } = HUNDRED;
 const CLOSE = { pictures: [HUNDRED_PICTURE], waits: true } as const;
 
 /** A handful of the tower's own stars, then the room behind them, both behind the falling snow. */
-export function createHundred({ mesh, quad, show, surroundings }: Palette): WonderPainter {
+export function createHundred({ mesh, quad, show, surroundings }: Palette): Drawing {
   const attention = createEased();
   let stars: Mesh | undefined;
   let at: ReturnType<typeof createHundredStars> | undefined;

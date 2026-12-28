@@ -1,13 +1,12 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { overlap } from '../art/ground';
-import type { Picture } from '../art/index';
 import { LAMPS, LIGHT_SPAN, MARKET } from '../art/market';
 import { MARKET_PICTURES } from '../art/pictures';
 import { FIRST_STEP, lampAt, marketLight, nearMarket, portersAt } from '../life/market';
 import { smooth } from '../math';
 import { fitted } from './contents';
 import type { Device, Mesh } from './device';
-import type { Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import { latest, type Frame, type Look } from './look';
 import { QUAD } from './meshes';
 import { paintOpacity, type Pictures } from './pictures';
@@ -31,15 +30,15 @@ export function createMarket(device: Pick<Device, 'mesh'>, show: Pictures['show'
   let scale = 0;
 
   return {
-    needs({ look, moving, passing, clock }: Frame): readonly Picture[] {
+    needs({ look, moving, passing, clock }: Frame) {
       ({ scale } = look);
       const seen = passing ? undefined : inView(look);
       // A hand may follow them once they are on their way.
       if (!seen?.steps || (moving && quiet < FIRST_STEP)) rested = undefined;
       else rested ??= clock;
       quiet = rested === undefined ? 0 : clock - Math.max(startled, rested);
-      if (!seen) return [];
-      return quiet > FIRST_STEP - 1.4 ? [seen.lamps, seen.porters] : [seen.lamps];
+      if (!seen) return undefined;
+      return { pictures: quiet > FIRST_STEP - 1.4 ? [seen.lamps, seen.porters] : [seen.lamps] };
     },
     approach(spot: Point, clock: number) {
       if (still || !nearMarket(spot, scale)) return false;
@@ -74,5 +73,5 @@ export function createMarket(device: Pick<Device, 'mesh'>, show: Pictures['show'
       });
       draw({ pipeline: 'market', mesh, stream: Float32Array.from(feet), numbers: {}, textures: { picture: walking.texture } });
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

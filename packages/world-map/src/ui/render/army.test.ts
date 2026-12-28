@@ -1,16 +1,16 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { describe, expect, it } from 'vitest';
+import { AT_REST } from '../../../testing/frame';
 import { FIRST_BANNER, GAP } from '../art/army';
 import { FILMS, type Playing } from '../art/films';
 import { holds, type Land } from '../art/ground';
 import { changedBy } from '../art/lands';
 import { ARMY_PICTURES } from '../art/pictures';
 import { ARMY_COURSE, FALL, FALL_FROM, LIGHT } from '../life/army';
-import { FIRST_MOON } from '../life/moons';
 import { createArmy } from './army';
 import type { Mesh, Rows } from './device';
-import { lookAt } from './look';
-import type { WonderFrame, WonderPainter } from './painter';
+import type { Drawing } from './encounter';
+import { lookAt, type Frame } from './look';
 import type { Numbers, Pipeline } from './pipelines';
 import type { Draw } from './recorder';
 
@@ -28,16 +28,16 @@ function begin() {
     surroundings: { grainMap: texture, scene: texture, motion: texture, air: texture, things: texture, front: texture, haze: texture, heaves: texture },
     films: { show: (playing) => { played.push(playing); return { picture: texture, next: texture, share: 0 }; } },
   });
-  const at = (clock: number, { near = false, land = 'untouched', since, spot = [-770, 1550], hand = [-770, 1550] }: { near?: boolean; land?: Land; since?: number; spot?: Point; /** Where the pointer is, and was at the press. */ hand?: Point } = {}): WonderFrame => ({
-    look: lookAt({ east: spot[0], north: spot[1], scale: 2 }, { width: 1600, height: 1000, ratio: 1 }), now: clock * 1000, clock, pointed: near ? 'army' : null, pointer: near ? hand : null,
-    changed: changedBy(land === 'changed' ? ['army'] : []), lake: FIRST_MOON, moving: false, awake: since === undefined ? {} : { army: since }, pressed: since === undefined ? {} : { army: hand },
+  const at = (clock: number, { near = false, land = 'untouched', since, spot = [-770, 1550], hand = [-770, 1550] }: { near?: boolean; land?: Land; since?: number; spot?: Point; /** Where the pointer is, and was at the press. */ hand?: Point } = {}): Frame => ({
+    stage: { width: 1600, height: 1000 }, look: lookAt({ east: spot[0], north: spot[1], scale: 2 }, { width: 1600, height: 1000, ratio: 1 }), now: clock * 1000, clock, pointed: near ? 'army' : null, pointer: near ? hand : null,
+    changed: changedBy(land === 'changed' ? ['army'] : []), ...AT_REST, awake: since === undefined ? {} : { army: since }, pressed: since === undefined ? {} : { army: hand },
   });
-  const drawnBy = (paint: WonderPainter['paint'], frame: WonderFrame) => {
+  const drawnBy = (paint: Drawing['paint'], frame: Frame) => {
     const drawn = new Map<Pipeline, unknown>();
-    paint?.((({ pipeline, numbers }) => { drawn.set(pipeline, numbers); }) as Draw, frame);
+    paint?.((({ pipeline, numbers }) => { drawn.set(pipeline, numbers); }) as Draw, frame, [], 0);
     return { has: (pipeline: Pipeline) => drawn.has(pipeline), of: <Name extends Pipeline>(pipeline: Name) => drawn.get(pipeline) as Numbers<Name> | undefined };
   };
-  return { army, at, made, played, painted: (frame: WonderFrame) => drawnBy(army.paint, frame), laid: (frame: WonderFrame) => drawnBy(army.ground, frame) };
+  return { army, at, made, played, painted: (frame: Frame) => drawnBy(army.paint, frame), laid: (frame: Frame) => drawnBy(army.ground, frame) };
 }
 
 /** How far the wind has let go of the wall around the first banner or the pointer, and around the spot that was touched. */

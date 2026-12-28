@@ -1,12 +1,11 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import type { Picture } from '../art/index';
 import { WEDDING_PICTURE } from '../art/pictures';
 import { atBridge, BRIDGE, BRIDGE_SCALE, chairSide, WEDDING_SHEET } from '../art/wedding';
 import { curtainAt, weddingAt } from '../life/wedding';
 import { smooth } from '../math';
 import { fitted } from './contents';
 import type { Device, Mesh } from './device';
-import type { Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import { latest, type Frame, type Look } from './look';
 import { QUAD } from './meshes';
 import { paintOpacity, type Pictures } from './pictures';
@@ -66,10 +65,10 @@ export function createWedding(device: Pick<Device, 'mesh' | 'ready'>, show: Pict
   let lifted = -Infinity;
   let chair: Readonly<{ centre: Point; unit: number }> | undefined;
   return {
-    needs(frame: Frame): readonly Picture[] {
+    needs(frame: Frame) {
       amount = inSight(frame, BRIDGE, 6);
       if (!amount) begun = undefined;
-      return amount ? [sheetFor(frame.look)] : [];
+      return { pictures: amount ? [sheetFor(frame.look)] : [] };
     },
     /** Only the visible box intercepts a press. */
     under([east, north]: Point, room: number) {
@@ -97,5 +96,5 @@ export function createWedding(device: Pick<Device, 'mesh' | 'ready'>, show: Pict
         textures: { picture: sheet.texture }, numbers: { origin: look.on(origin), opacity },
       });
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

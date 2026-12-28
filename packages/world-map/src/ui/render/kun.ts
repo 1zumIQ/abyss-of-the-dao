@@ -10,10 +10,11 @@ import { fitted } from './contents';
 import { KUN_PARTS } from './contract';
 import type { Mesh } from './device';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { finely } from './films';
 import { areaOf, latest, touches, type Look } from './look';
 import { gridOf, QUAD } from './meshes';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { lengthOf } from './pipelines';
 
 const PARTS = Float32Array.from(Object.values(KUN_PARTS));
@@ -88,7 +89,7 @@ function* trails(): Generator<undefined, Float32Array> {
 }
 
 /** The Kun: its strokes in the deep, its leap over the northern peaks, and the sea that it leaves and enters. */
-export function createKun({ mesh, quad, surroundings: { grainMap }, blank, show, films }: Palette): WonderPainter {
+export function createKun({ mesh, quad, surroundings: { grainMap }, blank, show, films }: Palette): Drawing {
   const gaze = createEased();
   const spine = new Float32Array(SPINE * 4);
   let body: Mesh | undefined;

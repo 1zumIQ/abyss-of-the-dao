@@ -6,7 +6,7 @@ import { chance, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Laid } from './cutouts';
 import type { Device } from './device';
-import type { Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import type { Draw, DrawCall } from './recorder';
 import { inSight, type WalkFrame } from './walkers';
 
@@ -217,5 +217,5 @@ export function createPractice(device: Pick<Device, 'mesh' | 'ready'>, textures:
       const origin = look.on([east + dx, north + dy]);
       draw({ pipeline: 'practice', ...lesson(pose), textures, numbers: { origin, far: pose.far, amount: amount * smooth((clock - begun) / .45) } });
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

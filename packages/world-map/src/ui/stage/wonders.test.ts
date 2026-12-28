@@ -2,15 +2,16 @@ import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { WANDERER, type Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSurroundings } from '../../../testing/map';
 import { CROWNS, EYES, SCENES } from '../art/deer';
+import type { EncounterId } from '../art/encounters';
 import { holds } from '../art/ground';
 import { changedBy } from '../art/lands';
 import { REFLECTIONS } from '../art/moons';
 import { wandererAt } from '../art/sites';
-import type { WonderId } from '../art/wonders';
 import { ARMY_COURSE } from '../life/army';
 import { DARKENS, wakesFor } from '../life/deer';
-import type { Device, Graphics } from '../render/device';
+import type { Graphics } from '../render/device';
 import type { Pace } from '../render/films';
 import { groundOf, type Moment, type View } from '../render/look';
 import type { Painting } from '../render/painting';
@@ -22,17 +23,23 @@ let view: View | undefined;
 let moment: Moment | undefined;
 /** Whether this browser can show what is filmed, and whether time goes on for what is awake. */
 let [able, pace]: [boolean, Pace] = [true, 'goes'];
-vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => { begin({ software: false } as Device, life); }) satisfies Graphics }));
-vi.mock('../render/painting', () => ({
-  createPainting: (_device: Device, _life: unknown, still: boolean): Painting => ({
-    resize() {}, prepare() {}, letter() {}, able: () => able && !still, pace: () => pace,
-    hands: { under: () => undefined, approach: () => false, brush() {}, lift() {}, drag() {} },
-    draw(...painted) {
-      [view, moment] = painted;
-      return true;
+let surroundings: ReturnType<typeof createSurroundings>;
+vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => { begin(surroundings.device, life); }) satisfies Graphics }));
+vi.mock('../render/painting', async (original) => {
+  const { createPainting } = await original<typeof import('../render/painting')>();
+  return {
+    createPainting: (...given: Parameters<typeof createPainting>): Painting => {
+      const painting = createPainting(...given);
+      return {
+        ...painting, able: (id) => able && painting.able(id), pace: () => pace,
+        draw(...painted) {
+          [view, moment] = painted;
+          return true;
+        },
+      };
     },
-  }),
-}));
+  };
+});
 
 const FULL = { width: 1440, height: 900 };
 const MINIMAP = { width: 380, height: 240 };
@@ -68,10 +75,10 @@ describe('a wonder', () => {
     const heights = Array.from({ length: 30 }, () => { play(1, 1000 / 60); return (view?.north ?? NaN) * (view?.scale ?? NaN); });
     return Math.max(...heights) - Math.min(...heights);
   }
-  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[], changed: [] as WonderId[] };
+  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[], changed: [] as EncounterId[] };
 
   /** Opens a map on the mortal world, or so many times closer about a spot, and tells where on the stage it shows one. */
-  function begin(size = FULL, still = false, changed: readonly WonderId[] = [], about?: Point, closer = 1) {
+  function begin(size = FULL, still = false, changed: readonly EncounterId[] = [], about?: Point, closer = 1) {
     const page: Reports = { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged: (id) => { heard.changed.push(id); }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
     const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, changed }, page, life.current);
     map.arrange({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
@@ -91,6 +98,7 @@ describe('a wonder', () => {
 
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
+    surroundings = createSurroundings();
     [frames, now, heard.opened, heard.pressed, heard.changed, view, moment, able, pace] = [[], 0, [], [], [], undefined, undefined, true, 'goes'];
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
     vi.stubGlobal('cancelAnimationFrame', () => {});
@@ -667,11 +675,12 @@ describe('a wonder', () => {
     play(22);
     map.hover(atNow(first.at));
     play(32);
-    expect(moment?.lake.count).toBe(2);
+    // Exactly two answer. A third would have intercepted this press.
+    map.press(atNow(REFLECTIONS[2].at), true);
     map.press(atNow(second.at), true);
     play(3);
-    expect(moment?.lake.struck).toBe(1);
-    expect(heard.pressed).toEqual([]);
+    expect(moment?.pressed.moons).toEqual(second.at.map((v) => expect.closeTo(v)));
+    expect(heard.pressed).toEqual([['qingyinhu', false]]);
     expect(view).toBe(held);
   });
 
@@ -701,7 +710,8 @@ describe('a wonder', () => {
     map.pan(-90, 0);
     play(28);
     expect(moment?.pointed).toBe('moons');
-    expect(moment?.lake.count).toBe(1);
+    map.press(atNow(REFLECTIONS[1].at), true);
+    expect(heard.pressed).toEqual([['qingyinhu', false]]);
   });
 
   it('leaves a press to its land where it is too small to be meant', () => {

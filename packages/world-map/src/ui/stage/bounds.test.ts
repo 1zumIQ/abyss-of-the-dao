@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
 import { WANDERER } from '@daoyuan/world-map/atlas';
-import { markOf } from '../art/sites';
+import { describe, expect, it } from 'vitest';
 import { changedBy } from '../art/lands';
-import { landAt, paintedAt, wonderAt } from './bounds';
+import { markOf } from '../art/sites';
+import { landAt, paintedAt, targetAt } from './bounds';
 
 const [CLOCK, NEAR, FAR] = [100, 4, 0.1];
 
@@ -36,7 +36,7 @@ describe('landAt', () => {
   });
 });
 
-describe('wonderAt', () => {
+describe('targetAt', () => {
   const [untouched, changed] = [changedBy([]), changedBy(['deer', 'army'])];
   it.each([
     ['the little lake over the eye of the deer', 4843, 1101, 'deer', null],
@@ -54,20 +54,20 @@ describe('wonderAt', () => {
     ['the water reflecting the sun', -1632, 3024, null, null],
     ['the forest far from all', 3000, 0, null, null],
   ])('finds %s where the land lies so', (_, east, north, before, after) => {
-    expect([untouched, changed].map((lies) => wonderAt([east, north], NEAR, null, lies))).toEqual([before, after]);
+    expect([untouched, changed].map((lies) => targetAt([east, north], NEAR, null, lies))).toEqual([before, after]);
   });
 
   it('goes by the land of each wonder alone', () => {
-    expect(wonderAt([5480, 1640], NEAR, null, changedBy(['army']))).toBeNull();
-    expect(wonderAt([5480, 1640], NEAR, null, changedBy(['deer']))).toBe('deer');
+    expect(targetAt([5480, 1640], NEAR, null, changedBy(['army']))).toBeNull();
+    expect(targetAt([5480, 1640], NEAR, null, changedBy(['deer']))).toBe('deer');
   });
 
   it('leaves what is too small to be meant to its land', () => {
-    expect(wonderAt([4843, 1101], 0.05, null, untouched)).toBeNull();
+    expect(targetAt([4843, 1101], 0.05, null, untouched)).toBeNull();
   });
 
   it('wakes the hundredth storey only at the close spire, leaving the eaves and the stars alone', () => {
-    const press = (north: number, scale = 8) => wonderAt([4.3, north], scale, 'xingchenta', untouched);
+    const press = (north: number, scale = 8) => targetAt([4.3, north], scale, 'xingchenta', untouched);
     expect(press(3386, 2)).toBeNull();
     expect(press(3371)).toBeNull();
     expect(press(3386)).toBe('hundred');
@@ -75,8 +75,8 @@ describe('wonderAt', () => {
   });
 
   it('lets a place in front of it win, except where that wakes it', () => {
-    expect(wonderAt([-10, -3240], NEAR, 'nanming', untouched)).toBeNull();
-    expect(wonderAt([-100, -250], NEAR, 'luoyang', untouched)).toBeNull();
-    expect(wonderAt([4.3, 3386], NEAR, 'xingchenta', untouched)).toBe('hundred');
+    expect(targetAt([-10, -3240], NEAR, 'nanming', untouched)).toBeNull();
+    expect(targetAt([-100, -250], NEAR, 'luoyang', untouched)).toBeNull();
+    expect(targetAt([4.3, 3386], NEAR, 'xingchenta', untouched)).toBe('hundred');
   });
 });

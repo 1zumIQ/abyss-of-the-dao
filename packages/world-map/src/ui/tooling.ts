@@ -19,7 +19,7 @@ export { FINEST_LEVEL, ORIGIN, SCROLL, TILE_FADES, TILE_OVERLAP, TILE_PIXELS, TI
 export { SITES, WANDERER_SIZE } from './art/sites';
 export { VEIN_PASSES, VEIN_WALLS, VEINS } from './art/veins';
 export { chairSide, WEDDING_SHEET } from './art/wedding';
-export { WONDERS } from './art/wonders';
+export { TARGETS as WONDERS } from './art/encounters';
 export { FALL, FALL_FROM } from './life/army';
 export { CITY_TIME } from './life/city';
 export { TREMBLES } from './life/deer';

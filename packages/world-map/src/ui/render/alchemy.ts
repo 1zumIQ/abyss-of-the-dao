@@ -6,9 +6,10 @@ import { smooth } from '../math';
 import { MOVING_FROM } from './contents';
 import type { Mesh } from './device';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { areaOf, latest, type Look } from './look';
 import { QUAD, seedsOf } from './meshes';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
 const { house, close, action } = ALCHEMY_PICTURES;
@@ -16,7 +17,7 @@ const { house, close, action } = ALCHEMY_PICTURES;
 const [QUIET, AWAKE, LEAVING] = [[house], [close, action], [close]] as const;
 
 /** A single little alchemy house. The tiles show it from afar. Up close an inset resolves the smoke hole, the steps and the flagstones in front of it. */
-export function createAlchemy({ mesh, quad, surroundings: { grainMap }, blank, show }: Palette, still: boolean): WonderPainter {
+export function createAlchemy({ mesh, quad, surroundings: { grainMap }, blank, show }: Palette, still: boolean): Drawing {
   const attention = createEased();
   let cinders: Mesh | undefined;
   const seenIn = latest((look: Look) => {

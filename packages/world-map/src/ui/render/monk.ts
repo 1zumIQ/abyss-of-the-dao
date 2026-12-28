@@ -5,9 +5,10 @@ import { monkAt, sweptAt } from '../life/monk';
 import { smooth } from '../math';
 import { fitted } from './contents';
 import type { Mesh } from './device';
+import type { Drawing } from './encounter';
 import { areaOf, latest, type Look } from './look';
 import { QUAD, seedsOf } from './meshes';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
 const { width, height, scale, foot, columns, down } = MONK_SHEET;
@@ -17,7 +18,7 @@ const [FIGURE, STONE] = [1.6, 6];
 const CLOSE = { pictures: Object.values(MONK_PICTURES), waits: true } as const;
 
 /** The same drawings show him at work and looking up. Only the close shot needs the sheet at its full size. */
-export function createMonk({ mesh, quad, rectangle, show, surroundings }: Palette): WonderPainter {
+export function createMonk({ mesh, quad, rectangle, show, surroundings }: Palette): Drawing {
   const visible = latest((look: Look) => {
     const { ground, scale: pixels, view } = look;
     const monk = view.scale > FIGURE && overlap(ground, PAVING) ? fitted(MONK_PICTURES.monk, pixels, 2) : undefined;

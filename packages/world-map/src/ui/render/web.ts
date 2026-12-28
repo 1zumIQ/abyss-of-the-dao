@@ -4,14 +4,15 @@ import { CRAG, HUB, WEB, webSpot } from '../art/web';
 import { weave, WEB_ROWS, WEB_TIME } from '../life/web';
 import { smooth } from '../math';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { areaOf, latest, type Look } from './look';
 import { gridOf, QUAD } from './meshes';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 
 const MIDDLE = webSpot(...HUB);
 
 /** Rain moves from the grey ridge to the wooded one. In clear air none of the three draws is needed. */
-export function createWeb({ mesh, quad, surroundings, blank, show }: Palette): WonderPainter {
+export function createWeb({ mesh, quad, surroundings, blank, show }: Palette): Drawing {
   const attention = createEased();
   const seenIn = latest((look: Look) => {
     const amount = smooth(((WEB.bounds[2] - WEB.bounds[0]) * look.view.scale - 70) / 143);

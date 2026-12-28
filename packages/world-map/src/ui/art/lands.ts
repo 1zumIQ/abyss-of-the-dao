@@ -1,19 +1,19 @@
+import type { EncounterId } from './encounters';
 import type { Land } from './ground';
-import type { WonderId } from './wonders';
 
 /** The wonders that have changed their land for good. */
-export type Changed = ReadonlySet<WonderId>;
+export type Changed = ReadonlySet<EncounterId>;
 
 const sets = new Map<string, Changed>();
 /** The set of these wonders. There is only one of each, so that what was worked out for it once can be found by it. */
-export function changedBy(ids: Iterable<WonderId>): Changed {
+export function changedBy(ids: Iterable<EncounterId>): Changed {
   const own = [...new Set(ids)].sort();
   const key = own.join(' ');
   const there = sets.get(key) ?? new Set(own);
   sets.set(key, there);
   return there;
 }
-export const landOf = (changed: Changed, id: WonderId): Land => (changed.has(id) ? 'changed' : 'untouched');
+export const landOf = (changed: Changed, id: EncounterId): Land => (changed.has(id) ? 'changed' : 'untouched');
 
 /** Works something out once for every such set that a reader comes to. */
 export function onceForAll<Value>(work: (changed: Changed) => Value): (changed: Changed) => Value {

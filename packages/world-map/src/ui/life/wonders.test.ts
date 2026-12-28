@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { APE } from '../art/ape';
 import { BOTTLE } from '../art/bottle';
+import { TARGET_IDS, TARGETS } from '../art/encounters';
 import { FEATHER } from '../art/feather';
 import { overlap, type Land } from '../art/ground';
 import { PINS, webSpot } from '../art/web';
-import { WONDER_IDS, WONDERS, type WonderId } from '../art/wonders';
+import type { Encounter } from '../render/encounter';
+import { createEncounters } from '../render/encounters';
 import { ALCHEMY_TIME, discipleAt, roofAt } from './alchemy';
 import { apeAt } from './ape';
 import { bottleAt, craneAt } from './bottle';
+import { shotAt } from './course';
 import { featherAt, FEATHER_TIME, fingerAt } from './feather';
 import { scrapAt, snakeAt } from './shed';
 import { weave } from './web';
-import { COURSES, shotAt } from './wonders';
+
+const cast = createEncounters();
 
 it('keeps the disciple indoors for two seconds after the blast and straightens the roof before he returns', () => {
   const { burst, inside } = ALCHEMY_TIME;
@@ -21,9 +25,14 @@ it('keeps the disciple indoors for two seconds after the blast and straightens t
   expect(roofAt(inside)).toEqual(roofAt(0));
 });
 
-/** Every wonder on every land from which it wakes, and those where the camera goes with it. */
-const LANDS = WONDER_IDS.flatMap((id) => (COURSES[id].changes ? ['untouched', 'changed'] as const : ['untouched'] as const).map((land): [WonderId, Land] => [id, land]));
-const SHOWN = LANDS.filter(([id, land]) => shotAt(COURSES[id], 0, land, 1.6));
+/** Exercise the shots over fixed targets on each land they can show. */
+const LANDS = TARGET_IDS.flatMap((id) => {
+  const { course }: Encounter = cast[id];
+  if (!course) return [];
+  const lands: Land[] = course.changes ? ['untouched', 'changed'] : ['untouched'];
+  return lands.map((land) => [id, land, course] as const);
+});
+const SHOWN = LANDS.filter(([, land, course]) => shotAt(course, 0, land, 1.6));
 
 it('keeps every jump clear of the next drawing on the sheet, where the ape is back on the rock', () => {
   const jumps = Array.from({ length: 9 * 60 }, (_, i) => apeAt(i / 60, -1, 0).cub);
@@ -33,7 +42,7 @@ it('keeps every jump clear of the next drawing on the sheet, where the ape is ba
 });
 
 it('lets the crane alight, fold both wings and wait on the sill before the first light', () => {
-  const moments = Array.from({ length: Math.ceil(COURSES.bottle.lasts('untouched') * 30) }, (_, i) => {
+  const moments = Array.from({ length: Math.ceil(cast.bottle.course.lasts() * 30) }, (_, i) => {
     const t = i / 30;
     return craneAt(t, bottleAt(t, t));
   });
@@ -66,7 +75,7 @@ it('holds the scrap at the lip on the way back and leaves it on the stones for a
   const pulling = snakeAt(3.4);
   expect(lip(3.4)).toMatchObject({ x: pulling?.x, y: pulling?.y });
   expect(lip(6)).toBeUndefined();
-  expect(lip(COURSES.shed.lasts('untouched') - .2)).toEqual(lip(-1));
+  expect(lip(cast.shed.course.lasts() - .2)).toEqual(lip(-1));
 });
 
 it('carries the tremor between the crag and the eastern trees along the silk in either direction', () => {
@@ -85,22 +94,20 @@ describe('what the camera shows of a wonder', () => {
     expect(LANDS.map(([id, land]) => `${id} ${land}`).filter((one) => !shown.includes(one))).toEqual(['dragon untouched', 'army changed', 'moons untouched', 'rabbit untouched']);
   });
 
-  it.each(SHOWN)('begins and ends in the view of the reader for the %s from the %s land', (id, land) => {
-    const course = COURSES[id];
+  it.each(SHOWN)('begins and ends in the view of the reader for the %s from the %s land', (_id, land, course) => {
     const [first, last] = [0, course.lasts(land)].map((since) => shotAt(course, since, land, 1.6)?.share);
     expect(first).toBe(0);
     expect(last).toBe(0);
   });
 
-  it.each(SHOWN)('gets there without a jump, and stays for a while for the %s from the %s land', (id, land) => {
-    const course = COURSES[id];
+  it.each(SHOWN)('gets there without a jump, and stays for a while for the %s from the %s land', (_id, land, course) => {
     const shares = Array.from({ length: Math.ceil(course.lasts(land) * 60) }, (_, frame) => shotAt(course, frame / 60, land, 1.6)?.share ?? NaN);
     expect(Math.max(...shares.slice(1).map((share, index) => Math.abs(share - shares[index])))).toBeLessThan(0.03);
     expect(shares.filter((share) => share === 1).length).toBeGreaterThan(300);
   });
 
-  it.each(SHOWN)('is where the %s lies when it goes there, on the %s land', (id, land) => {
-    const { bounds } = shotAt(COURSES[id], 0, land, 1.6) ?? {};
-    expect(bounds && overlap(bounds, WONDERS[id].bounds)).toBe(true);
+  it.each(SHOWN)('is where the %s lies when it goes there, on the %s land', (id, land, course) => {
+    const { bounds } = shotAt(course, 0, land, 1.6) ?? {};
+    expect(bounds && overlap(bounds, TARGETS[id].bounds)).toBe(true);
   });
 });

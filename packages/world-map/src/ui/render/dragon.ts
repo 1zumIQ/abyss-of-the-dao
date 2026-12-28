@@ -6,8 +6,9 @@ import { circle, presence } from '../life/living';
 import { fitted } from './contents';
 import type { Mesh } from './device';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { areaOf, latest, touches, type Look } from './look';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 import { flamesOf } from './ribbons';
 
@@ -17,7 +18,7 @@ const [FIRE_MS, GLOW_MS] = [[260, 1900], [1100, 3400]] as const;
 const HALVES = 3;
 
 /** The dragon of 南离火洲: a glimmer in its eyes, the fire that burns in them under the pointer, and that which runs through all of its bones. */
-export function createDragon({ mesh, quad, surroundings, show }: Palette): WonderPainter {
+export function createDragon({ mesh, quad, surroundings, show }: Palette): Drawing {
   const { fire, glow, body, eye, spine, ridges } = DRAGON;
   const [west, south, east, north] = glow;
   const around = circle([[body[0], body[1]], [body[2], body[3]]]);

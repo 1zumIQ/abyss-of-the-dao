@@ -2,14 +2,15 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { overlap } from '../art/ground';
 import { CARP_LENGTH, MOONS, REFLECTIONS } from '../art/moons';
 import { CARP } from '../art/pictures';
-import { CARP_JOINTS, carpAt, drawnIn, LANDING, MOON_TIME, moonrise, ninth, shedding, TAKEOFF, WATERLINE } from '../life/moons';
+import { CARP_JOINTS, carpAt, drawnIn, type createLake, LANDING, MOON_TIME, moonrise, ninth, shedding, TAKEOFF, WATERLINE } from '../life/moons';
 import { smooth } from '../math';
 import { fitted } from './contents';
 import { CARP_PARTS } from './contract';
 import type { Mesh } from './device';
+import type { Drawing } from './encounter';
 import { latest, rectangleOf, touches, type Look } from './look';
 import { gridOf, QUAD, seedsOf } from './meshes';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { lengthOf } from './pipelines';
 
 const PARTS = Float32Array.from(Object.values(CARP_PARTS));
@@ -27,7 +28,7 @@ const SUBMERGED = MOON_TIME.dive + .8;
 const STILL = [0, 0, 0, 0] as const;
 
 /** The nine moons of 青音湖. All the reflections share one draw, each on its own little patch of water. */
-export function createMoons({ mesh, quad, surroundings, show }: Palette): WonderPainter {
+export function createMoons({ mesh, quad, surroundings, show }: Palette, { brush, reflections }: ReturnType<typeof createLake>): Drawing {
   let moons: Mesh | undefined;
   const rows = new Float32Array(REFLECTIONS.length * STRIDE);
   const spine = new Float32Array(CARP_JOINTS * 4);
@@ -48,8 +49,10 @@ export function createMoons({ mesh, quad, surroundings, show }: Palette): Wonder
   }
   const preparing = prepareLeap();
   return {
+    brush,
     get draws() { return fish ? LEAP : REFLECTED; },
-    needs({ look, lake, moving, awake: { moons: since } }) {
+    needs({ look, moving, awake: { moons: since } }) {
+      const lake = reflections();
       if (since === undefined) {
         const next = PREPARE[prepared];
         if (!next || lake.count < next.count || moving || !nearIn(look)) return undefined;
@@ -60,7 +63,8 @@ export function createMoons({ mesh, quad, surroundings, show }: Palette): Wonder
       if (!beads) preparing.next();
       return { pictures: [sheetIn(look)], waits: since >= MOON_TIME.calm };
     },
-    paint(draw, { look, now, lake, awake: { moons: since = -1 } }) {
+    paint(draw, { look, now, awake: { moons: since = -1 } }) {
+      const lake = reflections();
       const near = nearIn(look);
       if (!near) return;
       const { count, struck } = lake;

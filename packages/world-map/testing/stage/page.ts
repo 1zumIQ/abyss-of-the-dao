@@ -3,6 +3,7 @@ import { liveRunner, runPromise } from '@daoyuan/effect-kit/run';
 import type { Point } from '@daoyuan/world-map/atlas';
 import { atPass, PASS } from '../../src/ui/art/caravan';
 import { atSpan } from '../../src/ui/art/cranes';
+import { TARGETS, type TargetId } from '../../src/ui/art/encounters';
 import { FILMS } from '../../src/ui/art/films';
 import { changedBy, landOf } from '../../src/ui/art/lands';
 import { HOLLOW, MARKET } from '../../src/ui/art/market';
@@ -11,20 +12,19 @@ import { PEAK_ROOT } from '../../src/ui/art/peak';
 import { RABBIT } from '../../src/ui/art/rabbit';
 import { FINEST_LEVEL, scaleOf } from '../../src/ui/art/scroll';
 import { atBridge, BRIDGE } from '../../src/ui/art/wedding';
-import { WONDERS, type WonderId } from '../../src/ui/art/wonders';
+import { shotAt } from '../../src/ui/life/course';
 import { cranesAt } from '../../src/ui/life/cranes';
 import { STAR } from '../../src/ui/life/dunes';
 import { LANDING } from '../../src/ui/life/ferry';
 import { BANK, FLOAT } from '../../src/ui/life/fishing';
 import { CLIFF } from '../../src/ui/life/footprints';
 import { WATERS } from '../../src/ui/life/kun';
-import { FIRST_MOON } from '../../src/ui/life/moons';
-import { returnsAt, tease, waiting } from '../../src/ui/life/rabbit';
 import { PASS as SAND_PASS } from '../../src/ui/life/skiff';
 import { GROVE } from '../../src/ui/life/tails';
 import { weddingAt } from '../../src/ui/life/wedding';
-import { COURSES, shotAt } from '../../src/ui/life/wonders';
 import { along, smooth } from '../../src/ui/math';
+import type { Encounter } from '../../src/ui/render/encounter';
+import { createEncounters, entriesOf, type Encounters } from '../../src/ui/render/encounters';
 import { groundOf, type Moment, type View } from '../../src/ui/render/look';
 import { createPainting, type Painting } from '../../src/ui/render/painting';
 import { openWebgl } from '../../src/ui/render/webgl/device';
@@ -105,11 +105,14 @@ const frame = () => new Promise<number>((done) => { requestAnimationFrame(done);
 let [setting, painting]: [Setting?, Painting?] = [];
 /** How long ago the wonder was pressed. */
 let since = -1;
-let active: WonderId | undefined;
+let active: TargetId | undefined;
+let cast: Encounters;
+let initial = changedBy([]);
+const encounterAt = (id: TargetId): Encounter => cast[id];
 /** The page's own time goes with the scene's clock, so that all that fades and eases does so at its pace. */
 let ahead = 0;
 
-const pressable = (wonder: Setting['wonder']): wonder is WonderId => Object.hasOwn(WONDERS, wonder);
+const pressable = (wonder: Setting['wonder']): wonder is TargetId => Object.hasOwn(TARGETS, wonder);
 const dragAt = (t: number) => smooth((t - .28) / .42) - smooth((t - 1.06) / .38);
 /** Whether a frame is the one that comes to a moment. */
 const comesTo = (moment: number, seconds: number) => since >= moment && since - seconds < moment;
@@ -117,10 +120,12 @@ const comesTo = (moment: number, seconds: number) => since >= moment && since - 
 let biting = 0;
 
 /** How it stands with a wonder just now: which lands have changed, and when it was woken. As on the map it goes on when it is pressed while it is awake, and its land has changed once it sleeps again. */
-function standing(wonder: WonderId, { changed, ...own }: Setting) {
-  let left = changedBy(changed);
+function standing(wonder: TargetId, own: Setting) {
+  let left = initial;
   let begun: number | undefined;
-  const { lasts, changes } = COURSES[wonder];
+  const { course } = encounterAt(wonder);
+  if (!course) return { changed: left, begun };
+  const { lasts, changes } = course;
   for (const at of [0, ...('again' in own && own.again ? own.again : []), Infinity]) {
     if (begun !== undefined && Math.min(at, since) >= begun + lasts(landOf(left, wonder))) {
       if (changes) left = changedBy([...left, wonder]);
@@ -132,8 +137,8 @@ function standing(wonder: WonderId, { changed, ...own }: Setting) {
   return { changed: left, begun };
 }
 /** Where the pointer is on its way, if it has come yet. Without a way it stays where it presses. */
-function handAt(wonder: WonderId, { hand, way }: Hand, at: number): Point | null {
-  const [west, south, east, north] = WONDERS[wonder].bounds;
+function handAt(wonder: TargetId, { hand, way }: Hand, at: number): Point | null {
+  const [west, south, east, north] = TARGETS[wonder].bounds;
   if (!way) return hand ?? [(west + east) / 2, (south + north) / 2];
   return at < way[0][0] ? null : [along(way.map(([then, to]) => [then, to]), at), along(way.map(([then, , to]) => [then, to]), at)];
 }
@@ -152,9 +157,11 @@ function viewAt(stage: Setting): View {
   if (wonder === 'dunes') return { east: STAR[0], north: STAR[1] + 12, scale: Math.min(width / 128, height / 66) };
   if (wonder === 'tails') return { east: GROVE[0], north: GROVE[1] + 21, scale: Math.min(width / 146, height / 88) };
   if (wonder === 'rabbit') return { east: RABBIT.feet[0], north: RABBIT.feet[1] + 9, scale: Math.min(17.4 / ratio, height / 28) };
-  const seen = (of: WonderId) => {
+  const seen = (of: TargetId) => {
+    const { course } = encounterAt(of);
+    if (!course) return TARGETS[of].bounds;
     const { changed, begun } = standing(of, stage);
-    return (shotAt(COURSES[of], begun === undefined ? 0 : since - begun, landOf(changed, of), width / height) ?? WONDERS[of]).bounds;
+    return (shotAt(course, begun === undefined ? 0 : since - begun, landOf(changed, of), width / height) ?? TARGETS[of]).bounds;
   };
   const [west, south, east, north] = wonder === 'market' ? MARKET : wonder === 'wedding' ? BRIDGE : seen(wonder);
   const scale = Math.min(width / (east - west), height / (north - south));
@@ -162,9 +169,9 @@ function viewAt(stage: Setting): View {
 }
 
 /** Watch the first flinch, leave, then come back for three quick taps. */
-function reaction(stage: Setting, at: number): Pick<Moment, 'pointed' | 'pointer' | 'awake' | 'pressed' | 'changed' | 'rabbit'> {
+function reaction(stage: Setting, at: number): Pick<Moment, 'pointed' | 'pointer' | 'awake' | 'pressed' | 'changed'> {
   const { wonder } = stage;
-  const nothing = { pointer: null, pressed: {}, changed: changedBy(stage.changed) };
+  const nothing = { pointer: null, pressed: {}, changed: initial };
   if (wonder === 'map' || !pressable(wonder)) return { ...nothing, pointed: wonder === 'ferry' && at >= 5 && at < 6 ? wonder : null, awake: {} };
   if (wonder !== 'rabbit') {
     const { changed, begun } = standing(wonder, stage);
@@ -174,10 +181,11 @@ function reaction(stage: Setting, at: number): Pick<Moment, 'pointed' | 'pointer
   }
   if (at < 0) return { ...nothing, pointed: wonder, awake: {} };
   const t = at < 4.4 ? at : at - 4.4;
-  let rabbit = tease();
-  if (at < 4.4) rabbit = waiting(rabbit, 1.5);
-  else for (const tap of [.53, 1.07]) if (t >= tap) rabbit = tease(rabbit, tap);
-  return { ...nothing, pointed: at < 1.5 ? 'rabbit' : null, awake: t < returnsAt(rabbit) ? { rabbit: t } : {}, rabbit };
+  const rabbit = cast.rabbit;
+  rabbit.press({});
+  if (at < 4.4) rabbit.course.update(1.5, true);
+  else for (const tap of [.53, 1.07]) if (t >= tap) rabbit.press({ since: tap });
+  return { ...nothing, pointed: at < 1.5 ? 'rabbit' : null, awake: t < rabbit.course.lasts() ? { rabbit: t } : {} };
 }
 
 /** Paints what there is just now. Without a way the pointer is on the wonder until that is pressed. */
@@ -256,8 +264,6 @@ function paint(seconds: number, now: number) {
   return painting.draw(view, {
     now, seconds, clock, pan, held: false,
     ...response, unnamed: false, chosen: new Set(),
-    // For the lake, show the last stroke and the leap it brings.
-    lake: wonder === 'moons' ? { count: REFLECTIONS.length - 1, struck: 0 } : FIRST_MOON,
     stage: { width, height }, moving, passing: false,
     signage: { signs: [], grown: -1, mini: false, small: false, told: null },
   } satisfies Moment);
@@ -287,6 +293,14 @@ function drawPointer(on: CanvasRenderingContext2D, own: Setting) {
 /** Opens a setting, settled a moment before the wonder is pressed, with the pointer on it. */
 async function open(wanted: Setting) {
   setting = wanted;
+  cast = createEncounters();
+  const changing = entriesOf(cast).flatMap(([id, { course }]) => course?.changes ? [id] : []);
+  const own = changing.find((id) => id === wanted.wonder);
+  initial = changedBy(wanted.changed ? (own ? [own] : changing) : []);
+  // For the lake, show the last stroke and the leap it brings.
+  if (wanted.wonder === 'moons') {
+    for (let i = 1; i < REFLECTIONS.length - 1; i++) cast.moons.course.end(cast.moons.course.lasts(), true);
+  }
   since = wanted.wonder === 'ape' ? -9 : wanted.wonder === 'rabbit' ? -4 : -1;
   // A pointer on its way comes a second later, so that one sees how it is answered.
   if ('way' in wanted && wanted.way) since = Math.min(since, wanted.way[0][0] - 1);
@@ -300,7 +314,7 @@ async function open(wanted: Setting) {
         fail(new Error('There is no graphics card'));
         return;
       }
-      painting = createPainting(device, life, false);
+      painting = createPainting(device, life, false, cast);
       done();
     });
   });

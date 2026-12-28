@@ -24,8 +24,6 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { WONDER_IDS } from '../../src/ui/art/wonders';
-import { COURSES } from '../../src/ui/life/wonders';
 import { MADE, onPage } from '../../tooling/kit/browser';
 import { inSafari } from './safari';
 import { SCENES, type Played, type Setting } from './setting';
@@ -51,9 +49,8 @@ function drawnFor(film: string) {
   const folder = path.join(MADE, 'kun', film, 'sheets');
   return Object.fromEntries((existsSync(folder) ? readdirSync(folder) : []).map((file) => [Number.parseInt(file, 10), path.join(folder, file)]));
 }
-const changing = WONDER_IDS.filter((id) => COURSES[id].changes);
 const setting = {
-  wonder, changed: words.includes('changed') ? changing.filter((id) => id === wonder || !changing.some((one) => one === wonder)) : [], width, height, ratio, webgl: words.includes('webgl'), ...(words.includes('drawn') ? { drawn: { 'kun-breach': drawnFor('breach'), 'kun-dive': drawnFor('dive') } } : {}), ...(scale === undefined ? {} : { view: { east, north, scale } }),
+  wonder, changed: words.includes('changed'), width, height, ratio, webgl: words.includes('webgl'), ...(words.includes('drawn') ? { drawn: { 'kun-breach': drawnFor('breach'), 'kun-dive': drawnFor('dive') } } : {}), ...(scale === undefined ? {} : { view: { east, north, scale } }),
   ...(hand.length > 0 && { hand }), ...(way.length > 0 && { way }), again,
 } as Setting;
 const PAGE = 'testing/stage/index.html';

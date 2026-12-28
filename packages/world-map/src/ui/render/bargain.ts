@@ -6,15 +6,16 @@ import { atCounter, riderAt } from '../life/bargain';
 import { smooth } from '../math';
 import { fitted } from './contents';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { latest, type Look } from './look';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
 const { stall, chase } = BARGAIN_PICTURES;
 const { bounds, meantFrom, cell, sole } = BARGAIN;
 const CLOSE = { pictures: [stall, chase], waits: true } as const;
 
-export function createBargain({ show, quad }: Palette, still: boolean): WonderPainter {
+export function createBargain({ show, quad }: Palette, still: boolean): Drawing {
   const attention = createEased();
   const counter = latest((look: Look) => {
     const width = (bounds[2] - bounds[0]) * look.view.scale;

@@ -10,10 +10,11 @@ import { CALM, driftAt, FALL, fallAt, FARTHEST, goesByLeft, liesAt, LIGHT, NEARE
 import { chance, mix } from '../math';
 import { finestIn, fitted } from './contents';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { finely } from './films';
-import { areaOf, latest, type Look } from './look';
+import { areaOf, latest, type Frame, type Look } from './look';
 import { QUAD } from './meshes';
-import type { Palette, WonderFrame, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 import type { Draw } from './recorder';
 
@@ -60,7 +61,7 @@ const crumbsOn = (ledges: typeof LEDGES) => Float32Array.from(ledges.flatMap(([e
 })).flat());
 
 /** The host in the glacier: the snow on the ice, what one sees through that under the pointer, the outer ice as it falls, and the light that answers a touch once that is gone. */
-export function createArmy({ mesh, quad, rectangle, surroundings: { grainMap, scene }, show, films }: Palette): WonderPainter {
+export function createArmy({ mesh, quad, rectangle, surroundings: { grainMap, scene }, show, films }: Palette): Drawing {
   const each = (data: Float32Array) => mesh({ row: 'corner', data: QUAD }, { row: 'seed', data });
   const flakes = each(Float32Array.from({ length: FLAKES * 4 }, (_, index) => chance(index, 61)));
   const [wall, blades, ledges, crumbs] = [mesh({ row: 'brink', data: wallIn(GAP) }), each(bladesOf(SPEARS)), each(Float32Array.from(LEDGES.flat())), each(crumbsOn(LEDGES))];
@@ -76,13 +77,13 @@ export function createArmy({ mesh, quad, rectangle, surroundings: { grainMap, sc
   const glimpse = latest((look: Look) => (overlap(look.ground, GLIMPSED) ? [fitted(ARMY_PICTURES.glimpse, look.scale, 2)] : []));
   const bared = latest((look: Look) => fitted(ARMY_PICTURES.bared, scaleOver(look, FARTHEST), 1));
 
-  function seen({ awake: { army: since }, pressed: { army: touched = FIRST_BANNER }, changed, pointed }: WonderFrame) {
+  function seen({ awake: { army: since }, pressed: { army: touched = FIRST_BANNER }, changed, pointed }: Frame) {
     const [land, near] = [landOf(changed, 'army'), pointed === 'army'];
     return { since, touched, land, near, /** Whether it answers the pointer. A press comes first, and once the host lies bare the pointer is answered again as soon as the light of that has gone by. */ answers: near && (since === undefined || (land === 'changed' && since > LIGHT.gathers)) };
   }
 
   /** What the wind does. Over the untouched ice it blows once as somebody comes near and once more as they leave, and lets go of the first banner in the meantime. Later it only makes room around the pointer. A scene has a wind of its own. None of that begins or ends at once, for a reader may press in the middle of a gust. */
-  function driftIn(frame: WonderFrame) {
+  function driftIn(frame: Frame) {
     const { now, clock } = frame;
     const { since, touched, land, near, answers } = seen(frame);
     const waits = since === undefined;
@@ -98,7 +99,7 @@ export function createArmy({ mesh, quad, rectangle, surroundings: { grainMap, sc
   }
 
   /** The light in the bared wall. It gathers under the pointer and goes along with that, also from nothing under one that was there before the ice had fallen, so that is followed all the time. A touch lets go of it: it runs through all of the ice, and shakes loose what snow lies on the edge above. */
-  function paintLight(draw: Draw, frame: WonderFrame) {
+  function paintLight(draw: Draw, frame: Frame) {
     const { now, pointer } = frame;
     const { since, touched, land, answers } = seen(frame);
     const gathers = answers && land === 'changed';

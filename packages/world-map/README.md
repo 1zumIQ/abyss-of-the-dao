@@ -236,17 +236,29 @@ Like the cranes, the ferry leaves the camera and selection alone. A still map ke
 
 ## Encounters
 
-An **encounter** is a small scene that goes on by itself where a reader comes close: the market, the skiff, the wedding, the walkers, the angler,
-the sand over the mirror and all others that need no press to begin. It neither takes the camera nor stands for a place, and it is gone from a map that keeps still, but for the lamps of the market.
+Every hidden scene is an **encounter**, from the traders under the tree to the ice breaking over the army.
+[The encounter list](src/ui/art/encounters.ts) gives their paint order and the outlines of fixed targets.
+[createEncounters](src/ui/render/encounters.ts) builds one instance per id for the open map.
+Each instance supplies only the [callbacks](src/ui/render/encounter.ts) it needs.
 
-`Encounter` in `render/encounter.ts` says what one can do: ask for its pictures, paint itself, and answer a hand that comes close (`approach`), taps (`under`), strokes over the map (`brush`)
-or drags it (`drag`). `createEncounters` lists all of them in the order in which they are painted. **What a hand has done to one is its own to remember**, so the stage knows none of them by name: it only passes on
-where the hand is, and a frame tells nothing of them. To add one, write its module in `life` and `render` and add it to that list. `inSight` in `render/walkers.ts` is the one rule for when a scene can be read,
-and `watchPath` waits there until the view has settled.
+- Keep progress that must outlive the graphics device in the encounter. For example, the lake remembers its
+  reflections and the ridges remember which crests have been touched. Each graphics session calls `mount` again
+  to obtain the [drawings](src/ui/render/drawings.ts) and their device resources. Set `still` on an encounter
+  whose resting picture should also appear with reduced motion.
+- A drawing can ask for pictures (`needs`), place cutouts (`lay`) and draw below, within or above the scene
+  (`ground`, `paint`, `over`). Use [inSight and watchPath](src/ui/render/walkers.ts) for a scene that begins
+  when the reader comes close or holds the view still.
+- A moving figure answers through `under` using its last painted pose. A fixed target can refine its outline with
+  `part`. The same input path handles both. A drawing can also respond to `approach`, `brush`, `lift` or `drag`.
+  A brush can return a hit to play the same action as a tap, as on 青音湖.
+- For a timed action, attach a [Course](src/ui/life/course.ts). A press starts it by default. A custom `press`
+  can wait for more gestures or react during playback. The [stage](src/ui/stage/runtime.ts) advances the clock
+  when resources are ready, lends the camera for a shot and reports permanent changes. Each encounter owns its
+  own timing decisions and handles cancellation or completion through `end` when needed.
 
 ## Wonders
 
-A **wonder** is a scene hidden in the painting. It has no name, mark or button on the map. Waking one leaves the reader's
+A **wonder** is an encounter hidden in the painting that the reader can wake. It has no name, mark or button on the map. Waking one leaves the reader's
 choice of places and the gallery filters alone.
 
 | Wonder | What lies there | Under the pointer | After a press |
@@ -292,10 +304,11 @@ takes the camera back at once. A still map shows the painting alone.
 | `render/shaders/<wonder>.ts` | any shaders of its own. The monk and the rabbit share `poses` in `tiles.ts` |
 | [`tooling/<wonder>`](tooling/README.md) | the programs that make its art |
 
-`WONDERS`, `COURSES` and `createWonders` list them. The rest of the map knows a single one only where that reaches beyond its own scene. The ground over the deer breathes, swells and grows dark in the
-shader of the scene, and the wind over the city blows against the weather (`headwind`). `stage/waking.ts` keeps the time of each that is awake and takes the camera along;
-`render/painting.ts` has their painters paint into the same passes as everything else. So there is one renderer, whatever a wonder is made of. To add one, give it these modules and
-its row in the three lists, and move the name of its land if that stands on it (`LAND_NAMES`). **The programs that make its art come with it**, so that it can be changed later.
+To add a fixed target, give it an outline in `TARGETS` and register its encounter with `createEncounters`.
+The art tools read the same outlines as `WONDERS`. Some effects reach beyond the encounter itself.
+The ground over the deer breathes and swells in the scene shader, and the wind over the city blows against the weather.
+Move the name of its land if that stands on the drawing (`LAND_NAMES`).
+**The programs that make its art come with it**, so that it can be changed later.
 
 **Two of them change their land for good**, the deer and the army, and any other may. Each such land has two states (`Land` in `art/ground.ts`): `untouched`, and `changed` once the wonder has woken for the
 first time. All that shows land goes by the set of those that have changed theirs (`Changed` in `art/lands.ts`): the tiles, the maps of what moves, how close one can come, and where a wonder answers. What one of them has

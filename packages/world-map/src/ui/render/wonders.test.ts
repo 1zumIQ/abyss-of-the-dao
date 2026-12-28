@@ -3,6 +3,8 @@ import { liveRunner } from '@daoyuan/effect-kit/run';
 import type { Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDecoders, filmed } from '../../../testing/films';
+import { AT_REST } from '../../../testing/frame';
+import { TARGET_IDS, type TargetId } from '../art/encounters';
 import type { Picture } from '../art/index';
 import { changedBy } from '../art/lands';
 import {
@@ -10,24 +12,23 @@ import {
   DRAGON_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES,
   RABBIT_PICTURE, SHED_PICTURES, SUNSET_PICTURES, TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES,
 } from '../art/pictures';
-import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { CITY_TIME } from '../life/city';
 import { WAKING } from '../life/dragon';
 import { WATERS } from '../life/kun';
-import { FIRST_MOON } from '../life/moons';
 import { WEB_TIME } from '../life/web';
+import { createCutouts } from './cutouts';
 import type { Device, Mesh } from './device';
-import { lookAt } from './look';
-import type { WonderFrame } from './painter';
+import { mountEncounters } from './drawings';
+import { createEncounters } from './encounters';
+import { lookAt, type Frame } from './look';
 import type { Draw } from './recorder';
-import { createWonders } from './wonders';
 
 const texture = { release() {} };
 const mesh: Mesh = { kind: 'mesh' };
 const keysOf = (...pictures: readonly Readonly<{ key: string }>[]) => pictures.map(({ key }) => key);
 const untouched = changedBy([]);
 /** Where each of them lies, and open ground far from all. */
-const AT: Readonly<Record<WonderId | 'nothing', readonly [...spot: Point, scale: number]>> = {
+const AT: Readonly<Record<TargetId | 'nothing', readonly [...spot: Point, scale: number]>> = {
   tenth: [-2, 54, 8], bargain: [-33, -58, 8], veins: [0, -250, 3], city: [-2800, -650, 1],
   monk: [-1855, -410, 4], dragon: [0, -3200, 1], kun: [2400, 4000, 1], deer: [4720, 1420, 0.4], army: [-770, 1550, 1.4],
   alchemy: [139, -1034, 5], web: [4040, -1390, 1], moons: [-462, -690, 5], sunset: [-1632, 3085, 1],
@@ -45,24 +46,24 @@ describe('the wonders', () => {
   const [held, failed] = [new Set<string>(), new Set<string>()];
   const device = { mesh: () => mesh, screen: () => ({ ...texture, show() {} }), ready: () => true } as Partial<Device> as Device;
 
-  function begin({ still = false, knows = ['av01'] }: { still?: boolean; knows?: readonly string[] } = {}) {
+  function begin({ still = false, knows = ['av01'], cast = createEncounters() }: { still?: boolean; knows?: readonly string[]; cast?: ReturnType<typeof createEncounters> } = {}) {
     browser = createDecoders(knows);
     vi.stubGlobal('VideoDecoder', browser.VideoDecoder);
     vi.stubGlobal('EncodedVideoChunk', browser.EncodedVideoChunk);
     vi.stubGlobal('fetch', (url: string) => (missing(url) ? Promise.reject(new TypeError('offline')) : Promise.resolve(new Response(filmed({ count: 60 }).file))));
     const surroundings = { grainMap: texture, scene: texture, motion: texture, air: texture, things: texture, front: texture, haze: texture, heaves: texture };
     const show = ({ key }: Picture) => (held.has(key) ? { texture, since: 0, clock: 0 } : undefined);
-    const wonders = createWonders(device, life.current, { quad: mesh, rectangle: mesh, surroundings, blank: texture, show }, {
+    const wonders = mountEncounters(cast, device, life.current, { quad: mesh, rectangle: mesh, surroundings, blank: texture, show }, {
       holds: ({ key }) => held.has(key), answered: ({ key }) => held.has(key) || failed.has(key),
-    }, still);
+    }, createCutouts(device, { grainMap: texture, blank: texture }), still);
     return wonders;
   }
   /** A moment over a wonder: so many milliseconds on the page, pointed at or awake for so many seconds. */
-  const over = (place: keyof typeof AT, { now = 0, near = false, since, scale = AT[place][2] }: { now?: number; near?: boolean; since?: number; scale?: number } = {}): WonderFrame => ({
-    look: lookAt({ east: AT[place][0], north: AT[place][1], scale }, { width: 1200, height: 800, ratio: 1 }), now, clock: 100 + now / 1000,
-    pointed: near ? place : null, pointer: null, pressed: {}, changed: untouched, lake: FIRST_MOON, moving: false, awake: since === undefined ? {} : { [place]: since },
+  const over = (place: keyof typeof AT, { now = 0, near = false, since, scale = AT[place][2] }: { now?: number; near?: boolean; since?: number; scale?: number } = {}): Frame => ({
+    stage: { width: 1200, height: 800 }, look: lookAt({ east: AT[place][0], north: AT[place][1], scale }, { width: 1200, height: 800, ratio: 1 }), now, clock: 100 + now / 1000,
+    pointed: near ? place : null, pointer: null, pressed: {}, changed: untouched, ...AT_REST, awake: since === undefined ? {} : { [place]: since },
   });
-  const goesTo = (state: string, wonders: ReturnType<typeof begin>, id: WonderId, since: number) => vi.waitFor(() => { wonders.needs(over(id, { since })); expect(wonders.pace(id)).toBe(state); });
+  const goesTo = (state: string, wonders: ReturnType<typeof begin>, id: TargetId, since: number) => vi.waitFor(() => { wonders.needs(over(id, { since })); expect(wonders.pace(id)).toBe(state); });
 
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
@@ -142,13 +143,14 @@ describe('the wonders', () => {
   });
 
   it('keeps the light on the first ridge after the pointer leaves and prepares the stone on the second', () => {
-    const wonders = begin();
+    const cast = createEncounters();
+    const wonders = begin({ cast });
     const frame = over('veins');
-    const veins = new Map([[0, frame.clock]]);
-    expect(wonders.needs({ ...frame, veins })).toEqual([VEIN_PICTURES.light]);
-    veins.set(1, frame.clock);
-    expect(wonders.needs({ ...frame, veins })).toEqual([VEIN_PICTURES.light, VEIN_PICTURES.stone]);
-    expect(wonders.needs({ ...over('nothing'), veins })).toEqual([]);
+    cast.veins.press({ part: 0, clock: frame.clock });
+    expect(wonders.needs(frame)).toEqual([VEIN_PICTURES.light]);
+    cast.veins.press({ part: 1, clock: frame.clock });
+    expect(wonders.needs(frame)).toEqual([VEIN_PICTURES.light, VEIN_PICTURES.stone]);
+    expect(wonders.needs(over('nothing'))).toEqual([]);
   });
 
   it.each([
@@ -315,7 +317,7 @@ describe('the wonders', () => {
   });
 
   describe('that change their land', () => {
-    const lands = (awake: WonderFrame['awake'], changed: readonly WonderId[] = []) => begin().lands({ ...over('nothing'), awake, changed: changedBy(changed) });
+    const lands = (awake: Frame['awake'], changed: readonly TargetId[] = []) => begin().lands({ ...over('nothing'), awake, changed: changedBy(changed) });
 
     it('leave it as it lies while they sleep', () => {
       expect(lands({}, ['deer'])).toEqual({ changed: changedBy(['deer']) });
@@ -342,19 +344,19 @@ describe('the wonders', () => {
   });
 
   describe('of which some are filmed', () => {
-    const FILMED: readonly WonderId[] = ['kun', 'deer', 'army'];
+    const FILMED: readonly TargetId[] = ['kun', 'deer', 'army'];
 
     it('cannot be woken where the browser decodes no films, as far as it turns out', async () => {
       const wonders = begin({ knows: [] });
-      expect(WONDER_IDS.every((id) => wonders.able(id))).toBe(true);
+      expect(TARGET_IDS.every((id) => wonders.able(id))).toBe(true);
       await vi.waitFor(() => { wonders.needs(over('kun', { since: 0 })); expect(wonders.able('kun')).toBe(false); });
-      expect(WONDER_IDS.filter((id) => !wonders.able(id))).toEqual(FILMED);
+      expect(TARGET_IDS.filter((id) => !wonders.able(id))).toEqual(FILMED);
     });
   });
 
   it('only lie there where nothing moves', () => {
     const wonders = begin({ still: true });
-    expect(WONDER_IDS.some((id) => wonders.able(id))).toBe(false);
+    expect(TARGET_IDS.some((id) => wonders.able(id))).toBe(false);
     expect(wonders.needs(over('city', { near: true }))).toEqual([]);
     expect(wonders.moves(over('deer', { near: true }))).toMatchObject({ breath: [0, 0, 0], lifts: [0, 0, 0] });
     const drawn: string[] = [];

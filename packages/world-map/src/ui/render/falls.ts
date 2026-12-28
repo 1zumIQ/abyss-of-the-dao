@@ -6,8 +6,9 @@ import { FALL_TIME } from '../life/falls';
 import { chance, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { areaOf } from './look';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 
 const ORIGIN = onFalls(0, 0);
 const GLINT = under([onFalls(-124, -56), onFalls(92, 56)]);
@@ -50,7 +51,7 @@ function spray(ink: Stroke, since: number) {
   }
 }
 
-export function createFalls(palette: Palette): WonderPainter {
+export function createFalls(palette: Palette): Drawing {
   const { quad, blank, surroundings, show } = palette;
   const attention = createEased();
   let brush: ReturnType<typeof createBrush> | undefined;

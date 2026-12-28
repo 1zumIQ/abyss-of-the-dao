@@ -8,9 +8,10 @@ import { mix, smooth } from '../math';
 import { fitted } from './contents';
 import type { Mesh, Texture } from './device';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { areaOf, latest, type Look } from './look';
 import { gridOf } from './meshes';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 import { lengthOf } from './pipelines';
 
@@ -96,7 +97,7 @@ function scrapIn(look: Look, since: number) {
   return { pose, wisp };
 }
 
-export function createShed({ mesh, quad, show, surroundings }: Palette, still: boolean): WonderPainter {
+export function createShed({ mesh, quad, show, surroundings }: Palette, still: boolean): Drawing {
   let silk: Mesh | undefined;
   const attention = createEased();
   const resting = latest((look: Look) => scrapIn(look, -1));

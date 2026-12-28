@@ -2,12 +2,13 @@ import type { Extent } from '@daoyuan/world-map/atlas';
 import { overlap } from '../art/ground';
 import { VEIN_PICTURES } from '../art/pictures';
 import { VEIN_PASSES, VEIN_RIDGES, VEINS } from '../art/veins';
-import { VEIN_TIME, VEINS_TO_WAKE, veinAt, veinHintAt } from '../life/veins';
+import { type LitVeins, VEIN_TIME, VEINS_TO_WAKE, veinAt, veinHintAt } from '../life/veins';
 import { smooth } from '../math';
 import { MOVING_FROM } from './contents';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { areaOf, latest, type Look } from './look';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
 // The camera crosses several zoom levels. Decode the two animation sheets once for the entire shot.
@@ -25,7 +26,7 @@ const crests = VEIN_RIDGES.map(({ bounds, dx, dy, row }, index) => ({
 }));
 
 /** The nine dragon veins under 神都洛阳. Only the third distinct touch puts out the lamps. */
-export function createVeins({ quad, surroundings, blank, show }: Palette): WonderPainter {
+export function createVeins({ quad, surroundings, blank, show }: Palette, lights: () => LitVeins | undefined): Drawing {
   const attention = crests.map(() => createEased());
   const seenIn = latest((look: Look) => {
     const [west, , east] = VEINS.body;
@@ -37,7 +38,8 @@ export function createVeins({ quad, surroundings, blank, show }: Palette): Wonde
   return {
     draws: ['veins'],
     asleep: (look) => (seenIn(look)?.visible.some(({ pass }) => pass) ? [VEIN_PICTURES.hint] : []),
-    needs({ look, veins, awake: { veins: since } }, stays) {
+    needs({ look, awake: { veins: since } }, stays) {
+      const veins = lights();
       const seen = seenIn(look);
       if (!seen) return undefined;
       if (since !== undefined) return since < VEIN_TIME.clear ? { pictures: RIDGES, waits: true } : undefined;
@@ -45,7 +47,8 @@ export function createVeins({ quad, surroundings, blank, show }: Palette): Wonde
       if (!seen.visible.length || (!veins && !stays)) return undefined;
       return { pictures: veins?.size === VEINS_TO_WAKE - 1 ? RIDGES : LIGHT };
     },
-    paint(draw, { look, now, clock, pointed, pointer, veins, awake: { veins: since = -1 } }) {
+    paint(draw, { look, now, clock, pointed, pointer, awake: { veins: since = -1 } }) {
+      const veins = lights();
       const seen = seenIn(look);
       if (!seen) return;
       if (since >= 0 && since < VEIN_TIME.clear) {

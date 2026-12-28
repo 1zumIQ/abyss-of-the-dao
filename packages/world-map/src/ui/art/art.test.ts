@@ -1,14 +1,14 @@
-import { describe, expect, it } from 'vitest';
 import { DISTANCES, LANDS, PLACES, WANDERER } from '@daoyuan/world-map/atlas';
+import { describe, expect, it } from 'vitest';
 import { PLACE_MOTES } from '../life/atmosphere';
 import { BARED } from './army';
 import { BREATHES, DEER, EYES, FILMED, LANDS as BEAST_LANDS, SCENES, STANDS_ON, SWELLS } from './deer';
 import { DRAGON, FIRES, sheetOf } from './dragon';
+import { TARGET_IDS, TARGETS, type Target } from './encounters';
 import { FILMS, FRAMES_A_SECOND, SHEETS, type FilmId } from './films';
 import { holds } from './ground';
 import { motionOn, tileAt, tilesOver, unhidden, type Picture } from './index';
 import { changedBy } from './lands';
-import { FINEST_LEVEL, SCROLL, TILE_UNITS, WHOLE_LEVEL } from './scroll';
 import { CHANGED_MOTION, MOTION } from './motion';
 import {
   ALCHEMY_PICTURES, APE_PICTURES, ARMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CARP, CITY_PICTURES, DEER_PICTURES,
@@ -17,8 +17,8 @@ import {
   TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES, WEDDING_PICTURE,
 } from './pictures';
 import { PRECINCTS } from './precincts';
+import { FINEST_LEVEL, SCROLL, TILE_UNITS, WHOLE_LEVEL } from './scroll';
 import { depthIn, SITES, wandererAt } from './sites';
-import { WONDER_IDS, WONDERS, type Wonder } from './wonders';
 
 const [WEST, SOUTH, EAST, NORTH] = SCROLL;
 const untouched = changedBy([]);
@@ -90,11 +90,11 @@ describe('the painting', () => {
     }
   });
 
-  it.each(WONDER_IDS.flatMap((id) => {
-    const { changed, line }: Wonder = WONDERS[id];
+  it.each(TARGET_IDS.flatMap((id) => {
+    const { changed, line }: Target = TARGETS[id];
     return [[id, line] as const, ...(changed ? [[`${id} on the land that it changed`, changed.line] as const] : [])];
   }))('lets the wonder %s answer nowhere in the painting of a place that does not wake it', (id, line) => {
-    const { place: itself }: Wonder = WONDERS[id.split(' ')[0] as keyof typeof WONDERS];
+    const { place: itself }: Target = TARGETS[id.split(' ')[0] as keyof typeof TARGETS];
     for (const spot of line) {
       for (const [place, precinct] of Object.entries(PRECINCTS)) if (place !== itself) expect(depthIn(precinct, spot), `${id} in ${place}`).toBeLessThan(0);
     }

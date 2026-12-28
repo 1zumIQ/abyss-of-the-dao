@@ -3,7 +3,7 @@ import { BANK, catches, fishingAt, FLOAT, type Haul, NEAR_FLOAT } from '../life/
 import { chance, mix, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device } from './device';
-import type { Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import type { Frame } from './look';
 import type { Draw, DrawCall } from './recorder';
 import { inSight } from './walkers';
@@ -533,5 +533,5 @@ export function createFishing(device: Pick<Device, 'mesh' | 'ready'>, textures: 
       water(brush.scaled(1), pose, clock);
       draw({ pipeline: 'fishing', ...brush.take(), textures, numbers: { origin, amount, water: -9 } });
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

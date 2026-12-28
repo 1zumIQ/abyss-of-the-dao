@@ -1,15 +1,16 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { CARP_LENGTH, REFLECTIONS } from '../art/moons';
+import { MEANT_FROM } from '../art/encounters';
+import { CARP_LENGTH, MOONS, REFLECTIONS } from '../art/moons';
 import { chance, clamp, mix, smooth } from '../math';
+import type { Hand, Press } from './interaction';
 
 /** The number on the last still surface, and which one the reader brushed. Nothing is kept beyond this map. */
 export type Lake = Readonly<{ count: number; struck: number }>;
-export const FIRST_MOON: Lake = { count: 1, struck: 0 };
+const FIRST_MOON: Lake = { count: 1, struck: 0 };
 export const ninth = ({ count }: Lake) => count + 1 === REFLECTIONS.length;
 
 /** Seconds from the stroke. The ninth reflection has a moment to lie still with the others before the carp rises. */
 export const MOON_TIME = { calm: 1.55, leap: 2.8, dive: 5, end: 7.2 } as const;
-export const MOONS_COURSE = { lasts: () => MOON_TIME.end } as const;
 
 /** The new moon takes shape in the last rings. It already counts for a tap, but cannot start another stroke yet. */
 export const moonrise = (since = -1) => smooth((since / MOON_TIME.calm - .58) / .42);
@@ -76,4 +77,49 @@ export function shedding() {
     }
   }
   return Float32Array.from(beads);
+}
+
+/** A tap, or the first reflection entered between two pointer samples. Staying on a moon never starts another ripple. */
+function brushedMoon(count: number, scale: number, to: Point, from?: Point, room = 0): number {
+  const [west, south, east, north] = MOONS.bounds;
+  if ((east - west) * scale < MEANT_FROM) return -1;
+  const [x, y] = from ?? to;
+  if (Math.max(x, to[0]) < west || Math.min(x, to[0]) > east || Math.max(y, to[1]) < south || Math.min(y, to[1]) > north) return -1;
+  const [dx, dy] = [to[0] - x, to[1] - y];
+  const length2 = dx * dx + dy * dy;
+  let [hit, first] = [-1, Infinity];
+  for (let i = 0; i < count; i++) {
+    const { at, radius } = REFLECTIONS[i];
+    const [a, b] = [at[0] - x, at[1] - y];
+    const reach = radius + (room || 1 / scale);
+    if (from && a * a + b * b <= reach * reach) continue;
+    const along = length2 ? clamp((a * dx + b * dy) / length2) : 0;
+    if (along < first && (a - dx * along) ** 2 + (b - dy * along) ** 2 <= reach * reach) [hit, first] = [i, along];
+  }
+  return hit;
+}
+
+/** Each stroke breaks just one reflection, even between pointer samples. */
+export function createLake() {
+  let lake = FIRST_MOON;
+  return {
+    reflections: () => lake,
+    course: {
+      lasts: () => ninth(lake) ? MOON_TIME.end : MOON_TIME.calm,
+      end(_since: number, completed: boolean) {
+        if (completed) lake = ninth(lake) ? FIRST_MOON : { count: lake.count + 1, struck: 0 };
+      },
+    },
+    part: (spot: Point, scale: number, room: number, since?: number) => brushedMoon(lake.count + Number(moonrise(since) > 0), scale, spot, undefined, room),
+    brush({ stroke, spot, scale }: Hand) {
+      if (!stroke) return;
+      const part = brushedMoon(lake.count, scale, spot, stroke.from);
+      if (part >= 0 && stroke.clear(REFLECTIONS[part].at)) return { spot: REFLECTIONS[part].at, part };
+    },
+    press({ part, since }: Pick<Press, 'part' | 'since'>) {
+      if (since !== undefined) return false;
+      lake = { count: lake.count, struck: part };
+      return true;
+    },
+  };
 }

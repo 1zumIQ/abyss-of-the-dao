@@ -6,15 +6,16 @@ import { deskAt, deskScale } from '../life/desk';
 import { smooth } from '../math';
 import { fitted } from './contents';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { areaOf, latest, type Look } from './look';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
 const { body, sea, bounds, meantFrom } = DESK;
 const { hand, table } = DESK_PICTURES;
 
 /** One brush on the paper, one mark in the sea. Either may be just out of sight. */
-export function createDesk({ quad, show, blank, surroundings: { grainMap } }: Palette, still: boolean): WonderPainter {
+export function createDesk({ quad, show, blank, surroundings: { grainMap } }: Palette, still: boolean): Drawing {
   const attention = createEased();
   let paused: number | undefined;
   // Hold the current dip even while the drawings load. Start the next one with the brush above clean paper.
@@ -41,7 +42,7 @@ export function createDesk({ quad, show, blank, surroundings: { grainMap } }: Pa
       const close = deskScale(look.width, look.height);
       return { pictures: [fitted(table, close), fitted(hand, close)], waits: true };
     },
-    paint(draw, { look, now, clock, pointed, awake: { desk: since = -1 } }, rush = 0) {
+    paint(draw, { look, now, clock, pointed, awake: { desk: since = -1 } }, _laid, rush) {
       const here = visible(look);
       if (!here.table && !here.island) return;
       const picture = show(table, now);

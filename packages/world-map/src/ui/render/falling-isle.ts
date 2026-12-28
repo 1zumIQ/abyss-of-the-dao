@@ -7,7 +7,7 @@ import { mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Laid } from './cutouts';
 import type { Device, Mesh } from './device';
-import type { Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import type { Draw, DrawCall } from './recorder';
 import { inSight, type WalkFrame } from './walkers';
 
@@ -162,5 +162,5 @@ export function createFallingIsle(device: Pick<Device, 'mesh' | 'ready'>, quad: 
         draw({ pipeline: 'rift', mesh: quad, textures, numbers: { area: [cx - w, cy - h, w * 2, h * 2], crossing, amount, high: i } });
       }
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

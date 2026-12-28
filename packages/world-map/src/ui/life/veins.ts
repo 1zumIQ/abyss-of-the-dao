@@ -1,6 +1,7 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { VEIN_PASSES, VEIN_RIDGES, VEINS } from '../art/veins';
 import { clamp, smooth } from '../math';
+import type { Press } from './interaction';
 
 /** The scene clock at the last touch of each ridge. */
 export type LitVeins = ReadonlyMap<number, number>;
@@ -43,7 +44,28 @@ function veinViewAt(since: number) {
   return { bounds, behind: 'luoyang' };
 }
 
-export const VEINS_COURSE = {
-  taps: true,
+const VEINS_COURSE = {
   lasts: () => VEIN_TIME.end, shot: { view: veinViewAt, enters: 1.36, leaves: VEIN_TIME.end - VEIN_TIME.clear },
 } as const;
+
+/** Another touch of a crest refreshes its light. Only the third distinct crest takes the camera. */
+export function createRidges() {
+  let lit: LitVeins | undefined;
+  return {
+    lights: () => lit,
+    taps: 'repeat' as const,
+    part: (spot: Point, _scale: number, room: number) => veinAt(spot, room),
+    press({ part, clock, since }: Pick<Press, 'part' | 'clock' | 'since'>) {
+      if (since !== undefined) return false;
+      lit = new Map(lit).set(part, clock);
+      return lit.size >= VEINS_TO_WAKE;
+    },
+    course: {
+      ...VEINS_COURSE,
+      end(since: number) {
+        // If the shot never began, only the last ridge needs another touch.
+        lit = !since && lit ? new Map([...lit].slice(0, -1)) : undefined;
+      },
+    },
+  };
+}

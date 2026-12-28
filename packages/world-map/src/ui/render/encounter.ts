@@ -1,30 +1,52 @@
-import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import type { Point } from '@daoyuan/world-map/atlas';
+import type { Land } from '../art/ground';
 import type { Picture } from '../art/index';
-import type { Laid } from './cutouts';
-import type { Frame } from './look';
+import type { Changed } from '../art/lands';
+import type { Course } from '../life/course';
+import type { Drag, Hand, Press, Touch } from '../life/interaction';
+import type { Cutouts, Laid } from './cutouts';
+import type { Device } from './device';
+import type { Frame, Look } from './look';
+import type { Needs, Palette } from './painter';
+import type { Pipeline } from './pipelines';
 import type { Draw } from './recorder';
 
-/** A hand on the picture: where it is on the stage in CSS pixels and on the ground, at how many of them per 亿里, how many pixels of the canvas make one, and whether it is a finger that drags. */
-export type Hand = Readonly<{ at: Point; spot: Point; scale: number; ratio: number; held: boolean; clock: number }>;
-/** A step of a drag, the first or a later one, in CSS pixels, and the ground that shows after it. */
-export type Drag = Readonly<{ first: boolean; by: Point; ground: Extent; scale: number; ratio: number; clock: number }>;
-
-/**
- * A small scene that goes on by itself where a reader comes close. Nobody has to wake it, and it neither takes the camera nor stands for a place.
- * What a hand has done to it is its own to remember. All that it answers goes by what was painted last.
- */
+/** An encounter lives as long as the map. Only its drawing is made anew on a new graphics device. */
 export type Encounter = Readonly<{
-  /** Looks ahead at a frame before anything of it is painted, and gives the pictures that it takes. Hears of every frame. */
-  needs?(frame: Frame): readonly Picture[];
-  /** What moves with the cutouts of the painting. */
+  mount(palette: Palette & Readonly<{ device: Device; cutouts: Cutouts; still: boolean }>): Drawing;
+  /** Leave a resting picture on a map without motion. */
+  still?: boolean;
+  course?: Course;
+  /** Whether it listens for more taps, so that a double click on it does not zoom. */
+  taps?: 'repeat' | 'duringShot';
+  /** Refine a hit inside the outline. A negative part leaves the press to the place below. */
+  part?(spot: Point, scale: number, room: number, since?: number): number;
+  /** A press normally plays the course. Return false while waiting for more input. */
+  press?(event: Press): boolean;
+  /** The reader took the camera or pressed elsewhere. */
+  interrupt?(): void;
+  /** Keep the last touch lit while waiting for another. */
+  lit?(now: number): boolean;
+}>;
+
+/** The device-bound part of an encounter, including input that depends on its last drawing. */
+export type Drawing = Readonly<{
+  asleep?(look: Look, changed: Changed): readonly Picture[];
+  needs?(frame: Frame, stays: boolean): Needs | undefined;
+  draws?: readonly Pipeline[];
+  filmed?: boolean;
+  /** Whether the pictured target is currently open to a press. */
+  open?: boolean;
+  lies?(frame: Frame): Readonly<{ land: Land; share: number }> | undefined;
   lay?(frame: Frame): Laid | undefined;
-  paint?(draw: Draw, frame: Frame, laid: readonly Laid[]): void;
-  /** What of it lies at a spot, give or take so many 亿里. Without a `tap` it keeps a press from the ground beneath it, but offers nothing. */
+  ground?(draw: Draw, frame: Frame): void;
+  paint?(draw: Draw, frame: Frame, laid: readonly Laid[], rush: number): void;
+  over?(draw: Draw, frame: Frame): void;
+  /** Without a tap a figure covers the ground beneath it but offers nothing. */
   under?(spot: Point, room: number): Readonly<{ tap?(clock: number): void }> | undefined;
-  /** A hand comes close, whether it presses or not. Tells whether that startled anybody. */
   approach?(spot: Point, clock: number): boolean;
-  /** A hand moves over the map, or is lifted off it. */
-  brush?(hand: Hand): void;
+  /** A stroke can start the same action as a tap. */
+  brush?(hand: Hand): Touch | void;
   lift?(): void;
   drag?(drag: Drag): void;
 }>;

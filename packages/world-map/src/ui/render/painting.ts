@@ -1,21 +1,22 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER } from '@daoyuan/world-map/atlas';
+import type { EncounterId } from '../art/encounters';
+import { around, holds } from '../art/ground';
 import { EFFECTS_PICTURE, SEA_PICTURE, unhidden, WANDERER_PICTURE, type Picture } from '../art/index';
 import { changedBy, onceForAll, type Changed } from '../art/lands';
 import { TILE_OVERLAP, TILE_PIXELS } from '../art/scroll';
-import { around, holds } from '../art/ground';
 import { WANDERER_SIZE, wandererAt, wandererWidth } from '../art/sites';
-import type { WonderId } from '../art/wonders';
 import { LAYERS } from '../life/atmosphere';
 import { sweptAt } from '../life/monk';
 import { strikesAt } from '../life/storm';
 import { smooth } from '../math';
-import { MOST_COVERS, WINDOW_EDGE } from './contract';
 import { contentsOf, eitherOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
+import { MOST_COVERS, WINDOW_EDGE } from './contract';
 import { createCutouts } from './cutouts';
 import { atOnce, sideOf, type Device, type Shares } from './device';
+import { mountEncounters } from './drawings';
 import { createEased, EASE } from './eased';
-import { createEncounters } from './encounters';
+import type { Encounters } from './encounters';
 import type { Pace } from './films';
 import type { Lettering } from './lettering';
 import { createLivingLayers } from './living-layers';
@@ -27,7 +28,6 @@ import { createRecorder, type Draw } from './recorder';
 import { beaconsIn, boatsIn, flashesIn, placesIn } from './scene-lights';
 import { createSigns } from './signs';
 import { createSpotlight } from './spotlight';
-import { createWonders } from './wonders';
 
 /** The pictures every view needs. */
 const ALWAYS: readonly Picture[] = [EFFECTS_PICTURE, SEA_PICTURE];
@@ -47,7 +47,7 @@ const HUSHES = [450, EASE.soft] as const;
 /** What a frame may show. While a wonder is up that changes its land, that is what either has. */
 type Shows = ReturnType<typeof eitherOf>;
 /** How much shows of the maps of the land that wonders leave behind which are up just now. All others show in full. */
-type Parts = Readonly<Partial<Record<WonderId, number>>>;
+type Parts = Readonly<Partial<Record<EncounterId, number>>>;
 
 /** Pixels beyond the part of the canvas that shows which are painted as well: what lies there shines into it. */
 const AROUND = 96;
@@ -62,11 +62,11 @@ export type Painting = Readonly<{
   /** Takes the names as the page has drawn them. */
   letter(lettering: Lettering): void;
   /** Whether a wonder can wake here. */
-  able(id: WonderId): boolean;
+  able(id: EncounterId): boolean;
   /** What a hand can do to the encounters, and what of them lies under it. */
-  hands: Pick<ReturnType<typeof createEncounters>, 'under' | 'approach' | 'brush' | 'lift' | 'drag'>;
+  hands: Pick<ReturnType<typeof mountEncounters>, 'under' | 'approach' | 'brush' | 'lift' | 'drag'>;
   /** Whether time goes on for one that is awake, by what the last frame took. */
-  pace(id: WonderId): Pace;
+  pace(id: EncounterId): Pace;
   /** Paints one frame. Reports whether there is anything to show yet. */
   draw(view: View, moment: Moment): boolean;
 }>;
@@ -75,7 +75,7 @@ export type Painting = Readonly<{
  * The painting on a device: the tiles and what was cut out of them, the maps of what may move in them, the mist,
  * the scene that brings all of it to life, and what lives over it. For a reader who wants it `still` nothing moves by itself.
  */
-export function createPainting(device: Device, life: Lifetime, still: boolean): Painting {
+export function createPainting(device: Device, life: Lifetime, still: boolean, cast: Encounters): Painting {
   const quad = device.mesh({ row: 'corner', data: QUAD });
   const rectangle = device.mesh({ row: 'corner', data: QUAD }, { row: 'area' });
   const recorders = () => ({ resting: createRecorder(device, rectangle, 'resting'), moving: createRecorder(device, rectangle, 'moving') });
@@ -93,8 +93,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
   const spotlight = createSpotlight(device, quad, surroundings, still);
   const living = createLivingLayers(device, surroundings, LAYERS, still, pictures.show);
   const palette = { quad, rectangle, surroundings, blank, show: pictures.show };
-  const encounters = createEncounters(device, palette, cutouts, still);
-  const wonders = createWonders(device, life, palette, pictures, still);
+  const encounters = mountEncounters(cast, device, life, palette, pictures, cutouts, still);
   const signs = createSigns(device, quad, still);
   const preparations = (function* prepare() {
     yield* living.prepare();
@@ -223,19 +222,19 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       record = recorders();
     },
     letter: signs.letter,
-    able: (id) => wonders.able(id) && (id !== 'tenth' || wonders.tenth.open),
+    able: (id) => encounters.able(id) && encounters.open(id),
     hands: encounters,
-    pace: wonders.pace,
+    pace: encounters.pace,
     prepare(view, on) {
       const ahead = lookAt(view, on);
-      prepared = [...picturesIn(contentsOf(ahead, still, changed)), ...living.pictures(ahead), ...wonders.asleepAt(ahead, changed)];
+      prepared = [...picturesIn(contentsOf(ahead, still, changed)), ...living.pictures(ahead), ...encounters.asleepAt(ahead, changed)];
     },
     draw(view, moment) {
       if (device.lost) return false;
       if (look?.view !== view) look = lookAt(view, size);
       const frame: Frame = { ...moment, look };
       const { now, clock } = moment;
-      const lies = wonders.lands(frame);
+      const lies = encounters.lands(frame);
       ({ changed } = lies);
       const contents = contentsOn(changed)(look);
       const { tiles, windows, fronts }: Shows = lies.up ? eitherOn(lies.up.before)(lies.up.after)(look) : contents;
@@ -244,9 +243,9 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       if (prepared.length) prepared = prepared.filter((picture) => !pictures.answered(picture));
       const wanderer = wandererIn(frame);
       wanted.length = 0;
-      wanted.push(...wonders.needs(frame), ...ALWAYS, ...tiles, ...encounters.needs(frame));
+      wanted.push(...encounters.needs(frame, [...ALWAYS, ...tiles]));
       // What moves in a view that a flight only passes would be gone before it has come in.
-      if (!moment.passing) wanted.push(...wonders.asleep(look, changed), ...windows, ...fronts, ...contents.sheets, ...living.pictures(look));
+      if (!moment.passing) wanted.push(...encounters.asleep(look, changed), ...windows, ...fronts, ...contents.sheets, ...living.pictures(look));
       if (wanderer) wanted.push(wanderer.picture);
       if (prepared.length) wanted.push(...prepared);
       pictures.want(wanted, now);
@@ -263,10 +262,10 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
       const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
       const pace = shares.moving < shares.resting && moment.moving ? 'moving' : 'resting';
       const grain = [width, height].map((side) => side / sideOf(side, shares[pace]));
-      record[pace]({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, dusk: wonders.dusk(frame), hushed: hushing(Number(moment.unnamed), now, HUSHES), detail, patternLevel }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
+      record[pace]({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, dusk: encounters.dusk(frame), hushed: hushing(Number(moment.unnamed), now, HUSHES), detail, patternLevel }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
         pass('ground', { rests: (draw) => {
           paintTiles(draw, frame, contents.tiles);
-          wonders.ground(draw, frame);
+          encounters.ground(draw, frame);
         }, moves: (draw) => { cutouts.paint(draw, laid, frame); } });
         pass('maps', { rests: (draw) => { paintMaps(draw, motion); }, moves: (draw) => { cutouts.hold(draw, laid); } });
         // Where two outlines meet the plainer one counts.
@@ -274,22 +273,21 @@ export function createPainting(device: Device, life: Lifetime, still: boolean): 
         pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
         pass('canvas', { moves: (draw) => {
           const strikes = still ? [] : strikesAt(clock);
-          if (!still) wonders.tenth.lightning(frame, strikes);
+          encounters.lightning(frame, strikes);
           const sweep = sweptAt(frame.awake.monk);
           const throughClouds = still ? 0 : rushing(frame);
-          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...wonders.moves(frame), sweep, rush: throughClouds }, textures: seen });
+          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...encounters.moves(frame), sweep, rush: throughClouds }, textures: seen });
           // What shines by itself does so in the light as well, and is not made to shine brighter.
           spotlight.paint(draw, frame);
           living.paint(draw, frame, strikes);
-          encounters.paint(draw, frame, laid);
-          wonders.paint(draw, frame, throughClouds);
+          encounters.paint(draw, frame, laid, throughClouds);
           if (wanderer) paintWanderer(draw, frame, wanderer);
-          living.weather(draw, frame, wonders.headwind, sweep);
+          living.weather(draw, frame, encounters.headwind, sweep);
           paintBeacons(draw, frame);
         } });
         pass('signs', { moves: (draw) => {
           signs.paint(draw, frame);
-          wonders.over(draw, frame);
+          encounters.over(draw, frame);
           paintVeil(draw, frame);
         } });
       });

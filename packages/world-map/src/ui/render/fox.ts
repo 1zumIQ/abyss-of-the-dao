@@ -7,9 +7,10 @@ import { smooth } from '../math';
 import { fitted } from './contents';
 import { SHAPES } from './contract';
 import type { Mesh } from './device';
+import type { Drawing } from './encounter';
 import { areaOf, latest, type Look } from './look';
 import { QUAD, seedsOf } from './meshes';
-import type { Palette, WonderPainter } from './painter';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
 const { cub, terrace, action } = FOX_PICTURES;
@@ -17,7 +18,7 @@ const CLOSE = { pictures: [action, terrace], waits: true };
 const { hue, second = hue, shape } = PLACE_MOTES[FOX.place];
 
 /** A reader sees the little fox from the lake. Only a closer look resolves the paving and the individual blossoms. */
-export function createFox({ quad, mesh, show }: Palette, still: boolean): WonderPainter {
+export function createFox({ quad, mesh, show }: Palette, still: boolean): Drawing {
   const visible = latest((look: Look) => {
     const strength = foxIn(look.ground, look.view.scale);
     if (!strength) return undefined;

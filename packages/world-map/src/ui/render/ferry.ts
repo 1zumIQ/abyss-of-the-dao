@@ -4,7 +4,7 @@ import { ferryAt, LANDING, TRAVELLERS } from '../life/ferry';
 import { chance, mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device, Mesh } from './device';
-import type { Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import type { Frame } from './look';
 import type { Draw, DrawCall } from './recorder';
 import { watchPath } from './walkers';
@@ -370,5 +370,5 @@ export function createFerry(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh, 
         draw({ pipeline: 'riverMist', mesh: quad, textures, numbers: { area: [cx - w, cy - h, 2 * w, 2 * h], amount: amount * fog } });
       }
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

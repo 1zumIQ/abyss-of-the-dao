@@ -1,5 +1,6 @@
 import { RABBIT, RABBIT_SHEET, SPRIGS } from '../art/rabbit';
 import { chance, mix, smooth, TURN } from '../math';
+import type { Press } from './interaction';
 
 const { raised, hidden, blink, reach, upturned, stone, peek, flower, grid: [columns], foot, bowl, scale } = RABBIT_SHEET;
 const MOUTH = [RABBIT.feet[0] + (bowl[0] - foot[0]) / scale, RABBIT.feet[1] + (foot[1] - bowl[1]) / scale];
@@ -12,7 +13,7 @@ export type Teasing = Readonly<{ taps: number; last: number; back: number }>;
 const FIRST_TAP: Teasing = { taps: 1, last: 0, back: WAIT };
 
 /** Remember successive taps through the first flinch, including several between two frames. */
-export function tease(before?: Teasing, since?: number): Teasing {
+function tease(before?: Teasing, since?: number): Teasing {
   if (since === undefined || !before) return FIRST_TAP;
   if (before.taps === 3) return before;
   const taps = since - before.last < 1.65 ? before.taps + 1 : 1;
@@ -21,12 +22,28 @@ export function tease(before?: Teasing, since?: number): Teasing {
 }
 
 /** A touch leaves by itself. After a mouse has gone the rabbit listens a little longer. */
-export function waiting(teasing: Teasing, since: number): Teasing {
+function waiting(teasing: Teasing, since: number): Teasing {
   return since + .33 > teasing.back && since < teasing.back ? { ...teasing, back: since + .33 } : teasing;
 }
 const uncoverAt = ({ taps, back }: Teasing) => back + (taps === 3 ? PEEK + REPLACE : 0);
-export const returnsAt = (teasing: Teasing) => uncoverAt(teasing) + RETURN;
-export const RABBIT_COURSE = { taps: true, lasts: () => returnsAt(FIRST_TAP) } as const;
+const returnsAt = (teasing: Teasing) => uncoverAt(teasing) + RETURN;
+export function createTeasing() {
+  let reaction = FIRST_TAP;
+  return {
+    reaction: () => reaction,
+    press({ since }: Pick<Press, 'since'>) {
+      reaction = tease(reaction, since);
+      return true;
+    },
+    taps: 'repeat' as const,
+    course: {
+      lasts: () => returnsAt(reaction),
+      update(since: number, pointed: boolean) {
+        if (pointed) reaction = waiting(reaction, since);
+      },
+    },
+  };
+}
 
 const BEAT = 1.28;
 const HIGH = 1.01;

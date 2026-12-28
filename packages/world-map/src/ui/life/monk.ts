@@ -1,6 +1,7 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { MONK, MONK_SHEET } from '../art/monk';
 import { mix, smooth } from '../math';
+import type { Press } from './interaction';
 
 /** The tip goes west and a little up the road. The whole desert follows it. */
 export const SWEEP = [-.94, .34] as const;
@@ -46,4 +47,25 @@ function view(since: number, aspect: number) {
   return { bounds, behind: MONK.place };
 }
 
-export const MONK_COURSE = { taps: true, lasts: () => end, shot: { view, enters: 1.02, leaves: end - bowed } } as const;
+const MONK_COURSE = { lasts: () => end, shot: { view, enters: 1.02, leaves: end - bowed } } as const;
+
+/** Three quick knocks. On a touch screen the leaves stir until the next is due. */
+export function createKnocks() {
+  let knocks = 0;
+  let last = -Infinity;
+  const lit = (now: number) => knocks > 0 && now - last <= 1050;
+  return {
+    course: MONK_COURSE,
+    taps: 'repeat' as const,
+    lit,
+    interrupt() { knocks = 0; },
+    press({ now, since }: Pick<Press, 'now' | 'since'>) {
+      if (since !== undefined) return false;
+      knocks = lit(now) ? knocks + 1 : 1;
+      last = now;
+      if (knocks < 3) return false;
+      knocks = 0;
+      return true;
+    },
+  };
+}

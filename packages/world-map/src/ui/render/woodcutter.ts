@@ -3,7 +3,7 @@ import { FORD, STRIKE, WAIT, woodcutterAt } from '../life/woodcutter';
 import { chance, mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device } from './device';
-import type { Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import type { Draw, DrawCall } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
@@ -281,5 +281,5 @@ export function createWoodcutter(device: Pick<Device, 'mesh' | 'ready'>, texture
         numbers: { origin: look.on(FORD), amount: amount * smooth(t / .45), behind: Number(pose.behindRidge) },
       });
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

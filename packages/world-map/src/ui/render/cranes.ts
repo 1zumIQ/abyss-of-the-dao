@@ -5,7 +5,7 @@ import { cranesAt, type Crane } from '../life/cranes';
 import { smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device } from './device';
-import type { Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import type { Frame } from './look';
 import type { Draw, DrawCall } from './recorder';
 import { inSight } from './walkers';
@@ -287,5 +287,5 @@ export function createCranes(device: Pick<Device, 'mesh' | 'ready'>, textures: D
         show(0, 0, [walker.x, walker.y, walker.slope]);
       }
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

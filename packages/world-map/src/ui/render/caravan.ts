@@ -5,7 +5,7 @@ import { caravanAt, foot, type Exchange, type Walker } from '../life/caravan';
 import { chance, clamp, mix, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device } from './device';
-import type { Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import type { Draw, DrawCall } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
@@ -293,5 +293,5 @@ export function createCaravan(device: Pick<Device, 'mesh' | 'ready'>, textures: 
         show(0);
       }
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

@@ -1,14 +1,14 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { around, holds, overlap } from '../art/ground';
-import type { Picture } from '../art/index';
 import { onPeak, PEAK, PEAK_ROOT } from '../art/peak';
 import { PEAK_PICTURE } from '../art/pictures';
 import { depthIn } from '../art/sites';
+import type { Drag } from '../life/interaction';
 import { PAINTED, type Piece, type Sheet } from '../life/movement';
 import { createPeak, visiblePeak, type Peak } from '../life/peak';
 import { smooth } from '../math';
 import type { Cutouts } from './cutouts';
-import type { Drag, Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import type { Frame } from './look';
 import type { Pictures } from './pictures';
 
@@ -68,9 +68,9 @@ export function createMountain(cutouts: Cutouts, show: Pictures['show']) {
   let visible = false;
   let pose: Peak | undefined;
   return {
-    needs({ look, passing }: Frame): readonly Picture[] {
+    needs({ look, passing }: Frame) {
       near = !passing && overlap(look.ground, reach) && visiblePeak(look.view.scale, look.ratio);
-      return near ? [PEAK_PICTURE] : [];
+      return { pictures: near ? [PEAK_PICTURE] : [] };
     },
     lay(frame: Frame) {
       const ink = near ? show(PEAK_PICTURE, frame.now) : undefined;
@@ -90,5 +90,5 @@ export function createMountain(cutouts: Cutouts, show: Pictures['show']) {
     drag({ first, by: [x, y], ground, scale, ratio, clock }: Drag) {
       if (visiblePeak(scale, ratio) && holds(ground, PEAK_ROOT)) peak.drag(first, x, y, scale, clock);
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

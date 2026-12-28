@@ -2,6 +2,7 @@ import type { Extent } from '@daoyuan/world-map/atlas';
 import { FOX, foxSpot } from '../art/fox';
 import { overlap, under } from '../art/ground';
 import { arch, clamp, mix, smooth } from '../math';
+import type { Press } from './interaction';
 
 /** The cub can wait for another tap while the terrace is still in sight. */
 export const foxIn = (ground: Extent, scale: number) => overlap(ground, FOX.body) ? smooth((scale - 1.7) / 1.5) : 0;
@@ -59,7 +60,7 @@ const WISHES = [
     [3.22, 53], [3.56, 28], [3.73, 54], [4.07, 29], [4.32, 30],
   ] },
 ] as const;
-export const nextFoxStop = (stop: number) => WISHES.find(({ until }) => stop < until)?.until ?? END;
+const nextFoxStop = (stop: number) => WISHES.find(({ until }) => stop < until)?.until ?? END;
 const wishAt = (t: number) => WISHES.find(({ until }) => t <= until) ?? WISHES[2];
 
 export function foxAt(t: number, clock: number, pointed: boolean) {
@@ -86,7 +87,6 @@ export function petalsAt(t: number) {
 }
 
 export const FOX_COURSE = {
-  taps: true,
   lasts: () => END,
   shot: {
     enters: 1.04, leaves: 1.48,
@@ -101,3 +101,16 @@ export const FOX_COURSE = {
     },
   },
 } as const;
+
+/** A quick second tap lets the next attempt follow the first without cutting it short. */
+export function createAttempts() {
+  let stop = 0;
+  return {
+    taps: 'duringShot' as const,
+    course: { ...FOX_COURSE, pauseAt: () => stop, visible: (ground: Extent, scale: number) => foxIn(ground, scale) > 0 },
+    press({ since }: Pick<Press, 'since'>) {
+      stop = nextFoxStop(since === undefined ? 0 : stop);
+      return true;
+    },
+  };
+}

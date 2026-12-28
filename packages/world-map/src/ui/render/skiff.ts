@@ -3,7 +3,7 @@ import { PASS, skiffAt } from '../life/skiff';
 import { arch, chance, mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device } from './device';
-import type { Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import type { Draw, DrawCall } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
@@ -225,5 +225,5 @@ export function createSkiff(device: Pick<Device, 'mesh' | 'ready'>, textures: Dr
       spray(mark, pose);
       lay(0);
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

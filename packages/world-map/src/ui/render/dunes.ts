@@ -1,9 +1,10 @@
+import { tileAt } from '../art/index';
 import { FINEST_LEVEL } from '../art/scroll';
-import { tileAt, type Picture } from '../art/index';
 import { createDunes, RIDGE, RIDGE_READS } from '../life/dunes';
+import type { Hand } from '../life/interaction';
 import { presence } from '../life/living';
 import type { Device, Mesh } from './device';
-import type { Encounter, Hand } from './encounter';
+import type { Drawing } from './encounter';
 import { areaOf, type Frame } from './look';
 import type { Pictures } from './pictures';
 import type { Draw, DrawCall } from './recorder';
@@ -18,14 +19,14 @@ export function createSandbank(device: Pick<Device, 'ready'>, quad: Mesh, surrou
   let amount = 0;
   let open: Readonly<{ banks: Float32Array; sky: NonNullable<ReturnType<typeof tileAt>> }> | undefined;
   return {
-    needs(frame: Frame): readonly Picture[] {
+    needs(frame: Frame) {
       amount = inSight(frame, RIDGE, RIDGE_READS);
       if (amount) device.ready('dunes');
       // The sand settles while nobody looks as well.
       const banks = dunes.at(frame.clock, frame.seconds);
       const sky = amount && banks ? tileAt(frame.changed, FINEST_LEVEL, ...GALAXY) : undefined;
       open = banks && sky ? { banks, sky } : undefined;
-      return sky ? [sky] : [];
+      return { pictures: sky ? [sky] : [] };
     },
     brush({ at, spot, scale, ratio, held, clock }: Hand) {
       if (presence(scale * ratio * RIDGE_READS)) dunes.move(at, spot, scale, held, clock);
@@ -41,5 +42,5 @@ export function createSandbank(device: Pick<Device, 'ready'>, quad: Mesh, surrou
         numbers: { area: areaOf(look, RIDGE), amount, banks, sky: [(GALAXY[0] - west) / units, (north - GALAXY[1]) / units, 1 / units] },
       });
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

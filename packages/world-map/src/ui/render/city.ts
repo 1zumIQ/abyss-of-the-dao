@@ -7,9 +7,10 @@ import { chance, smooth } from '../math';
 import { fitted } from './contents';
 import type { Mesh } from './device';
 import { createEased, EASE } from './eased';
+import type { Drawing } from './encounter';
 import { areaOf, latest, type Look } from './look';
 import { QUAD, seedsOf } from './meshes';
-import type { Needs, Palette, WonderPainter } from './painter';
+import type { Needs, Palette } from './painter';
 import { paintOpacity } from './pictures';
 
 /** The shadow map alone, that and the city, and neither. */
@@ -77,7 +78,7 @@ function streets() {
 }
 
 /** The buried city: its ruins, the wind and the shadows over them under the pointer, and the city that comes back for a while. */
-export function createCity({ mesh, quad, surroundings: { grainMap }, show }: Palette): WonderPainter & Readonly<{ wind: number }> {
+export function createCity({ mesh, quad, surroundings: { grainMap }, show }: Palette): Drawing & Readonly<{ wind: number }> {
   const gaze = createEased();
   let [wind, moves] = [0, false];
   let sand: Mesh | undefined;

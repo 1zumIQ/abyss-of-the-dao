@@ -1,7 +1,8 @@
+import type { Hand } from '../life/interaction';
 import { presence } from '../life/living';
 import { createTenthTail, GROVE, MIST, MIST_READS, unfurl } from '../life/tails';
 import type { Device, Mesh } from './device';
-import type { Encounter, Hand } from './encounter';
+import type { Drawing } from './encounter';
 import type { Frame } from './look';
 import { gridOf, joined } from './meshes';
 import type { Draw, DrawCall } from './recorder';
@@ -34,5 +35,5 @@ export function createTails(device: Pick<Device, 'mesh' | 'ready'>, textures: Dr
       mesh ??= device.mesh({ row: 'corner', data: gridOf(48, 1) }, { row: 'tail' });
       draw({ pipeline: 'tails', mesh, stream: joined(tails), textures, numbers: { origin: look.on(GROVE), amount } });
     },
-  } satisfies Encounter;
+  } satisfies Drawing;
 }

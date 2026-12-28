@@ -1,9 +1,9 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import type { WonderId } from '../art/wonders';
-import type { Sign } from '../render/look';
+import type { EncounterId } from '../art/encounters';
 import type { Lettering } from '../render/lettering';
-import type { Course, Overlays } from './overlays';
+import type { Sign } from '../render/look';
 import type { Size } from './labels';
+import type { Course, Overlays } from './overlays';
 
 /** What the page knows of the locations: how many live at each, and which are chosen. */
 export type Choice = Readonly<{ people: ReadonlyMap<string, number>; chosen: ReadonlySet<string> }>;
@@ -57,7 +57,7 @@ export type Reports = Readonly<{
   /** What was pressed: a location, by its mark or name or only where it is painted, or ground that stands for nothing. */
   onPress(id: string | null, bySign: boolean): void;
   /** A wonder was woken whose land will never be again as it was. */
-  onChanged(id: WonderId): void;
+  onChanged(id: EncounterId): void;
 }>;
 
 /** The calls of an interface as messages, for the two sides may live on different threads. */
@@ -72,4 +72,4 @@ export const sending = <Of extends object>(send: (call: Call<Of>) => void): Of =
 });
 
 /** What the map begins with. `changed` are the wonders whose land the reader has seen change. */
-export type Beginning = Readonly<{ canvas: HTMLCanvasElement | OffscreenCanvas; ratio: number; still: boolean; changed: readonly WonderId[] }>;
+export type Beginning = Readonly<{ canvas: HTMLCanvasElement | OffscreenCanvas; ratio: number; still: boolean; changed: readonly EncounterId[] }>;

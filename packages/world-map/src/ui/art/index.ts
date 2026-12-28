@@ -1,11 +1,11 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { CUTOUTS } from './cutouts';
+import type { EncounterId } from './encounters';
 import type { Window } from './ground';
 import { onceForAll, type Changed } from './lands';
 import { CHANGED_MOTION, MAP_PIXELS, MOTION, OUTLINE_PIXELS } from './motion';
 import { ORIGIN, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WHOLE_LEVEL } from './scroll';
 import { WANDERER_SIZE } from './sites';
-import type { WonderId } from './wonders';
 
 /**
  * The painting: one zoom pyramid that holds both realms. Level z has 0.08 * 2^z
@@ -45,7 +45,7 @@ const squareAt = (level: number, column: number, row: number) => (level * 1024 +
 
 /** Every tile there is, by its square, where these wonders have changed their land. The more of them have changed one together the later it comes, and takes the place of those before it. */
 const tilesOn = onceForAll((changed): ReadonlyMap<number, Tile> => {
-  const own = Object.entries(repainted).filter(([path]) => changersOf(path).every((id) => changed.has(id as WonderId))).sort(([a], [b]) => changersOf(a).length - changersOf(b).length);
+  const own = Object.entries(repainted).filter(([path]) => changersOf(path).every((id) => changed.has(id as EncounterId))).sort(([a], [b]) => changersOf(a).length - changersOf(b).length);
   const squares = new Map([...Object.entries(painted), ...own].map(([path, url]) => {
     const [level, column, row] = /(\d+)-(\d+)-(-?\d+)\.avif$/.exec(path)?.slice(1).map(Number) ?? [];
     return [squareAt(level, column, row), { path, url, level, column, row }];
@@ -128,7 +128,7 @@ export function unhidden<Shown extends Readonly<{ tile: SeenTile }>>(shown: read
 const moving = import.meta.glob<string>(['./motion/*.avif', './changed/*/motion/*.avif'], { eager: true, import: 'default', query: '?url&no-inline' });
 /** What each window has, and `of` which wonder that is where one has changed it for good. */
 function inWindowsOf(changed: Changed, kind: 'motion' | 'fronts', files: Readonly<Record<string, string | undefined>>) {
-  const windows = new Map(Object.entries(MOTION).map(([id, at]): [string, Readonly<{ at: Window; of?: WonderId }>] => [id, { at }]));
+  const windows = new Map(Object.entries(MOTION).map(([id, at]): [string, Readonly<{ at: Window; of?: EncounterId }>] => [id, { at }]));
   for (const of of changed) for (const [id, at] of Object.entries(CHANGED_MOTION[of] ?? {})) windows.set(id, { at, of });
   return [...windows].flatMap(([id, { at, of }]) => {
     const key = `./${of ? `changed/${of}/` : ''}${kind}/${id}.avif`;

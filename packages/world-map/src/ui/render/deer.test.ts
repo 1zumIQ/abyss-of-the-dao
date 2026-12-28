@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { AT_REST } from '../../../testing/frame';
 import { SCENES } from '../art/deer';
 import type { Playing } from '../art/films';
 import type { Land } from '../art/ground';
 import { changedBy } from '../art/lands';
 import { DEER_PICTURES } from '../art/pictures';
 import { actOf, DARKENS, STANDS, wakesFor } from '../life/deer';
-import { FIRST_MOON } from '../life/moons';
 import { createDeer } from './deer';
 import type { Mesh } from './device';
-import { lookAt } from './look';
+import type { Drawing } from './encounter';
+import { lookAt, type Frame } from './look';
 import type { Numbers, Pipeline } from './pipelines';
 import type { Draw } from './recorder';
-import type { WonderFrame, WonderPainter } from './painter';
+
 
 const texture = { release() {} };
 const mesh: Mesh = { kind: 'mesh' };
@@ -29,21 +30,21 @@ function begin() {
     surroundings: { grainMap: texture, scene: texture, motion: texture, air: texture, things: texture, front: texture, haze: texture, heaves: texture },
     films: { show: (playing) => { played.push(playing); return { picture: texture, next: texture, share: 0 }; } },
   });
-  const at = (clock: number, { near = false, land = 'untouched', since, scale = 0.4, on = canvas }: { near?: boolean; land?: Land; since?: number; scale?: number; on?: typeof canvas } = {}): WonderFrame => (
-    { look: lookAt({ east: 4640, north: 1800, scale }, on), now: clock * 1000, clock, pointed: near ? 'deer' : null, pointer: null, pressed: {}, changed: changedBy(land === 'changed' ? ['deer'] : []), lake: FIRST_MOON, moving: false, awake: since === undefined ? {} : { deer: since } }
+  const at = (clock: number, { near = false, land = 'untouched', since, scale = 0.4, on = canvas }: { near?: boolean; land?: Land; since?: number; scale?: number; on?: typeof canvas } = {}): Frame => (
+    { stage: on, look: lookAt({ east: 4640, north: 1800, scale }, on), now: clock * 1000, clock, pointed: near ? 'deer' : null, pointer: null, pressed: {}, changed: changedBy(land === 'changed' ? ['deer'] : []), ...AT_REST, awake: since === undefined ? {} : { deer: since } }
   );
-  const drawnBy = (paint: WonderPainter['paint'], frame: WonderFrame) => {
+  const drawnBy = (paint: Drawing['paint'], frame: Frame) => {
     const drawn: { pipeline: Pipeline; numbers: unknown }[] = [];
-    paint?.((({ pipeline, numbers }) => { drawn.push({ pipeline, numbers }); }) as Draw, frame);
+    paint?.((({ pipeline, numbers }) => { drawn.push({ pipeline, numbers }); }) as Draw, frame, [], 0);
     return drawn;
   };
   return {
     deer, at,
-    painted(frame: WonderFrame) {
+    painted(frame: Frame) {
       deer.needs?.(frame, false);
       return drawnBy(deer.paint, frame);
     },
-    laid: (frame: WonderFrame) => drawnBy(deer.ground, frame).map(({ numbers }) => (numbers as Numbers<'renewed'>).opacity),
+    laid: (frame: Frame) => drawnBy(deer.ground, frame).map(({ numbers }) => (numbers as Numbers<'renewed'>).opacity),
     /** The films that showed in what was painted since the last time. */
     films() { const all = played; played = []; return all; },
   };
@@ -138,7 +139,7 @@ describe('the beast', () => {
 
   it.each(['untouched', 'changed'] as const)('opens its eye under the water of the %s land when somebody comes near', (land) => {
     const { at, painted } = begin();
-    const open = (frame: WonderFrame) => painted(frame).filter(({ pipeline }) => pipeline === 'gaze').map(({ numbers }) => (numbers as Numbers<'gaze'>).open);
+    const open = (frame: Frame) => painted(frame).filter(({ pipeline }) => pipeline === 'gaze').map(({ numbers }) => (numbers as Numbers<'gaze'>).open);
     expect(open(at(10, { land }))).toEqual([]);
     open(at(11, { land, near: true }));
     expect(open(at(16, { land, near: true }))).toEqual([1]);
