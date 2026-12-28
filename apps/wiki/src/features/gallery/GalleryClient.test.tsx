@@ -11,6 +11,7 @@ import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessi
 import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
 import { portraitStorageCodec } from '@/features/preferences/preference-storage-codecs';
 import { GalleryClient } from "./GalleryClient";
+import { WORLD_MAP_VISIBILITY_PATH } from './world-map-visibility-path';
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
 import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
@@ -468,6 +469,11 @@ function featuredGalleryData(characterIds: readonly number[]): GalleryData {
   };
 }
 
+/** The Wiki's answer while the world map is switched on (204) or off (200). */
+function stubWorldMap(status: 200 | 204) {
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => new Response(null, { status: path === WORLD_MAP_VISIBILITY_PATH ? status : 404 })));
+}
+
 describe('GalleryClient', () => {
   beforeEach(async () => {
     replaceMock.mockClear();
@@ -480,7 +486,7 @@ describe('GalleryClient', () => {
     await startQueryStateNavigation('/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
-    vi.stubGlobal('fetch', vi.fn());
+    stubWorldMap(204);
     // jsdom measures and draws nothing; the map then shows its names and marks without the painting.
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
@@ -575,6 +581,22 @@ describe('GalleryClient', () => {
     });
     await waitFor(() => expect(characterNames()).toHaveLength(data.characters.length));
     expect(screen.queryByRole('region', { name: galleryComponents('worldMap') })).not.toBeInTheDocument();
+  });
+
+  it('offers no map and ignores a linked place while the map is switched off', async () => {
+    const user = userEvent.setup();
+    stubWorldMap(200);
+    window.history.replaceState(null, '', '?place=qinghua');
+    renderGallery();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(characterNames()).toHaveLength(data.characters.length);
+    expect(screen.queryByRole('region', { name: galleryComponents('worldMap') })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Open filters and settings' }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
+    const sheet = await screen.findByRole('dialog', { name: 'Character filters' });
+    expect(within(sheet).queryByRole('button', { name: new RegExp(galleryComponents('worldMapHint'), 'u') })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Reset', exact: true })).toBeDisabled();
   });
 
   it('names only the residents of the place it tells of, while a link to several places shows all of theirs', async () => {

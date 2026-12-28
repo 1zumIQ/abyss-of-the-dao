@@ -49,6 +49,9 @@ export const NO_AGENT_MODEL_USAGE: AgentModelUsage = Object.freeze({
   models: Object.freeze([]),
 });
 
+/** The attempt totals a submission needs to subtract, excluding upstream model names. */
+export const agentTurnTotalsSchema = agentModelUsageSchema.pick({ inputTokens: true, outputTokens: true, modelSteps: true });
+
 /**
  * Decodes a stored or replayed usage record of any shape this runtime wrote.
  * Nothing stored, or a record no version wrote, reads as no usage: telemetry

@@ -9,38 +9,17 @@ import { publicPathname } from '@daoyuan/i18n/routing';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { createRepeatedFailures } from '@daoyuan/monitoring/repeated-failures';
-import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import { boundaryPathname } from './boundary-path';
 import { wikiResponseHeaders } from '../response-headers';
-import { notFoundResponse } from './boundary-response';
+import { notFoundResponse, visibilityResponse } from './boundary-response';
+import { wikiFlagEnabled, type WikiFlags } from './wiki-flags';
 
-type BrowsingFlag = { getBooleanValue(key: string, fallback: boolean): Promise<boolean> };
-
-const recordOnce = createRepeatedFailures<string>();
-
-/** An unreadable flag leaves Workshop browsing off, which every such request repeats until it can be read. */
-const browsingClosed = (reason: 'flags-unbound' | 'flag-unreadable', error?: unknown) => Effect.sync(() => {
-  recordOnce(reason, (suppressedRecords) => logWikiServerFailure({
-    event: 'wiki_workshop_browsing_flag_unavailable',
-    operation: 'read_workshop_browsing_flag',
-    reason,
-    suppressedRecords,
-  }, error, 'warning'));
-  return false;
-});
-
-const browsingEnabled = Effect.fn('wiki.workshop-browsing.read-flag')(function* (flags: BrowsingFlag | undefined) {
-  if (flags === undefined) return yield* browsingClosed('flags-unbound');
-  return yield* portStep(() => flags.getBooleanValue('workshop-wiki-browsing', false)).pipe(
-    Effect.catch((error) => browsingClosed('flag-unreadable', error)),
-  );
-});
+const browsingEnabled = (flags: WikiFlags | undefined) => wikiFlagEnabled(flags, 'workshop-wiki-browsing');
 
 /** Whether Workshop content may be shown, for a request the Worker entry does not check. */
 export const workshopBrowsingEnabled = Effect.fn('wiki.workshop-browsing.enabled')(function* () {
   // Vinext's Node prerender server loads this graph, so the scheme stays out of it until a request asks.
-  const { env } = yield* portStep(() => import('cloudflare:workers') as Promise<Readonly<{ env: { WIKI_FLAGS?: BrowsingFlag } }>>);
+  const { env } = yield* portStep(() => import('cloudflare:workers') as Promise<Readonly<{ env: { WIKI_FLAGS?: WikiFlags } }>>);
   return yield* browsingEnabled(env.WIKI_FLAGS);
 });
 
@@ -67,7 +46,7 @@ function currentWorkshopRequest(request: Request, requested: string): Request | 
 /** Check before vinext can return a stored document, RSC payload or data resource. */
 export function serveWorkshopWikiBrowsing(
   request: Request,
-  flags: BrowsingFlag | undefined,
+  flags: WikiFlags | undefined,
   dispatch: (request: Request) => Promise<Response>,
 ): Promise<Response> {
   return runPromise(Effect.gen(function* () {
@@ -86,12 +65,7 @@ export function serveWorkshopWikiBrowsing(
 
     const enabled = yield* browsingEnabled(flags);
     if (!enabled && !discovery) return notFoundResponse();
-    if (visibility) {
-      return new Response(null, {
-        status: request.method === 'HEAD' ? 204 : 405,
-        headers: { Allow: 'HEAD', 'Cache-Control': 'no-store' },
-      });
-    }
+    if (visibility) return visibilityResponse(request, 204);
 
     // The two variants have separate Response Store keys. A builtin-only
     // document changes only on the full refresh that a builtin Dataset triggers.

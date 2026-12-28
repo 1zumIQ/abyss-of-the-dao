@@ -20,7 +20,7 @@ import {
 } from './generation';
 import { parseWikiReferenceIndex } from './references';
 import { WIKI_SDK_REFERENCE_INDEX } from './sdk';
-import { WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES } from './settings';
+import { WIKI_AGENT_MAX_PINNED_TIMEOUT_MINUTES } from './settings';
 import {
   readWikiSourceEntry,
   searchWikiSourceEntries,
@@ -47,21 +47,13 @@ const CONTEXT_KEY = 'context';
 const GROUP_KEY = 'group';
 /** Who reported the lane's usage, so it is reported once. */
 const USAGE_REPORTER_KEY = 'usage-reporter';
-/**
- * The input and output tokens one group's conversation may spend, its
- * corrections and restart included. The one completed Production lane on
- * record wrote 38 entries in 12 requests and 841,146 tokens, cache reads
- * included, so a 64-entry group at that rate needs about 1.4 million; this
- * leaves about seventeen times that, where 800 steps of 200,000-token requests
- * would allow 160 million.
- */
-const WIKI_GROUP_CONVERSATION_TOKENS = 24_000_000;
 const WIKI_SUMMARY_AGENT_TASK = Object.freeze({
   storagePrefix: 'wiki-summary',
   work: 'generation',
   answerNow: 'The turn\'s step, token or time budget is spent, so no other tool can run. Give your final answer now with '
     + 'the documents you finished; the entries you did not finish are asked for again.',
-  conversationTokens: WIKI_GROUP_CONVERSATION_TOKENS,
+  /** One group, including corrections and a restart. Already open groups keep their stored budget. */
+  conversationTokens: 16_000_000,
 });
 
 /** What the App configures for the WikiSummaryAgent, beyond what every attempt Agent needs. */
@@ -85,7 +77,7 @@ export type WikiSummaryAgentDelivery<Env> = AttemptAgentDelivery<Env> & Readonly
  */
 export abstract class WikiSummaryAgent<Env extends Cloudflare.Env & AgentModelEnv> extends AttemptAgent<Env> {
   /** A writing turn waits at most this long, so a turn the object lost within it is recovered, not ended. */
-  protected static override submissionRecoveryStaleMs = WIKI_AGENT_MAX_PROMPT_TIMEOUT_MINUTES * 60_000;
+  protected static override submissionRecoveryStaleMs = WIKI_AGENT_MAX_PINNED_TIMEOUT_MINUTES * 60_000;
 
   protected override readonly task = WIKI_SUMMARY_AGENT_TASK;
 

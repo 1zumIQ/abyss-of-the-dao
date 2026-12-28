@@ -248,7 +248,7 @@ it('opens the review conversation\'s budget, which its corrections and restart s
   const { agent } = preparedAgent();
   await expect(agent.readConversationBudget()).resolves.toBeNull();
   await agent.prepareReview({ settings, answerContext, files: [], classifies: false });
-  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 240, spentSteps: 0, spentTokens: 0 });
+  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 240, tokens: 32_000_000, spentSteps: 0, spentTokens: 0 });
 });
 
 /** Every tool the Think base offers a turn. */

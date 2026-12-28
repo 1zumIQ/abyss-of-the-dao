@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  agentPromptTimeout,
+  agentConversationStep,
   type AgentConversationStep,
   type AgentStepPolicy,
   type AgentWorkflowStep,
@@ -617,15 +617,12 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         };
       }
 
-      const agentStep: AgentConversationStep = {
-        do: (name, callback) => step.do(`review with agent: ${name}`, POLICIES.stage, attempted({
+      const agentStep = agentConversationStep(
+        step, analysisRun.workflowRunId, 'review with agent', SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES,
+        (name, callback) => step.do(name, POLICIES.stage, attempted({
           span: 'agent_review', phase: 'agent_review', policy: POLICIES.stage,
         }, callback)),
-        prompt: (name, { timeoutMinutes, ...prompt }) => step.prompt(`review with agent: ${name}`, {
-          ...prompt,
-          timeout: agentPromptTimeout(timeoutMinutes, SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES),
-        }),
-      };
+      );
       // An unavailable Agent, such as one without settings, fails its stage without running.
       const review: StageAttempt<ScriptReviewAgentReview> = agentConfiguration.kind === 'unavailable'
         ? { outcome: 'failed', failure: agentConfiguration.failure }

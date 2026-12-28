@@ -83,7 +83,7 @@ describe('Script Review Agent settings', () => {
     ['an AI Gateway model without its author', {
       agent: { ...agent, provider: 'gateway', model: 'gpt-5.5', effort: null },
     }, ['agent.model']],
-    ['too many steps', { agent: { ...agent, max_steps: 500 } }, ['agent.max_steps']],
+    ['too many steps', { agent: { ...agent, max_steps: 201 } }, ['agent.max_steps']],
     ['no SDK commit', { agent: { ...agent, sdk_revision: null } }, ['agent.sdk_revision']],
     ['an SDK branch name', { agent: { ...agent, sdk_revision: 'main' } }, ['agent.sdk_revision']],
     ['a prompt timeout beyond thirty minutes', { agent: { ...agent, prompt_timeout_minutes: 31 } },

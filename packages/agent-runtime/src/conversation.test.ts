@@ -4,7 +4,7 @@ import * as z from 'zod';
 import {
   AgentBudgetExhaustedError,
   agentConversationFailure,
-  agentPromptTimeout,
+  agentConversationStep,
   agentPromptTimedOut,
   runAgentConversation,
   type AgentAnswerVerdict,
@@ -41,6 +41,7 @@ function conversation(
     events.push('clear');
   });
   const step: AgentConversationStep = {
+    turn: (stepName) => ({ executionId: 'test', stepName }),
     do: async (_name, callback) => callback(),
     async prompt(name, { prompt, output: schema }) {
       rounds.push({ name, prompt });
@@ -214,7 +215,9 @@ describe('runAgentConversation', () => {
       expect(chat.rounds).toHaveLength(1);
     });
 
-    it('replays the budget its step recorded, not what the Agent reports now', async () => {
+    it('replays the recorded budget and gate decisions without measuring an answer twice', async ({ onTestFinished }) => {
+      const log = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+      onTestFinished(() => log.mockRestore());
       const checkpoints = new Map<string, unknown>();
       const answers = [{ value: 1 }, { value: 2 }];
       let spent = 9;
@@ -222,6 +225,7 @@ describe('runAgentConversation', () => {
         { modelSteps: 10, spentSteps: spent, tokens: 1_000_000, spentTokens: 0, requestTokens: 0, startTokens: 42 }
       ));
       const step: AgentConversationStep = {
+        turn: (stepName) => ({ executionId: 'test', stepName }),
         async do<Result>(name: string, callback: () => Promise<Result>) {
           if (!checkpoints.has(name)) checkpoints.set(name, await callback());
           return checkpoints.get(name) as Result;
@@ -233,9 +237,14 @@ describe('runAgentConversation', () => {
       };
       const run = () => runAgentConversation(step, {
         name: 'review', prompt: 'Review it', output, timeoutMinutes: 10, readBudget, clearConversation: async () => undefined,
-        gate: async ({ value }) => (value === 1 ? rejected() : { accepted: `accepted ${value}` }),
+        gate: async ({ value }) => ({
+          ...(value === 1 ? rejected() : { accepted: `accepted ${value}` }),
+          measurements: { value },
+        }),
       });
       await expect(run()).resolves.toBe('accepted 2');
+      expect(checkpoints.get('check answer 1')).toEqual(rejected());
+      expect(checkpoints.get('check answer 2')).toEqual({ accepted: 'accepted 2' });
       expect(checkpoints.get('budget before round 2')).toEqual({
         modelSteps: 10, spentSteps: 9, tokens: 1_000_000, spentTokens: 0, requestTokens: 0,
       });
@@ -244,6 +253,7 @@ describe('runAgentConversation', () => {
       // The Workflow replays the whole run after the Agent spent the rest.
       await expect(run()).resolves.toBe('accepted 2');
       expect(readBudget).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledTimes(2);
     });
 
     it('ends with the budget instead of returning an unusable answer', async () => {
@@ -333,7 +343,7 @@ describe('agentConversationFailure', () => {
   });
 });
 
-describe('agentPromptTimeout', () => {
+describe('agentConversationStep', () => {
   it.each([
     [1, 30, '1 minute'],
     [0, 30, '1 minute'],
@@ -341,7 +351,11 @@ describe('agentPromptTimeout', () => {
     [12.9, 30, '12 minutes'],
     [45, 30, '30 minutes'],
     [45, 120, '45 minutes'],
-  ])('waits %d minutes within a maximum of %d as %s', (minutes, maximum, duration) => {
-    expect(agentPromptTimeout(minutes, maximum)).toBe(duration);
+  ])('waits %d minutes within a maximum of %d as %s', async (minutes, maximum, duration) => {
+    const prompt = vi.fn().mockResolvedValue({ value: 1 });
+    const step = agentConversationStep({ prompt, do: vi.fn() }, 'run', 'group 1', maximum, vi.fn());
+    await step.prompt('write', { prompt: 'Answer', output, timeoutMinutes: minutes });
+    expect(step.turn('write')).toEqual({ executionId: 'run', stepName: 'group 1: write' });
+    expect(prompt).toHaveBeenCalledExactlyOnceWith('group 1: write', { prompt: 'Answer', output, timeout: duration });
   });
 });

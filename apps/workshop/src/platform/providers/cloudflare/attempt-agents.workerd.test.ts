@@ -64,7 +64,7 @@ export class Prompt extends ThinkWorkflow {
     const output = task === 'REVIEW' ? scriptReviewAgentAnswerSchema({
       scriptEntryIds: ['script'], derivedViews: [], toolComments: 0, summaryMax: 100,
     }) : wikiGroupAnswerSchema;
-    const answer = await promptWithDeadline(step, this.agent, task, { prompt: 'Read and answer.', output, timeout: '1 minute' });
+    const answer = await promptWithDeadline(step, this.agent, 'prompt ' + task, { prompt: 'Read and answer.', output, timeout: '1 minute' });
     return { answer, usage: await this.agent.readModelUsage(), budget: await this.agent.readConversationBudget() };
   }
 }
@@ -79,7 +79,7 @@ export default {
       await agent.writeDerivedView(view, 'derived');
       return Response.json(await agent.readDerivedView(view));
     }
-    if (action === 'start') return Response.json(await (await getAgentByName(env[task], task)).start(task));
+    if (action === 'start') return Response.json(await (await getAgentByName(env[task], 'agent-' + task)).start(task));
     return Response.json(await (await env.PROMPT.get(task)).status());
   },
 };
@@ -100,6 +100,7 @@ const completion = z.object({
   reasoning_effort: z.string(),
 });
 const requests: z.infer<typeof completion>[] = [];
+const turnLogs: string[] = [];
 
 function reply(body: unknown) {
   const request = completion.parse(body);
@@ -142,6 +143,9 @@ beforeAll(async () => {
     workflows: { PROMPT: { name: 'probe-prompt', className: 'Prompt' } },
     bindings: { PROBE_KEY: 'local', PROBE_GATEWAY: 'review-gateway' },
     outboundService: async (request) => reply(await request.json()),
+    handleStructuredLogs({ message }) {
+      if (message.includes('"agent.turn"')) turnLogs.push(message);
+    },
   }));
   await runtime.ready;
 }, 120_000);
@@ -166,6 +170,12 @@ it.each(['REVIEW', 'SUMMARY'] as const)('completes a %s prompt through the prepa
       usage: { modelSteps: 2, models: ['upstream'] },
     },
   });
+  // The Agent, Workflow and prompt have distinct identities. Logs arrive on workerd's own stream.
+  await vi.waitFor(() => expect(turnLogs.map((line) => JSON.parse(line))).toContainEqual(expect.objectContaining({
+    event: 'agent.turn', attemptId: `agent-${task}`, executionId: task, stepName: `prompt ${task}`, status: 'completed',
+    usage: { startedSteps: 2, completedSteps: 2, inputTokens: 20, outputTokens: 10 },
+    forced: { steps: 1, tokens: 0, time: 0, unreadable: 0 },
+  })));
   const calls = requests.filter(({ model }) => model === (task === 'REVIEW' ? 'openai/reviewer' : 'writer'));
   expect(calls).toHaveLength(2);
   const taskTools = task === 'REVIEW' ? ['check_review_answer'] : ['check_summary', 'search_source_entries'];

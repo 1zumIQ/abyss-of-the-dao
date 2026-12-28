@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { messages as worldMapMessages } from '@daoyuan/world-map/ui/messages';
 import { wikiGalleryState } from './fixtures/app-copy';
@@ -31,10 +31,14 @@ test('restores gallery sorting from a direct URL and keeps the switch in sync', 
   await expect(otherSort).not.toBeChecked();
 });
 
+/** Turns the world map on, whatever its switch says in the environment under test. */
+const offerWorldMap = (page: Page) => page.route('**/api/v1/world-map/visibility', (route) => route.fulfill({ status: 204 }));
+
 test('filters a version by a place picked on the world map', async ({ page }) => {
   test.setTimeout(60_000);
   // CI has no graphics card. The map keeps still there, or it would be painted too slowly to click on a place.
   await page.setViewportSize({ width: 1280, height: 720 });
+  await offerWorldMap(page);
   await page.goto('/v57');
   const map = page.getByRole('region', { name: wikiGalleryState('worldMap'), exact: true });
   await map.getByRole('button', { name: wikiGalleryState('openMap'), exact: true }).click();
@@ -51,6 +55,7 @@ test('filters a version by a place picked on the world map', async ({ page }) =>
 
 test('gives focus to the map on a phone, and back to the menu that led there', async ({ page }) => {
   test.setTimeout(60_000);
+  await offerWorldMap(page);
   await page.goto('/v57');
   const trigger = page.getByRole('button', { name: ui('openSettings'), exact: true });
   await trigger.click();
