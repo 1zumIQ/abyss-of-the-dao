@@ -5,7 +5,7 @@ import * as z from 'zod';
 import { agentAnswerIssueLines } from '@daoyuan/agent-runtime/conversation';
 import { AGENT_COMMAND_TOOL } from '@daoyuan/agent-runtime/sandbox';
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
-import { AGENT_WORKSPACE_READ_TOOLS, type AgentWorkspaceFile } from '@daoyuan/agent-runtime/workspace';
+import { AGENT_EXEC_TOOL, AGENT_WORKSPACE_READ_TOOLS, type AgentWorkspaceFile } from '@daoyuan/agent-runtime/workspace';
 import {
   SCRIPT_REVIEW_SNIPPET_MAX_BYTES,
   SCRIPT_REVIEW_OVERALL_REVIEW_MAX_LENGTH,
@@ -49,12 +49,14 @@ export const SCRIPT_REVIEW_ANSWER_CHECK_TOOL = 'check_review_answer';
 
 /**
  * The only tools a review turn may call, beside the SDK's final-answer tool:
- * reading and searching the review workspace, checking a draft, running
- * commands in the sandbox and classifying chosen lines. Nothing changes the
- * review workspace, and a command reaches only its own container.
+ * reading and searching the review workspace directly or in Code Mode,
+ * checking a draft, running commands in the sandbox and classifying chosen
+ * lines. The review workspace stays read-only. Each command reaches only
+ * the attempt's own container.
  */
 const SCRIPT_REVIEW_AGENT_TOOLS: ReadonlySet<string> = new Set([
   ...AGENT_WORKSPACE_READ_TOOLS,
+  AGENT_EXEC_TOOL,
   SCRIPT_REVIEW_ANSWER_CHECK_TOOL,
   AGENT_COMMAND_TOOL,
   SCRIPT_REVIEW_CLASSIFIER_TOOL,

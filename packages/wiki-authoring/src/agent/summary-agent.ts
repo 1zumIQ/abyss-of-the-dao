@@ -50,6 +50,7 @@ const USAGE_REPORTER_KEY = 'usage-reporter';
 const WIKI_SUMMARY_AGENT_TASK = Object.freeze({
   storagePrefix: 'wiki-summary',
   work: 'generation',
+  sourceReaders: [WIKI_SOURCE_READ_TOOL, WIKI_SOURCE_SEARCH_TOOL],
   answerNow: 'The turn\'s step, token or time budget is spent, so no other tool can run. Give your final answer now with '
     + 'the documents you finished; the entries you did not finish are asked for again.',
   /** One group, including corrections and a restart. Already open groups keep their stored budget. */

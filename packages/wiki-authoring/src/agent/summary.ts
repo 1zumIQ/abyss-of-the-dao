@@ -4,7 +4,7 @@ import * as z from 'zod';
 
 import { agentAnswerIssueLines } from '@daoyuan/agent-runtime/conversation';
 import { AGENT_COMMAND_TOOL, AGENT_SANDBOX_SDK_ROOT, AGENT_SDK_SEARCH_TOOL } from '@daoyuan/agent-runtime/sandbox';
-import { AGENT_TRUSTED_ROOT, AGENT_WORKSPACE_READ_TOOLS } from '@daoyuan/agent-runtime/workspace';
+import { AGENT_EXEC_TOOL, AGENT_TRUSTED_ROOT, AGENT_WORKSPACE_READ_TOOLS } from '@daoyuan/agent-runtime/workspace';
 import type { WikiEntryCitation } from '@daoyuan/content/wiki-dataset';
 import { WIKI_CHARACTER_FACET_FIELDS } from '@daoyuan/content/wiki-dataset/character-facets';
 import { wikiEntryContentSchema } from '@daoyuan/content/wiki-dataset/entry-content';
@@ -27,6 +27,7 @@ export const WIKI_SUMMARY_CHECK_TOOL = 'check_summary';
 
 const SHARED_TOOLS: ReadonlySet<string> = new Set([
   ...AGENT_WORKSPACE_READ_TOOLS,
+  AGENT_EXEC_TOOL,
   AGENT_COMMAND_TOOL,
   WIKI_SOURCE_SEARCH_TOOL,
   WIKI_SUMMARY_CHECK_TOOL,

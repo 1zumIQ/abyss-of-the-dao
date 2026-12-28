@@ -47,15 +47,14 @@ const subject = {
 };
 
 describe('Script Review Agent policy', () => {
-  // Only reading, searching, checking a draft, commands in the sandbox and classifying chosen lines.
-  it.each(['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command', 'classify_risk'])(
+  it.each(['read', 'ls', 'find', 'grep', 'exec', 'check_review_answer', 'run_command', 'classify_risk'])(
     'offers %s to a review that classifies',
     (name) => {
       expect(scriptReviewAgentToolOffered(name, true)).toBe(true);
     },
   );
 
-  it.each(['write', 'edit', 'delete', 'exec', 'publish', 'activate_skill', 'run_skill_script', 'fetch', 'set_context', 'unknown'])(
+  it.each(['write', 'edit', 'delete', 'publish', 'activate_skill', 'run_skill_script', 'fetch', 'set_context', 'unknown'])(
     'never offers %s',
     (name) => {
       expect(scriptReviewAgentToolOffered(name, false)).toBe(false);

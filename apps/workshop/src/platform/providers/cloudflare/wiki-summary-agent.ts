@@ -12,6 +12,7 @@ const WIKI_SUMMARY_AGENT_DELIVERY: WikiSummaryAgentDelivery<CloudflareEnv> = Obj
   workflowBinding: 'WORKSHOP_WIKI_GENERATION_WORKFLOW',
   model: WIKI_AGENT_MODEL_ACCESS,
   sdk: WORKSHOP_WIKI_SDK,
+  loader: (env) => env.WORKSHOP_AGENT_LOADER,
   sdkBucket: (env) => env.WORKSHOP_PRIVATE_OBJECTS,
   // Both Agent tasks retain their deployed sandbox namespace.
   sandboxes: (env) => env.WORKSHOP_SCRIPT_REVIEW_SANDBOX,
