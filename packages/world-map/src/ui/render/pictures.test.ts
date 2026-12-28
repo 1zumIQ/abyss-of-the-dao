@@ -20,6 +20,8 @@ describe('createPictures', () => {
   let side = 8;
 
   let ready = true;
+  /** Steps in which a picture goes to the graphics card, and the pictures whose memory was given back. */
+  let [steps, closed] = [1, 0];
 
   /** Decodes as the worker beside the map does, which the tests have no thread for. */
   class Decoder extends EventTarget {
@@ -38,7 +40,7 @@ describe('createPictures', () => {
       requests.push(url.split('/').at(-1) ?? '');
       const answer = (data: Answer) => { this.dispatchEvent(new MessageEvent('message', { data })); };
       answers(url, request.signal).then(
-        () => { answer({ id, bitmap: { width, height: width, close() {} } }); }, (error: unknown) => { answer({ id, failure: String(error) }); },
+        () => { answer({ id, bitmap: { width, height: width, close() { closed += 1; } } }); }, (error: unknown) => { answer({ id, failure: String(error) }); },
       );
     }
     terminate() {}
@@ -50,6 +52,7 @@ describe('createPictures', () => {
     * texture() {
       const texture: Texture = { release: () => { held.delete(texture); } };
       held.add(texture);
+      for (let step = 1; step < steps; step += 1) yield;
       return texture;
     },
   } as Partial<Device> as Device, life.current);
@@ -62,6 +65,7 @@ describe('createPictures', () => {
     answers = () => Promise.resolve();
     side = 8;
     ready = true;
+    [steps, closed] = [1, 0];
     vi.stubGlobal('Worker', Decoder);
   });
   afterEach(() => {
@@ -128,6 +132,22 @@ describe('createPictures', () => {
     shelf.want([], 16);
     await vi.waitFor(() => { expect(aborted).toBe(true); });
     expect(shelf.answered(picture('a'))).toBe(false);
+  });
+
+  it('lets go of a picture that has come but that no view needs any more, unless a part of it is on the graphics card', async () => {
+    const shelf = pictures();
+    const all = ['begun', 'waits', 'needed'].map((key) => picture(key));
+    shelf.want(all, 0);
+    await vi.waitFor(() => { expect(requests).toHaveLength(3); });
+    await new Promise((done) => { setTimeout(done); });
+    steps = 2;
+    expect(shelf.take(size, moment(16), 1)).toBe(false);
+    shelf.want([all[2]], 32);
+    expect(closed).toBe(1);
+    shelf.take(size, moment(32), 10);
+    expect(all.map(shelf.holds)).toEqual([true, false, true]);
+    expect(held.size).toBe(2);
+    expect(closed).toBe(3);
   });
 
   it('asks again for a picture that failed, but not at once', async () => {

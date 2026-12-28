@@ -89,6 +89,7 @@ export function runMap({ canvas, ratio, still: asked, woken }: Beginning, page: 
   const letGo = (dragging = false) => {
     knocks = 0;
     following = false;
+    painting?.abandon();
     if (!dragging) painting?.hands.lift();
     waking.letGo();
   };

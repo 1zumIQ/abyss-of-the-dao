@@ -598,4 +598,21 @@ describe('a map as a whole', () => {
     expect(asked.length).toBeGreaterThan(3);
     expect(asked.filter((url) => !shown.includes(url))).toEqual([]);
   });
+
+  it('asks for nothing more of where a flight went once the reader has stopped it', async () => {
+    const map = await begin();
+    map.visit('kunlun');
+    await pass(4);
+    surroundings.network.picture = () => 'stalls';
+    map.visit('wanfa');
+    await pass(.2);
+    map.pan(0, 0, 'start');
+    surroundings.network.picture = () => 'comes';
+    surroundings.asked.length = 0;
+    surroundings.resume();
+    await pass(2);
+    const { view } = last ?? {};
+    const shown = picturesIn(contentsOf(lookAt(view ?? { east: NaN, north: NaN, scale: NaN }, { ...STAGE, ratio: 1 }), false, changedBy([]))).map(({ url }) => url);
+    expect(surroundings.asked.filter((url) => !shown.includes(url))).toEqual([]);
+  });
 });
