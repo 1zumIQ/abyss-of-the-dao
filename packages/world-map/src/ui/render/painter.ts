@@ -32,7 +32,7 @@ export type Needs = Readonly<{
 }>;
 
 /** What of a frame a wonder goes by. */
-export type WonderFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pointed' | 'pointer' | 'awake' | 'pressed' | 'changed' | 'lake' | 'rabbit' | 'moving'>;
+export type WonderFrame = Pick<Frame, 'look' | 'now' | 'clock' | 'pointed' | 'pointer' | 'awake' | 'pressed' | 'changed' | 'lake' | 'veins' | 'rabbit' | 'moving'>;
 /** How the land lies that the map paints under a wonder which is up, and how far the haze goes by the maps of the land that it will leave behind, from 0 to 1. */
 type Lies = Readonly<{ land: Land; share: number }>;
 /** Paints one wonder. */

@@ -6,6 +6,7 @@ import { REFLECTIONS } from '../art/moons';
 import { PAINTED, wandererAt } from '../art/sites';
 import type { WonderId } from '../art/wonders';
 import { moonrise } from '../life/moons';
+import { veinAt } from '../life/veins';
 import { COURSES } from '../life/wonders';
 import { mix } from '../math';
 import type { Shares } from '../render/device';
@@ -154,10 +155,14 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
     const place = paintedAt(spot, clock, camera.view.scale);
     const wonder = wonderAt(spot, camera.view.scale, place, waking.changed, finger);
     if (wonder !== null && painting?.able(wonder)) {
-      if (wonder !== 'moons') return { id: null, wonder, spot };
-      const count = waking.lake.count + Number(moonrise(waking.awake.moons) > 0);
-      const moon = brushedMoon(count, camera.view.scale, spot, undefined, finger);
-      if (moon >= 0) return { id: null, wonder, spot, moon };
+      if (wonder === 'veins') {
+        const part = veinAt(spot, finger ? FINGER_ROOM / camera.view.scale : 0);
+        if (part >= 0) return { id: null, wonder, spot, part };
+      } else if (wonder === 'moons') {
+        const count = waking.lake.count + Number(moonrise(waking.awake.moons) > 0);
+        const part = brushedMoon(count, camera.view.scale, spot, undefined, finger);
+        if (part >= 0) return { id: null, wonder, spot, part };
+      } else return { id: null, wonder, spot };
     }
     return { id: place ?? (names.far ? landAt(spot) : null), spot };
   };
@@ -263,7 +268,7 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
     const over = (!pointer || touching) && knocks > 0 ? 'monk' : pointed;
     const shown = painting === null || painting?.draw(trembling, {
       now, seconds, clock, pan, pointed: over, pointer: pointer ? camera.groundAt(...pointer) : null, held: touching && !!pointer,
-      awake: waking.awake, pressed: waking.pressed, changed: waking.changed, lake: waking.lake, rabbit: waking.rabbit, unnamed: waking.unnamed,
+      awake: waking.awake, pressed: waking.pressed, changed: waking.changed, lake: waking.lake, veins: waking.veins, rabbit: waking.rabbit, unnamed: waking.unnamed,
       chosen, moving, passing: camera.flying, stage: size, signage,
     }) === true;
     report(now);
@@ -337,7 +342,7 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
       // Releasing a drag must not brush a reflection.
       if (at && !held && !touching && pointer !== null && waking.answers && waking.awake.moons === undefined && !camera.moving && camera.view === drawn && painting?.able('moons')) {
         const moon = brushedMoon(waking.lake.count, camera.view.scale, camera.groundAt(...at), pointer ? camera.groundAt(...pointer) : undefined);
-        if (moon >= 0 && names.under(camera.at(REFLECTIONS[moon].at)) === null) waking.press('moons', REFLECTIONS[moon].at, moon);
+        if (moon >= 0 && names.under(camera.at(REFLECTIONS[moon].at)) === null) waking.press('moons', REFLECTIONS[moon].at, clock, moon);
       }
       pointer = at;
       touching = held;
@@ -350,7 +355,7 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
       point(id);
     },
     press(at, finger, clicks = 1) {
-      const { id, bySign = false, wonder, moon, spot, figure } = under(at, finger);
+      const { id, bySign = false, wonder, part, spot, figure } = under(at, finger);
       if (figure) {
         if (waking.answers) figure.tap?.(clock);
         return;
@@ -372,7 +377,7 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
       knocks = 0;
       // A wonder chooses nothing, and is no empty ground that lets go of what is chosen.
       if (wonder === undefined) page.onPress(id, bySign);
-      else if (waking.press(wonder, spot, moon)) {
+      else if (waking.press(wonder, spot, clock, part)) {
         // The ground settles even if the mouse has not moved since the press.
         pointer = undefined;
         touching = false;

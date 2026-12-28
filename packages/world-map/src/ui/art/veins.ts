@@ -1,16 +1,13 @@
-import type { Extent } from '@daoyuan/world-map/atlas';
+import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { outlineOf } from './ground';
 
-/** The nine dragon veins meet beneath 神都洛阳 (lore 77). Only the city and the first crests outside its gates answer. */
+/** The nine dragon veins meet beneath 神都洛阳 (lore 77). Only the ridges outside its gates answer. */
 export const VEINS = {
-  place: 'luoyang',
   /** The ground that its light map covers, up to the headwaters. */
   body: [-512, -634, 512, 134],
+  meantFrom: 240,
   ...outlineOf([
-    [-198, -281], [-158, -258], [-125, -239], [-154, -206], [-174, -176], [-100, -179], [-77, -165],
-    [-71, -116], [-31, -142], [6, -140], [91, -106], [107, -126], [74, -163], [139, -164], [183, -189],
-    [179, -220], [121, -239], [181, -298], [179, -319], [142, -311], [117, -362], [76, -324], [50, -386], [16, -372],
-    [-6, -332], [-80, -358], [-131, -367], [-113, -324], [-87, -298], [-167, -305],
+    [-245, -325], [-245, -120], [-110, -80], [180, -80], [280, -275], [262, -329], [170, -359], [140, -430], [-200, -430],
   ]),
 } as const;
 
@@ -22,3 +19,22 @@ export const VEIN_PASSES = [
   [-293, -326, -37, -230],
   [16, -249, 272, -153],
 ] as const satisfies readonly Extent[];
+
+/** The exposed stretch of each current, towards the wall. The two passes have their own rows in the small sheet. */
+function ridge([x, y]: Point, [u, v]: Point, row?: number) {
+  const bounds: Extent = [Math.min(x, u) - VEIN_EDGE, Math.min(y, v) - VEIN_EDGE, Math.max(x, u) + VEIN_EDGE, Math.max(y, v) + VEIN_EDGE];
+  return { x, y, dx: u - x, dy: v - y, bounds, row };
+}
+/** How far the light spreads on either side of a ridge, in 亿里. */
+export const VEIN_EDGE = 24;
+export const VEIN_RIDGES = [
+  ridge([-192, -156], [-86, -199]),
+  ridge([-77, -109], [-39, -176]),
+  ridge([136, -119], [30, -175]),
+  ridge([183, -203], [72, -199], 1),
+  ridge([234, -316], [150, -287]),
+  ridge([130, -339], [95, -271]),
+  ridge([7, -392], [53, -315]),
+  ridge([-156, -391], [-52, -329]),
+  ridge([-198, -293], [-109, -257], 0),
+] as const;

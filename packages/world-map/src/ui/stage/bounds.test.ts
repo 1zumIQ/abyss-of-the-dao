@@ -76,6 +76,7 @@ describe('wonderAt', () => {
 
   it('lets a place in front of it win, except where that wakes it', () => {
     expect(wonderAt([-10, -3240], NEAR, 'nanming', untouched)).toBeNull();
-    expect(wonderAt([-100, -250], NEAR, 'luoyang', untouched)).toBe('veins');
+    expect(wonderAt([-100, -250], NEAR, 'luoyang', untouched)).toBeNull();
+    expect(wonderAt([4.3, 3386], NEAR, 'xingchenta', untouched)).toBe('hundred');
   });
 });

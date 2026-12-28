@@ -251,7 +251,7 @@ choice of places and the gallery filters alone.
 
 | Wonder | What lies there | Under the pointer | After a press |
 | --- | --- | --- | --- |
-| `veins` | nine dragon veins that meet beneath 神都洛阳 (lore 77) | light runs along two of them | the lamps go out, all nine currents run under the walls, and the lamps come back together |
+| `veins` | nine dragon veins that meet beneath 神都洛阳 (lore 77) | gold traces the ridge under the pointer | a pulse runs towards the walls. On the third distinct ridge the lamps go out, all nine currents run under the walls, and the lamps come back together |
 | `city` | a city that the southern dunes of 西漠佛国 have buried | the wind turns, and the ruins cast the shadows of what stood there | the city stands again for one evening, until a gust sweeps it away |
 | `monk` | an old monk sweeping the road below 大雷音寺 | the leaves scatter | on the third press he looks up and a single stroke of the broom turns the sand of 西漠佛国 |
 | `dragon` | the bones of a dragon across 南离火洲 | its eyes take fire | the fire runs through all of its bones and sinks back |
@@ -275,7 +275,7 @@ choice of places and the gallery filters alone.
 | `desk` | a brush dipping into a map of 玄天界 beyond the south-eastern wall | the ferrule catches the lamplight | the brush stops, draws a hand and steps aside. The hand reaches out of the paper and rolls the map shut |
 
 **Finding a wonder.** The pointer becomes a hand where a wonder can wake. A name or mark comes first, as does a place in
-front of it unless that place itself wakes the wonder, as 洛阳 does up close. The default threshold is 110 CSS pixels across.
+front of it unless that place itself wakes the wonder, as the spire of 星辰塔 does up close. The default threshold is 110 CSS pixels across.
 A small figure can set its own threshold with `meantFrom`. A figure that first appears under a fingertip gets
 extra room for touch along its outline. Once awake the scene runs to its end, even if the reader turns the phone.
 Where a shot follows the action, the camera returns to the reader's view afterwards. It only goes where there is something
@@ -322,15 +322,20 @@ the clock and asks for the picture that is due, so whatever goes with a film kee
 
 ### The nine dragon veins
 
-The capital of 大周仙朝 stands where the nine veins converge. Now and then a thread of gold shows through the mountains. After a press the wards darken in turn, the view draws back
-as all nine currents run inwards, and follows them under the walls. The ground beats once.
+The capital of 大周仙朝 stands where the nine veins converge. Zoom in until the ridges outside the walls are clear. A thread of gold
+occasionally shows in the west or east pass. Touch a crest to send light towards the walls. Its seam stays lit and other ridges glimmer
+in turn. Touching it again repeats the pulse. The walls and the city still choose Luoyang.
+
+On the third distinct ridge, in any order, the wards darken in turn. The view draws back as all nine currents run inwards and follows
+them under the walls. The ground beats once. The lit ridges belong to this open map and survive panning and zooming. If a drag interrupts
+the wait for the paintings, the first two stay lit. After the shot all nine can be found anew.
 
 The nine paths follow the crests and watercourses of the original painting, and each dragon takes its shape from the slope. At the far wall a fork of rock suggests a pair of horns. On the near slopes the
 viewer looks down along overlapping plates of stone. The original tiles stay in place. [The programs in `tooling/veins`](tooling/veins/README.md) find the light in the paint and cut out the stone.
 
-- At rest and under the pointer `veins-hint.avif` holds only the western and the eastern pass, in two rows cropped from the light map at the same resolution (`VEIN_PASSES`). Only a visible pass with
-  light in it is drawn.
-- A press loads the full light map and the rock faces once, for all zoom levels of the shot. In `veins.avif` red holds seams picked out of the painted rock, green the light diffused around them and blue
+- At rest only the western and eastern passes need light. They share `veins-hint.avif`, two rows cropped from the light map at the same resolution (`VEIN_PASSES`).
+- The [nine exposed crests](src/ui/art/veins.ts) guide both touch and the small crops of light. The second ridge prepares the rock faces.
+  In `veins.avif` red holds seams picked out of the painted rock, green the light diffused around them and blue
   the order in which the current reaches each spot. The water and lamp maps of the land tell the shader where the gold goes under a stream and where each window shines.
 - In `veins-stone.avif` the nine outcrops were painted over two local studies of the same hills, cut along their contours and feathered into the old stone. The sheet covers the centre half of each axis of
   the light map. The lamps go out only once both sheets are there, for nobody is to wait in the dark.

@@ -374,8 +374,9 @@ describe('a map as a whole', () => {
     expect(press).not.toHaveBeenCalled();
   });
 
-  it('lifts the curtain on a tap and leaves the same spot to the nine veins once the chair has moved on', async () => {
-    const map = await begin();
+  it('lifts the curtain on a tap and leaves the flagstone to the ground once the chair has moved on', async () => {
+    const press = vi.fn<Reports['onPress']>();
+    const map = await begin(press);
     // The flagstone between the pavilion and the first steps.
     const stone: Point = [-82.2, -291.5];
     map.visit('luoyang');
@@ -385,14 +386,14 @@ describe('a map as a whole', () => {
     const curtain = () => rows('wedding').find((row) => row[5] === WEDDING_SHEET.rows.indexOf('silk'))?.[4];
     map.press(at(stone), true);
     await pass(.8);
-    expect(awake().veins).toBeUndefined();
+    expect(press).not.toHaveBeenCalled();
     expect(curtain()).toBeGreaterThan(0);
     await pass(1);
     expect(curtain()).toBe(0);
     await pass(8);
     map.press(at(stone), false);
     await pass(.25);
-    expect(awake().veins).toBeGreaterThan(0);
+    expect(press).toHaveBeenCalledWith(null, false);
   });
 
   it.each([

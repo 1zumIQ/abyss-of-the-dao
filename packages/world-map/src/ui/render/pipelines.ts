@@ -359,7 +359,7 @@ const ON_DEMAND = {
   /** Light under the mountains and the lamps of the capital above it. */
   veins: {
     ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home', 'grainMap', 'scene', 'things', 'motion'],
-    numbers: { ...PICTURE.numbers, since: 1, gaze: 1, hint: 1, row: 1, arrival: 1 },
+    numbers: { ...PICTURE.numbers, crop: 4, axis: 2, age: 1, since: 1, gaze: 1, hint: 1, arrival: 1 },
   },
   city: CITY,
   masonry: { ...CITY, vertices: 'block', instances: 'course' },

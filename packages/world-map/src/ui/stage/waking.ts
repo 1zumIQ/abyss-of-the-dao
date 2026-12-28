@@ -4,6 +4,7 @@ import { WONDER_IDS, type WonderId } from '../art/wonders';
 import { foxIn, nextFoxStop } from '../life/fox';
 import { FIRST_MOON, MOON_TIME, ninth } from '../life/moons';
 import { returnsAt, tease, waiting, type Teasing } from '../life/rabbit';
+import { VEINS_TO_WAKE, type LitVeins } from '../life/veins';
 import { COURSES, joltOf, shotAt, type WonderSpots, type WonderTimes } from '../life/wonders';
 import type { Pace } from '../render/films';
 import { groundOf } from '../render/look';
@@ -19,20 +20,27 @@ const ANSWERS_AFTER = 0.5;
 export function createWaking(camera: Camera, left: Changed, onChanged: (id: WonderId) => void) {
   let changed = left;
   let lake = FIRST_MOON;
+  let veins: LitVeins | undefined;
   let foxStop = 0;
   let rabbit: Teasing | undefined;
   let awake: WonderTimes = {};
   let pressed: WonderSpots = {};
   /** The one that the camera goes with, from where it set out, where it comes back to, and for how many seconds it has stood still. */
   let watched: (Readonly<{ id: WonderId }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
+  /** If the shot never began, only the last ridge needs another touch. */
+  const restVeins = (since: number) => { veins = !since && veins ? new Map([...veins].slice(0, -1)) : undefined; };
   /** What has not begun does not begin any more. */
-  const drop = () => { if (Object.values(awake).includes(0)) awake = Object.fromEntries(Object.entries(awake).filter(([, since]) => since > 0)); };
+  const drop = () => {
+    if (awake.veins === 0) restVeins(0);
+    if (Object.values(awake).includes(0)) awake = Object.fromEntries(Object.entries(awake).filter(([, since]) => since > 0));
+  };
 
   return {
     get awake() { return awake; },
     /** Where each of them was pressed. */
     get pressed() { return pressed; },
     get lake() { return lake; },
+    get veins() { return veins; },
     get rabbit() { return awake.rabbit === undefined ? undefined : rabbit; },
     /** The wonders that have changed their land. One that is about to counts only once it sleeps again. */
     get changed() { return changed; },
@@ -51,7 +59,7 @@ export function createWaking(camera: Camera, left: Changed, onChanged: (id: Wond
       return [east + aside, north + up];
     }, [0, 0]),
     /** Wakes one at a spot. One that is awake goes on. Tells whether the camera goes with it. */
-    press(id: WonderId, at: Point, moon = 0): boolean {
+    press(id: WonderId, at: Point, clock: number, part = 0): boolean {
       if (id === 'fox') {
         // A quick second tap lets the next attempt follow the first without cutting it short.
         foxStop = nextFoxStop(awake.fox === undefined ? 0 : foxStop);
@@ -59,7 +67,12 @@ export function createWaking(camera: Camera, left: Changed, onChanged: (id: Wond
       }
       if (id === 'rabbit') rabbit = tease(rabbit, awake.rabbit);
       if (awake[id] !== undefined) return false;
-      if (id === 'moons') lake = { count: lake.count, struck: moon };
+      if (id === 'moons') lake = { count: lake.count, struck: part };
+      if (id === 'veins') {
+        // Another touch of the same ridge sends the light along it again. Only the third distinct ridge takes the camera.
+        veins = new Map(veins).set(part, clock);
+        if (veins.size < VEINS_TO_WAKE) return false;
+      }
       if (shotAt(COURSES[id], 0, landOf(changed, id), camera.aspect)) {
         drop();
         watched = { id, ...camera.lend(), stood: 0 };
@@ -98,6 +111,7 @@ export function createWaking(camera: Camera, left: Changed, onChanged: (id: Wond
           until = returnsAt(rabbit);
         }
         if (pace !== 'ends' && then < until) next[id] = then;
+        else if (id === 'veins') restVeins(since);
         else if (id === 'moons' && pace !== 'ends') lake = ninth(lake) ? FIRST_MOON : { count: lake.count + 1, struck: 0 };
         else if (changes && since > 0) changed = changedBy([...changed, id]);
       }

@@ -4,6 +4,7 @@ import type { Window } from '../art/ground';
 import type { Changed } from '../art/lands';
 import type { Lake } from '../life/moons';
 import type { Teasing } from '../life/rabbit';
+import type { LitVeins } from '../life/veins';
 import type { WonderSpots, WonderTimes } from '../life/wonders';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
@@ -86,6 +87,7 @@ export type Moment = Readonly<{
   pressed: WonderSpots;
   changed: Changed;
   lake: Lake;
+  veins?: LitVeins;
   rabbit?: Teasing;
   /** Whether what the reader watches has made it too dark for names and marks. */
   unnamed: boolean;

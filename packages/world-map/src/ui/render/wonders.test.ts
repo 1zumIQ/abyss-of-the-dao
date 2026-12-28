@@ -141,8 +141,18 @@ describe('the wonders', () => {
     expect(keysOf(...wonders.needs(over('city', { now: 400, near: true })))).toEqual(keysOf(CITY_PICTURES.time));
   });
 
+  it('keeps the light on the first ridge after the pointer leaves and prepares the stone on the second', () => {
+    const wonders = begin();
+    const frame = over('veins');
+    const veins = new Map([[0, frame.clock]]);
+    expect(wonders.needs({ ...frame, veins })).toEqual([VEIN_PICTURES.light]);
+    veins.set(1, frame.clock);
+    expect(wonders.needs({ ...frame, veins })).toEqual([VEIN_PICTURES.light, VEIN_PICTURES.stone]);
+    expect(wonders.needs({ ...over('nothing'), veins })).toEqual([]);
+  });
+
   it.each([
-    ['veins', [], [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['kun', [], [KUN_PICTURES.body]], ['deer', [], Object.values(DEER_PICTURES)],
+    ['veins', [], [VEIN_PICTURES.light]], ['kun', [], [KUN_PICTURES.body]], ['deer', [], Object.values(DEER_PICTURES)],
     ['web', [], [WEB_PICTURES.leg]], ['dragon', [DRAGON_PICTURES.eye], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
     ['alchemy', [], [ALCHEMY_PICTURES.close, ALCHEMY_PICTURES.action]],
     ['bargain', [], [BARGAIN_PICTURES.stall, BARGAIN_PICTURES.chase]],

@@ -71,7 +71,7 @@ export function createWedding(device: Pick<Device, 'mesh' | 'ready'>, show: Pict
       if (!amount) begun = undefined;
       return amount ? [sheetFor(frame.look)] : [];
     },
-    /** Only the visible box intercepts a press. The ground around it still belongs to the nine veins. */
+    /** Only the visible box intercepts a press. */
     under([east, north]: Point, room: number) {
       if (!chair) return undefined;
       const { centre, unit } = chair;

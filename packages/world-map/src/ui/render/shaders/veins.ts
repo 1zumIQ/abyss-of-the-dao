@@ -1,4 +1,4 @@
-import { VEIN_PASSES, VEIN_WALLS } from '../../art/veins';
+import { VEIN_EDGE, VEIN_WALLS } from '../../art/veins';
 import { VEIN_TIME } from '../../life/veins';
 import { BELL, constants, float, LUMA } from './numbers';
 
@@ -9,22 +9,28 @@ const WALLS = ${float(VEIN_WALLS)};
 ${LUMA}
 ${BELL}
 
-// One cropped pass, with the light tapering to either side of its crest.
+// A single crest. The same blue channel that guides the nine currents brings a touch in towards the wall.
 fn glimmer(p: vec2f, along: f32) -> f32 {
-  let size = select(vec3f(34., 111., 2.7), vec3f(31., 106., 2.8), its.row > 0.);
-  let mask = 1. - smoothstep(size.x, size.y, length(p * vec2f(1., size.z)));
-  let hint = .17 * sin(3.14159 * its.hint) * bell((along - .53 - .37 * its.hint) / .054);
+  let at = clamp(dot(p, its.axis) / dot(its.axis, its.axis), -.5, .5);
+  let away = length(p - its.axis * at);
+  let mask = (1. - smoothstep(9., ${float(VEIN_EDGE)}, away)) * (1. - smoothstep(.84, WALLS, along));
+  let hint = .37 * sin(3.14159 * its.hint) * bell((along - .52 - .38 * its.hint) / .065);
   let run = wrapped(frame.time * .23 - along, 1.);
-  let trace = .18 + .48 * bell((run - .48) / .061);
-  return mix(hint, trace, its.gaze) * mask * (1. - smoothstep(.76, .88, along));
+  let trace = .19 + .36 * bell((run - .48) / .061);
+  let waiting = mix(hint, trace, its.gaze);
+  if (its.age < 0.) { return waiting * mask; }
+  let pulse = .52 + .53 * its.age - along;
+  let ember = .43 + .055 * sin(frame.time * 2.7 - along * 9.);
+  let echo = .43 * bell((its.age - .72) / .11) * smoothstep(.58, .8, along);
+  let lit = ember * smoothstep(-.09, .035, pulse) + 1.1 * bell(pulse / .068) + echo;
+  return max(lit, waiting) * mask;
 }
 
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let t = its.since;
   let uv = pixelOf(in.position) / frame.pixels;
-  let rows = select(1., ${float(VEIN_PASSES.length)}, t < 0.);
-  let fine = log2(f32(textureDimensions(picture).y) * frame.grain.y / (-its.area.w * rows));
-  let map = apart(picture, vec2f(in.at.x, (in.at.y + its.row) / rows), fine);
+  let fine = log2(f32(textureDimensions(picture).y) * frame.grain.y * its.crop.w / -its.area.w);
+  let map = apart(picture, its.crop.xy + in.at * its.crop.zw, fine);
   let gold = max(vec2f(0.), map.rg - .014);
   let size = abs(its.area.zw) / frame.scale;
   let along = map.b;
