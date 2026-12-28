@@ -83,7 +83,7 @@ describe('a wonder', () => {
   /** Opens a map on the mortal world, or so many times closer about a spot, and tells where on the stage it shows one. */
   function begin(size = FULL, still = false, about?: Point, closer = 1, fallbackWoken?: Beginning['fallbackWoken']) {
     const onBare = vi.fn<Reports['onBare']>();
-    const page: Reports = { onReady() {}, onStill() {}, onBare, onSight() {}, onSpots() {}, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
+    const page: Reports = { onReady() {}, onStill() {}, onBare, onSight() {}, onSpots() {}, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); }, onStay() {} };
     const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, fallbackWoken }, page, life.current);
     map.arrange({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['nanli', 1]]), chosen: new Set() });

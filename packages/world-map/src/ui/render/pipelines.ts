@@ -109,6 +109,12 @@ export const ROWS = {
   name: [4, 4, 4, 4, 4, 4, 1],
   /** A recorded distance in pixels: both ends of a line, or the middle and the radius of a circle; then whether it is a circle. */
   rule: [4, 1],
+  /** Where a sash runs beside the reader's way, its breadth and its dye; how it is turned, how far it turns over and how often, and where its near end is; then how often it sways, when, how far, and when it turns. */
+  sash: [4, 4, 4],
+  /** Where a knot lies, its radius and half the breadth of its silk, how often it goes round, its bends, how far these swing and where it begins, its dye and the light on it, then from where to where it lies there. */
+  knot: [4, 4, 4, 4],
+  /** The foot of a letter, its height and its number in the alphabet, then the colour of its loop and of the thread in that. */
+  capital: [4, 4, 4],
   /** A rectangle by its south-west and its north-east corner, as shares of the canvas. What rests is drawn through one that is all of it, or through those in which something moves over it. */
   area: [4],
 } as const;
@@ -281,6 +287,9 @@ const THREAD = { ...RAIN, textures: ['grainMap'], instances: 'thread', numbers: 
 
 const BRUSH = { ...LIVING, vertices: 'corner', instances: 'brush', numbers: { origin: 2, amount: 1 } } as const;
 
+/** The login lies over all of the map, the names included. */
+const LOGIN = { on: 'signs', blend: 'over', vertices: 'corner', textures: ['grainMap'] } as const;
+
 /** Close views and wonders. These are first compiled when the reader can see them. */
 const ON_DEMAND = {
   /** The two edges of the furrow, and the position of the last star and scale of its tile. */
@@ -426,6 +435,27 @@ const ON_DEMAND = {
   pollen: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], instances: 'pollen', numbers: { origin: 2, since: 1, amount: 1, valleys: { rows: 12 } } },
   drizzle: { ...RAIN, textures: ['grainMap', 'haze', 'picture'] },
   silk: THREAD, dew: { ...THREAD, textures: ['grainMap', 'scene'] },
+  /** The hairline in the wall of heaven: its middle, how much of it shows, how far it opens for a pointer that comes near, and whether it holds the reader. */
+  hairline: { ...LIVING, vertices: 'corner', textures: ['grainMap', 'scene'], numbers: { area: 4, origin: 2, amount: 1, gaze: 1, held: 1 } },
+  /** The way of a spark from the seal, bent over a spot, and how much of it has been flown. */
+  guide: { ...LOGIN, textures: [], numbers: { from_: 2, over_: 2, to_: 2, run: 1 } },
+  /** The login behind the rift, over all of the map. `source` is where the rift is, and `reach` how far the light has come from there, then how high and how long it stands behind the title. */
+  bleach: { ...LOGIN, textures: ['scene', 'grainMap'], numbers: { source: 2, reach: 3, zoom: 1, open: 1 } },
+  /** `gone` is how far the reader has flown and `away` how far it is to the cloth, `day` how light it still is in there, and `pace` how fast it goes. */
+  warp: { ...LOGIN, numbers: { gone: 1, away: 1, day: 1, pace: 1 } },
+  sash: { ...LOGIN, instances: 'sash', numbers: { gone: 1, away: 1, day: 1, left: 1, since: 1 } },
+  cloth: { ...LOGIN, numbers: { away: 1, rest: 1, hem: 2 } },
+  /** The height of the thread, half its breadth and how far it trembles, then how far it has turned to light, and how far from the middle it comes out of the cloth. */
+  cord: { ...LOGIN, numbers: { cord: 3, glow: 1, gap: 1 } },
+  knot: { ...LOGIN, instances: 'knot', numbers: {} },
+  /** How high the letters still stand on the thread, from 1 to 0. */
+  capital: { ...LOGIN, instances: 'capital', numbers: { stands: 1 } },
+  /** The middle and the size of a text, its cell on the sheet in shares of that, its ink, and how far from the thread it is uncovered. */
+  legend: { ...LOGIN, textures: ['picture'], numbers: { area: 4, cell: 4, ink: 4, within: 1 } },
+  /** Its middle, half its side and how much of it shows. */
+  seal: { ...LOGIN, numbers: { seal: 4 } },
+  /** How far the weft has gone in, and how far the land has taken its ink. */
+  woven: { ...LOGIN, textures: ['scene', 'grainMap', 'sea'], numbers: { weft: 1, ink: 1 } },
 } as const satisfies Readonly<Record<string, Layout>>;
 
 /** Every way of drawing. A device makes most of them at once. The rest it makes when they are first asked for, since many a reader never comes to a wonder. */

@@ -18,10 +18,11 @@ import { GINSENG_COURSE } from '../life/ginseng';
 import { GOURD_COURSE } from '../life/gourd';
 import { HUNDRED_COURSE } from '../life/hundred';
 import { KUN_COURSE } from '../life/kun';
-import { LINK_COURSE } from '../life/link';
+import { createLogin } from '../life/link';
 import { createKnocks } from '../life/monk';
 import { createLake } from '../life/moons';
 import { createTeasing } from '../life/rabbit';
+import type { Stay } from '../life/stay';
 import { SHED_COURSE } from '../life/shed';
 import { SUNS_COURSE } from '../life/suns';
 import { SUNSET_COURSE } from '../life/sunset';
@@ -74,10 +75,11 @@ import { createWedding } from './wedding';
 import { createWoodcutter } from './woodcutter';
 
 /** One map, in paint order. A mount only runs when its device has something to show, including at rest. */
-export function createEncounters() {
+export function createEncounters(stay?: Stay) {
   const ridges = createRidges();
   const lake = createLake();
   const rabbit = createTeasing();
+  const login = createLogin(stay);
   return {
     dunes: { mount: ({ device, quad, surroundings, show }) => createSandbank(device, quad, surroundings, show) },
     practice: { mount: ({ device, surroundings }) => createPractice(device, surroundings) },
@@ -121,7 +123,7 @@ export function createEncounters() {
     gourd: { course: GOURD_COURSE, mount: createGourd },
     suns: { course: SUNS_COURSE, mount: createSuns },
     duel: { course: DUEL_COURSE, mount: createDuel },
-    link: { course: LINK_COURSE, mount: createLink },
+    link: { ...login, mount: (palette) => createLink(palette, login) },
   } satisfies Readonly<Record<EncounterId, Encounter>>;
 }
 export type Encounters = ReturnType<typeof createEncounters>;

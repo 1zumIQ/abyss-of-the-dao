@@ -1,11 +1,15 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import { around } from './ground';
+import { LINK } from './link';
 
 /**
  * Ground that an encounter lays over the tiles, painted finer than they are or drawn by a shader, and how many pixels an 亿里
  * has in it. A reader comes as close to it as to a level of the painting that is as fine.
  */
 export type Bed = Readonly<{ ground: Extent; scale: number }>;
-export const BEDS: readonly Bed[] = [];
+export const BEDS: readonly Bed[] = [
+  { ground: around([...LINK.rift, 130]), scale: LINK.scale },
+];
 
 /** Pixels of the canvas from the middle of a view within which a bed is still in sight, so that a zoom towards it goes on. */
 const IN_SIGHT = 400;

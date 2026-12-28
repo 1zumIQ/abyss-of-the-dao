@@ -18,6 +18,7 @@ import { LANDING } from '../../src/ui/life/ferry';
 import { BANK, FLOAT } from '../../src/ui/life/fishing';
 import { CLIFF } from '../../src/ui/life/footprints';
 import { PASS as SAND_PASS } from '../../src/ui/life/skiff';
+import { LINK_TIME } from '../../src/ui/life/link';
 import { GROVE } from '../../src/ui/life/tails';
 import { weddingAt } from '../../src/ui/life/wedding';
 import { along, smooth } from '../../src/ui/math';
@@ -25,7 +26,7 @@ import type { Encounter } from '../../src/ui/render/encounter';
 import { createEncounters } from '../../src/ui/render/encounters';
 import { groundOf, type Moment, type View } from '../../src/ui/render/look';
 import type { Painting } from '../../src/ui/render/painting';
-import { createCamera } from '../../src/ui/stage/camera';
+import { createCamera, WORLD } from '../../src/ui/stage/camera';
 import type { Hand, Setting } from './setting';
 
 /** What the scene clock shows on the first press. */
@@ -39,7 +40,8 @@ export function handAt(wonder: TargetId, { hand, way }: Hand, at: number): Point
 
 /** One scripted visit. The CLI frames individual shots. The preview can also fly into and out of them. */
 export function createSequence(setting: Setting, fly = false) {
-  const cast = createEncounters();
+  // What a login leaves behind is a reader who is held to the rift.
+  const cast = createEncounters(setting.changed ? 'held' : undefined);
   const own = CHANGING.find((id) => id === setting.wonder);
   const initial = changedBy(setting.changed ? (own ? [own] : CHANGING) : []);
   // For the lake, show the last stroke and the leap it brings.
@@ -74,9 +76,21 @@ export function createSequence(setting: Setting, fly = false) {
     }
     return { changed, begun, shot: shotFor(course, woken) };
   }
+  /** The view with which the map opens. */
+  let opened: View | undefined;
+  const opening = () => {
+    if (opened) return opened;
+    const shown = createCamera(setting.ratio, () => initial);
+    shown.resize(setting);
+    shown.flyTo(WORLD, 0);
+    opened = shown.view;
+    return opened;
+  };
   function viewAt(stage: Setting): View {
     if (stage.wonder === 'map') return stage.view;
     const { wonder, width, height, ratio, view } = stage;
+    // Under the bare silk the login goes to the whole of the mortal world, and stays there.
+    if (wonder === 'link' && since >= LINK_TIME.bare) return opening();
     if (view) return view;
     const closest = (at: Point) => closestAt(initial, at) / ratio;
     if (wonder === 'footprints') return { east: CLIFF[0] + 91, north: CLIFF[1], scale: closest(CLIFF) };

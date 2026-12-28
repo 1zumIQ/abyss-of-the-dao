@@ -63,7 +63,7 @@ function explore(canvas: HTMLCanvasElement, scene: Scene, life: Lifetime, state:
     onReady() { if (state.phase === 'loading') state.phase = 'ready'; },
     onBare() { state.phase = 'failed'; },
     onStill(still) { if (still) state.phase = 'still'; },
-    onSight() {}, onSpots() {}, onPress(place) { map.point(place); },
+    onSight() {}, onSpots() {}, onStay() {}, onPress(place) { map.point(place); },
     onOpen(open) { canvas.style.cursor = open ? 'pointer' : 'grab'; },
   }, life, webgl ? openWebgl : openGraphics);
   let current = scene;

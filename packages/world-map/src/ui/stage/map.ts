@@ -2,6 +2,7 @@ import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import type { EncounterId } from '../art/encounters';
 import { around, overlap } from '../art/ground';
+import { LINK } from '../art/link';
 import { PAINTED, wandererAt } from '../art/sites';
 import { mix } from '../math';
 import type { Shares } from '../render/device';
@@ -66,18 +67,25 @@ function shareOf({ begun, milliseconds, shares }: Resize): number {
  * The map itself: one loop moves the camera, finds the names their places and paints all of it. It knows no page, but hears from one what
  * the reader does and tells it what comes of that. Without graphics it goes on telling where everything lies, so that the page can show the names by itself.
  */
-export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning, page: Reports, life: Lifetime, graphics = openGraphics): Orders & Pick<Moment, 'awake' | 'changed'> & { readonly view: View } {
+export function runMap({ canvas, ratio, still: asked, fallbackWoken, stay }: Beginning, page: Reports, life: Lifetime, graphics = openGraphics): Orders & Pick<Moment, 'awake' | 'changed'> & { readonly view: View } {
   /** Whether nothing moves by itself: the reader asked for it, or there is no graphics card to paint that with. */
   let still = asked;
   const camera = createCamera(ratio, () => runtime.changed);
   const names = createNames(camera);
-  const runtime = createEncounterRuntime(camera, fallbackWoken);
+  const runtime = createEncounterRuntime(camera, fallbackWoken, stay);
   /** Nothing while the graphics are being opened, and null where there are none. */
   let painting: Painting | null | undefined;
   let lettering: Lettering | undefined;
 
   let clock = Math.random() * 9000;
   let following = false;
+  /** The stay that the page last heard of. */
+  let toldStay = runtime.stay;
+  const tellStay = () => { if (toldStay !== runtime.stay) page.onStay(toldStay = runtime.stay); };
+  /** Something covers the map, and the finger that was on it then is not to move what comes after that. */
+  let deaf = false;
+  /** An order of the reader, which nobody hears while something covers the map. */
+  const heard = <Given extends readonly unknown[]>(order: (...given: Given) => void) => (...given: Given) => { if (!runtime.covered) order(...given); };
   const letGo = (dragging = false) => {
     following = false;
     painting?.abandon();
@@ -163,6 +171,13 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning
     sheet = null;
   });
 
+  /** Where the rift stands on the stage, and whether it is near enough to be touched. */
+  const riftNow = () => {
+    const [x, y] = camera.at(LINK.rift);
+    const { size: { width, height }, view: { scale } } = camera;
+    return { x, y, offset: 0, named: true, present: LINK.reach * 2 * scale > LINK.meantFrom && x > 0 && y > 0 && x < width && y < height };
+  };
+
   /** The view as it trembles with the ground. */
   const shaken = (view: View): View => {
     const [east, north] = runtime.joltAt([view.east, view.north]);
@@ -179,13 +194,14 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning
       // While nothing of the chosen place's land is in sight, the inscription steps aside.
       away = region !== null && !overlap(region, ground);
       [toldOf, toldAt] = [view, now];
-      page.onSight({ nearness: camera.nearness, immortal: (ground[1] + ground[3]) / 2 > REALM_BORDER, away });
+      page.onSight({ nearness: camera.nearness, immortal: (ground[1] + ground[3]) / 2 > REALM_BORDER, away, rift: riftNow().present });
     }
     const calm = now - movedAt > CALM_AFTER;
     if (!calm) settled = false;
     if ((calm || painting === null) && (!settled || (!still && now - settledAt >= SPOTS_EVERY_MS)) && now - settledAt >= SIGHTS_EVERY_MS) {
       [settled, settledAt] = [calm, now];
-      page.onSpots(names.spots);
+      const rift = riftNow();
+      page.onSpots(new Map([...names.spots, ['link', { ...rift, present: rift.present && runtime.stay === 'held' }]]));
     }
   };
 
@@ -219,7 +235,9 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning
     const follows = following && !runtime.watching;
     if (follows && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
     const { answers } = runtime;
-    runtime.pass(seconds, (id) => painting?.pace(id) ?? 'ends', pointer && !touching ? pointed : null);
+    runtime.pass(seconds, (id) => painting?.pace(id) ?? 'ends', pointer && !touching ? pointed : null, !layout.overlays.mini);
+    if (toldStay !== runtime.stay) settled = false;
+    tellStay();
     // What the reader has pointed at in the meantime does not stay lit through all that comes.
     if (answers && !runtime.answers) point(null);
     const behindIt = runtime.frame();
@@ -292,31 +310,34 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning
       names.heed(choice);
       [settled, toldOf, drawn] = [false, null, still ? null : drawn];
     },
-    visit(id) {
+    legend: runtime.encounters.link.inscribe,
+    visit: heard((id) => {
       letGo();
       following = id === WANDERER;
       fly(following ? around([...wandererAt(clock + 2), FOLLOWING]) : (id === null ? null : boundsOf(id)) ?? WORLD);
-    },
-    release() {
+    }),
+    release: heard(() => {
       letGo();
       camera.hold();
-    },
-    ascend() {
+    }),
+    ascend: heard(() => {
       letGo();
       fly(HEAVEN);
-    },
+    }),
     pan(x, y, drag) {
+      deaf = runtime.covered || (deaf && drag !== 'start');
+      if (deaf) return;
       letGo(touching);
       camera.pan(x, y);
       if (drag) painting?.hands.drag({ first: drag === 'start', by: [x, y], ground: groundOf(camera.view, camera.size), scale: camera.view.scale, ratio, clock });
     },
-    glide(x, y) { if (!still) camera.release(x, y); },
-    zoom,
-    approach(nearness) {
+    glide(x, y) { if (!still && !deaf) camera.release(x, y); },
+    zoom: heard(zoom),
+    approach: heard((nearness) => {
       letGo();
       camera.approach(nearness);
-    },
-    hover(at, held = false) {
+    }),
+    hover: heard((at, held = false) => {
       if (at && painting && runtime.answers && !camera.moving && !camera.growing) {
         // A drag ending over a target or a moving camera crossing one is not a stroke.
         const stroke = !held && !touching && pointer !== null && camera.view === drawn ? {
@@ -328,14 +349,14 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning
       pointer = at;
       touching = held;
       aimedIn = null;
-    },
-    point(id) {
+    }),
+    point: heard((id) => {
       painting?.hands.lift();
       pointer = undefined;
       touching = false;
       point(id);
-    },
-    press(at, finger, clicks = 1) {
+    }),
+    press: heard((at, finger, clicks = 1) => {
       const { id, bySign = false, press, taps, spot } = under(at, finger);
       if (spot && startle(spot)) return;
       if (clicks > 1 && !taps) {
@@ -346,12 +367,25 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning
         if (!runtime.answers && !bySign) return;
         runtime.interrupt();
         page.onPress(id, bySign);
-      } else if (press()) {
+      } else if (press() || runtime.covered) {
         // The ground settles even if the mouse has not moved since the press.
         pointer = undefined;
         touching = false;
         point(null);
+        // A wonder gives the camera back to what the reader followed. What covers the map does not.
+        if (runtime.covered) following = false;
+        tellStay();
       }
+    }),
+    touch: heard(() => {
+      if (!painting) return;
+      runtime.touch(clock, last, painting);
+      tellStay();
+    }),
+    beckon(from) { runtime.encounters.link.beckon(from, last); },
+    strand() {
+      runtime.encounters.link.strand();
+      tellStay();
     },
   };
 }

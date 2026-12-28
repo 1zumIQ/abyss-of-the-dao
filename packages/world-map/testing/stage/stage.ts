@@ -10,7 +10,7 @@
  * Set `1440x900x2` for its size in CSS pixels and how many pixels of the screen make one, `webgl` for the other graphics API, `changed` for
  * the land as the wonder has left it, or as all of them have if this one leaves none, `at=EAST,NORTH,SCALE` for a camera that stands still,
  * `hand=EAST,NORTH` for where the pointer rests and presses, if not in its middle, `drawn` for the sea of the Kun as
- * `tooling/kun/water/bake.ts` has drawn it, before it is packed, and for `play` also `safari` for Safari's own engine.
+ * `tooling/kun/water/bake.ts` has drawn it, before it is packed, `en` for what a scene says in English instead of Chinese, and for `play` also `safari` for Safari's own engine.
  *
  * `way=SECOND:EAST,NORTH`, once for every spot on it, has the pointer come and go on over a wonder as a reader's does, and
  * shows it in the pictures. `again=SECOND` presses once more. So a whole visit is seen in one film: how the wonder answers
@@ -38,7 +38,7 @@ const [east, north, scale] = numbersIn(PLACE);
 const hand = numbersIn(HAND);
 const way = words.flatMap((word) => WAY.test(word) ? [numbersOf(WAY, word)] : []).sort(([one], [other]) => one - other);
 const again = numbersIn(AGAIN).sort((one, other) => one - other);
-const odd = words.find((word) => ![SECOND, SIZE, PLACE, HAND, WAY, AGAIN, /^(webgl|safari|changed|drawn)$/].some((pattern) => pattern.test(word)));
+const odd = words.find((word) => ![SECOND, SIZE, PLACE, HAND, WAY, AGAIN, /^(webgl|safari|changed|drawn|en|zh)$/].some((pattern) => pattern.test(word)));
 if (odd !== undefined) throw new Error(`There is nothing like ${odd}: a size is written as 1440x900x2, a place as at=846,-3470,2.4, a hand as hand=846,-3470, and what it does as way=1.5:846,-3470 and again=27`);
 if (wonder === 'map' && scale === undefined) throw new Error('A map without a press needs a view, such as at=-332,-2145,16.5');
 if (!['look', 'film', 'play'].includes(task) || !SCENES.some((name) => name === wonder) || seconds.length < (task === 'look' ? 1 : 2)) {
@@ -50,7 +50,7 @@ function drawnFor(film: string) {
   return Object.fromEntries((existsSync(folder) ? readdirSync(folder) : []).map((file) => [Number.parseInt(file, 10), path.join(folder, file)]));
 }
 const setting = {
-  wonder, changed: words.includes('changed'), width, height, ratio, webgl: words.includes('webgl'), ...(words.includes('drawn') ? { drawn: { 'kun-breach': drawnFor('breach'), 'kun-dive': drawnFor('dive') } } : {}), ...(scale === undefined ? {} : { view: { east, north, scale } }),
+  wonder, changed: words.includes('changed'), width, height, ratio, webgl: words.includes('webgl'), lang: words.includes('en') ? 'en' : 'zh', ...(words.includes('drawn') ? { drawn: { 'kun-breach': drawnFor('breach'), 'kun-dive': drawnFor('dive') } } : {}), ...(scale === undefined ? {} : { view: { east, north, scale } }),
   ...(hand.length > 0 && { hand }), ...(way.length > 0 && { way }), again,
 } as Setting;
 const PAGE = 'testing/stage/index.html';

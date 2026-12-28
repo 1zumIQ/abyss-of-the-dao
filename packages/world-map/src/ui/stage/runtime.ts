@@ -2,15 +2,17 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { isTarget, TARGETS, type EncounterId, type TargetId } from '../art/encounters';
 import { middleOf } from '../art/ground';
 import { closestAt } from '../art/index';
+import { LINK } from '../art/link';
 import { changedBy, changesLand, landAfter, landOf } from '../art/lands';
 import { AT_REST, joltOf, shotAt, shotFor, type CourseTimes, type Pace, type PressSpots, type Shot } from '../life/course';
 import type { Hand } from '../life/interaction';
+import type { Stay } from '../life/stay';
 import type { Encounter } from '../render/encounter';
 import { createEncounters, entriesOf } from '../render/encounters';
 import { groundOf } from '../render/look';
 import type { Painting } from '../render/painting';
 import { FINGER_ROOM, landAt, paintedAt, targetAt } from './bounds';
-import type { Camera } from './camera';
+import { WORLD, type Camera } from './camera';
 
 /** So many seconds after what the camera shows has come to a stop, because something of it is still on its way, the map answers as always until it goes on. */
 const ANSWERS_AFTER = 0.5;
@@ -27,14 +29,16 @@ export type Hit = Readonly<{
 }>;
 
 /** Play optional courses on the shared camera. The encounter owns the meaning of a tap, stroke or pause. */
-export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly TargetId[] = []) {
-  const encounters = createEncounters();
+export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly TargetId[] = [], stay?: Stay) {
+  const encounters = createEncounters(stay);
+  const { link: login } = encounters;
   const all: Readonly<Record<EncounterId, Encounter>> = encounters;
   const entries = entriesOf(encounters);
   const courses = entries.flatMap(([id, { course }]) => course ? [{ id, course }] : []);
   const shaking = courses.filter(({ course }) => course.quake);
   const highlights = entries.filter(([, encounter]) => encounter.lit);
   const interrupted = entries.filter(([, encounter]) => encounter.interrupt);
+  const covering = courses.filter(({ course }) => course.covers !== undefined);
   const woken = new Set(fallbackWoken);
   let changed = changedBy(fallbackWoken.filter(changesLand));
   let awake = ASLEEP;
@@ -50,11 +54,19 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
   const interrupt = (except?: EncounterId) => {
     for (const [id, encounter] of interrupted) if (id !== except) encounter.interrupt?.();
   };
+  const letGo = () => {
+    interrupt();
+    watched = undefined;
+    drop();
+  };
+  /** What lies over all of the map just now. */
+  const cover = () => (awake === ASLEEP ? undefined : covering.find(({ id }) => awake[id] !== undefined)?.id);
   const answers = () => !watched || awake[watched.id] === 0 || watched.stood >= ANSWERS_AFTER;
   const play = (id: EncounterId, spot: Point, part: number, clock: number, now: number) => {
     const { press, course } = all[id];
     const since = awake[id];
     if (press?.({ part, clock, now, since }) === false || !course || since !== undefined) return false;
+    if (course.covers !== undefined) letGo();
     const shot = isTarget(id) && shotFor(course, woken.has(id));
     if (shot) {
       drop();
@@ -74,7 +86,15 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
     wokenForFallback: () => [...woken],
     get watching() { return watched !== undefined; },
     get answers() { return answers(); },
-    get unnamed() { return watched !== undefined && (all[watched.id].course?.dusk?.(awake[watched.id] ?? 0, landOf(changed, watched.id)) ?? 0) > 0.5; },
+    get unnamed() {
+      const id = watched?.id ?? cover();
+      return id !== undefined && (all[id].course?.dusk?.(awake[id] ?? 0, landOf(changed, id)) ?? 0) > 0.5;
+    },
+    /** Whether something covers the map, which takes no input until that is over. */
+    get covered() { return cover() !== undefined; },
+    get stay() { return login.stay; },
+    /** Touches the rift without a pointer. */
+    touch(clock: number, now: number, painting: Painting) { if (login.stay === 'held' && painting.able('link')) play('link', LINK.rift, 0, clock, now); },
     joltAt(at: Point): Point {
       if (awake === ASLEEP) return AT_REST;
       let east = 0;
@@ -116,13 +136,9 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
       const hit = painting.hands.brush(hand);
       if (hit && awake[hit.id] === undefined && painting.able(hit.id)) play(hit.id, hit.spot, hit.part, hand.clock, now);
     },
-    letGo() {
-      interrupt();
-      watched = undefined;
-      drop();
-    },
-    /** Lets time go by for those for which it does. */
-    pass(seconds: number, paceOf: (id: EncounterId) => Pace, pointed: string | null) {
+    letGo,
+    /** Lets time go by for those for which it does. What covers the map waits until it has the `whole` screen. */
+    pass(seconds: number, paceOf: (id: EncounterId) => Pace, pointed: string | null, whole = true) {
       if (awake === ASLEEP) return;
       let next: CourseTimes | undefined;
       for (const { id, course } of courses) {
@@ -133,7 +149,7 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
           continue;
         }
         const land = landOf(changed, id);
-        const pace = paceOf(id);
+        const pace = whole || course.covers === undefined ? paceOf(id) : 'waits';
         const elapsed = pace === 'goes' ? since + seconds : since;
         const then = course.pauseAt ? Math.min(elapsed, course.pauseAt()) : elapsed;
         if (watched?.id === id) {
@@ -144,6 +160,7 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
           }
         }
         if (since === 0 && then > 0 && isTarget(id)) woken.add(id);
+        if (course.covers !== undefined && since < course.covers && then >= course.covers) camera.flyTo(WORLD, 0);
         course.update?.(then, pointed === id);
         if (pace !== 'ends' && then < course.lasts(land)) (next ??= {})[id] = then;
         else {

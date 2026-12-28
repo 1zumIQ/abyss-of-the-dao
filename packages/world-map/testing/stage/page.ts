@@ -4,9 +4,12 @@ import { isTarget } from '../../src/ui/art/encounters';
 import { FILMS } from '../../src/ui/art/films';
 import { WATERS } from '../../src/ui/life/kun';
 import { createPainting, type Painting } from '../../src/ui/render/painting';
+import { drawLegend, lettersFor } from '../../src/ui/stage/legend';
+import { sayingsOf } from '../../src/ui/messages';
 import { openWebgl } from '../../src/ui/render/webgl/device';
 import { openWebgpu } from '../../src/ui/render/webgpu/device';
 import { requestGpu } from '../../src/ui/render/webgpu/request';
+import '@daoyuan/ui/fonts.css';
 import { createSequence, handAt, STEP } from './sequence';
 import type { Drawn, Played, Setting } from './setting';
 
@@ -104,6 +107,12 @@ async function open(wanted: Setting) {
   // A pointer on its way comes a second later, so that one sees how it is answered.
   if ('way' in wanted && wanted.way) since = Math.min(since, wanted.way[0][0] - 1);
   const { width, height, ratio, webgl } = wanted;
+  if (wanted.wonder === 'link') {
+    const [sayings, family] = [sayingsOf(wanted.lang ?? 'zh'), '"Noto Serif SC", "Songti SC", serif'];
+    await lettersFor(sayings, family);
+    const legend = drawLegend(sayings, family, Math.min(width, height) * ratio);
+    sequence.cast.link.inscribe({ ...legend, sheet: legend.sheet && await createImageBitmap(legend.sheet) });
+  }
   const canvas = document.body.appendChild(document.createElement('canvas'));
   [canvas.style.width, canvas.style.height] = [`${width}px`, `${height}px`];
   const gpu = webgl ? undefined : await runPromise(requestGpu);

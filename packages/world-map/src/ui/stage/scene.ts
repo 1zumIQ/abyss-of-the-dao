@@ -2,17 +2,21 @@ import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import * as Effect from 'effect/Effect';
+import { stayResumed, type Stay } from '../life/stay';
 import { carryOut, receiveReport, sending, type Beginning, type Call, type Choice, type Orders, type Reports, type WorkerBeginning } from './contract';
 import { listenToGestures } from './gestures';
+import { createLegend, type Sayings } from './legend';
 import { createLetters, type Named } from './letters';
 import { atRest, isGrowing, overlaysOf, sizeOf } from './overlays';
 
 /** The most pixels of the canvas to a CSS pixel. */
 const MOST_RATIO = 2;
 
-export type Scene = Pick<Orders, 'heed' | 'visit' | 'release' | 'ascend' | 'zoom' | 'approach' | 'hover' | 'point' | 'press'> & Readonly<{
+export type Scene = Pick<Orders, 'heed' | 'visit' | 'release' | 'ascend' | 'zoom' | 'approach' | 'hover' | 'point' | 'press' | 'touch' | 'beckon'> & Readonly<{
   /** Goes along with the stage as it sets out for a new size, or as something new lies over it. */
   arrange(): void;
+  /** What the login says in the reader's language. */
+  say(sayings: Sayings): void;
   close(): void;
 }>;
 
@@ -27,7 +31,10 @@ function runAside(start: WorkerBeginning, reports: Reports, life: Lifetime): Ord
   // An error of a map that runs is one of the page as well, which reports it.
   life.listen(worker, 'error', () => { if (!begun) reports.onBare([]); });
   worker.postMessage(start, [start.canvas]);
-  return sending((call) => { worker.postMessage(call, call[0] === 'letter' ? [call[1].sheet] : []); });
+  return sending((call) => {
+    const sheet = call[0] === 'letter' || call[0] === 'legend' ? call[1].sheet : null;
+    worker.postMessage(call, sheet ? [sheet] : []);
+  });
 }
 
 /** Runs the map on the page's own thread. */
@@ -49,9 +56,9 @@ function runHere(beginning: Beginning, reports: Reports, life: Lifetime): Orders
 /**
  * The page's side of the map. It gives the map a canvas and tells it what only the page knows: its layout, the letters of the names, and
  * what the reader does. The map runs beside the page, or on its thread where the browser cannot draw beside it. The stage holds a button for
- * each place (`data-mark`) and land (`data-land`), which React renders. They are brought to where the map shows them.
+ * each place (`data-mark`) and land (`data-land`), and one for the rift (`data-rift`), which React renders. They are brought to where the map shows them.
  */
-export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: Pick<Reports, 'onReady' | 'onPress' | 'onSight'>): Scene {
+export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onStay }: Pick<Reports, 'onReady' | 'onPress' | 'onSight' | 'onStay'>): Scene {
   const life = createLifetime(liveRunner);
   const still = prefersReducedMotion();
   const ratio = Math.min(MOST_RATIO, window.devicePixelRatio || 1);
@@ -60,6 +67,7 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
     const { mark, land = '' } = button.dataset;
     return { button, id: mark ?? land, kind: mark === undefined ? 'land' as const : 'place' as const, label: button.querySelector<HTMLElement>('[data-name]') ?? button };
   }).sort((a, b) => a.kind.localeCompare(b.kind));
+  const rift = stage.querySelector<HTMLElement>('[data-rift]');
 
   let run: Lifetime | undefined;
   let orders: Orders;
@@ -67,6 +75,14 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
   /** The location the view was last sent to. */
   let goal: string | null = null;
   const letters = createLetters(life, (lettering) => { orders.letter(lettering); });
+  const legend = createLegend(life, (written) => { orders.legend(written); });
+  let sayings: Sayings | undefined;
+  /** How the reader stands with the login, and whether they have come near the rift: only then is it written what that says. */
+  let [stay, near]: [Stay, boolean] = ['free', false];
+  /** The login fills the screen, whatever the stage has now. */
+  const inscribe = () => {
+    if (near && sayings) legend.write(sayings, getComputedStyle(buttons[0]?.label ?? stage).fontFamily, Math.round(Math.min(window.innerWidth, window.innerHeight) * ratio));
+  };
 
   const arrange = () => {
     const { width, height } = sizeOf(stage);
@@ -75,13 +91,35 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
     const names = buttons.map(({ id, kind, label }): Named => ({ id, kind, element: label, size: { width: label.offsetWidth, height: label.offsetHeight } }));
     orders.arrange({ ...found, course, labels: new Map(names.map(({ id, size }) => [id, size])) });
     letters.write(names, ratio);
+    inscribe();
   };
   const reports: Reports = {
-    onReady, onPress, onSight,
+    onReady, onPress,
+    onSight(sight) {
+      if (sight.rift && !near) {
+        near = true;
+        inscribe();
+      }
+      onSight(sight);
+    },
+    onStay(next) {
+      stay = next;
+      // Every login ends on the view with which the map opens, whatever that was sent to before.
+      goal = null;
+      onStay(next);
+    },
     // The map then takes a new size at once as well, instead of painting every step on the way.
     onStill: (nothingMoves) => { host.toggleAttribute('data-still', nothingMoves); },
-    onBare: () => { stage.toggleAttribute('data-bare', true); },
+    onBare: () => {
+      stage.toggleAttribute('data-bare', true);
+      orders.strand();
+    },
     onSpots: (spots) => {
+      const way = spots.get('link');
+      if (rift && way) {
+        rift.toggleAttribute('data-away', !way.present);
+        rift.style.transform = `translate(${way.x}px, ${way.y}px)`;
+      }
       for (const { button, id } of buttons) {
         const spot = spots.get(id);
         if (!spot) continue;
@@ -106,9 +144,11 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
     canvas.style.scale = String(1 / ratio);
     orders = fallbackWoken === undefined && 'transferControlToOffscreen' in canvas
       ? runAside({ canvas: canvas.transferControlToOffscreen(), ratio, still }, { ...reports, onBare: begin }, run)
-      : runHere({ canvas, ratio, still, fallbackWoken }, reports, run);
+      : runHere({ canvas, ratio, still, fallbackWoken, stay: stayResumed(stay) }, reports, run);
+    if (stay !== stayResumed(stay)) reports.onStay(stayResumed(stay));
     if (choice) orders.heed(choice);
     letters.forget();
+    legend.forget();
     arrange();
     if (goal !== null) orders.visit(goal);
   }
@@ -122,9 +162,13 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
   const asked = sending<Orders>((call) => { carryOut(orders, call); });
   listenToGestures(stage, asked, life);
 
-  const { ascend, zoom, approach, hover, point, press } = asked;
+  const { ascend, zoom, approach, hover, point, press, touch, beckon } = asked;
   return {
-    ascend, zoom, approach, hover, point, press, arrange,
+    ascend, zoom, approach, hover, point, press, touch, beckon, arrange,
+    say(next) {
+      sayings = next;
+      inscribe();
+    },
     heed(next) {
       choice = next;
       orders.heed(next);

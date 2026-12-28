@@ -32,7 +32,7 @@ describe('runMap', () => {
   function begin(still = false): Orders {
     const page: Reports = {
       onReady() {}, onStill() {}, onBare() {}, onSight() {},
-      onSpots: (all) => { spots = all; }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); },
+      onSpots: (all) => { spots = all; }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); }, onStay() {},
     };
     const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still }, page, life.current);
     map.arrange({ size, overlays: { mini: false, tools: [], tale: null }, labels, course: null });
