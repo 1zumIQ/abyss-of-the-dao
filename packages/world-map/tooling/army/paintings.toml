@@ -30,7 +30,7 @@ glow, no magic light, no runes, no fire, no blood, no monsters, no text, no fram
 [design-wall]
 by = "gpt"
 size = "2400x1344"
-shows = ["made/site"]
+shows = ["designs/site"]
 prompt = '''
 {map}
 
@@ -59,7 +59,7 @@ and snow, heaped up over the feet of the last ranks and half lost in the mist.
 [design-banner]
 by = "gpt"
 size = "2400x1600"
-shows = ["made/site"]
+shows = ["designs/site"]
 prompt = '''
 {map}
 
@@ -82,7 +82,7 @@ plate of their armour, and all others are silhouettes.
 [design-fall]
 by = "gpt"
 size = "2400x1344"
-shows = ["made/site"]
+shows = ["designs/site"]
 prompt = '''
 {map}
 

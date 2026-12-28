@@ -7,13 +7,14 @@ each painting who paints it, what it is told, whether the ground is to stay tran
 originals by their names, outlines (`guides/<name>.svg`), what other programs have made for it, which lies in
 .daoyuan/world-map/<wonder> (`made/<name>`), and lines on top of any of these (`{ lines = ..., over = ... }`).
 
-The takes go to .daoyuan/world-map/<wonder>/takes as `<painting>-<mark>-<number>.webp`. TAKES says how many there are to
-be, one if nothing is said, and **those that are there already count**: none is ever painted again. The mark follows
-from who paints and from all that this painter is told and shown. So what another model has painted does not count, nor
-what was painted after other words or pictures.
+The takes go to `originals/takes/<wonder>` as `<painting>-<mark>-<number>.webp`. TAKES says how many there are to be,
+one if nothing is said, and **those that are there already count**, fetched or not: none is ever painted again. The
+mark follows from who paints and from all that this painter is told and shown. So what another model has painted does
+not count, nor what was painted after other words or pictures.
 
-**No painter paints the same picture twice, so the one that is chosen is an original**: copy it to
-`originals/<wonder>/<painting>.webp`, where the other programs and later paintings find it, and commit it with them.
+**No painter paints the same picture twice, so all of them are kept**, and `kit/sheet.py` shows them side by side. Copy
+the one that is chosen to `originals/<wonder>/<painting>.webp`, where the other programs and later paintings find it,
+and commit it with the others.
 
 The addresses and keys of the two services come from the environment (see .env.example) and are never shown.
 """
@@ -35,7 +36,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from kit.paths import MADE, TOOLING, original
+from kit.paths import MADE, TAKES, TOOLING, original
 from kit.pictures import keep, read
 
 SERVICES = ("OPENAI_BASE_URL", "OPENAI_API_KEY", "NANOBANANA_BASE_URL", "NANOBANANA_API_KEY")
@@ -180,10 +181,8 @@ if __name__ == "__main__":
     prompt = prose(painting["prompt"].format(**listed["shared"]))
     # None of the painters takes anything but PNG.
     shown = [cv2.imencode(".png", picture_of(wonder, one))[1].tobytes() for one in painting["shows"]]
-    folder = MADE / wonder / "takes"
-    folder.mkdir(parents=True, exist_ok=True)
     mark = mark_of(painting, prompt, shown)
-    outs = [folder / f"{name}-{mark}-{take + 1}.webp" for take in range(takes)]
+    outs = [TAKES / wonder / f"{name}-{mark}-{take + 1}.webp" for take in range(takes)]
     with ThreadPoolExecutor(8) as painters:
         done = list(painters.map(lambda out: paint(painting, prompt, shown, out), outs))
     sys.exit(not all(done))

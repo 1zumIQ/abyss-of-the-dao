@@ -1,11 +1,13 @@
 """The map as it is published: any piece of it at any size, put together from its tiles.
 
-    uv run kit/chart.py WEST SOUTH EAST NORTH SCALE OUT.webp
+    uv run kit/chart.py WEST SOUTH EAST NORTH SCALE OUT.webp [ruled] [changed=WONDER]
 
 cuts such a piece out, to trace on it or to have it painted over. The borders are in map units (亿里), and SCALE says
-how many pixels make one of them. The finest tiles have 10.24.
+how many pixels make one of them. The finest tiles have 10.24. `ruled` puts a ruler in map units along its borders, to
+read off where something lies, and `changed` shows the land as that wonder leaves it behind.
 """
 
+import math
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -30,16 +32,19 @@ COARSEST = PIXELS / SIDE
 
 
 @lru_cache(400)
-def tile(level: int, column: int, row: int) -> np.ndarray | None:
-    """What a file holds, rim and all: blue, green and red up to 255."""
+def tile(level: int, column: int, row: int, changed: str = "") -> np.ndarray | None:
+    """What a file holds, rim and all: blue, green and red up to 255. A wonder has only those that it has changed."""
     path = ART / f"tiles/{level}-{column}-{row}.avif"
+    own = ART / f"changed/{changed}/tiles" / path.name
+    path = own if changed and own.exists() else path
     if not path.exists():
         return None
     return np.asarray(Image.open(path).convert("RGB"))[..., ::-1].astype(np.float32)
 
 
-def chart(west: float, south: float, east: float, north: float, scale: float) -> np.ndarray:
-    """The map between these borders with so many pixels in a map unit: blue, green and red up to 255."""
+def chart(west: float, south: float, east: float, north: float, scale: float, changed: str = "") -> np.ndarray:
+    """The map between these borders with so many pixels in a map unit: blue, green and red up to 255. If a wonder is
+    named, its land lies there as that has changed it."""
     width, height = round((east - west) * scale), round((north - south) * scale)
     out = np.zeros((height, width, 3), np.float32)
     # Up to the first level that is as fine. Those up to `whole` have paint everywhere.
@@ -49,7 +54,7 @@ def chart(west: float, south: float, east: float, north: float, scale: float) ->
         own = PIXELS / side
         for column in range(int((west - WEST) // side), int((east - WEST) // side) + 1):
             for row in range(int((NORTH - north) // side), int((NORTH - south) // side) + 1):
-                picture = tile(level, column, row)
+                picture = tile(level, column, row, changed)
                 if picture is None:
                     continue
                 k, left, up = own / scale, WEST + column * side, NORTH - row * side
@@ -73,8 +78,30 @@ def chart(west: float, south: float, east: float, north: float, scale: float) ->
     return np.clip(out, 0, 255)
 
 
+def ruled(picture: np.ndarray, west: float, north: float, scale: float, step: int = 0) -> np.ndarray:
+    """A piece of the map, as bytes, with a ruler along its western and northern border, on the picture itself. It has a
+    line every so many map units, or as many as leave room for the numbers."""
+    height, width = picture.shape[:2]
+    step = step or next(many for many in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000) if many * scale >= 60)
+    ink = {"color": (0, 255, 255), "lineType": cv2.LINE_AA}
+    for east in range(math.ceil(west / step) * step, math.ceil(west + width / scale), step):
+        x = round((east - west) * scale)
+        cv2.line(picture, (x, 0), (x, 12), thickness=2, **ink)
+        cv2.putText(picture, str(east), (x + 4, 14), 0, 0.5, **ink)
+    for up in range(math.ceil((north - height / scale) / step) * step, math.ceil(north), step):
+        y = round((north - up) * scale)
+        cv2.line(picture, (0, y), (12, y), thickness=2, **ink)
+        cv2.putText(picture, str(up), (16, y + 5), 0, 0.5, **ink)
+    return picture
+
+
 if __name__ == "__main__":
-    *place, out = sys.argv[1:]
-    piece = chart(*map(float, place))
-    keep(np.uint8(piece + 0.5), Path(out))
+    *place, out = sys.argv[1:7]
+    west, south, east, north, scale = map(float, place)
+    wonder = next((word.removeprefix("changed=") for word in sys.argv[7:] if word.startswith("changed=")), "")
+    if wonder and not (ART / f"changed/{wonder}/tiles").exists():
+        raise SystemExit(f"There is no land that {wonder} has changed")
+    piece = np.uint8(chart(west, south, east, north, scale, wonder) + 0.5)
+    piece = ruled(piece, west, north, scale) if "ruled" in sys.argv[7:] else piece
+    keep(piece, Path(out))
     print(f"{out}: {piece.shape[1]} x {piece.shape[0]}")

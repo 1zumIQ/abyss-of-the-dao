@@ -14,7 +14,7 @@ alone**.
 | [`deer`](deer/README.md) | the beast under 东极青木域: its body and its three films, its dust, and the land that it leaves behind |
 | [`army`](army/README.md) | the host in the glacier under 北冥雪原, the film in which the ice over it falls, and the land that this leaves behind |
 | `kit` | what they share |
-| `originals` | what they start from and what no program can make: paintings, and what was drawn by hand |
+| `originals` | what they start from and what no program can make: paintings, and what was drawn by hand. In `takes` lie also those that were not chosen |
 
 There are three kinds of files, and each has one place:
 
@@ -24,7 +24,8 @@ There are three kinds of files, and each has one place:
   folder. From the same originals the same art comes out, byte for byte on the same machine.
 - **Everything on the way** goes to `.daoyuan/world-map/<folder>`. Git ignores it, and it can be deleted at any time.
   Then all steps of a `make.sh` have to run once more, and not only the one that is wanted. All of it together takes
-  about 55 GB, of which 45 are the pictures of the deer and the army before they are packed into films.
+  about 55 GB, of which 45 are the pictures of the deer and the army before they are packed into films. **So nothing may
+  lie only there that no program makes**, no outline and no take, and just as little in a folder for scraps.
 
 ## Running them
 
@@ -59,25 +60,38 @@ and so far only ever on Apple silicon.
   pnpm exec tsx ../testing/stage/stage.ts look kun 2.6 10.5
   ```
 
+  With `way` and `again` it films a whole visit: a pointer that comes, presses, goes on over the land that is left, and
+  presses once more. `kit/recording.py` then looks through that for jumps:
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts film army -2.5 32 at=-766,1545,2.2 way=-1.5:-1015,1430 way=0:-850,1560 way=26:-640,1600 again=27
+  ```
+
+  ```bash
+  uv run kit/recording.py
+  ```
+
 ## The kit
 
 | File | Holds |
 | --- | --- |
-| `paths.py` | where everything lies. `original()` finds an original or says how to fetch it, `made()` finds what another program has made or says which one that is, and `art_folder()` is where the art goes |
+| `paths.py` | where everything lies. `original()` finds an original or says how to fetch it, `made()` finds what another program has made or says which one that is, `TAKES` is where all that was painted is kept, and `art_folder()` is where the art goes |
 | `facts.py`, `facts.ts` | what the map knows, straight out of its own code: where a wonder lies, when what happens, how films and sheets are laid out, and how its maps code what they tell. **A number that stands in two places will differ one day** |
-| `chart.py` | any piece of the published map at any size. As a program it cuts one out, to trace on it or to have it painted over |
+| `chart.py` | any piece of the published map at any size. As a program it cuts one out, to trace on it or to have it painted over. `ruled` puts a ruler in map units along it, and `changed=army` shows the land as a wonder leaves it |
 | `painting.py` | the same of the painting from which the map's tiles are cut, the light in which the map shows it, and the way back into its sheets |
-| `piece.py` | the piece of the painting that a wonder changes: the land there as it was before, and what is new on every level |
+| `piece.py` | the piece of the painting that a wonder changes: the land there as it was before, and what is new on every level. **As a program it keeps that land, once, before anything new gets into the painting** |
 | `joining.py` | how a painted window is laid over the land and joined to it, so that nobody sees where |
 | `pictures.py` | how pictures are read and kept, and what is done to them everywhere: how bright they look, how a mask grows, how paint goes on into a hole |
-| `twins.py` | finds what a painter has painted twice, for he copies what he is shown. **Run it over whatever has been painted anew** |
+| `twins.py` | finds what a painter has painted twice, for he copies what he is shown. **Run it over whatever has been painted anew**: over a take before it is chosen, and over the map after that |
 | `films.py`, `pops.py` | packs the sheets of a film into the files that the map plays, and compares these with what was packed; and finds what appears or vanishes in a film from one frame to the next |
+| `recording.py` | looks through a film of the stage: how much moves in it from second to second, and where it jumps |
+| `sheet.py` | lays pictures side by side, such as the takes of a painting or moments of a scene |
 | `raster.py` | draws painted triangles with a depth of their own |
 | `physics.py` | moves things by their weight, in Blender |
 | [`clouds`](kit/clouds/plan.ts) | dust and snow in a film: billows that a program places and times, drawn on the graphics card before and behind what is there |
 | `windows.py` | the maps of what moves, for a wonder that changes them |
 | `browser.ts`, `gpu.ts` | a browser with a graphics card for the other programs, and what they do with that |
-| `paint.py`, `draw.ts` | has an image model paint what a `paintings.toml` describes, and draws the outlines that it is shown. **Every take costs money**, and is known by all that its painter was told and shown |
+| `paint.py`, `draw.ts` | has an image model paint what a `paintings.toml` describes, and draws the outlines that it is shown. **Every take costs money**, is known by all that its painter was told and shown, and goes to `originals/takes` |
 | `fetch.sh` | fetches originals |
 
 ## Originals
@@ -89,6 +103,22 @@ repository. Therefore nothing fetches them by itself, neither `pnpm bootstrap` n
 ```bash
 kit/fetch.sh dragon
 ```
+
+**All takes of a painting are kept, also those that were not chosen**, in `originals/takes/<folder>`: they were paid for,
+and whoever comes back to a painting may find a better one among them than a new one would be. No program needs them, so
+they come only by their name, and those of the army are 610 MB. The older wonders have none, for theirs were not kept.
+
+```bash
+kit/fetch.sh takes/army
+```
+
+```bash
+uv run kit/sheet.py originals/takes/army/untouched/foot-*.webp
+```
+
+A take can be laid in as it is as long as its painter would still be told and shown the same: then `kit/paint.py` asked
+for as many takes of it says that they are there, and paints nothing. Copy it over the original that it is to replace.
+What a finished painting has under it now, or what was read from it by hand, has to follow.
 
 ## What follows from what
 
@@ -115,12 +145,15 @@ kit/fetch.sh
 
 1. Give it a folder with the name it has in `WONDERS`, a `make.sh` that runs all steps in their order, and a `README.md`
    with the way it is made and what was learnt. Name the folder in the `make.sh` that makes all of them.
-2. Take what the map knows about it from the map (`kit/facts.py`): where it lies, when it begins, how it moves.
-3. Keep the numbers that shape it apart from the code, by name (`deer/traced.toml`, `dragon/fire/eye.ts`).
-4. If it changes its land for good, its `land.py` writes that down as a `Changed` (`map/changed.py`), and all else about its
-   tiles is there already, also where they meet those of another wonder.
-5. Bring its originals, its programs and its art **in the same commit**, and prove that the one makes the other: empty its
-   folder in `.daoyuan/world-map`, run `make.sh`, and `git status` shows no change.
+2. Before it changes any land, keep that as it was: `uv run kit/piece.py <folder>/untouched`. The painting forgets what it
+   covers. The same goes for whatever else it corrects by hand, such as the mist (`army/untouched/mist.py`): **keep what
+   was there and the outlines, and let a program lay these over that.**
+3. Take what the map knows about it from the map (`kit/facts.py`): where it lies, when it begins, how it moves.
+4. Keep the numbers that shape it apart from the code, by name (`deer/traced.toml`, `dragon/fire/eye.ts`).
+5. If it changes its land for good, its `land.py` writes that down as a `Changed` (`map/changed.py`), and all else about
+   its tiles is there already, also where they meet those of another wonder.
+6. Bring its originals, its takes, its programs and its art **in the same commit**, and prove that the one makes the
+   other: empty its folder in `.daoyuan/world-map`, run `make.sh`, and `git status` shows no change.
 
 What holds for all of them:
 
@@ -132,4 +165,5 @@ What holds for all of them:
 - **What moves is designed, and drawn anew for every picture**, in the hand of the map: neither simulated nor a painting
   that is moved. A simulation has no composition, and a painting that is stretched, bent or faded looks like a toy. Only
   how it looks counts, not whether it could be. The fires of the dragon are older than this rule and were accepted.
-- Look at it early with the map's own camera, and measure in Safari too.
+- Look at it early with the map's own camera, and measure in Safari too. Film the whole of it before calling it done, and
+  look through that with `kit/recording.py`.

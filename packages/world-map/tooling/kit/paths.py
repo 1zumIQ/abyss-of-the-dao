@@ -11,6 +11,8 @@ ART = TOOLING.parent / "src/ui/art"
 MADE = REPOSITORY / ".daoyuan/world-map"
 # What cannot be made again: paintings, and what was drawn by hand. It lies in Git LFS and is fetched only on request.
 ORIGINALS = TOOLING / "originals"
+# All that image models have painted, also what was not chosen: it was paid for, and none of it comes back.
+TAKES = ORIGINALS / "takes"
 
 
 def art_folder(folder: str = "", word: int = 1) -> Path:

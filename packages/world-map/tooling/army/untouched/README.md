@@ -25,10 +25,11 @@ uv run map/tiles.py --over -1242 1282 -339 1789
 | `lobes.py`, with `windows.py` | The painter had set the old icefall beside itself. So the eastern half, a strip of snow above it and the lobe in the middle are put together out of single lobes of other icefalls, scaled and in another order, and he makes one piece of them. Then snow drifts up along the foot | `east`, `shoulder`, `foot`, `middle` |
 | [`streaks.py`](../streaks.py) | lets the spears of two ranks of the host show deep in the ice | |
 | [`map/levels.py`](../../map/levels.py) | puts what is new into every level of the painting | |
+| `mist.py` | takes the clouds of the map off the ice and lets the powder snow at its foot drift, in the two windows that show it | |
 
 `placed.toml` holds all that was drawn by hand, in map units: the ways of the ice, its folds, what was wiped, which lobe
-was laid where, the drifting snow, and the windows. How a window is joined to the land and gets into every level is told with
-[the ruin of the dragon](../../dragon/ruin/README.md#how-it-is-painted).
+was laid where, the drifting snow, the mist, and the windows. How a window is joined to the land and gets into every level
+is told with [the ruin of the dragon](../../dragon/ruin/README.md#how-it-is-painted).
 
 ## Changing it
 
@@ -41,17 +42,22 @@ was laid where, the drifting snow, and the windows. How a window is joined to th
    uv run --env-file ../../../.env kit/paint.py army/untouched front 2
    ```
 
-3. Copy the take that you choose to `originals/army/untouched/front.webp`, run `make.sh` with a folder, and look for
-   twins as soon as the tiles are cut:
+3. Look for twins in the take that you like best, for a painter copies what he is shown:
+
+   ```bash
+   uv run kit/twins.py originals/takes/army/untouched/front-1aa4e947-3.webp
+   ```
+
+   Copy it to `originals/army/untouched/front.webp`, run `make.sh` with a folder, and look for twins once more as soon as
+   the tiles are cut:
 
    ```bash
    uv run kit/twins.py -1060 1385 -380 1720
    ```
 
 4. When it is good, run `make.sh` without a folder and cut the tiles.
-5. The mist at the foot of the ice was traced by hand: `ground-g3/mist` and `ground-g4/mist` among
-   [the originals of the maps](../../map/maps/README.md#the-originals). Where the ice ends elsewhere now, correct them, and
-   make the maps anew:
+5. Where the ice ends elsewhere now, or snow drifts at another spot, draw `[mist]` in `placed.toml` anew. `mist.py` writes
+   that into [the originals of the maps](../../map/maps/README.md#the-originals), and then the maps have to follow:
 
    ```bash
    map/maps/make.sh
@@ -77,7 +83,8 @@ again as they are**.
 | Original | What it is |
 | --- | --- |
 | `land-3`, `land-4`, `land-5` | the land before on these three levels, without the light of the map, each with a rim of land that did not change. The painting does not have it any more |
-| `front`, `between`, `closer`, `east`, `shoulder`, `foot`, `middle` | the windows, in the order in which they were painted |
+| `mist-ground-g3`, `mist-ground-g4` | the mist of two windows of the map as it hung there before the ice |
+| `front`, `between`, `closer`, `east`, `shoulder`, `foot`, `middle` | the windows, in the order in which they were painted. [Their other takes](../README.md#the-takes) are kept as well |
 
 [`paintings.toml`](paintings.toml) holds what the painters were told and shown.
 

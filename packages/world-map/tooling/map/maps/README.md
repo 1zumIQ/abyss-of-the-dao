@@ -47,7 +47,7 @@ all of them, and one of a window covers exactly its square.
 | `things/<place>/<thing>` | the rough outline of what is cut out, on the piece of the painting that `things.toml` gives it. `-shore` is what stands before the water beside a boat |
 | `coast/<west>_<north>` | the coast in 67 squares: white is the open sea, grey a lake. `rest` says much more coarsely where water is beyond them |
 | `solid` | what stands in the mist on the land over the deer, its ridges with their trees |
-| `ruin/cover`, `ruin/glow` | what the ruin of the dragon covers, and where lava glows in it. **[Its programs](../../dragon/ruin/README.md) make these two**, so they are not to be patched here |
+| `ruin/cover`, `ruin/glow` | what the ruin of the dragon covers, and where lava glows in it. **[Its programs](../../dragon/ruin/README.md) make these two**, so they are not to be patched here. In the same way [those of the glacier](../../army/untouched/README.md) write the `mist` of `ground-g3` and `ground-g4` |
 
 They came to be in three ways, and were looked at over the painting before they were kept:
 

@@ -10,6 +10,8 @@
 go to .daoyuan/world-map/map/mends. New paint stays within its outline, its tone reaches three map units farther, and
 everything else is as it was.
 
+The takes themselves go to originals/takes/map, for none of them comes back.
+
 EVERY TAKE COSTS MONEY. TAKES says how many there are to be, one if nothing is said, and **those that are there already
 count**. TAKE is the number of one. A take belongs to what its painter was told and shown (`mark_of` in `kit/paint.py`):
 after another `cut`, or with other words, those from before are neither counted nor laid.
@@ -18,15 +20,16 @@ after another `cut`, or with other words, those from before are neither counted 
 import math
 import sys
 import tomllib
+from pathlib import Path
 
 import cv2
 import numpy as np
 
-from kit.chart import NORTH, WEST
+from kit.chart import NORTH, WEST, ruled
 from kit.joining import aligned, flow_between
 from kit.paint import mark_of, paint, prose
 from kit.painting import FADES, FINEST, WHOLE, graded, painting, piece, put, scale_of, shows
-from kit.paths import MADE, TOOLING, made
+from kit.paths import MADE, ORIGINALS, TAKES, TOOLING, made, original
 from kit.pictures import bytes_of, carried_on, disc, eased, grown, read
 from laying import depth, laid, resized, toned
 
@@ -77,9 +80,9 @@ class Mend:
         shown = [FOLDER / f"{self.name}-{picture}.png" for picture in ("hole", "before")]
         return prompt, [made(path, f"uv run map/mend.py cut {self.name}").read_bytes() for path in shown]
 
-    def take(self, number: int | str) -> str:
-        """The name of one of its takes."""
-        return f"{self.name}-{mark_of(PAINTER, *self.asked())}-{number}"
+    def take(self, number: int | str) -> Path:
+        """One of its takes."""
+        return TAKES / "map" / f"{self.name}-{mark_of(PAINTER, *self.asked())}-{number}.webp"
 
 
 def save(name: str, picture: np.ndarray) -> None:
@@ -88,25 +91,17 @@ def save(name: str, picture: np.ndarray) -> None:
     print(FOLDER / f"{name}.png")
 
 
-def load(file: str) -> np.ndarray:
-    return resized(read(FOLDER / file)[..., :3].astype(np.float32) / 255, SHOWN)
+def load(path: Path) -> np.ndarray:
+    return resized(read(path)[..., :3].astype(np.float32) / 255, SHOWN)
 
 
 # ---- What the painter is shown
 
 
 def look(mend: Mend) -> None:
-    side, step = 1536, 10
+    side = 1536
     shown = bytes_of(resized(graded(mend.painting()), side))
-    ink = {"color": (0, 255, 255), "lineType": cv2.LINE_AA}
-    for east in range(math.ceil(mend.west / step) * step, math.ceil(mend.west + mend.wide), step):
-        x = round((east - mend.west) * side / mend.wide)
-        cv2.line(shown, (x, 0), (x, 12), thickness=2, **ink)
-        cv2.putText(shown, str(east), (x + 4, 14), 0, 0.5, **ink)
-    for north in range(math.ceil((mend.north - mend.wide) / step) * step, math.ceil(mend.north), step):
-        y = round((mend.north - north) * side / mend.wide)
-        cv2.line(shown, (0, y), (12, y), thickness=2, **ink)
-        cv2.putText(shown, str(north), (16, y + 5), 0, 0.5, **ink)
+    ruled(shown, mend.west, mend.north, side / mend.wide, 10)
     for what, colour in {"mask": (80, 80, 255), "lay": (80, 255, 80), "empty": (255, 200, 60)}.items():
         lines = [mend.spots(line, side) for line in mend.told.get(what, [])]
         cv2.polylines(shown, lines, True, colour, 2, cv2.LINE_AA, 4)
@@ -131,8 +126,7 @@ def cut(mend: Mend) -> None:
 
 
 def have_painted(mend: Mend, takes: int) -> bool:
-    names = [mend.take(number + 1) for number in range(takes)]
-    return all(paint(PAINTER, *mend.asked(), FOLDER / f"{name}.webp") for name in names)
+    return all(paint(PAINTER, *mend.asked(), mend.take(number + 1)) for number in range(takes))
 
 
 # ---- Into the painting
@@ -143,8 +137,8 @@ def before_and_after(mend: Mend, take: str) -> tuple[np.ndarray, np.ndarray]:
     old = mend.painting()
     # What the painter was not to touch, and a little less than that.
     same = ~grown(mend.marked("mask", SHOWN), disc(33))
-    shown = load(f"{mend.name}-hole.png")
-    painted = aligned(shown, load(f"{mend.take(take)}.webp"), same)
+    shown = load(FOLDER / f"{mend.name}-hole.png")
+    painted = aligned(shown, load(original(str(mend.take(take).relative_to(ORIGINALS)))), same)
     off = np.hypot(*cv2.split(flow_between(shown, resized(painted, SHOWN))))
     print(f"left over: {np.median(off[same]):.1f} pixels of {SHOWN}")
     new = resized(painted, mend.side)
@@ -203,6 +197,6 @@ if __name__ == "__main__":
         case "paint":
             sys.exit(not have_painted(mend, int(more[0]) if more else 1))
         case "lay":
-            save(f"{mend.take(more[0])}-laid", graded(np.hstack(before_and_after(mend, more[0]))))
+            save(f"{mend.take(more[0]).stem}-laid", graded(np.hstack(before_and_after(mend, more[0]))))
         case "commit":
             commit(mend, more[0])

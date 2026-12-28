@@ -1,8 +1,15 @@
 """The piece of the painting that a wonder changes: the land there as it was before, what the painters are shown of it,
 and what is new on every level. `map/levels.py` puts that into the painting.
+
+    uv run kit/piece.py FOLDER
+
+**Run this once, before anything of a new wonder gets into the painting**, for that forgets what it covers. FOLDER is
+that of the programs which paint the land, such as `army/untouched`, and its `placed.toml` has to say where the `piece`
+lies. It keeps the land there as the originals `land-3` to `land-5`, and never writes over one.
 """
 
 import math
+import sys
 import tomllib
 from collections.abc import Iterator
 from functools import cached_property, lru_cache
@@ -13,11 +20,13 @@ import numpy as np
 from kit.chart import NORTH, WEST
 from kit.painting import FADES, graded, painting, piece, scale_of, ungraded
 from kit.paths import MADE, ORIGINALS, TOOLING, original
-from kit.pictures import blur, bytes_of, disc, eased, read
+from kit.pictures import blur, bytes_of, disc, eased, keep, read
 
 Spot = tuple[slice, slice]
 # Level 6 is the finest on which anything of a wonder was painted.
 FINEST = 6
+# So many map units of land around the piece are kept with it, for the windows of the painters show more than that.
+AROUND = 225
 
 
 class Piece:
@@ -148,3 +157,24 @@ class Piece:
             picture = np.dstack([bytes_of(land + more), np.full((high, wide), 255, np.uint8)])
             picture[~painted] = old[~painted]
             yield level, x, y, picture
+
+
+def keep_land(folder: str) -> None:
+    """Keeps what is painted there on every level that has paint."""
+    land = Piece(folder)
+    paths = {level: ORIGINALS / folder / f"land-{level}.webp" for level in range(3, FINEST)}
+    if there := [path for path in paths.values() if path.exists()]:
+        raise SystemExit(f"{there[0]} is there, and the painting may not be the old one any more")
+    for level, path in paths.items():
+        own = scale_of(level)
+        rim = round(AROUND * own)
+        x, y = round((land.west - WEST) * own), round((NORTH - land.north) * own)
+        wide, high = round((land.east - land.west) * own), round((land.north - land.south) * own)
+        paint = piece(level, x - rim, y - rim, x + wide + rim, y + high + rim)
+        if paint[..., 3].any():
+            keep(paint[..., :3] if paint[..., 3].all() else paint, path)
+            print(path)
+
+
+if __name__ == "__main__":
+    keep_land(sys.argv[1])

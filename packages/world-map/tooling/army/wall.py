@@ -1,10 +1,12 @@
 """Draws the wall that lies bare once the outer ice has fallen, for the painters. After `untouched/make.sh`.
 
     uv run army/wall.py WINDOW
+    uv run army/wall.py break
 
 The army of `ranks.py` stands in it. What shines on the ice before that, the broken faces of the glacier and the ruins
 at the foot of the wall were laid down by hand (`traced.toml`) and are drawn here as plain forms. Writes
-`<window>-before.webp`, what the painter of that window is shown.
+`<window>-before.webp`, what the painter of that window is shown. With `break` it cuts the fresh face to the right of
+the wall out of the finished painting instead, and writes `break-like.webp`, after which broken ice is painted.
 """
 
 import sys
@@ -15,7 +17,7 @@ from scipy.ndimage import distance_transform_edt
 from scipy.spatial import ConvexHull
 
 import ranks
-from kit.paths import made
+from kit.paths import made, original
 from kit.pictures import blur, bytes_of, eased, read
 from space import COS, FOOT, FRONT, MADE, SIN, SITE, TO_LIGHT, TO_PAINTER, TRACED, WALL, View, noise, through
 
@@ -25,6 +27,8 @@ SHOWN = 3600, 2400
 FRACTURE = np.float32([[0.50, 0.36, 0.15], [0.70, 0.55, 0.31], [0.85, 0.73, 0.54]])
 SNOW = np.float32([0.94, 0.91, 0.89])
 HILLS = through(RUINS["hills"])
+# Where on the painted wall there is nothing but freshly broken ice, and how much larger it is shown.
+BROKEN, LARGER = np.s_[900:2500, 4180:4760], 1.5
 
 
 def untouched(view: View) -> np.ndarray:
@@ -213,8 +217,16 @@ def window(name: str) -> View:
     return View(west, south, west + wide, south + high, SHOWN[0] / wide)
 
 
+def broken_ice() -> np.ndarray:
+    face = read(original("army/wall.webp"))[BROKEN]
+    return cv2.resize(face, None, fx=LARGER, fy=LARGER, interpolation=cv2.INTER_CUBIC)
+
+
 if __name__ == "__main__":
     name = sys.argv[1]
-    picture = bytes_of(Wall(window(name)).drawn())
-    cv2.imwrite(str(MADE / f"{name}-before.webp"), picture, [cv2.IMWRITE_WEBP_QUALITY, 101])
+    if name == "break":
+        shown, picture = "break-like", broken_ice()
+    else:
+        shown, picture = f"{name}-before", bytes_of(Wall(window(name)).drawn())
+    cv2.imwrite(str(MADE / f"{shown}.webp"), picture, [cv2.IMWRITE_WEBP_QUALITY, 101])
     print(f"{name}: {picture.shape[1]} x {picture.shape[0]}")

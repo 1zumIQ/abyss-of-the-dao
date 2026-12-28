@@ -100,8 +100,9 @@ are two kinds of faults:
    uv run --env-file ../../../.env map/mend.py paint corner-tower
    ```
 
-   With `2` behind it there are two takes in the end, for those that are there already count. A take belongs to what its
-   painter was told and shown. So once you have cut the window anew or changed the words, the old ones count no more.
+   They go to `originals/takes/map`, and are kept there. With `2` behind it there are two takes in the end, for those
+   that are there already count. A take belongs to what its painter was told and shown. So once you have cut the window
+   anew or changed the words, the old ones count no more.
 
 4. Look at it in its place, before and after:
 

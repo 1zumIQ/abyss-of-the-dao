@@ -423,4 +423,9 @@ if __name__ == "__main__":
         cv2.polylines(
             picture, [np.int32(VIEW.on(one.rim))], True, (0, 0, 220) if one.first >= 0 else (30, 30, 30), 1, cv2.LINE_AA
         )
+    # And the lines by hand along which it looks for the clefts, by their number.
+    for number, line in enumerate(SLABS["clefts"]):
+        spots = np.int32(VIEW.on(np.array(line, float)))
+        cv2.polylines(picture, [spots], False, (0, 230, 255), 1, cv2.LINE_AA)
+        cv2.putText(picture, str(number), tuple(spots[0] - [6, 6]), 0, 0.6, (0, 230, 255), 2, cv2.LINE_AA)
     cv2.imwrite(str(MADE / "slabs.png"), picture)

@@ -68,7 +68,7 @@ draws the ice at any moment.
 
 ## The originals
 
-`kit/fetch.sh army` fetches them, 120 MB, and **none of them can be made again as they are**.
+`kit/fetch.sh army` fetches them, 125 MB, and **none of them can be made again as they are**.
 
 | Original | What it is |
 | --- | --- |
@@ -76,7 +76,7 @@ draws the ice at any moment.
 | `soldiers`, `banners` | eight men seen from behind and three banners on nothing, with which the wall was laid out |
 | `break` | freshly broken ice, for the sides of the blocks |
 | `untouched` | the wide glacier and the land before it ([README](untouched/README.md#the-originals)) |
-| `designs` | three designs by GPT Image. Nothing of them is on the map |
+| `designs` | three designs by GPT Image, and `site`, the piece of the map that they began with. Nothing of the designs is on the map, and the map shows the wide glacier there now |
 
 [`paintings.toml`](paintings.toml) holds what the painters were told and shown. To have the wall painted again:
 
@@ -88,12 +88,13 @@ uv run army/wall.py wall
 uv run --env-file ../../../.env kit/paint.py army wall 2
 ```
 
-Then copy the take that you choose to `originals/army/wall.webp`. The painter of `break` was shown the fresh face to the
-right of the wall, which was cut out of `wall`: 580 by 1600 pixels from 4180 and 900 on, half as large again. The designs
-began with this piece of the map:
+Then copy the take that you choose to `originals/army/wall.webp`. The painter of `break` is shown the fresh face to the
+right of the wall, which `army/wall.py break` cuts out of `wall`.
+
+To trace something on the bared wall, such as `GAP` or `LEDGES` in the map's `art/army.ts`, read it off a ruler:
 
 ```bash
-uv run kit/chart.py -1240 1284 -340 1788 2.6666667 ../../../.daoyuan/world-map/army/site.webp
+uv run kit/chart.py -1110 1316 -450 1756 2 ../../../.daoyuan/world-map/army/ruled.webp ruled changed=army
 ```
 
 What answers a touch once the ice has fallen needs none of these programs but `spears.py`: it is drawn as it is seen
@@ -102,6 +103,39 @@ What answers a touch once the ice has fallen needs none of these programs but `s
 ```bash
 pnpm exec tsx ../testing/stage/stage.ts look army changed at=-766,1545,2.2 hand=-850,1520 0.1 0.6 1.2 2.1
 ```
+
+## The takes
+
+`kit/fetch.sh takes/army` fetches all 61 pictures that were painted for the army and for the glacier before it, 610 MB.
+The name of each ends in the mark of what its painter was told and shown, and in its number. Here is what became of them:
+
+| Takes | Chosen | What was wrong with the others |
+| --- | --- | --- |
+| `design-wall`, `design-banner`, `design-fall` | 1, 2, 1 | the other ones are as good |
+| `soldiers-300a964d` | 2 | the armour of the first is less clean |
+| `banners-b21bc300` | | the emblem was the skull of a bull, as in the west |
+| `banners-2ed00309` | 3 | the others are torn more, and their emblem does not stare |
+| `wall-eb3395d8` | | the wall was a porthole with an even rim, and its cracks were string |
+| `wall-4811ff57` | | planes in the ice became a net of cells |
+| `wall-51133e30` | | the ranks were thin yet, and the right third too dim |
+| `wall-6db394ee` | 3 | the rim of the others is a row of blocks, or their light a bolt of lightning |
+| `break-26806618` | 1 | the second has more blocks than faces |
+| `untouched/front-3aa30ee9`, `-979a87a4`, `-2c5bc5db` | | drawn with every fold the ice was a cut cake, then a block of glass with a roof, then hair |
+| `untouched/front-1aa4e947` | 3 | the others are hair as well |
+| `untouched/between-cd970abd` | 2 | the first leaves the gap open, and the third ends in steps |
+| `untouched/closer-b3e93f97` | 2 | the first is softer |
+| `untouched/east-82c55514` | | from drawn lobes without an example: towers with flat roofs |
+| `untouched/east-b5e2520e` | | the first after real ice from elsewhere. The lobe at the right is crumpled |
+| `untouched/east-2a18d336` | | asked for snow at the foot: surf |
+| `untouched/east-ee3e7e2a` | | the ledge of the right end comes back at the upper left |
+| `untouched/east-380ee8ec`, `shoulder-8b9290c5` | 1, 1 | nothing much |
+| `untouched/foot-8f438ef3` | 2 | the first has hardly any snow, the third less than the second |
+| `untouched/middle-1aedf2a8` | 1 | the others set a step or a second, greener lobe there |
+
+Those that are named with nothing chosen had other words, or a drawing that has been changed since, so they are only
+there to look at. `wall`, `between` and `closer` belong to the glacier as it was when they were painted, and all of it
+fits what came later. Asked for them once more, `kit/paint.py` would show their painters the land as it is now, and so it
+does not count these.
 
 ## What was learnt
 
