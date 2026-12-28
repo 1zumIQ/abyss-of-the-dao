@@ -924,11 +924,11 @@ The shaders are commented text, which no minifier shortens. The Wiki's build tak
 
 **Zoom.** `render/look.ts` projects the ground once for both the painters and the shaders. Use `scale` for lengths in 亿里.
 For a fine stroke or halo sized in CSS pixels close up, use `detail`. Below the scale of level 6 in CSS pixels it shrinks
-with the painting. The grain of water and sand takes its size from `patternLevel`, so it shrinks too. All noise repeats, so what is
-broad must not shrink: gusts, glades, veils of sand and the light in the wall of heaven would lie side by side like tiles. They take
-their size from `level` and are as broad on screen at every zoom. On the way out the strokes on open water are left only in the heart
-of a gust, and from afar there are none. Check a change to any of this in whole windows of open sea and desert at every zoom: a small
-crop hides a grid.
+with the painting. The grain of streams, surf and sand takes its size from `patternLevel`, so it shrinks too.
+All noise repeats. Gusts, glades, veils of sand and the light in the wall of heaven take their size from `level`
+to keep the repeats far apart on screen. The waves and glints on open water follow the same scale as the wind
+that bends the waves. At a whole level a single surface suffices. Between levels the two blend so the waves
+stay visible throughout a zoom. Check whole windows of open sea and desert at every zoom: a small crop hides a grid.
 Use `ratio` for things that keep their size on screen, such as names and foreground weather. A distant place's light
 combines a halo on the ground with a small point that stays visible until the mark takes over.
 

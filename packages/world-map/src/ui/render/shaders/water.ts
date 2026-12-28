@@ -241,24 +241,15 @@ fn surfaceAt(p_: vec2f, apart: f32) -> Surface {
   let calm_ = vec2f((b.y - .5) * 1.1, (over - b.x) * 4.6); let windy = vec2f((a.y - .5) * .45 + (b.y - .5) * .9, (up - a.x) * 5.2 + (over - b.x) * 2.6);
   return Surface(mix(calm_, windy, gust), gust, smoothstep(.44, .76, breeze.a * .7 + swell.b * .3), swell);
 }
-/**
- * The surface at a spot. Its strokes shrink with the ground, and from afar one would see how they repeat. So there they are left only in the
- * heart of a gust, and farther out none is, while gusts and glades stay as broad as the view.
- */
-fn surface(p: vec2f) -> Surface {
-  let out_ = frame.patternLevel - frame.level; let close = smoothstep(1.9, .7, out_);
-  var far = Surface(vec2f(0.), 0., 0., vec4f(.5)); var stroked = 1.;
-  if (close < 1.) {
-    let breeze = noiseAt(frame.level, ground, vec2f(.62, 1.35), 1250., vec2f(-.014, .009) * frame.time);
-    far.gust = smoothstep(.49, .70, breeze.r); far.glade = smoothstep(.44, .76, breeze.a);
-    stroked = max(close, smoothstep(.70, .90, breeze.r)) * smoothstep(2.9, 1.9, out_);
-  }
-  if (stroked <= 0.) { return far; }
+/** Keep the waves as broad on screen as the wind that bends them. Shrinking either with the ground would reveal the repeating noise. */
+fn surface(p: vec2f, part: f32, grow: f32) -> Surface {
+  let apart = 1. / (grow * frame.ratio);
+  let a = surfaceAt(p, apart);
+  if (part == 0.) { return a; }
+  let b = surfaceAt(p * 2., apart * 2.);
   // The two levels are flatter together than one alone, which is made up for.
-  let part = fract(frame.patternLevel); let whole = 1. / length(vec2f(part, 1. - part));
-  let apart = exp2(-part) / frame.detail;
-  let a = surfaceAt(p, apart); let b = surfaceAt(p * 2., apart * 2.);
-  return Surface(mix(a.lean, b.lean, part) * whole * stroked, mix(far.gust, mix(a.gust, b.gust, part), close), mix(far.glade, mix(a.glade, b.glade, part), close), .5 + (mix(a.swell, b.swell, part) - .5) * whole * close);
+  let whole = 1. / length(vec2f(part, 1. - part));
+  return Surface(mix(a.lean, b.lean, part) * whole, mix(a.gust, b.gust, part), mix(a.glade, b.glade, part), .5 + (mix(a.swell, b.swell, part) - .5) * whole);
 }
 
 /**
@@ -304,9 +295,9 @@ fn openWater(c_: vec3f, m: vec4f) -> vec3f {
   let wet = lies.much * smoothstep(-.5, 8., room) * (1. - veiled()) * (1. - smoothstep(5400., 5750., distance(ground, MIDDLE))) * smoothstep(5200., 4950., ground.y) * frame.alive * max(still, lies.wide);
   if (wet <= .01) { return c; }
   stir(SUDDENLY);
-  let part = fract(frame.patternLevel); let grow = exp2(part);
-  let p = ground * patternScale(1.);
-  var s = surface(p);
+  let part = fract(frame.level); let grow = exp2(part);
+  let p = ground * repeatsAt(frame.level, 1.);
+  let s = surface(p, part, grow);
   let lean = s.lean;
   let swell = s.swell;
   // Strokes of the wind fade where a current crosses them.
@@ -316,13 +307,13 @@ fn openWater(c_: vec3f, m: vec4f) -> vec3f {
   var q = ground * CLOSEST;
   var ring = vec3f(0.);
   if (high > 5.3 && still > .5) { ring = smoothstep(5.3, 6.3, high) * smoothstep(.5, .9, still) * (rings(q, vec2f(460., 260.), 11.) + .8 * rocking()); }
-  let shift = (vec2f(lean.x * 10., lean.y * 1.5) * mix(.55, 1.25, gust) + (swell.rg - .5) * vec2f(8., 7.) + ring.xy * vec2f(7., 4.)) * min(1., room / 24.) * frame.detail;
+  let shift = (vec2f(lean.x * 10., lean.y * 1.5) * mix(.55, 1.25, gust) + (swell.rg - .5) * vec2f(8., 7.) + ring.xy * vec2f(7., 4.)) * min(1., room / 24.) * frame.ratio;
   // What stands or sails in the water is not to be bent with it.
   let free = mix(1., flowing(shift).w, known) * open(shift);
   c = mix(c, paint(shift), wet * still * free);
 
   let light = dot(c, LUMA);
-  let glow = gleam(c); let tone = textureSampleLevel(scene, clamped, here, 5. + log2(frame.detail)).rgb;
+  let glow = gleam(c); let tone = textureSampleLevel(scene, clamped, here, 5. + log2(frame.ratio)).rgb;
   let bright = dot(tone, LUMA); let cold = smoothstep(.02, .14, tone.b - tone.r);
   // Dark, wide water shows little by itself: there the sky lies on it, in glades that wander.
   let open = smoothstep(6., 60., room) * (1. - smoothstep(.12, .30, bright));
@@ -333,7 +324,7 @@ fn openWater(c_: vec3f, m: vec4f) -> vec3f {
   c += wet * open * vec3f(.30, .52, .80) * (smoothstep(.10, .95, lean.y * mix(.5, 1., gust)) * (.06 + .24 * glade) + .025 + .070 * glade * (.5 + swell.r));
 
   // Sparks gather in the light of lamps and the moon, in the glades and where a gust passes, on the crests alone.
-  let path = (smoothstep(.16, .70, bright) + gust * .35 + open * glade * .7) * smoothstep(.05, .55, lean.y) * min(1., frame.detail * frame.detail);
+  let path = (smoothstep(.16, .70, bright) + gust * .35 + open * glade * .7) * smoothstep(.05, .55, lean.y);
   if (path > .01) { c += wet * mix(glow, vec3f(.9, .97, 1.), cold * .6) * path * 1.1 * ((1. - part) * spark(p, vec2f(17., 9.), 1.5, grow) + part * spark(p * 2., vec2f(17., 9.), 1.5, grow * .5)); }
 
   // Clear water over a bottom that can be seen, because it is pale or because stones are painted on it.
