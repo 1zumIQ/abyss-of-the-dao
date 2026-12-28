@@ -22,7 +22,7 @@ export const LINK = {
   within: 11,
   body: [east - AROUND, north - AROUND, east + AROUND, north + AROUND] as Extent,
   /** How many pixels an 亿里 has in the wall as it is drawn anew. */
-  scale: 4,
+  scale: 3,
   /** CSS pixels across from which it can be told from the strands around it. */
   meantFrom: 26,
   ...outlineOf([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([along, across]): Point => {

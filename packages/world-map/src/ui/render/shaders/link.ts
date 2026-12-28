@@ -45,10 +45,11 @@ fn noise(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.
   let cover = clamp(.5 - away * frame.scale, 0., 1.) * smoothstep(0., .06, inside);
   if (cover > 0.) {
     let q = b / max(half_, .01);
-    let up = noise(vec2f(q * .085 + .4, a * .0052 - t * .066)); let quick = noise(vec2f(q * .17 + .2, a * .0094 - t * .17));
-    // While it is a mere line it is all light. Once it has parted there is room to see the strands apart.
-    let room = smoothstep(2., 9., half_ * css); let thread = smoothstep(.40, .64, up.r * .58 + quick.g * .42); let edge = mix(1., smoothstep(1.02, .5, abs(q)), room * .7);
-    let core = mix(mix(vec3f(.74, .88, .98), vec3f(.13, .33, .66), room), vec3f(.95, .985, 1.), clamp(thread * edge, 0., 1.));
+    // While it is a mere line it is all light. Once it has parted there is room to see the strands apart, and the depth between them.
+    let room = smoothstep(2., 9., half_ * css); let sway = (noise(vec2f(a * .007 - t * .05, .6)).b - .5) * 2.4;
+    let up = noise(vec2f((b + sway) * .041 + .4, a * .0031 - t * .05)); let quick = noise(vec2f((b + sway) * .105 + .2, a * .0052 - t * .12));
+    let thread = max(smoothstep(.50, .66, up.r), .8 * smoothstep(.55, .72, quick.g)); let edge = smoothstep(1.02, .7, abs(q));
+    let deep = mix(vec3f(.05, .13, .30), vec3f(.20, .42, .74), smoothstep(.3, .75, up.b)); let core = mix(mix(vec3f(.80, .92, .99), deep, room), vec3f(.95, .985, 1.), clamp(thread * mix(1., edge, room), 0., 1.));
     c = c * (1. - cover) + vec4f(core, 1.) * cover;
   }
 

@@ -233,6 +233,11 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
     },
     /** Flies to `bounds` in the time their distance asks for, or in so many milliseconds; 0 is at once. */
     flyTo(bounds: Extent, milliseconds?: number) { flyOn(() => fitting(bounds), milliseconds); },
+    /** Goes at once to the view with which the map opens, as that comes to rest once the page has laid out all that is on the stage. */
+    open() {
+      flyOn(() => fitting(WORLD), 0);
+      view = settle(view);
+    },
     /**
      * Lends the camera to a wonder, whose paint allows so many pixels of the canvas to an 亿里 (`closestAt`). Gives where it sets out, where it comes back to, which is what the reader has the map framed for or was on the way to, and how close it may come.
      * The first two are views on the stage as it is by then. A stage that changes in the meantime goes by the second.

@@ -12,7 +12,7 @@ import { createEncounters, entriesOf } from '../render/encounters';
 import { groundOf } from '../render/look';
 import type { Painting } from '../render/painting';
 import { FINGER_ROOM, landAt, paintedAt, targetAt } from './bounds';
-import { WORLD, type Camera } from './camera';
+import type { Camera } from './camera';
 
 /** So many seconds after what the camera shows has come to a stop, because something of it is still on its way, the map answers as always until it goes on. */
 const ANSWERS_AFTER = 0.5;
@@ -160,7 +160,7 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
           }
         }
         if (since === 0 && then > 0 && isTarget(id)) woken.add(id);
-        if (course.covers !== undefined && since < course.covers && then >= course.covers) camera.flyTo(WORLD, 0);
+        if (course.covers !== undefined && since < course.covers && then >= course.covers) camera.open();
         course.update?.(then, pointed === id);
         if (pace !== 'ends' && then < course.lasts(land)) (next ??= {})[id] = then;
         else {

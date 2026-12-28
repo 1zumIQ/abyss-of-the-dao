@@ -9,7 +9,6 @@ import type { Stay } from '../life/stay';
 import type { Graphics } from '../render/device';
 import type { Moment, View } from '../render/look';
 import type { Painting } from '../render/painting';
-import { createCamera, WORLD } from './camera';
 import type { Beginning, Orders, Reports, Spot } from './contract';
 import { runMap } from './map';
 
@@ -59,7 +58,10 @@ describe('the login behind the rift', () => {
     }, life.current);
     map.arrange(layoutOf(size));
     map.heed({ people: new Map([['shushan', 3]]), chosen: new Set(['shushan']) });
-    play(.4);
+    play(.2);
+    // The page lays the stage out once more when its letters are there.
+    map.arrange(layoutOf(size));
+    play(.2);
     return map;
   }
   const shown = ([east, north]: Point, { width, height } = FULL): Point => [width / 2 + (east - view!.east) * view!.scale, height / 2 - (north - view!.north) * view!.scale];
@@ -74,12 +76,8 @@ describe('the login behind the rift', () => {
   }
   const enter = (map: Orders, size = FULL) => { map.press(approach(map, size), false, 1); };
   /** The view with which a map of that size opens. */
-  const opening = (size: Readonly<{ width: number; height: number }>) => {
-    const camera = createCamera(1, () => moment!.changed);
-    camera.resize(size, { left: 0, right: size.width > 720 ? 68 : 0, bottom: 0 });
-    camera.flyTo(WORLD, 0);
-    return camera.view;
-  };
+  const openings = new Map<object, View>();
+  const opening = (size: Readonly<{ width: number; height: number }>) => openings.get(size);
 
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
@@ -89,6 +87,14 @@ describe('the login behind the rift', () => {
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
     vi.stubGlobal('cancelAnimationFrame', () => {});
     vi.spyOn(Math, 'random').mockReturnValue(.3);
+    for (const size of [FULL, PORTRAIT]) {
+      open({ size });
+      openings.set(size, view!);
+      life.current.close();
+      life.current = createLifetime(liveRunner);
+      frames = [];
+    }
+    [stays, pressed, spots] = [[], [], new Map()];
   });
   afterEach(() => {
     life.current.close();

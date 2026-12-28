@@ -150,7 +150,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
     const [ox, oy] = [dx * flown, dy * flown];
     draw({
       pipeline: 'guide', mesh: strand, textures: {},
-      numbers: { from_: [west, south], over_: [west + ox * .5 + oy * .1, south + oy * .5 - Math.abs(ox) * .1], to_: [west + ox, south + oy], run: 1 - (1 - run) ** 2.4 },
+      numbers: { from_: [west, south], over_: [west + ox * .5, south + oy * .5 + Math.min(Math.abs(ox) * .14, 74 * look.ratio)], to_: [west + ox, south + oy], run: 1 - (1 - run) ** 2.4 },
     });
   }
 

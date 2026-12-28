@@ -26,7 +26,7 @@ import type { Encounter } from '../../src/ui/render/encounter';
 import { createEncounters } from '../../src/ui/render/encounters';
 import { groundOf, type Moment, type View } from '../../src/ui/render/look';
 import type { Painting } from '../../src/ui/render/painting';
-import { createCamera, WORLD } from '../../src/ui/stage/camera';
+import { createCamera } from '../../src/ui/stage/camera';
 import type { Hand, Setting } from './setting';
 
 /** What the scene clock shows on the first press. */
@@ -82,7 +82,7 @@ export function createSequence(setting: Setting, fly = false) {
     if (opened) return opened;
     const shown = createCamera(setting.ratio, () => initial);
     shown.resize(setting);
-    shown.flyTo(WORLD, 0);
+    shown.open();
     opened = shown.view;
     return opened;
   };
