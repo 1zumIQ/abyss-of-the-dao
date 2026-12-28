@@ -450,7 +450,7 @@ const ON_DEMAND = {
   cord: { ...LOGIN, numbers: { cord: 3, glow: 1, gap: 1 } },
   knot: { ...LOGIN, instances: 'knot', numbers: {} },
   /** How high the letters still stand on the thread, from 1 to 0. */
-  capital: { ...LOGIN, instances: 'capital', numbers: { stands: 1 } },
+  capital: { ...LOGIN, instances: 'capital', numbers: { stands: 1, within: 1 } },
   /** The middle and the size of a text, its cell on the sheet in shares of that, its ink, and how far from the thread it is uncovered. */
   legend: { ...LOGIN, textures: ['picture'], numbers: { area: 4, cell: 4, ink: 4, within: 1 } },
   /** Its middle, half its side and how much of it shows. */

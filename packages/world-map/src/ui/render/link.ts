@@ -59,10 +59,10 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
   }
 
   /** Writes with the drawn letters, their feet on a level with `foot` and their middle at `x`. */
-  function write(draw: Draw, text: string, [x, foot, high]: readonly number[], [loop, core]: readonly [readonly number[], readonly number[]], stands = 1) {
+  function write(draw: Draw, text: string, [x, foot, high]: readonly number[], [loop, core]: readonly [readonly number[], readonly number[]], { stands = 1, within = 9 } = {}) {
     const { letters, long } = setLine(text);
     const stream = Float32Array.from(letters.flatMap(({ capital, at }) => [x + (at - long / 2) * high, foot, high, CAPITALS.indexOf(capital), ...loop, ...core]));
-    draw({ pipeline: 'capital', mesh: capitals, stream, numbers: { stands }, textures });
+    draw({ pipeline: 'capital', mesh: capitals, stream, numbers: { stands, within }, textures });
   }
   /** Says something in the reader's language, in the middle of a spot: in drawn letters where these can write it, and with the page's own otherwise. */
   function say(draw: Draw, said: Said, [x, y]: readonly [number, number], ink: Ink, { opacity = 1, stands = 1, within = 9 } = {}) {
@@ -70,7 +70,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
     const { size, drawn } = SAYS[said];
     const line = login.legend.lines.get(said);
     if (line !== undefined) {
-      write(draw, line, [x, y - drawn * stands / 2, drawn], [[...ink, opacity], [...ink, opacity]], stands);
+      write(draw, line, [x, y - drawn * stands / 2, drawn], [[...ink, opacity], [...ink, opacity]], { stands, within });
       return;
     }
     const [cell, letters] = [login.legend.cells.get(said), lettersOf()];
@@ -97,7 +97,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
     const high = Math.min(.86, wide * 1.76) / setLine(TITLE).long;
     const stands = 1 - pulled;
     thread(draw, 0, .8 * THREAD, { trembles });
-    write(draw, TITLE, [0, THICK * high * (.3 + stands), high * (1.16 - .16 * stands)], [[...INK, 1], [...CINNABAR, 1]], stands);
+    write(draw, TITLE, [0, THICK * high * (.3 + stands), high * (1.16 - .16 * stands)], [[...INK, 1], [...CINNABAR, 1]], { stands });
     // What stands below the thread goes up into it.
     say(draw, 'motto', [0, -.054 * stands], INK, { stands });
   }
@@ -125,8 +125,9 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
     const within = high - .012;
     say(draw, 'bound', [0, .158], FAINT, { within });
     say(draw, 'destination', [-.012, .042], INK, { within });
-    say(draw, 'tongue', [-.088, -.1], FAINT, { within });
-    say(draw, 'language', [.072, -.1], INK, { within });
+    // The knots go down with the hem, and nothing is written behind them.
+    say(draw, 'tongue', [-.088, -.1], FAINT, { within: high - .08 });
+    say(draw, 'language', [.072, -.1], INK, { within: high - .08 });
     const struck = sealAt(since);
     if (struck > 0) draw({ pipeline: 'seal', mesh: quad, numbers: { seal: [.372, -.012, .05 * (1 + .9 * (1 - struck) ** 2), smooth(struck * 1.6)] }, textures });
     thread(draw, high, THREAD, { trembles: -trembles, glow });

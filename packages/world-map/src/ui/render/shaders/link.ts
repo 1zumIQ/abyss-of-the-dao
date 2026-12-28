@@ -385,9 +385,16 @@ fn strandAt(at: vec2f, form: vec4f, radius: f32, k: f32) -> Strand {
   let aside = (r - here) / sqrt(1. + steep * steep);
   return Strand(abs(aside), sin(bent), phi, aside);
 }
+/** Half as broad as the thread is where it has come so far. */
+fn bodyOf(along: f32, first: f32, whole: f32, thick: f32, radius: f32, loose: f32) -> f32 {
+  let left = min(whole - along, along - first) * radius / thick;
+  return thick * mix(1., sqrt(clamp(left * .22, 0., 1.)), loose);
+}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let radius = in.size.z; let thick = in.size.w; let pixel = 1. / short();
-  let round_ = 6.28319 * in.form.x; let first = round_ * in.state.y; let whole = round_ * in.state.x; let loose = step(in.state.x, .999) + step(.001, in.state.y);
+  let round_ = 6.28319 * in.form.x; let first = round_ * in.state.y; let whole = round_ * in.state.x;
+  // Until its ends meet both of them run out to a point, and so do their shadows.
+  let loose = min(1., 1. - smoothstep(.95, 1., in.state.x) + smoothstep(0., .03, in.state.y));
   var c = vec4f(0.); var shadow = 0.;
   var found: array<Strand, 3>;
   let strands = i32(in.form.x + .5);
@@ -397,7 +404,8 @@ fn strandAt(at: vec2f, form: vec4f, radius: f32, k: f32) -> Strand {
     let one = strandAt(in.at, in.form, radius, f32(i));
     if (one.along <= whole && one.along >= first) { found[i] = one; }
     let fallen = strandAt(in.at - vec2f(.3, -.7) * thick, in.form, radius, f32(i));
-    if (fallen.along <= whole && fallen.along >= first) { shadow = max(shadow, smoothstep(thick * 1.9, thick * .5, fallen.away)); }
+    let falls = max(bodyOf(fallen.along, first, whole, thick, radius, loose), pixel);
+    if (fallen.along <= whole && fallen.along >= first) { shadow = max(shadow, smoothstep(falls * 1.9, falls * .5, fallen.away)); }
   }
   c = vec4f(0., .008, .025, 1.) * shadow * .5;
   // Silk laid flat, in stripes from a deep hem to a pale middle. Where it passes over itself a gap keeps the two apart.
@@ -407,8 +415,7 @@ fn strandAt(at: vec2f, form: vec4f, radius: f32, k: f32) -> Strand {
     for (var i = 0; i < 3; i++) { if (found[i].high < low && found[i].high > -1.5) { low = found[i].high; pick = i; } }
     if (pick < 0) { break; }
     let one = found[pick]; found[pick].high = -9.;
-    // Until its ends meet both of them run out to a point.
-    let left = min(whole - one.along, one.along - first) * radius / thick; let body = thick * mix(1., sqrt(clamp(left * .22, 0., 1.)), min(loose, 1.));
+    let body = bodyOf(one.along, first, whole, thick, radius, loose);
     let cover = clamp((body - one.away) / pixel + .5, 0., 1.);
     let gap = clamp((body * 1.32 - one.away) / pixel + .5, 0., 1.);
     let under_ = smoothstep(body * 2.5, body * 1.2, one.away);
@@ -426,15 +433,20 @@ fn strandAt(at: vec2f, form: vec4f, radius: f32, k: f32) -> Strand {
   return c;
 }`;
 
+/** The hems of the pass uncover what is written on it as they part. */
+const UNCOVERED = 'fn uncovered(y: f32) -> f32 { return clamp((its.within - abs(y)) * short() + .5, 0., 1.); }';
+
 const { rows: STROKES, begins: BEGINS } = strokeTable();
 /** The letters of the login, each drawn from the strokes of \`art/thread-type.ts\`: a loop of ink round one thread. */
 export const CAPITALS = `
 ${SPACE}
-struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) which: vec2f, @location(2) @interpolate(flat) ink: vec4f, @location(3) @interpolate(flat) core: vec4f }
+${UNCOVERED}
+struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) which: vec2f, @location(2) @interpolate(flat) ink: vec4f, @location(3) @interpolate(flat) core: vec4f, @location(4) y: f32 }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) where_: vec4f, @location(2) ink: vec4f, @location(3) core: vec4f) -> Between {
   let at = mix(vec2f(-.14), vec2f(1.1, 1.14), corner);
   // The thread is drawn tight, and the letters go down into it.
-  return Between(clip((where_.xy + at * vec2f(1., its.stands) * where_.z + .5 * frame.pixels / short()) * short()), at, vec2f(where_.w, where_.z), ink, core);
+  let p = where_.xy + at * vec2f(1., its.stands) * where_.z;
+  return Between(clip((p + .5 * frame.pixels / short()) * short()), at, vec2f(where_.w, where_.z), ink, core, p.y);
 }`;
 export const CAPITAL = `
 const STROKES = array(${STROKES.map((row) => vector(...row)).join(', ')});
@@ -452,12 +464,13 @@ fn strokeAway(p: vec2f, i: i32) -> f32 {
   let fine = in.which.y * short() * mix(1., its.stands, .5);
   let loop_ = clamp((${float(THICK)} - away) * fine + .5, 0., 1.) * clamp((away - .044) * fine + .5, 0., 1.);
   let core = clamp((.024 - away) * fine + .5, 0., 1.);
-  return vec4f(in.ink.rgb, 1.) * loop_ * in.ink.a + vec4f(in.core.rgb, 1.) * core * in.core.a;
+  return (vec4f(in.ink.rgb, 1.) * loop_ * in.ink.a + vec4f(in.core.rgb, 1.) * core * in.core.a) * uncovered(in.y);
 }`;
 
-/** What the page has written for the login, in one ink. The hems of the pass uncover it as they part. */
+/** What the page has written for the login, in one ink. */
 export const LEGENDS = `
 ${SPACE}
+${UNCOVERED}
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) y: f32 }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let p = its.area.xy + (corner - .5) * its.area.zw;
@@ -467,8 +480,7 @@ export const LEGEND = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let size = vec2f(textureDimensions(picture)); let step_ = its.cell.zw * size / (its.area.zw * short());
   let cover = textureSampleLevel(picture, clamped, in.at, max(log2(max(step_.x, step_.y)), 0.)).r;
-  let shown = clamp((its.within - abs(in.y)) * short() + .5, 0., 1.);
-  return vec4f(its.ink.rgb, 1.) * cover * its.ink.a * shown;
+  return vec4f(its.ink.rgb, 1.) * cover * its.ink.a * uncovered(in.y);
 }`;
 
 /** The seal on the pass: a stone cut with 入, "enter", in two strokes of the thread, and pressed into the silk with a little too much paste on one side. */
