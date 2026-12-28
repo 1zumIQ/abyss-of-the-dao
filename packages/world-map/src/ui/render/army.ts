@@ -11,7 +11,7 @@ import { chance, mix } from '../math';
 import { finestIn, fitted } from './contents';
 import { createEased, EASE } from './eased';
 import { finely } from './films';
-import { areaOf, latest, type Look } from './look';
+import { areaOf, latest, scaleOver, type Look } from './look';
 import { QUAD } from './meshes';
 import type { Palette, WonderFrame, WonderPainter } from './painter';
 import { paintOpacity } from './pictures';
@@ -69,8 +69,6 @@ export function createArmy({ mesh, quad, rectangle, surroundings: { grainMap, sc
   /** Where light has gathered under the pointer, and when that was last moved. */
   let [held, movedAt]: [Point, number] = [FIRST_BANNER, 0];
 
-  /** How many pixels an 亿里 has once the camera shows a piece of the ground. */
-  const scaleOver = (look: Look, [west, south, east, north]: typeof NEAREST) => Math.min(look.width / (east - west), look.height / (north - south));
   /** The tiles that show before the banner. They have to be there before the snow clears. */
   const behindSnow = onceForAll((changed) => latest((look: Look) => tilesOver(finestIn({ level: levelOf(scaleOver(look, NEAREST)) }), NEAREST, changed)));
   const glimpse = latest((look: Look) => (overlap(look.ground, GLIMPSED) ? [fitted(ARMY_PICTURES.glimpse, look.scale, 2)] : []));

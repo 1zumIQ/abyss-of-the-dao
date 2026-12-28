@@ -114,7 +114,7 @@ fn apprentice(p: vec2f, t: f32, level: f32) -> vec4f {
 
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = in.at; let t = its.since; let age = t - BURST;
-  let level = min(3., log2(PAINTING.x * frame.grain.x / its.area.z));
+  let level = min(3., log2(f32(textureDimensions(picture).x) / SHEET.x * PAINTING.x * frame.grain.x / its.area.z));
   var c = vec4f(0.);
   if (age > 0. && t < SEATED + .22) { c = rafters(p, age, level); }
   if (p.y > 404.) {

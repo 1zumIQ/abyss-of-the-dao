@@ -56,8 +56,8 @@ export type Reports = Readonly<{
   onOpen(open: boolean): void;
   /** What was pressed: a location, by its mark or name or only where it is painted, or ground that stands for nothing. */
   onPress(id: string | null, bySign: boolean): void;
-  /** A wonder was woken whose land will never be again as it was. */
-  onChanged(id: WonderId): void;
+  /** A reader has woken a wonder for the first time. */
+  onWoken(id: WonderId): void;
 }>;
 
 /** The calls of an interface as messages, for the two sides may live on different threads. */
@@ -71,5 +71,5 @@ export const sending = <Of extends object>(send: (call: Call<Of>) => void): Of =
   get: (_, name) => (...values: readonly unknown[]) => { send([name, ...values] as unknown as Call<Of>); },
 });
 
-/** What the map begins with. `changed` are the wonders whose land the reader has seen change. */
-export type Beginning = Readonly<{ canvas: HTMLCanvasElement | OffscreenCanvas; ratio: number; still: boolean; changed: readonly WonderId[] }>;
+/** What the map begins with. `woken` are the wonders that the reader has woken before. */
+export type Beginning = Readonly<{ canvas: HTMLCanvasElement | OffscreenCanvas; ratio: number; still: boolean; woken: readonly WonderId[] }>;

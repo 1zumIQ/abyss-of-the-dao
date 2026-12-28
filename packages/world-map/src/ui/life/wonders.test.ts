@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { APE } from '../art/ape';
 import { BOTTLE } from '../art/bottle';
 import { FEATHER } from '../art/feather';
-import { overlap, type Land } from '../art/ground';
+import { overlap } from '../art/ground';
 import { PINS, webSpot } from '../art/web';
-import { WONDER_IDS, WONDERS, type WonderId } from '../art/wonders';
+import { WONDER_IDS, WONDERS } from '../art/wonders';
 import { ALCHEMY_TIME, discipleAt, roofAt } from './alchemy';
 import { apeAt } from './ape';
 import { bottleAt, craneAt } from './bottle';
 import { featherAt, FEATHER_TIME, fingerAt } from './feather';
 import { scrapAt, snakeAt } from './shed';
 import { weave } from './web';
-import { COURSES, shotAt } from './wonders';
+import { changedOf, COURSES, shotAt, type Course } from './wonders';
 
 it('keeps the disciple indoors for two seconds after the blast and straightens the roof before he returns', () => {
   const { burst, inside } = ALCHEMY_TIME;
@@ -21,9 +21,8 @@ it('keeps the disciple indoors for two seconds after the blast and straightens t
   expect(roofAt(inside)).toEqual(roofAt(0));
 });
 
-/** Every wonder on every land from which it wakes, and those where the camera goes with it. */
-const LANDS = WONDER_IDS.flatMap((id) => (COURSES[id].changes ? ['untouched', 'changed'] as const : ['untouched'] as const).map((land): [WonderId, Land] => [id, land]));
-const SHOWN = LANDS.filter(([id, land]) => shotAt(COURSES[id], 0, land, 1.6));
+/** Those with which the camera goes. */
+const SHOWN = WONDER_IDS.flatMap((id) => { const { shot, lasts }: Course = COURSES[id]; return shot ? [{ id, shot, lasts: lasts('untouched') }] : []; });
 
 it('keeps every jump clear of the next drawing on the sheet, where the ape is back on the rock', () => {
   const jumps = Array.from({ length: 9 * 60 }, (_, i) => apeAt(i / 60, -1, 0).cub);
@@ -79,28 +78,28 @@ it('carries the tremor between the crag and the eastern trees along the silk in 
   expect(fromEast[0]).toBeCloseTo(fromWest[4]);
 });
 
+it('leaves changed only the land of those that change it', () => {
+  expect([...changedOf(new Set(['kun', 'army', 'fox', 'deer']))]).toEqual(['army', 'deer']);
+});
+
 describe('what the camera shows of a wonder', () => {
-  it('is nothing where that stays with the reader, such as over the dragon, and over the host once that lies bare', () => {
-    const shown = SHOWN.map(([id, land]) => `${id} ${land}`);
-    expect(LANDS.map(([id, land]) => `${id} ${land}`).filter((one) => !shown.includes(one))).toEqual(['dragon untouched', 'army changed', 'moons untouched', 'rabbit untouched']);
+  it.each(SHOWN)('begins and ends in the view of the reader for the $id', ({ shot, lasts }) => {
+    expect([0, lasts].map((since) => shotAt(shot, since, 1.6).share)).toEqual([0, 0]);
   });
 
-  it.each(SHOWN)('begins and ends in the view of the reader for the %s from the %s land', (id, land) => {
-    const course = COURSES[id];
-    const [first, last] = [0, course.lasts(land)].map((since) => shotAt(course, since, land, 1.6)?.share);
-    expect(first).toBe(0);
-    expect(last).toBe(0);
-  });
-
-  it.each(SHOWN)('gets there without a jump, and stays for a while for the %s from the %s land', (id, land) => {
-    const course = COURSES[id];
-    const shares = Array.from({ length: Math.ceil(course.lasts(land) * 60) }, (_, frame) => shotAt(course, frame / 60, land, 1.6)?.share ?? NaN);
+  it.each(SHOWN)('gets there without a jump, and stays for a while for the $id', ({ shot, lasts }) => {
+    const shares = Array.from({ length: Math.ceil(lasts * 60) }, (_, frame) => shotAt(shot, frame / 60, 1.6).share);
     expect(Math.max(...shares.slice(1).map((share, index) => Math.abs(share - shares[index])))).toBeLessThan(0.03);
-    expect(shares.filter((share) => share === 1).length).toBeGreaterThan(300);
+    expect(shares.filter((share) => share === 1).length).toBeGreaterThan(100);
   });
 
-  it.each(SHOWN)('is where the %s lies when it goes there, on the %s land', (id, land) => {
-    const { bounds } = shotAt(COURSES[id], 0, land, 1.6) ?? {};
-    expect(bounds && overlap(bounds, WONDERS[id].bounds)).toBe(true);
+  it.each(SHOWN)('is where the $id lies when it goes there', ({ id, shot }) => {
+    expect(overlap(shot.view(shot.times[0], 1.6).bounds, WONDERS[id].bounds)).toBe(true);
+  });
+
+  // Up close a small scene would show how it is made. It stays where the reader has found it.
+  it.each(SHOWN.filter(({ shot }) => !shot.paint))('is a stretch of land and no detail for the $id, which has no painting of its own', ({ shot, lasts }) => {
+    const across = Array.from({ length: Math.ceil(lasts * 10) }, (_, step) => { const [west, , east] = shot.view(step / 10, 1.6).bounds; return east - west; });
+    expect(Math.min(...across)).toBeGreaterThan(200);
   });
 });

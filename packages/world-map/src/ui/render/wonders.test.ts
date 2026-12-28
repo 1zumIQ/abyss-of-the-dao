@@ -122,17 +122,6 @@ describe('the wonders', () => {
       expect(seen(.5)).not.toContain(MONK_PICTURES.monk.key);
       expect(seen(12)).toEqual(keysOf(MONK_PICTURES.monk, MONK_PICTURES.gate));
     });
-
-    it('keep the fine paving without the action sheet when a drag leaves the camera close to the cub', () => {
-      const wonders = begin();
-      const here = over('fox', { scale: 40, now: 1000 });
-      const resting = wonders.asleep(here.look, untouched);
-      expect(keysOf(...resting)).toEqual(keysOf(FOX_PICTURES.cub, FOX_PICTURES.terrace));
-      for (const { key } of resting) held.add(key);
-      const drawn: string[] = [];
-      wonders.paint((({ pipeline }) => { drawn.push(pipeline); }) as Draw, here);
-      expect(drawn).toEqual(['inset', 'fox']);
-    });
   });
 
   it('answer a reader who points at the city with the shadows over it', () => {
@@ -144,16 +133,16 @@ describe('the wonders', () => {
   it.each([
     ['veins', [], [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['kun', [], [KUN_PICTURES.body]], ['deer', [], Object.values(DEER_PICTURES)],
     ['web', [], [WEB_PICTURES.leg]], ['dragon', [DRAGON_PICTURES.eye], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
-    ['alchemy', [], [ALCHEMY_PICTURES.close, ALCHEMY_PICTURES.action]],
+    ['alchemy', [], [ALCHEMY_PICTURES.house, ALCHEMY_PICTURES.action]],
     ['bargain', [], [BARGAIN_PICTURES.stall, BARGAIN_PICTURES.chase]],
-    ['sunset', [], [SUNSET_PICTURES.close, SUNSET_PICTURES.light]],
-    ['fox', [], [FOX_PICTURES.action, FOX_PICTURES.terrace]],
+    ['sunset', [], [SUNSET_PICTURES.ice, SUNSET_PICTURES.light]],
+    ['fox', [], [FOX_PICTURES.action]],
     ['shed', [], Object.values(SHED_PICTURES)],
     ['falls', [], [FALLS_ROCK]],
     ['feather', [], Object.values(FEATHER_PICTURES)],
     ['hundred', [], [HUNDRED_PICTURE]],
     ['ape', [], Object.values(APE_PICTURES)],
-    ['bottle', [], [BOTTLE_PICTURES.glass, BOTTLE_PICTURES.close, BOTTLE_PICTURES.answer]],
+    ['bottle', [], [BOTTLE_PICTURES.glass, BOTTLE_PICTURES.house, BOTTLE_PICTURES.answer]],
     ['desk', [], Object.values(DESK_PICTURES)],
   ] as const)('load what the %s wakes with only for a reader who stays over it', (id, first, all) => {
     const wonders = begin();
@@ -162,6 +151,22 @@ describe('the wonders', () => {
     expect(new Set(asked(900))).toEqual(new Set(keysOf(...all)));
     // Whoever comes back later has only just come.
     expect([asked(2000, false), asked(2100)]).toEqual([[], keysOf(...first)]);
+  });
+
+  // What they were painted with is several times as fine as the map ever shows them.
+  it.each([
+    ['fox', FOX_PICTURES.action], ['ape', APE_PICTURES.hand], ['bargain', BARGAIN_PICTURES.chase], ['alchemy', ALCHEMY_PICTURES.action],
+    ['bottle', BOTTLE_PICTURES.answer], ['tenth', TENTH_PICTURES.room],
+  ] as const)('take no more pixels for the %s than the reader sees', (id, { key, width }) => {
+    const wonders = begin();
+    expect(wonders.needs(over(id, { since: 0 })).find((picture) => picture.key === key)?.width).toBeLessThanOrEqual(width / 2);
+  });
+
+  it('keep the monk at the size in which he was woken while the camera draws back from him', () => {
+    const wonders = begin();
+    const [woken, wide] = [wonders.needs(over('monk', { since: 0, scale: 8 })), wonders.needs(over('monk', { since: 6, scale: 0.4 }))];
+    expect(woken).not.toEqual([]);
+    expect(wide).toEqual(woken);
   });
 
   it.each(['kun', 'deer', 'dragon', 'army'] as const)('have the driver make what draws the %s only for somebody who stays over it', (id) => {
@@ -206,7 +211,7 @@ describe('the wonders', () => {
 
     it('keeps the ice and sun visible on the first frame of a tap without a hover', () => {
       const wonders = begin();
-      const frame = over('sunset', { since: .01, now: 10 });
+      const frame = over('sunset', { since: .01, now: 1000 });
       for (const picture of wonders.needs(frame)) held.add(picture.key);
       const draw = vi.fn<Draw>();
       wonders.ground(draw, frame);
@@ -261,9 +266,9 @@ describe('the wonders', () => {
     // In the veins that is the beginning, or the capital would wait in the dark.
     it.each([
       ['veins', 0, [VEIN_PICTURES.light, VEIN_PICTURES.stone]], ['city', CITY_TIME.first, [CITY_PICTURES.time, CITY_PICTURES.city]],
-      ['alchemy', 0, [ALCHEMY_PICTURES.close, ALCHEMY_PICTURES.action]],
+      ['alchemy', 0, [ALCHEMY_PICTURES.house, ALCHEMY_PICTURES.action]],
       ['ape', 0, [APE_PICTURES.hand, APE_PICTURES.cub]],
-      ['fox', 0, [FOX_PICTURES.action, FOX_PICTURES.terrace]],
+      ['fox', 0, [FOX_PICTURES.action]],
       ['web', WEB_TIME.part, [WEB_PICTURES.leg]],
       ['dragon', WAKING.runs[0], [DRAGON_PICTURES.eye, DRAGON_PICTURES.embers, DRAGON_PICTURES.flames]],
     ] as const)('let the %s go on up to the moment that takes its sheets, and wait there', async (id, takes, [first, ...others]) => {

@@ -1,10 +1,10 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { changedBy, landOf, type Changed } from '../art/lands';
-import { WONDER_IDS, type WonderId } from '../art/wonders';
+import { changedBy, landOf } from '../art/lands';
+import { WONDER_IDS, WONDERS, type WonderId } from '../art/wonders';
 import { foxIn, nextFoxStop } from '../life/fox';
 import { FIRST_MOON, MOON_TIME, ninth } from '../life/moons';
 import { returnsAt, tease, waiting, type Teasing } from '../life/rabbit';
-import { COURSES, joltOf, shotAt, type WonderSpots, type WonderTimes } from '../life/wonders';
+import { changedOf, COURSES, joltOf, shotAt, type WonderSpots, type WonderTimes } from '../life/wonders';
 import type { Pace } from '../render/films';
 import { groundOf } from '../render/look';
 import type { Camera } from './camera';
@@ -13,18 +13,20 @@ import type { Camera } from './camera';
 const ANSWERS_AFTER = 0.5;
 
 /**
- * The wonders that a reader has woken: how much time has gone by for each of them, and how the camera goes with one. `left` are those whose land has changed already,
- * and `onChanged` hears of each once its land will never be again as it was.
+ * The wonders that a reader has woken: how much time has gone by for each of them, and how the camera goes with one. It does so **only the first time**, but for the few that cannot be seen without it (`always`);
+ * from then on the map stays in the hands of the reader.
+ * `before` are those that they had woken when the map was opened, and `onWoken` hears of each other one as it begins.
  */
-export function createWaking(camera: Camera, left: Changed, onChanged: (id: WonderId) => void) {
-  let changed = left;
+export function createWaking(camera: Camera, before: Iterable<WonderId>, onWoken: (id: WonderId) => void) {
+  const woken = new Set(before);
+  let changed = changedOf(woken);
   let lake = FIRST_MOON;
   let foxStop = 0;
   let rabbit: Teasing | undefined;
   let awake: WonderTimes = {};
   let pressed: WonderSpots = {};
-  /** The one that the camera goes with, from where it set out, where it comes back to, and for how many seconds it has stood still. */
-  let watched: (Readonly<{ id: WonderId }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
+  /** The one that the camera goes with and how, from where it set out, where it comes back to, and for how many seconds it has stood still. */
+  let watched: (Readonly<{ id: WonderId; shot: Parameters<typeof shotAt>[0] }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
   /** What has not begun does not begin any more. */
   const drop = () => { if (Object.values(awake).includes(0)) awake = Object.fromEntries(Object.entries(awake).filter(([, since]) => since > 0)); };
 
@@ -38,11 +40,8 @@ export function createWaking(camera: Camera, left: Changed, onChanged: (id: Wond
     get changed() { return changed; },
     /** Whether the camera goes with one of them. */
     get watching() { return watched !== undefined; },
-    /** Leave the reader alone during a shot, but let them point again between the cub's attempts or while a picture is late. */
-    get answers() {
-      return watched === undefined || awake[watched.id] === 0 || watched.stood >= ANSWERS_AFTER
-        || (watched.id === 'fox' && awake.fox === foxStop);
-    },
+    /** Leave the reader alone during a shot, but let them point again while a picture is late. */
+    get answers() { return watched === undefined || awake[watched.id] === 0 || watched.stood >= ANSWERS_AFTER; },
     /** Whether what the reader watches has made it too dark for names and marks. */
     get unnamed() { return watched !== undefined && (COURSES[watched.id].dusk?.(awake[watched.id] ?? 0, landOf(changed, watched.id)) ?? 0) > 0.5; },
     /** By how many CSS pixels the ground at a spot is shaken just now, to the east and to the north. */
@@ -52,20 +51,19 @@ export function createWaking(camera: Camera, left: Changed, onChanged: (id: Wond
     }, [0, 0]),
     /** Wakes one at a spot. One that is awake goes on. Tells whether the camera goes with it. */
     press(id: WonderId, at: Point, moon = 0): boolean {
-      if (id === 'fox') {
-        // A quick second tap lets the next attempt follow the first without cutting it short.
-        foxStop = nextFoxStop(awake.fox === undefined ? 0 : foxStop);
-        if (awake.fox !== undefined) return watched?.id === id;
-      }
+      // A quick second tap lets the next attempt follow the first without cutting it short.
+      if (id === 'fox') foxStop = nextFoxStop(awake.fox === undefined ? 0 : foxStop);
       if (id === 'rabbit') rabbit = tease(rabbit, awake.rabbit);
       if (awake[id] !== undefined) return false;
       if (id === 'moons') lake = { count: lake.count, struck: moon };
-      if (shotAt(COURSES[id], 0, landOf(changed, id), camera.aspect)) {
+      const { shot } = COURSES[id];
+      const goes = shot !== undefined && (shot.always || !woken.has(id));
+      if (goes) {
         drop();
-        watched = { id, ...camera.lend(), stood: 0 };
+        watched = { id, shot, ...camera.lend(WONDERS[id].bounds, changedOf(new Set([...woken, id])), shot.paint), stood: 0 };
       }
       [awake, pressed] = [{ ...awake, [id]: 0 }, { ...pressed, [id]: at }];
-      return watched?.id === id;
+      return goes;
     },
     /** The reader moves the camera. */
     letGo() {
@@ -78,9 +76,8 @@ export function createWaking(camera: Camera, left: Changed, onChanged: (id: Wond
       for (const id of WONDER_IDS) {
         const since = awake[id];
         if (since === undefined) continue;
-        if (id === 'fox' && watched?.id !== id && !foxIn(groundOf(camera.view, camera.size), camera.view.scale)) continue;
+        if (id === 'fox' && !foxIn(groundOf(camera.view, camera.size), camera.view.scale)) continue;
         const { lasts, changes } = COURSES[id];
-        const land = landOf(changed, id);
         const pace = paceOf(id);
         const elapsed = pace === 'goes' ? since + seconds : since;
         const then = id === 'fox' ? Math.min(elapsed, foxStop) : elapsed;
@@ -91,8 +88,11 @@ export function createWaking(camera: Camera, left: Changed, onChanged: (id: Wond
             watched = undefined;
           }
         }
-        if (changes && land === 'untouched' && since === 0 && then > 0) onChanged(id);
-        let until = id === 'moons' && !ninth(lake) ? MOON_TIME.calm : lasts(land);
+        if (then > 0 && !woken.has(id)) {
+          woken.add(id);
+          onWoken(id);
+        }
+        let until = id === 'moons' && !ninth(lake) ? MOON_TIME.calm : lasts(landOf(changed, id));
         if (id === 'rabbit' && rabbit) {
           if (pointed === id) rabbit = waiting(rabbit, then);
           until = returnsAt(rabbit);
@@ -106,15 +106,14 @@ export function createWaking(camera: Camera, left: Changed, onChanged: (id: Wond
     /** Takes the camera to what it shows of a wonder. Gives the location whose name and mark step aside for that once it has begun. */
     frame(): string | undefined {
       if (!watched) return undefined;
-      const { id, start, home } = watched;
-      const land = landOf(changed, id);
-      const lasts = COURSES[id].lasts(land);
+      const { id, shot, start, home, most } = watched;
+      const [, , turns, back] = shot.times;
       // One that sleeps again has come to its end, where the camera is back.
-      const since = awake[id] ?? lasts;
-      const shot = shotAt(COURSES[id], since, land, camera.aspect);
-      if (shot) camera.frame(since < lasts / 2 ? start() : home(), shot.bounds, shot.share);
-      if (awake[id] === undefined) watched = undefined;
-      return watched && since > 0 ? shot?.behind : undefined;
+      const since = Math.min(awake[id] ?? back, back);
+      const { bounds, share, behind } = shotAt(shot, since, camera.aspect);
+      camera.frame(since < turns ? start() : home(), bounds, share, most);
+      if (since === back) watched = undefined;
+      return watched && since > 0 ? behind : undefined;
     },
   };
 }

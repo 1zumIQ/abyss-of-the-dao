@@ -51,7 +51,7 @@ describe('a map as a whole', () => {
     }
   };
   async function begin(onPress: Reports['onPress'] = () => {}, still = false) {
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, changed: [] }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged() {}, onOpen() {}, onPress }, life.current);
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, woken: [] }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onWoken() {}, onOpen() {}, onPress }, life.current);
     map.arrange({ size: STAGE, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['kunlun', 1]]), chosen: new Set() });
     await pass(1);
@@ -127,7 +127,7 @@ describe('a map as a whole', () => {
     expect(counts.at(-1)).toBe(2);
   });
 
-  it('follows the chase from the stall without waking the tenth storey, then gives the view back', async () => {
+  it('plays the chase from the stall without waking the tenth storey or taking the view', async () => {
     const map = await begin();
     map.visit('wanbaolou');
     await pass(3);
@@ -139,7 +139,7 @@ describe('a map as a whole', () => {
     await pass(4);
     expect(painted('bargain')).toBe(true);
     expect(awake().tenth).toBeUndefined();
-    expect(last?.view).not.toEqual(home);
+    expect(last?.view).toEqual(home);
     await pass(7);
     expect(last?.view).toEqual(home);
     expect(awake().bargain).toBeUndefined();
@@ -168,7 +168,7 @@ describe('a map as a whole', () => {
     expect(painted('tenth')).toBe(false);
   });
 
-  it('lights the room on a fingertip tap beside the needle without a hover, then returns the view', async () => {
+  it('lights the room on a fingertip tap beside the needle without a hover, and leaves the view alone', async () => {
     const map = await begin();
     map.visit('xingchenta');
     await pass(4);
@@ -181,7 +181,7 @@ describe('a map as a whole', () => {
     map.press([x + 14, y], true);
     await pass(1.6);
     expect(painted('hundred')).toBe(true);
-    expect(last?.view.scale).toBeGreaterThan(before!.scale);
+    expect(last?.view).toEqual(before);
     await pass(10.4);
     expect(painted('hundred')).toBe(false);
     expect(last?.view).toEqual(before);

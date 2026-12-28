@@ -1,6 +1,6 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
-import { FOX, foxSpot } from '../art/fox';
-import { overlap, under } from '../art/ground';
+import { FOX } from '../art/fox';
+import { overlap } from '../art/ground';
 import { arch, clamp, mix, smooth } from '../math';
 
 /** The cub can wait for another tap while the terrace is still in sight. */
@@ -85,19 +85,4 @@ export function petalsAt(t: number) {
   return [x, y, t - at, size];
 }
 
-export const FOX_COURSE = {
-  taps: true,
-  lasts: () => END,
-  shot: {
-    enters: 1.04, leaves: 1.48,
-    view(t: number, aspect: number) {
-      const rise = smooth((t - STAND + .86) / 1.13);
-      const follow = smooth((t - RUN + .32) / 1.12) * smooth((END - t) / 1.56);
-      const east = x - 15 + follow * 102;
-      const down = y - 72 - 34 * rise + 87 * follow;
-      const width = mix(245, 428, smooth((aspect - .58) / .94)) + 24 * rise;
-      const height = 260 + 30 * rise;
-      return { bounds: under([foxSpot(east - width, down - height), foxSpot(east + width, down + height)]), behind: FOX.place };
-    },
-  },
-} as const;
+export const FOX_COURSE = { taps: true, lasts: () => END } as const;

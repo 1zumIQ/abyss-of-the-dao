@@ -45,11 +45,4 @@ export function curtainAt(since: number) {
   return mix(drawn, falls, between(SHUT, STILL));
 }
 
-export const TENTH_COURSE = {
-  lasts: () => END,
-  shot: {
-    enters: 1.03, leaves: 1.43,
-    // Leave room for the raised spire and the old eaves in the same view.
-    view: () => ({ bounds: [-12.6, 39.5, 9.6, 74.5] as const, behind: TENTH.place }),
-  },
-} as const;
+export const TENTH_COURSE = { lasts: () => END } as const;

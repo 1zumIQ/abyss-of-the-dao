@@ -89,12 +89,4 @@ export function createHundredStars() {
   };
 }
 
-const [x, y] = HUNDRED.tip;
-export const HUNDRED_COURSE = {
-  lasts: () => HUNDRED_TIME.end,
-  shot: {
-    enters: 1.32, leaves: 1.65,
-    // Keep the top storeys of the old tower and a hand's breadth of sky above the new one.
-    view: () => ({ bounds: [x - 11, y - 22, x + 11, y + 18] as const, behind: HUNDRED.place }),
-  },
-} as const;
+export const HUNDRED_COURSE = { lasts: () => HUNDRED_TIME.end } as const;

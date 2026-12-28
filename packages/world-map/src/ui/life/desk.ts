@@ -24,7 +24,7 @@ export const deskScale = (width: number, height: number) => Math.min(width / acr
 export const DESK_COURSE = {
   lasts: () => END,
   shot: {
-    enters: START, leaves: 4.12,
+    times: [0, START, END - 4.12, END], always: true, paint: DESK.scale,
     // Follow the fingers to the far roller and let them lead the eye back to the inkstone.
     view(since: number, aspect: number) {
       const wide = breadth(aspect);

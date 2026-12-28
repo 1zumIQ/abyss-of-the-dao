@@ -15,7 +15,6 @@ import { paintOpacity } from './pictures';
 import { lengthOf } from './pipelines';
 
 const { action, bank: stillLife } = SHED_PICTURES;
-const CLOSE = { pictures: [action, stillLife], waits: true } as const;
 const { bank: grass, action: snake, bounds, meantFrom, lip, hinge, paving } = SHED;
 const stride = lengthOf('fold');
 type Cell = Piece['sheet'];
@@ -113,7 +112,7 @@ export function createShed({ mesh, quad, show, surroundings }: Palette, still: b
     },
     needs({ look, awake: { shed: since } }, stays) {
       if ((since === undefined && !stays) || !overlap(look.ground, SHED.water)) return undefined;
-      return CLOSE;
+      return { pictures: [action, fitted(stillLife, look.scale, 2)], waits: true };
     },
     paint(draw, { look, now, pointed, awake: { shed: since = -1 } }) {
       const shore = onShore(look);

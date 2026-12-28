@@ -132,6 +132,9 @@ export function rectangleOf({ on, scale }: Projection, west: number, north: numb
   return [x, y, across * scale, -down * scale];
 }
 
+/** How many pixels of the canvas an 亿里 has once the camera fits a piece of the ground. */
+export const scaleOver = ({ width, height }: Look, [west, south, east, north]: Extent) => Math.min(width / (east - west), height / (north - south));
+
 export const areaOf = (look: Projection, [west, south, east, north]: Extent) => rectangleOf(look, west, north, east - west, north - south);
 export const windowOf = (look: Look, [east, north, half]: Window) => rectangleOf(look, east - half, north + half, half * 2);
 

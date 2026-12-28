@@ -1,8 +1,8 @@
 # The frozen sunset
 
 At the head of the inlet north of the footprints, the upper lip of the glacier overhangs a wall of clear ice.
-The [painting](../../src/ui/art/sunset.ts) places it on the map. The [course](../../src/ui/life/sunset.ts) takes
-the camera in for the last sliver of sun. The [shader](../../src/ui/render/shaders/sunset.ts) draws the light at
+The [painting](../../src/ui/art/sunset.ts) places it on the map. The [course](../../src/ui/life/sunset.ts) times
+the light. The [shader](../../src/ui/render/shaders/sunset.ts) draws the light at
 every moment, including what reaches the water. The tiles stay intact.
 
 ## Rebuilding
@@ -20,13 +20,12 @@ pnpm exec tsx packages/world-map/testing/stage/stage.ts look sunset 1.6 3.3 6.5 
 The two lossless [originals](../originals/sunset) show cold ice, with no sun. In `ice.webp` the outer ridges and
 the two spurs at the waterline register with the tiles. `glass.webp` resolves the face alone. The four edges of
 that study fall away inside the first. [The packer](sheets.py) takes the colour of the surrounding snow from
-the tiles and keeps the deep blue inside the cliff. It makes three files in `src/ui/art/wonders` or in a folder
+the tiles and keeps the deep blue inside the cliff. It makes two files in `src/ui/art/wonders` or in a folder
 passed to `make.sh`.
 
 | File | Contents |
 | --- | --- |
-| `sunset-ice.avif` | The small inset seen on the approach. |
-| `sunset-close.avif` | The same inset at the full scale of the study. Both have soft edges and go under the weather. |
+| `sunset-ice.avif` | The inset, a little finer than the tiles. It has soft edges and goes under the weather. |
 | `sunset-light.avif` | Red transmits the disc. Green picks out the silver edges that refract its light. Blue above halfway marks snow, below halfway open water. |
 
 [The traces](traced.toml) are in pixels of the first study. Follow the long oblique shelf through the glass, then

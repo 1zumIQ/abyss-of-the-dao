@@ -72,7 +72,6 @@ const ground = await original('shore').joinChannel(bank, { raw: { width: wide, h
 const joined = await sharp(ground).resize(full).composite([{
   input: inset, left: Math.round(scale * (detail[0] - shore[0])), top: Math.round(scale * (shore[3] - detail[3])),
 }]).png().toBuffer();
-await sharp(joined).png().toFile(made('close'));
 await sharp(joined).resize(resting).png().toFile(made('house'));
 await sharp(layers, { raw: { width: 2 * cell, height: cell, channels: 4 } }).png().toFile(made('answer'));
 

@@ -28,9 +28,10 @@ export type Sized = Picture & Readonly<{ width: number; units: number }>;
 const across = (name: string, keeping: Keeping, width: number, units: number): Sized => ({ ...pictureOf(name, keeping), width, units });
 const wideOf = ([west, , east]: readonly number[]) => east - west;
 
-const { grid: [acrossCub], size: [cubWidth], pixels: [cubPixels] } = APE.cub;
+const { cub: { grid: [acrossCub], size: [cubWidth], pixels: [cubPixels] }, hand: { grid: [acrossHand], size: [handWidth], pixels: [handPixels] } } = APE;
 export const APE_PICTURES = {
-  cub: across('ape', 'exact', acrossCub * cubPixels, acrossCub * cubWidth / APE.scale), hand: pictureOf('ape-hand', 'exact'),
+  cub: across('ape', 'exact', acrossCub * cubPixels, acrossCub * cubWidth / APE.scale),
+  hand: across('ape-hand', 'exact', acrossHand * handPixels, acrossHand * handWidth / APE.scale),
 } as const;
 
 export const FALLS_ROCK = pictureOf('falls', 'exact', 'webp');
@@ -44,31 +45,33 @@ export const DESK_PICTURES = {
   hand: across('desk-hand', 'exact', fingers * DESK.hand.density, fingers / DESK.scale),
 } as const;
 export const BOTTLE_PICTURES = {
-  house: across('bottle-house', 'exact', BOTTLE.resting, wideOf(BOTTLE.shore)), close: pictureOf('bottle-close', 'exact'),
+  house: across('bottle-house', 'exact', BOTTLE.resting, wideOf(BOTTLE.shore)),
   glass: across('bottle-glass', 'exact', BOTTLE.glass.width / 2, BOTTLE.glass.width / BOTTLE.glass.scale),
-  answer: pictureOf('bottle-answer', 'exact'),
+  answer: across('bottle-answer', 'exact', 2 * BOTTLE.cell, 2 * wideOf(BOTTLE.lamp.area)),
 } as const;
 
+const folds = TENTH.sheet.columns * TENTH.sheet.cell;
 export const TENTH_PICTURES = {
-  room: across('tenth', 'exact', TENTH.tile.side * TENTH.tile.scale, wideOf(TENTH.body)), curtain: pictureOf('tenth-curtain', 'exact'),
+  room: across('tenth', 'exact', TENTH.tile.side * TENTH.tile.scale, wideOf(TENTH.body)),
+  curtain: across('tenth-curtain', 'exact', folds * TENTH.tile.scale, folds * wideOf(TENTH.body) / TENTH.tile.side),
 } as const;
 
 /** The floating room over the time, intensity and lamplight of its strokes. */
 export const HUNDRED_PICTURE = pictureOf('hundred', 'exact');
 const stall = BARGAIN.stall.grid[0] * BARGAIN.cell[0];
 export const BARGAIN_PICTURES = {
-  stall: across('bargain-stall', 'exact', stall, stall / STREET_SCALE), chase: pictureOf('bargain', 'exact'),
+  stall: across('bargain-stall', 'exact', stall, stall / STREET_SCALE), chase: across('bargain', 'exact', 1.5 * stall, stall / STREET_SCALE),
 } as const;
 
 export const ALCHEMY_PICTURES = {
   house: across('alchemy-house', 'exact', ALCHEMY.resting, wideOf(ALCHEMY.body)),
-  close: pictureOf('alchemy-close', 'exact'), action: pictureOf('alchemy', 'exact'),
+  action: across('alchemy', 'exact', 2 * ALCHEMY.sheet.width, 2 * ALCHEMY.sheet.width * wideOf(ALCHEMY.body) / ALCHEMY.wide),
 } as const;
 
 /** The four seated poses come first. */
 export const FOX_PICTURES = {
   cub: across('fox-cub', 'exact', 2 * FOX.sheet.cell, 2 * FOX.sheet.cell / FOX.scale),
-  terrace: pictureOf('fox-terrace', 'exact'), action: pictureOf('fox', 'exact'),
+  action: across('fox', 'exact', FOX.sheet.columns * FOX.sheet.cell, FOX.sheet.columns * FOX.sheet.cell / FOX.scale),
 } as const;
 
 /** The scales and translucent fins of the carp on a single sheet. */
@@ -132,9 +135,9 @@ export const VEIN_PICTURES = {
 
 export const WEB_PICTURES = { leg: pictureOf('web-leg', 'exact') } as const;
 
-/** The same ice at two scales, and the paths of the last sunlight through it. */
+/** The ice, and the paths of the last sunlight through it. */
 export const SUNSET_PICTURES = {
-  ice: across('sunset-ice', 'exact', SUNSET.resting, wideOf(SUNSET.body)), close: pictureOf('sunset-close', 'exact'),
+  ice: across('sunset-ice', 'exact', SUNSET.resting, wideOf(SUNSET.body)),
   light: pictureOf('sunset-light', 'apart'),
 } as const;
 

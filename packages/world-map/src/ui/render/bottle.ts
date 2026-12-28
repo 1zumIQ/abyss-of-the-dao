@@ -14,8 +14,7 @@ import type { Palette, WonderPainter } from './painter';
 import { paintOpacity } from './pictures';
 
 const { shore, water, lamp, flowers, meantFrom, bounds } = BOTTLE;
-const { glass, house, close, answer } = BOTTLE_PICTURES;
-const CLOSE = { pictures: [glass, close, answer], waits: true } as const;
+const { glass, house, answer } = BOTTLE_PICTURES;
 
 /** Folded paper seen a little from above. The breast, the beak and both pleats of each wing share their creases. */
 function paper({ size, pitch, yaw, bank, open, beat, fold, sit }: Crane) {
@@ -103,14 +102,13 @@ export function createBottle({ mesh, quad, show, surroundings: { grainMap } }: P
       const here = seen(look);
       return [...(here.shore ? [fitted(house, look.scale)] : []), ...(here.sea ? [fitted(glass, look.scale, 3)] : [])];
     },
-    needs: ({ awake }, stays) => stays || awake.bottle !== undefined ? CLOSE : undefined,
+    needs: ({ awake, look }, stays) => stays || awake.bottle !== undefined ? { pictures: [fitted(glass, look.scale, 3), fitted(house, look.scale), fitted(answer, look.scale, 3)], waits: true } : undefined,
     paint(draw, { look, now, clock, pointed, awake: { bottle: since = -1 } }) {
       const here = seen(look);
       if (!here.sea && !here.shore) return;
-      const cottage = here.shore && ((since > 0 ? show(close, now) : undefined) ?? show(house, now));
+      const cottage = here.shore && show(house, now);
       if (cottage) {
-        const opacity = here.shore * (since > 0 ? 1 : paintOpacity(now - cottage.since));
-        draw({ pipeline: 'inset', mesh: quad, textures: { picture: cottage.texture }, numbers: { area: areaOf(look, shore), opacity } });
+        draw({ pipeline: 'inset', mesh: quad, textures: { picture: cottage.texture }, numbers: { area: areaOf(look, shore), opacity: here.shore * paintOpacity(now - cottage.since) } });
       }
       const vial = here.sea && show(glass, now);
       if (!vial && since < 0) return;

@@ -2,7 +2,7 @@ import { outlineOf, studied, under } from './ground';
 
 /** The flagstones beyond the eastern ridge of 杏临谷, traced on a close view of the map at 28 pixels per 亿里. */
 const [wide, high] = [1536, 1024];
-export const alchemySpot = studied([138, -1032], [wide / 2, high / 2], 28);
+const alchemySpot = studied([138, -1032], [wide / 2, high / 2], 28);
 
 export const ALCHEMY = {
   place: 'xinglingu',

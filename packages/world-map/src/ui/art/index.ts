@@ -1,9 +1,9 @@
-import type { Extent } from '@daoyuan/world-map/atlas';
+import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { CUTOUTS } from './cutouts';
 import type { Window } from './ground';
 import { onceForAll, type Changed } from './lands';
 import { CHANGED_MOTION, MAP_PIXELS, MOTION, OUTLINE_PIXELS } from './motion';
-import { ORIGIN, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WHOLE_LEVEL } from './scroll';
+import { FINEST_LEVEL, ORIGIN, scaleOf, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WHOLE_LEVEL } from './scroll';
 import { WANDERER_SIZE } from './sites';
 import type { WonderId } from './wonders';
 
@@ -68,6 +68,17 @@ export function tileAt(changed: Changed, level: number, east: number, north: num
   const units = TILE_UNITS / 2 ** level;
   return tilesOn(changed).get(squareAt(level, Math.floor((east - ORIGIN.west) / units), Math.floor((ORIGIN.north - north) / units)));
 }
+
+/** The finest level painted at a spot, where these wonders have changed their land. */
+function levelAt(changed: Changed, [east, north]: Point): number {
+  let level = FINEST_LEVEL;
+  while (level > WHOLE_LEVEL && !tileAt(changed, level, east, north)) level -= 1;
+  return level;
+}
+/** How much farther than its painted pixels a spot may be enlarged. */
+const OVERZOOM = 1.7;
+/** The most pixels of the canvas to an 亿里 with which a spot is seen, whether a reader comes close or a wonder takes the camera. A wonder may bring a painting of its `own` that has so many. */
+export const closestAt = (changed: Changed, spot: Point, own = 0): number => Math.max(scaleOf(levelAt(changed, spot)), own) * OVERZOOM;
 
 /** The squares of a level whose tiles, with what they show beyond their edges, touch a piece of ground, row by row from the north-west. */
 function squaresOver(level: number, [west, south, east, north]: Extent): number[] {

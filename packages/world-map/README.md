@@ -22,7 +22,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| What a reader has done to the map (`localStorage`, `daoyuan_world_map`) | browser Envelope v1 | Holds the ids of the wonders whose land has changed, and keeps those it does not know. Missing, invalid, future or refused storage means an untouched map. `stage/keeping.ts` |
+| What a reader has done to the map (`localStorage`, `daoyuan_world_map`) | browser Envelope v1 | Holds the ids of the wonders that a reader has woken, and keeps those it does not know. Whose land lies changed follows from them. Missing, invalid, future or refused storage means a map on which nothing was ever woken. `stage/keeping.ts` |
 | Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. Neither side saves these calls. |
 
 ## Where positions come from
@@ -278,16 +278,25 @@ choice of places and the gallery filters alone.
 front of it unless that place itself wakes the wonder, as 洛阳 does up close. The default threshold is 110 CSS pixels across.
 A small figure can set its own threshold with `meantFrom`. A figure that first appears under a fingertip gets
 extra room for touch along its outline. Once awake the scene runs to its end, even if the reader turns the phone.
-Where a shot follows the action, the camera returns to the reader's view afterwards. It only goes where there is something
-new to see, and so it stays with the reader over the host once that lies bare. Dragging, zooming or visiting another place
-takes the camera back at once. A still map shows the painting alone.
+A still map shows the painting alone.
+
+**The camera belongs to the reader.** Three rules say when a wonder may borrow it, each in one place:
+
+1. **Only what needs a shot has one**: what spreads over a land, as the veins, the city, the desert of the monk, the Kun, the deer, the army and the web do, and what tells its story in a painting of its
+   own that nobody can make out from the map, as the feather and the desk do. Any other small scene has none. It lives by its place and its mood, and up close one would see how it is made. Whoever wants
+   to see more of it comes closer by themselves. A `Course` in `life/<wonder>.ts` has a `shot` or it has not.
+2. **A shot comes no closer than the paint allows.** `closestAt` in `art/index.ts` says how far that may be enlarged, for a reader and a shot alike. A scene with a painting of its own says how fine that is (`paint`).
+3. **It goes only the first time**, unless nothing could be seen without it (`always`: the feather and the desk). From then on the camera, the pointer and all names stay with the reader. `stage/waking.ts` knows
+   who has been woken, and the browser remembers it.
+
+After a shot the camera returns to the reader's view. Dragging, zooming or visiting another place takes it back at once, and that counts as the first time as well.
 
 **How one is built.** Each has a module of its own name in every part of the map:
 
 | Module | Says |
 | --- | --- |
 | `art/<wonder>.ts` | where it lies: the line around it, the ground of its pictures, and whatever was traced on them |
-| `life/<wonder>.ts` | what happens when, in seconds since the press, and its `Course`: how long it lasts, how the camera goes with it, and how it shakes and darkens the ground around it |
+| `life/<wonder>.ts` | what happens when, in seconds since the press, and its `Course`: how long it lasts, whether and how the camera goes with it, and how it shakes and darkens the ground around it |
 | `render/<wonder>.ts` | its painter: which pictures and films it takes at a moment, and what it draws under, into and over the land |
 | `render/shaders/<wonder>.ts` | any shaders of its own. The monk and the rabbit share `poses` in `tiles.ts` |
 | [`tooling/<wonder>`](tooling/README.md) | the programs that make its art |
@@ -300,12 +309,13 @@ its row in the three lists, and move the name of its land if that stands on it (
 **Two of them change their land for good**, the deer and the army, and any other may. Each such land has two states (`Land` in `art/ground.ts`): `untouched`, and `changed` once the wonder has woken for the
 first time. All that shows land goes by the set of those that have changed theirs (`Changed` in `art/lands.ts`): the tiles, the maps of what moves, how close one can come, and where a wonder answers. What one of them has
 changed lies in `art/changed/<wonder>`, only the squares that differ. From afar one square shows the lands of several, and `art/changed/<wonder>-<wonder>` has it as it looks once all of these have. While such a wonder is up it says itself
-how its land lies under what it shows (`lies` of a painter). The browser remembers which of them a reader has woken (`stage/keeping.ts`), so after a reload the land lies as it was left. A course only has to say `changes`.
+how its land lies under what it shows (`lies` of a painter). The browser remembers what a reader has woken (`stage/keeping.ts`), so after a reload the land lies as it was left. A course only has to say `changes`.
 
 **What is loaded when.** At rest a map loads only what of a wonder belongs to the picture that it shows (`asleep` of a painter), and no larger than that. What answers the pointer comes
-with the pointer. What is large comes only for a reader who stays over it for 0.7 seconds or presses it, as fine as the camera will show it, and so do the pipelines that draw it. Its time then goes by
+with the pointer. What is large comes only for a reader who stays over it for 0.7 seconds or presses it, as fine as it will show, and so do the pipelines that draw it. Its time then goes by
 only as long as that is there (`Pace` in `render/films.ts`): it waits for what is on its way or has fallen behind, and the ground that it shakes stands still with it. The map goes on, and after half a
 second it answers the reader as always. Where something cannot be had without which it cannot begin, it goes back to sleep and the camera flies back.
+Sheets are painted finer than the map shows them, so they are loaded only as large as the view needs (`fitted` in `render/contents.ts`), and once more when the reader comes closer.
 
 **Films.** What is too much paint for a browser to draw was drawn before: the sea of the Kun, all of the deer, and the ice that falls off the army. `FILMS` in `art/films.ts` lists these films, and `render/films.ts` plays every one
 of them: the first of them loads first, the browser decodes a few pictures ahead beside everything else (`VideoDecoder`), and begins while the rest of the file is still on its way. The map has
@@ -338,7 +348,7 @@ viewer looks down along overlapping plates of stone. The original tiles stay in 
 ### The buried city
 
 Southwest of 须弥山 the road runs out among broken pillars. A press brings the stones back into their courses, then the palace, markets and towers return, and the streets fill for two and a half seconds in the evening
-light. A gust sweeps the city away. One window under the eaves of the half-buried eastern tower stays lit a little longer, and the camera comes closer to that.
+light. A gust sweeps the city away. One window under the eaves of the half-buried eastern tower stays lit a little longer, a small light far off in the dunes.
 
 The two paintings follow a plan drawn over the same crop of the dunes. Soft masks join them to the original ground at every scale, leaving the tiles alone. [The programs in `tooling/city`](tooling/city/README.md) make three sheets of them, which share the coordinates of `CITY_SHEET`.
 
@@ -353,11 +363,11 @@ their colour from it. Once they settle neither of the two sheets needs to stay.
 ### The monk at 大雷音寺
 
 Follow the long stair down from the gate of 须弥山 to the bend beside the golden trees. A pointer over the monk or a tap on the paving stirs the leaves.
-Three presses in succession wake him. He looks up, sweeps once towards the north-west, then bends to his work again. The camera draws back far enough to see the sand
+Three presses in succession wake him. He looks up and sweeps once towards the north-west before the eyes of the reader, wherever these are. The first time the camera then draws back far enough to see the sand
 going the way of the broom and comes back in time to see him lower his head.
 
 - [The drawings](tooling/monk/README.md) share one sheet, `monk.avif`. The closer view of the steps, `monk-gate.avif`, fades into the ground under the same light and mist.
-  Both stay in the picture cache through the wide shot. No film is needed.
+  Both stay as they showed when he was woken, through the wide shot. No film is needed.
 - `sweptAt` turns the ground sand and the foreground grains together. The wind lifts longer plumes from the dune lips traced in `CRESTS`.
   `stage/map.ts` counts presses where the map tests the painted ground, so a second click elsewhere still zooms. The first two leave the camera alone.
 
@@ -469,7 +479,7 @@ Then the camera draws back, slowly, past the second banner and the third, until 
 **In all of this nothing of the host moves**, not a fold of a banner. What falls is the outer ice, and what holds them never breaks. So the land has a gap there from then on, with ruins of ice at its foot, and the wind drives snow
 over that as it did before.
 
-**Later the cold in the ice answers, and the camera stays with the reader**, for by then they have seen all there is. Under the pointer the snow parts and a cold light gathers in the ice, and the blades near it catch that as iron does before a
+**Later the cold in the ice answers.** Under the pointer the snow parts and a cold light gathers in the ice, and the blades near it catch that as iron does before a
 lamp. A press lets go of it: it runs out from there between the ranks, blade after blade flashes and is dark again, and the faces on the banners wake for a moment. Where it comes to the edge of the snowfield loose snow trickles down the
 wall. After five seconds the wind has closed over all of it. It is light and snow that move, and still not one of the host.
 
@@ -497,7 +507,7 @@ and splinters fall by their weight. The snow is made of towers and rolls that ea
 
 Follow the ridge east of the chained tower of 湮丹宗. The lone house between it and the pine already stands in the tiles.
 Zoom in and press the smoking roof or the herb terrace. A [small inset](tooling/alchemy/README.md) resolves the house
-up close. Only a lingering pointer or a press asks for the closer painting, the rafters, the tiles and the disciple.
+nearby. Only a lingering pointer or a press asks for the rafters, the tiles and the disciple.
 The clock of the wonder drives the blast, the two seconds of silence and the jump that sets the roof straight.
 The house stays as it was, ready for another batch.
 
@@ -521,7 +531,7 @@ The drops hang from the same curves as the silk, slide downhill and fall from th
 
 A press stays at its spot on the ground as the camera moves. From the nearest knot, `weave` in `life/web.ts` measures the way along the silk to every other knot.
 The two ends of each strand tell the shader which way the tremor reaches any part of it first. A second, weaker tremor starts where the claw touches the rock again.
-Only the leg has a [sheet](tooling/web/README.md). It loads on a lingering hover or a press and the camera can follow the first tremor while it arrives.
+Only the leg has a [sheet](tooling/web/README.md). It loads on a lingering hover or a press while the first tremor is on its way.
 
 ### The forgotten tenth storey of 万宝楼
 
@@ -546,11 +556,11 @@ at any time between chases. The window at the top of the tower still waits for l
 ### The frozen sunset (北冥冰川 · 冰封的日落)
 
 North of the [footprints](src/ui/life/footprints.ts) the coast folds around a dark inlet. Zoom in and tap the amber sun in the blue wall at its head.
-The camera comes close enough to see the ice needles cut into the disc. The last arc sinks behind them, the snow loses its colour and the camera returns.
+The ice needles cut into the disc, the last arc sinks behind them and the snow loses its colour.
 Only then does a faint sun form in the ice again. A still map keeps that first view.
 
 The [two studies](tooling/sunset/README.md) of the bay and its ice sit below the moving mist, water and snow. A lingering pointer or a press
-loads the finer painting and the light map. The fractures stay fixed while they bend the light of the moving sun. Only the slopes facing it
+loads the light map. The fractures stay fixed while they bend the light of the moving sun. Only the slopes facing it
 catch the gold, and the reflection ends at the two spurs that enclose the bay.
 
 ### The fox cub in 青丘国
@@ -558,10 +568,9 @@ catch the gold, and the reflection ends at the two spurs that enclose the bay.
 At 九尾天狐族, follow the water south to the stream that runs out between two banks of peach blossom. Zoom in on the
 round paving beneath the pine. The cub sits between the trunk and the stone lamp. Tap it once for each try.
 
-The camera comes close just once. The cub waits with its two tails, then in its shoes, for as long as the reader likes.
+The cub waits with its two tails, then in its shoes, for as long as the reader likes.
 The third time it discovers its ears, takes a tail in both hands and dives into the flowers. A single tail comes out
-as the view draws back. A drag or zoom takes the camera back at any time. The cub keeps waiting through a small
-pan. Once the terrace leaves the view or fades into the distance, the next visit starts with a single tail.
+again. The cub keeps waiting through a small pan. Once the terrace leaves the view or fades into the distance, the next visit starts with a single tail.
 
 The [drawings and the edge of the blossom](tooling/fox/README.md) share a sheet. Each wish stirs the same petals that
 fall over the lake. Only the little seated fox loads on approach.
@@ -602,7 +611,7 @@ Follow the water south-east from the round pool of stars to the last drop before
 two thin cascades flank a broad one. Zoom in and tap the cold glint halfway down the broad curtain.
 
 As the last threads run out, the [wet rock](tooling/falls/README.md) shows through. Water piles up along the cut until the middle gives.
-The ledge splits the returning sheet and the spray rises behind the pines. The view returns to where the reader tapped.
+The ledge splits the returning sheet and the spray rises behind the pines.
 On a still map the original water remains unbroken.
 
 ### The hundredth storey (星辰塔 · 第一百层)
@@ -612,7 +621,7 @@ Tap the silver needle below them. A shadow climbs above it, then the stars trace
 A sliver of night separates the pendant under the balcony from the old needle. Watch the eaves after the lantern goes out.
 
 The [drawing and its light map](tooling/hundred/README.md) load only on a lingering hover or a press. Snow passes in front.
-The camera returns to the reader's view, and the tower keeps its usual mark and selection. A still map keeps the original painting.
+The tower keeps its usual mark and selection. A still map keeps the original painting.
 
 ### The drift bottle off 蓬莱仙岛
 
@@ -621,8 +630,7 @@ Tap the red-tied bottle where the white line of a wave breaks against it. The co
 A paper crane rides the wind up the face of the rock, brushes past the blossoms and settles on the sill.
 After the last fold a lamp burns behind the wooden lattice.
 
-The camera opens up over the water, travelling closer to the crane on a narrow screen. A drag or a zoom
-gives the camera back. The [paintings](tooling/bottle/README.md) leave the surf to the map. With reduced
+The [paintings](tooling/bottle/README.md) leave the surf to the map. With reduced
 motion the bottle stays corked and the window dark.
 
 ### A feather in the weak water (玄冥仙域 · 弱水沉羽)
@@ -631,8 +639,8 @@ Zoom in below the palace. To the right of the bridge with two arches, steps lead
 Follow it to the first bend, just above the pine that leans out from the right bank. The white feather turns
 under the pointer. Tap it once. The shaft slips under first, leaving a few beads of air behind.
 
-The [close painting](tooling/feather/README.md) keeps both banks in front of the long descent. After the hand
-closes, the camera returns to the reader's view. Dragging or zooming takes it back at once. On a still map
+The [close painting](tooling/feather/README.md) keeps both banks in front of the long descent. The camera
+goes down with the feather every time, for the ruins and the hand cannot be seen from the map. On a still map
 the feather rests on the water.
 
 ### A star for the young ape (万妖山脉 · 神猿摘星)
@@ -643,8 +651,7 @@ The little ape stands on tiptoe and jumps three times. Tap the ape.
 
 The index finger appears first behind the ridge. It closes against the thumb, lifts the star a little
 and lowers it into the two waiting palms. The cheek and the ore catch its light. The hand slips back
-into the cloud while the little ape draws the star to its chest. The camera returns to the reader
-unless they move it first. The place and its selection stay as they were.
+into the cloud while the little ape draws the star to its chest. The place and its selection stay as they were.
 
 Only the [small sheet](tooling/ape/README.md) loads on approach. With reduced motion the ape
 looks up at the star and the great hand stays behind the mountain.

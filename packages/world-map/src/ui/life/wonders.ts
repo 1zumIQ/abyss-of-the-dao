@@ -1,5 +1,6 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import type { Land } from '../art/ground';
+import { changedBy, type Changed } from '../art/lands';
 import type { WonderId } from '../art/wonders';
 import { smooth } from '../math';
 import { ALCHEMY_COURSE } from './alchemy';
@@ -26,13 +27,18 @@ import { VEINS_COURSE } from './veins';
 import { WEB_COURSE } from './web';
 
 /**
- * How the camera goes with a wonder: to the ground that `view` gives for so many seconds after the press, in the first of them (`enters`), and back to where the reader was in the last ones (`leaves`).
- * Where that gives nothing for a land the camera stays with the reader.
+ * How the camera goes with a wonder: to the ground that `view` gives for so many seconds after the press. It is for what spreads over a land, which a reader would otherwise see only a part of, and for what
+ * tells its story in a painting of its own that nobody can make out from the map. **Any other small scene has none.** It lives by its place and its mood, and up close one would see how it is made.
+ * However a shot is framed, the camera comes no closer than the paint allows (`closestAt` in `art/index.ts`).
  */
 type Shot = Readonly<{
-  view(since: number, aspect: number, land: Land): Readonly<{ bounds: Extent; /** A location whose name and mark would lie over it. */ behind?: string }> | undefined;
-  enters: number;
-  leaves: number;
+  view(since: number, aspect: number): Readonly<{ bounds: Extent; /** A location whose name and mark would lie over it. */ behind?: string }>;
+  /** The seconds after the press at which it sets out, is there, turns back, and is where the reader was. */
+  times: readonly [out: number, there: number, turns: number, home: number];
+  /** Whether the camera goes each time, because nothing could be seen without it, and not only the first time. */
+  always?: boolean;
+  /** How many pixels an 亿里 has in the painting of its own that fills the view. Without one the camera comes as close as a reader. */
+  paint?: number;
 }>;
 /** What becomes of a wonder that a reader has woken, by the seconds since then and by how its land lay. */
 export type Course = Readonly<{
@@ -61,11 +67,12 @@ export type WonderTimes = Readonly<Partial<Record<WonderId, number>>>;
 export type WonderSpots = Readonly<Partial<Record<WonderId, Point>>>;
 
 /** What the camera shows of a wonder at a moment, how far it has gone there, and what steps aside for it. It begins and ends in the reader's own view. */
-export function shotAt({ lasts, shot }: Course, since: number, land: Land, aspect: number) {
-  const shown = shot?.view(since, aspect, land);
-  if (!shot || !shown) return undefined;
-  return { ...shown, share: smooth(since / shot.enters) * smooth((lasts(land) - since) / shot.leaves) };
+export function shotAt({ view, times: [out, there, turns, home] }: Shot, since: number, aspect: number) {
+  return { ...view(since, aspect), share: smooth((since - out) / (there - out)) * smooth((home - since) / (home - turns)) };
 }
+
+/** The land as it lies for a reader who has woken these. */
+export const changedOf = (woken: ReadonlySet<WonderId>): Changed => changedBy([...woken].filter((id) => COURSES[id].changes));
 
 const AT_REST: Point = [0, 0];
 /** By how many CSS pixels a wonder that is awake shakes the ground at a spot, to the east and to the north: too fast for anybody to see an order in it. It goes by the time of the wonder, and stands still with that. */

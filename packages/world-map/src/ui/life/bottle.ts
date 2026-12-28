@@ -1,4 +1,4 @@
-import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import type { Point } from '@daoyuan/world-map/atlas';
 import { BOTTLE } from '../art/bottle';
 import { clamp, mix, sample, smooth } from '../math';
 
@@ -13,26 +13,7 @@ const FOLDED = 10.15;
 const LEAVES = 1.9;
 const END = 14.74;
 
-/** Ease back far enough to see the next headland before the bird reaches it. A phone travels with it instead. */
-export const BOTTLE_COURSE = {
-  lasts: () => END,
-  shot: {
-    enters: 1.23, leaves: LEAVES,
-    view(since: number, aspect: number) {
-      const wide = smooth((aspect - .55) / 1.08);
-      const [, x, y, w, h] = sample([
-        [0, sea[0] - 2, sea[1] + 2.7, 10 + 10 * wide, 12.6],
-        [2.65, sea[0] - 2.9, sea[1] + 3.3, 10 + 10 * wide, 12.6],
-        [4.4, 5630, -104, 14 + 16 * wide, 18.8],
-        [5.55, 5622, -98.4, 14 + 17 * wide, 20],
-        [7.06, 5612.6, -88.7, 12.5 + 13 * wide, 16.2],
-        [9.23, 5606.6, -82.9, 10 + 5.5 * wide, 10.1],
-      ], since);
-      const bounds: Extent = [x - w, y - h, x + w, y + h];
-      return { bounds };
-    },
-  },
-} as const;
+export const BOTTLE_COURSE = { lasts: () => END } as const;
 
 /** A tug on the stopper rights the glass. The empty bottle heels over and goes under the next wave. */
 export function bottleAt(clock: number, since: number) {
@@ -98,5 +79,5 @@ export function craneAt(since: number, bottle: ReturnType<typeof bottleAt>) {
 }
 export type Crane = ReturnType<typeof craneAt>;
 
-/** The new tide brings the bottle back while the camera withdraws. */
+/** The new tide brings the bottle back. */
 export const returning = (since: number) => smooth((since - END + LEAVES) / (LEAVES - .3));

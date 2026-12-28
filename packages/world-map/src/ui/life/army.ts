@@ -44,7 +44,7 @@ const [WEST, SOUTH, EAST, NORTH] = ARMY.bounds;
 const feltAt = ([east, north]: Point) => smooth((UNFELT - Math.hypot(east - (WEST + EAST) / 2, north - (SOUTH + NORTH) / 2)) / (UNFELT - FELT));
 
 export const ARMY_COURSE = {
-  lasts: (land: Land) => LASTS[land], shot: { view: (since: number, _aspect: number, land: Land) => (land === 'untouched' ? { bounds: shownAt(since) } : undefined), enters: 1.7, leaves: 2.8 },
+  lasts: (land: Land) => LASTS[land], shot: { view: (since: number) => ({ bounds: shownAt(since) }), times: [0, 1.7, LASTS.untouched - 2.8, LASTS.untouched] },
   quake: (since: number, land: Land, at: Point) => (land === 'untouched' ? along(SHAKES, since) * feltAt(at) : 0), changes: true,
 } as const;
 

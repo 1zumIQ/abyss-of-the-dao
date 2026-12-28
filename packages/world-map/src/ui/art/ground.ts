@@ -3,6 +3,7 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 /** A square of the ground: its middle and half its width, in 亿里. */
 export type Window = readonly [east: number, north: number, half: number];
 
+export const middleOf = ([west, south, east, north]: Extent): Point => [(west + east) / 2, (south + north) / 2];
 export const around = ([east, north, half]: Window): Extent => [east - half, north - half, east + half, north + half];
 /** Where the pixels of a study lie on the ground, by a spot that one of them shows and so many pixels to an 亿里. They count from its north-west corner. */
 export const studied = ([east, north]: Point, [left, top]: Point, scale: number) => (x: number, y: number): Point => [east + (x - left) / scale, north + (top - y) / scale];

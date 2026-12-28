@@ -1,7 +1,6 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { around, overlap } from '../art/ground';
-import { changedBy } from '../art/lands';
 import { REFLECTIONS } from '../art/moons';
 import { PAINTED, wandererAt } from '../art/sites';
 import type { WonderId } from '../art/wonders';
@@ -74,12 +73,12 @@ function shareOf({ begun, milliseconds, shares }: Course): number {
  * The map itself: one loop moves the camera, finds the names their places and paints all of it. It knows no page, but hears from one what
  * the reader does and tells it what comes of that. Without graphics it goes on telling where everything lies, so that the page can show the names by itself.
  */
-export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page: Reports, life: Lifetime): Orders {
+export function runMap({ canvas, ratio, still: asked, woken }: Beginning, page: Reports, life: Lifetime): Orders {
   /** Whether nothing moves by itself: the reader asked for it, or there is no graphics card to paint that with. */
   let still = asked;
   const camera = createCamera(ratio, () => waking.changed);
   const names = createNames(camera);
-  const waking = createWaking(camera, changedBy(changed), page.onChanged);
+  const waking = createWaking(camera, woken, page.onWoken);
   /** Nothing while the graphics are being opened, and null where there are none. */
   let painting: Painting | null | undefined;
   let lettering: Lettering | undefined;
@@ -363,7 +362,7 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
         return;
       }
       // A second tap on the moving picture cannot let go of a selection. The map's names and marks still work.
-      if (!waking.answers && !bySign && !(wonder === 'fox' && waking.awake.fox !== undefined)) return;
+      if (!waking.answers && !bySign) return;
       if (wonder === 'monk' && waking.awake.monk === undefined) {
         knockedAt = last;
         knocks += 1;

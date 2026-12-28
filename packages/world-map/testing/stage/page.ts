@@ -4,6 +4,8 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { atPass, PASS } from '../../src/ui/art/caravan';
 import { atSpan } from '../../src/ui/art/cranes';
 import { FILMS } from '../../src/ui/art/films';
+import { middleOf } from '../../src/ui/art/ground';
+import { closestAt } from '../../src/ui/art/index';
 import { changedBy, landOf } from '../../src/ui/art/lands';
 import { HOLLOW, MARKET } from '../../src/ui/art/market';
 import { REFLECTIONS } from '../../src/ui/art/moons';
@@ -23,7 +25,7 @@ import { returnsAt, tease, waiting } from '../../src/ui/life/rabbit';
 import { PASS as SAND_PASS } from '../../src/ui/life/skiff';
 import { GROVE } from '../../src/ui/life/tails';
 import { weddingAt } from '../../src/ui/life/wedding';
-import { COURSES, shotAt } from '../../src/ui/life/wonders';
+import { changedOf, COURSES } from '../../src/ui/life/wonders';
 import { along, smooth } from '../../src/ui/math';
 import { groundOf, type Moment, type View } from '../../src/ui/render/look';
 import { createPainting, type Painting } from '../../src/ui/render/painting';
@@ -116,20 +118,21 @@ const comesTo = (moment: number, seconds: number) => since >= moment && since - 
 /** How long the fish has been at the float. */
 let biting = 0;
 
-/** How it stands with a wonder just now: which lands have changed, and when it was woken. As on the map it goes on when it is pressed while it is awake, and its land has changed once it sleeps again. */
+/** How it stands with a wonder just now: which lands have changed, whether it has woken and slept before, and when it was woken. As on the map it goes on when it is pressed while it is awake, and its land has changed once it sleeps again. */
 function standing(wonder: WonderId, { changed, ...own }: Setting) {
   let left = changedBy(changed);
   let begun: number | undefined;
+  let slept = left.has(wonder);
   const { lasts, changes } = COURSES[wonder];
   for (const at of [0, ...('again' in own && own.again ? own.again : []), Infinity]) {
     if (begun !== undefined && Math.min(at, since) >= begun + lasts(landOf(left, wonder))) {
       if (changes) left = changedBy([...left, wonder]);
-      begun = undefined;
+      [begun, slept] = [undefined, true];
     }
     if (at > since) break;
     begun ??= at;
   }
-  return { changed: left, begun };
+  return { changed: left, begun, slept };
 }
 /** Where the pointer is on its way, if it has come yet. Without a way it stays where it presses. */
 function handAt(wonder: WonderId, { hand, way }: Hand, at: number): Point | null {
@@ -142,23 +145,29 @@ function viewAt(stage: Setting): View {
   if (stage.wonder === 'map') return stage.view;
   const { wonder, width, height, ratio, view } = stage;
   if (view) return view;
-  if (wonder === 'footprints') return { east: CLIFF[0] + 91, north: CLIFF[1], scale: 2.176 / ratio };
-  if (wonder === 'caravan') return { east: PASS[0] - 3, north: PASS[1] + 1.4, scale: Math.min(width / 62, 17.4 / ratio) };
-  if (wonder === 'peak') return { east: -540, north: -253, scale: Math.min(width / 142, height / 82, 17.4 / ratio) };
-  if (wonder === 'cranes') return { east: -29, north: -1116, scale: Math.min(width / 66, height / 40, 17.4 / ratio) };
-  if (wonder === 'fishing') return { east: BANK[0] + 6, north: BANK[1] + 1.4, scale: 17.4 / ratio };
-  if (wonder === 'skiff') return { east: SAND_PASS[0], north: SAND_PASS[1] + 16, scale: 2.176 / ratio };
-  if (wonder === 'ferry') return { east: LANDING[0] - 9, north: LANDING[1] - 4, scale: Math.min(width / 56, height / 36, 17.4 / ratio) };
+  const closest = (at: Point, changed = changedBy(stage.changed), own?: number) => closestAt(changed, at, own) / ratio;
+  if (wonder === 'footprints') return { east: CLIFF[0] + 91, north: CLIFF[1], scale: closest(CLIFF) };
+  if (wonder === 'caravan') return { east: PASS[0] - 3, north: PASS[1] + 1.4, scale: Math.min(width / 62, closest(PASS)) };
+  if (wonder === 'peak') return { east: -540, north: -253, scale: Math.min(width / 142, height / 82, closest(PEAK_ROOT)) };
+  if (wonder === 'cranes') return { east: -29, north: -1116, scale: Math.min(width / 66, height / 40, closest([-29, -1116])) };
+  if (wonder === 'fishing') return { east: BANK[0] + 6, north: BANK[1] + 1.4, scale: closest(BANK) };
+  if (wonder === 'skiff') return { east: SAND_PASS[0], north: SAND_PASS[1] + 16, scale: closest(SAND_PASS) };
+  if (wonder === 'ferry') return { east: LANDING[0] - 9, north: LANDING[1] - 4, scale: Math.min(width / 56, height / 36, closest(LANDING)) };
   if (wonder === 'dunes') return { east: STAR[0], north: STAR[1] + 12, scale: Math.min(width / 128, height / 66) };
   if (wonder === 'tails') return { east: GROVE[0], north: GROVE[1] + 21, scale: Math.min(width / 146, height / 88) };
-  if (wonder === 'rabbit') return { east: RABBIT.feet[0], north: RABBIT.feet[1] + 9, scale: Math.min(17.4 / ratio, height / 28) };
+  if (wonder === 'rabbit') return { east: RABBIT.feet[0], north: RABBIT.feet[1] + 9, scale: Math.min(closest(RABBIT.feet), height / 28) };
+  /** What the camera goes to the first time, and else the wonder itself, from as close as a reader comes. */
   const seen = (of: WonderId) => {
-    const { changed, begun } = standing(of, stage);
-    return (shotAt(COURSES[of], begun === undefined ? 0 : since - begun, landOf(changed, of), width / height) ?? WONDERS[of]).bounds;
+    const { bounds } = WONDERS[of];
+    const { begun = 0, slept } = standing(of, stage);
+    const { shot } = COURSES[of];
+    const goes = shot && (shot.always || !slept) && since - begun >= shot.times[0] && since - begun < shot.times[3];
+    return { shown: goes ? shot.view(since - begun, width / height).bounds : bounds, most: closest(middleOf(bounds), changedOf(new Set([...stage.changed, of])), shot?.paint) };
   };
-  const [west, south, east, north] = wonder === 'market' ? MARKET : wonder === 'wedding' ? BRIDGE : seen(wonder);
-  const scale = Math.min(width / (east - west), height / (north - south));
-  return { east: (west + east) / 2, north: (south + north) / 2, scale: wonder === 'market' ? Math.min(scale, scaleOf(FINEST_LEVEL) / ratio) : scale };
+  const { shown, most } = wonder === 'market' ? { shown: MARKET, most: scaleOf(FINEST_LEVEL) / ratio } : wonder === 'wedding' ? { shown: BRIDGE, most: Infinity } : seen(wonder);
+  const [west, south, east, north] = shown;
+  const [x, y] = middleOf(shown);
+  return { east: x, north: y, scale: Math.min(width / (east - west), height / (north - south), most) };
 }
 
 /** Watch the first flinch, leave, then come back for three quick taps. */

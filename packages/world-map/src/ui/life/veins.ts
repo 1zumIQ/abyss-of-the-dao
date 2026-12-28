@@ -25,5 +25,5 @@ function veinViewAt(since: number) {
 }
 
 export const VEINS_COURSE = {
-  lasts: () => VEIN_TIME.end, shot: { view: veinViewAt, enters: 1.36, leaves: VEIN_TIME.end - VEIN_TIME.clear },
+  lasts: () => VEIN_TIME.end, shot: { view: veinViewAt, times: [0, 1.36, VEIN_TIME.clear, VEIN_TIME.end] },
 } as const;

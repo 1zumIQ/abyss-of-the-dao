@@ -81,10 +81,10 @@ def pack(name: str, image: np.ndarray) -> None:
 if __name__ == "__main__":
     STUDIES.mkdir(parents=True, exist_ok=True)
     ice, cover = painting()
-    close = bytes_of(np.dstack([ice, cover]))
-    pack("close", close)
+    study = bytes_of(np.dstack([ice, cover]))
+    study[study[..., 3] == 0] = 0
     small = BAY["resting"], round(HEIGHT * BAY["resting"] / WIDTH)
-    pack("ice", cv2.resize(close, small, interpolation=cv2.INTER_AREA))
+    pack("ice", cv2.resize(study, small, interpolation=cv2.INTER_AREA))
     channels = light(ice, cover)
     Image.fromarray(channels[..., ::-1]).save(STUDIES / "sunset-light.png")
     keep_numbers(channels, OUT / "sunset-light.avif", 81)

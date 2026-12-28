@@ -2,7 +2,7 @@ import { FOX } from '../art/fox';
 import { overlap } from '../art/ground';
 import { FOX_PICTURES } from '../art/pictures';
 import { PLACE_MOTES } from '../life/atmosphere';
-import { foxAt, FOX_COURSE, foxIn, petalsAt } from '../life/fox';
+import { foxAt, foxIn, petalsAt } from '../life/fox';
 import { smooth } from '../math';
 import { fitted } from './contents';
 import { SHAPES } from './contract';
@@ -12,40 +12,29 @@ import { QUAD, seedsOf } from './meshes';
 import type { Palette, WonderPainter } from './painter';
 import { paintOpacity } from './pictures';
 
-const { cub, terrace, action } = FOX_PICTURES;
-const CLOSE = { pictures: [action, terrace], waits: true };
+const { cub, action } = FOX_PICTURES;
 const { hue, second = hue, shape } = PLACE_MOTES[FOX.place];
 
-/** A reader sees the little fox from the lake. Only a closer look resolves the paving and the individual blossoms. */
+/** A reader sees the little fox from the lake. */
 export function createFox({ quad, mesh, show }: Palette, still: boolean): WonderPainter {
   const visible = latest((look: Look) => {
     const strength = foxIn(look.ground, look.view.scale);
     if (!strength) return undefined;
-    // A drag can leave the camera closer than the finest tile allows a wheel to go.
-    const detail = smooth((look.scale - 18) / 10);
     const small = fitted(cub, look.scale, 3);
-    const pictures = overlap(look.ground, FOX.bounds) ? [small] : [];
-    if (detail) pictures.push(terrace);
-    return { area: areaOf(look, FOX.body), strength, detail, small, pictures };
+    return { area: areaOf(look, FOX.body), strength, small, pictures: overlap(look.ground, FOX.bounds) ? [small] : [] };
   });
   let petals: Mesh | undefined;
   return {
     draws: ['fox', 'peach'],
     asleep: (look) => visible(look)?.pictures ?? [],
     needs({ look, awake }, stays) {
-      return (stays || awake.fox !== undefined) && visible(look) ? CLOSE : undefined;
+      return (stays || awake.fox !== undefined) && visible(look) ? { pictures: [fitted(action, look.scale, 3)], waits: true } : undefined;
     },
     paint(draw, { look, clock, now, pointed, awake: { fox: since = -1 } }) {
       const seen = visible(look);
       if (!seen) return;
-      const { area, strength, detail, small } = seen;
-      const paving = detail || since > 0 ? show(terrace, now) : undefined;
-      if (paving) {
-        const shot = smooth(since / .9) * smooth((FOX_COURSE.lasts() - since) / 1.28);
-        const opacity = strength * Math.max(shot, detail * paintOpacity(now - paving.since));
-        draw({ pipeline: 'inset', mesh: quad, numbers: { area, opacity }, textures: { picture: paving.texture } });
-      }
-      const drawings = paving && since > 0 ? show(action, now) : undefined;
+      const { area, strength, small } = seen;
+      const drawings = since > 0 ? show(action, now) : undefined;
       const ink = drawings ?? show(small, now);
       if (!ink) return;
       const t = drawings ? since : -1;
