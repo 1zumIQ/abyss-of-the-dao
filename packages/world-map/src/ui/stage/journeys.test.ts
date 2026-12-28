@@ -60,7 +60,7 @@ describe('a map as a whole', () => {
     }
   };
   async function begin(onPress: Reports['onPress'] = () => {}, still = false) {
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, changed: [] }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged() {}, onOpen() {}, onPress }, life.current);
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress }, life.current);
     map.arrange({ size: STAGE, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['kunlun', 1]]), chosen: new Set() });
     await pass(1);

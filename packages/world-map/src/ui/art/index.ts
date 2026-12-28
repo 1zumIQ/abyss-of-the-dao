@@ -15,7 +15,7 @@ import { WANDERER_SIZE } from './sites';
  * was painted closer, so the files present say how far each spot can be enlarged.
  */
 const painted = import.meta.glob<string>('./tiles/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-/** The tiles that wonders have changed for good. Everything else looks as before. What one of them has changed lies in `changed/<id>`, and what several have changed together in `changed/<id>-<id>`. */
+/** Replacement tiles for the open map. What one of them has changed lies in `changed/<id>`, and what several have changed together in `changed/<id>-<id>`. */
 const repainted = import.meta.glob<string>('./changed/*/tiles/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
 const replacements = Object.keys(repainted).map((path) => ({ path, ids: path.split('/')[2].split('-') }))
   .sort((a, b) => a.ids.length - b.ids.length);
@@ -156,7 +156,7 @@ export function unhidden<Shown extends Readonly<{ tile: SeenTile }>>(shown: read
  * water runs, and below it on water, the lower the farther from the shore.
  */
 const moving = import.meta.glob<string>(['./motion/*.avif', './changed/*/motion/*.avif'], { eager: true, import: 'default', query: '?url&no-inline' });
-/** What each window has, and `of` which wonder that is where one has changed it for good. */
+/** Each window and the wonder, if any, whose replacement land it belongs to. */
 function inWindowsOf(changed: Changed, kind: 'motion' | 'fronts', files: Readonly<Record<string, string | undefined>>) {
   const windows = new Map(Object.entries(MOTION).map(([id, at]): [string, Readonly<{ at: Window; of?: ChangeId }>] => [id, { at }]));
   for (const of of changed) for (const [id, at] of Object.entries(CHANGED_MOTION[of])) windows.set(id, { at, of });

@@ -312,7 +312,7 @@ kit/fetch.sh
 4. Keep the numbers that shape it apart from the code, by name (`deer/traced.toml`, `dragon/fire/eye.ts`).
 5. Save the exact frame used for a tracing in `originals/<folder>/before` if later paint will hide or change it.
    Record the camera in [the working views](studies/views.toml). For a repeatable crop, keep the cutting instructions.
-6. If it changes its land for good, its `land.py` writes that down as a `Changed` (`map/changed.py`), and all else about
+6. If it leaves replacement land after its shot, its `land.py` writes that down as a `Changed` (`map/changed.py`), and all else about
    its tiles is there already, also where they meet those of another wonder.
 7. Bring its originals, its takes, its programs and its art **in the same commit**, and prove that the one makes the
    other: empty its folder in `.daoyuan/world-map`, run `make.sh`, and `git status` shows no change.

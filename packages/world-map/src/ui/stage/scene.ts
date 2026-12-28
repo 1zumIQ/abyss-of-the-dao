@@ -2,10 +2,8 @@ import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import * as Effect from 'effect/Effect';
-import { changedBy } from '../art/lands';
 import { carryOut, receiveReport, sending, type Beginning, type Call, type Choice, type Orders, type Reports, type WorkerBeginning } from './contract';
 import { listenToGestures } from './gestures';
-import { keepChanged, keptChanged } from './keeping';
 import { createLetters, type Named } from './letters';
 import { atRest, isGrowing, overlaysOf, sizeOf } from './overlays';
 
@@ -18,8 +16,8 @@ export type Scene = Pick<Orders, 'heed' | 'visit' | 'release' | 'ascend' | 'zoom
   close(): void;
 }>;
 
-/** Runs the map on a thread of its own. `onRefused` hears that it could not begin there. */
-function runAside(start: WorkerBeginning, reports: Reports, life: Lifetime, onRefused: () => void): Orders {
+/** Runs the map on a thread of its own. */
+function runAside(start: WorkerBeginning, reports: Reports, life: Lifetime): Orders {
   const worker = life.acquire(() => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'world-map' }), (made) => { made.terminate(); });
   let begun = false;
   life.listen<MessageEvent<unknown>>(worker, 'message', ({ data }) => {
@@ -27,7 +25,7 @@ function runAside(start: WorkerBeginning, reports: Reports, life: Lifetime, onRe
     begun = true;
   });
   // An error of a map that runs is one of the page as well, which reports it.
-  life.listen(worker, 'error', () => { if (!begun) onRefused(); });
+  life.listen(worker, 'error', () => { if (!begun) reports.onBare([]); });
   worker.postMessage(start, [start.canvas]);
   return sending((call) => { worker.postMessage(call, call[0] === 'letter' ? [call[1].sheet] : []); });
 }
@@ -63,13 +61,9 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
     return { button, id: mark ?? land, kind: mark === undefined ? 'land' as const : 'place' as const, label: button.querySelector<HTMLElement>('[data-name]') ?? button };
   }).sort((a, b) => a.kind.localeCompare(b.kind));
 
-  let run = life.child();
-  /** What is done where there turn out to be no graphics: the map begins again on the page's thread, and if that has none either the buttons show by themselves. */
-  let bare: () => void;
+  let run: Lifetime | undefined;
   let orders: Orders;
   let choice: Choice | undefined;
-  /** The wonders that have changed their land, which this browser remembers. */
-  let changed = keptChanged();
   /** The location the view was last sent to. */
   let goal: string | null = null;
   const letters = createLetters(life, (lettering) => { orders.letter(lettering); });
@@ -86,7 +80,7 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
     onReady, onPress, onSight,
     // The map then takes a new size at once as well, instead of painting every step on the way.
     onStill: (nothingMoves) => { host.toggleAttribute('data-still', nothingMoves); },
-    onBare: () => { bare(); },
+    onBare: () => { stage.toggleAttribute('data-bare', true); },
     onSpots: (spots) => {
       for (const { button, id } of buttons) {
         const spot = spots.get(id);
@@ -98,14 +92,10 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
       }
     },
     onOpen: (open) => { stage.toggleAttribute('data-over', open); },
-    onChanged: (id) => {
-      changed = changedBy([...changed, id]);
-      keepChanged(id);
-    },
   };
-  /** Begins on a new canvas, beside the page or `here`. */
-  function begin(here: boolean) {
-    run.close();
+  /** A worker without graphics hands back its land, even if empty, to retry once on the page. */
+  function begin(fallbackLand?: Beginning['fallbackLand']) {
+    run?.close();
     run = life.child();
     const canvas = run.acquire(() => {
       const made = document.createElement('canvas');
@@ -114,15 +104,15 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight }: P
       return made;
     }, (made) => { made.remove(); });
     canvas.style.scale = String(1 / ratio);
-    bare = here ? () => { stage.toggleAttribute('data-bare', true); } : () => { begin(true); };
-    const left = { ratio, still, changed: [...changed] };
-    orders = here ? runHere({ canvas, ...left }, reports, run) : runAside({ canvas: canvas.transferControlToOffscreen(), ...left }, reports, run, () => { bare(); });
+    orders = fallbackLand === undefined && 'transferControlToOffscreen' in canvas
+      ? runAside({ canvas: canvas.transferControlToOffscreen(), ratio, still }, { ...reports, onBare: begin }, run)
+      : runHere({ canvas, ratio, still, fallbackLand }, reports, run);
     if (choice) orders.heed(choice);
     letters.forget();
     arrange();
     if (goal !== null) orders.visit(goal);
   }
-  begin(!('transferControlToOffscreen' in HTMLCanvasElement.prototype));
+  begin();
 
   const observer = life.acquire(() => new ResizeObserver(() => { if (!isGrowing(host)) arrange(); }), (made) => { made.disconnect(); });
   observer.observe(stage);

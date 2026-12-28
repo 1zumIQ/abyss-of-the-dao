@@ -12,15 +12,18 @@ const position = { x: number, y: number };
 const dimensions = { width: number, height: number };
 const size = z.object(dimensions);
 const box = z.object({ ...position, ...dimensions });
-const change = z.enum(CHANGING);
+const fallbackLand = z.readonly(z.array(z.enum(CHANGING)));
 
 /** A map worker owns the transferred canvas. The same map can run directly on an HTML canvas. */
 export const beginning = z.object({
   canvas: z.custom<OffscreenCanvas>((value) => value instanceof OffscreenCanvas),
-  ratio: number, still: flag, changed: z.readonly(z.array(change)),
+  ratio: number, still: flag,
 });
 export type WorkerBeginning = Readonly<z.output<typeof beginning>>;
-export type Beginning = Omit<WorkerBeginning, 'canvas'> & Readonly<{ canvas: HTMLCanvasElement | WorkerBeginning['canvas'] }>;
+export type Beginning = Omit<WorkerBeginning, 'canvas'> & Readonly<{
+  canvas: HTMLCanvasElement | WorkerBeginning['canvas'];
+  fallbackLand?: z.output<typeof fallbackLand>;
+}>;
 
 /** Layout at rest, and the page's progress through a resize from the previous layout. */
 const layout = z.object({
@@ -75,12 +78,11 @@ export const receiveOrder = receiver(orders);
 const reports = {
   onReady: z.tuple([]),
   onStill: z.tuple([flag]),
-  onBare: z.tuple([]),
+  onBare: z.tuple([fallbackLand]),
   onSight: z.tuple([z.object({ nearness: number, immortal: flag, away: flag })]),
   onSpots: z.tuple([z.readonly(z.map(id, spot))]),
   onOpen: z.tuple([flag]),
   onPress: z.tuple([location, flag]),
-  onChanged: z.tuple([change]),
 };
 export type Reports = Methods<typeof reports>;
 export const receiveReport = receiver(reports);

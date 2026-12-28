@@ -118,7 +118,7 @@ export const MOTION: Readonly<Record<string, Window>> = {
 };
 
 /**
- * Those that wonders have changed for good, in `./changed/<id>/motion`: both over the coast that the deer has broken, with one more over each of its trees, and both over the glacier from which the ice has fallen. The trees
+ * Replacement motion maps, in `./changed/<id>/motion`: both over the coast that the deer has broken, with one more over each of its trees, and both over the glacier from which the ice has fallen. The trees
  * stand before open water, so they have an outline in `./changed/deer/fronts` as well.
  */
 export const CHANGED_MOTION: Readonly<Record<ChangeId, Readonly<Record<string, Window>>>> = {

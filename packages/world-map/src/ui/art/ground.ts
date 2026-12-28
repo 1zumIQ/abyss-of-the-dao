@@ -23,5 +23,5 @@ export type Outline = ReturnType<typeof outlineOf>;
 export const holds = ([west, south, east, north]: Extent, [x, y]: Point) => x > west && y > south && x < east && y < north;
 export const overlap = (a: Extent, b: Extent) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-/** How the land of a wonder lies: as nobody ever disturbed it, or as the wonder has left it for good. */
+/** The original land or the land left by an encounter on this map. */
 export type Land = 'untouched' | 'changed';

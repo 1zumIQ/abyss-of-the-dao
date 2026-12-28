@@ -4,7 +4,7 @@ import { WANDERER } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { core } from 'zod/mini';
 import type { Graphics } from '../render/device';
-import { receiveOrder, type Orders, type Reports, type Spot } from './contract';
+import { receiveOrder, receiveReport, sending, type Orders, type Reports, type Spot } from './contract';
 import { runMap } from './map';
 
 // There is no graphics card here, so the page shows the marks and names where the map says.
@@ -32,9 +32,9 @@ describe('runMap', () => {
   function begin(still = false): Orders {
     const page: Reports = {
       onReady() {}, onStill() {}, onBare() {}, onSight() {},
-      onSpots: (all) => { spots = all; }, onChanged() {}, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); },
+      onSpots: (all) => { spots = all; }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); },
     };
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, changed: [] }, page, life.current);
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still }, page, life.current);
     map.arrange({ size, overlays: { mini: false, tools: [], tale: null }, labels, course: null });
     map.heed({ people: new Map([['shushan', 3], [WANDERER, 1]]), chosen: new Set() });
     play(10);
@@ -65,6 +65,15 @@ describe('runMap', () => {
     expect(heard.pressed).toEqual([]);
     receiveOrder(map, ['press', spot, false]);
     expect(heard.pressed).toEqual([['shushan', true]]);
+  });
+
+  it('rejects a worker handoff containing an encounter without replacement land', () => {
+    const accept = vi.fn();
+    const page = sending<Reports>(accept);
+    expect(() => receiveReport(page, ['onBare', ['deer', 'kun']])).toThrow(core.$ZodError);
+    expect(accept).not.toHaveBeenCalled();
+    receiveReport(page, ['onBare', ['deer']]);
+    expect(accept).toHaveBeenCalledWith(['onBare', ['deer']]);
   });
 
   it('points at a place that drifts under a resting mouse while the map rests', () => {

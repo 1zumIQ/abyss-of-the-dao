@@ -2,7 +2,6 @@ import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import type { EncounterId } from '../art/encounters';
 import { around, overlap } from '../art/ground';
-import { changedBy } from '../art/lands';
 import { PAINTED, wandererAt } from '../art/sites';
 import { mix } from '../math';
 import type { Shares } from '../render/device';
@@ -67,12 +66,12 @@ function shareOf({ begun, milliseconds, shares }: Resize): number {
  * The map itself: one loop moves the camera, finds the names their places and paints all of it. It knows no page, but hears from one what
  * the reader does and tells it what comes of that. Without graphics it goes on telling where everything lies, so that the page can show the names by itself.
  */
-export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page: Reports, life: Lifetime): Orders {
+export function runMap({ canvas, ratio, still: asked, fallbackLand }: Beginning, page: Reports, life: Lifetime): Orders {
   /** Whether nothing moves by itself: the reader asked for it, or there is no graphics card to paint that with. */
   let still = asked;
   const camera = createCamera(ratio, () => runtime.changed);
   const names = createNames(camera);
-  const runtime = createEncounterRuntime(camera, changedBy(changed), page.onChanged);
+  const runtime = createEncounterRuntime(camera, fallbackLand);
   /** Nothing while the graphics are being opened, and null where there are none. */
   let painting: Painting | null | undefined;
   let lettering: Lettering | undefined;
@@ -157,7 +156,7 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
   openGraphics(canvas, life, (device, session) => {
     if (device?.software) still = true;
     if (device) page.onStill(still);
-    else page.onBare();
+    else page.onBare(runtime.landForFallback());
     painting = device ? createPainting(device, session, still, runtime.encounters) : null;
     if (lettering) painting?.letter(lettering);
     sheet = null;

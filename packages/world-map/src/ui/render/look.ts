@@ -75,7 +75,7 @@ export type Moment = Readonly<{
   /** The spot on which the pointer rests while it does the pointing, and whether that is a finger on the stage. */
   pointer: Point | null;
   held: boolean;
-  /** The wonders that are awake, where each of them was pressed, whatever the camera shows since then, and those that have changed their land for good. One that is about to counts only once it sleeps again. */
+  /** Active courses, their press locations and the land after completed shots on this map. */
   awake: Readonly<CourseTimes>;
   pressed: PressSpots;
   changed: Changed;

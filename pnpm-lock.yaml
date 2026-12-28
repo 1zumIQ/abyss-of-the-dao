@@ -5341,9 +5341,6 @@ importers:
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
-      '@daoyuan/schema':
-        specifier: workspace:*
-        version: link:../schema
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../ui

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSurroundings } from '../../../testing/map';
 import { CROWNS, EYES, SCENES } from '../art/deer';
 import { holds } from '../art/ground';
-import { changedBy, type ChangeId } from '../art/lands';
+import { changedBy } from '../art/lands';
 import { REFLECTIONS } from '../art/moons';
 import { wandererAt } from '../art/sites';
 import { ARMY_COURSE } from '../life/army';
@@ -14,7 +14,7 @@ import { DARKENS, wakesFor } from '../life/deer';
 import type { Graphics } from '../render/device';
 import { groundOf, type Moment, type View } from '../render/look';
 import type { Painting } from '../render/painting';
-import type { Reports } from './contract';
+import type { Beginning, Reports } from './contract';
 import { runMap } from './map';
 
 /** What the last frame showed, and by what it was painted. */
@@ -23,7 +23,11 @@ let moment: Moment | undefined;
 /** Whether this browser can show what is filmed, and whether time goes on for what is awake. */
 let [able, pace]: [boolean, Pace] = [true, 'goes'];
 let surroundings: ReturnType<typeof createSurroundings>;
-vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => { begin(surroundings.device, life); }) satisfies Graphics }));
+let loseGraphics: () => void;
+vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => {
+  begin(surroundings.device, life);
+  loseGraphics = () => { begin(undefined, life); };
+}) satisfies Graphics }));
 vi.mock('../render/painting', async (original) => {
   const { createPainting } = await original<typeof import('../render/painting')>();
   return {
@@ -74,19 +78,20 @@ describe('a wonder', () => {
     const heights = Array.from({ length: 30 }, () => { play(1, 1000 / 60); return (view?.north ?? NaN) * (view?.scale ?? NaN); });
     return Math.max(...heights) - Math.min(...heights);
   }
-  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[], changed: [] as ChangeId[] };
+  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[] };
 
   /** Opens a map on the mortal world, or so many times closer about a spot, and tells where on the stage it shows one. */
-  function begin(size = FULL, still = false, changed: readonly ChangeId[] = [], about?: Point, closer = 1) {
-    const page: Reports = { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged: (id) => { heard.changed.push(id); }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, changed }, page, life.current);
+  function begin(size = FULL, still = false, about?: Point, closer = 1, fallbackLand?: Beginning['fallbackLand']) {
+    const onBare = vi.fn<Reports['onBare']>();
+    const page: Reports = { onReady() {}, onStill() {}, onBare, onSight() {}, onSpots() {}, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, fallbackLand }, page, life.current);
     map.arrange({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['nanli', 1]]), chosen: new Set() });
     play(6);
     const shownIn = ({ east: middle, north: height, scale }: View = { east: NaN, north: NaN, scale: NaN }) => ([east, north]: Point): Point => [size.width / 2 + (east - middle) * scale, size.height / 2 - (north - height) * scale];
     if (about) map.zoom(closer, shownIn(view)(about), false);
     play(1);
-    return { map, at: shownIn(view), /** Where a spot is by now. */ atNow: (spot: Point) => shownIn(view)(spot) };
+    return { map, onBare, at: shownIn(view), /** Where a spot is by now. */ atNow: (spot: Point) => shownIn(view)(spot) };
   }
   const signOf = (id: string): Point => {
     const sign = moment?.signage.signs.find((each) => each.id === id);
@@ -98,9 +103,9 @@ describe('a wonder', () => {
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
     surroundings = createSurroundings();
-    [frames, now, heard.opened, heard.pressed, heard.changed, view, moment, able, pace] = [[], 0, [], [], [], undefined, undefined, true, 'goes'];
+    [frames, now, heard.opened, heard.pressed, view, moment, able, pace] = [[], 0, [], [], undefined, undefined, true, 'goes'];
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
-    vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.stubGlobal('cancelAnimationFrame', (handle: number) => { frames.splice(handle - 1, 1); });
     vi.spyOn(Math, 'random').mockReturnValue(0.3);
   });
   afterEach(() => {
@@ -110,7 +115,7 @@ describe('a wonder', () => {
   });
 
   it.each([['dragon', RIBS, 1], ['kun', EYE, 1], ['deer', LAKE, 1], ['army', ICE, 6]] as const)('answers the mouse and wakes %s on a press without changing the choice', (id, spot, closer) => {
-    const { map, at } = begin(FULL, false, [], spot, closer);
+    const { map, at } = begin(FULL, false, spot, closer);
     map.hover(at(spot));
     play(3);
     expect(moment?.pointed).toBe(id);
@@ -367,7 +372,7 @@ describe('a wonder', () => {
     pace = 'goes';
     play(10);
     expect(Object.keys(moment?.awake ?? {})).toEqual(['kun']);
-    expect(heard.changed).toEqual([]);
+    expect(moment?.changed.size).toBe(0);
   });
 
   it('frames the buried city on a tap, lingers on the eastern tower and returns without changing the filter', () => {
@@ -527,7 +532,7 @@ describe('a wonder', () => {
   });
 
   it('counts different ridges across a pan, even when a second tap lands farther along the same crest', () => {
-    const { map, atNow } = begin(FULL, false, [], [0, -250], 18);
+    const { map, atNow } = begin(FULL, false, [0, -250], 18);
     map.press(atNow([-178, -284]), true);
     map.press(atNow([-135, -268]), true, 2);
     map.pan(31, 15);
@@ -544,7 +549,7 @@ describe('a wonder', () => {
   });
 
   it('keeps the selected capital’s distance lines off the nine veins and returns to the same view', () => {
-    const { map, atNow } = begin(FULL, false, [], [0, -250], 8);
+    const { map, atNow } = begin(FULL, false, [0, -250], 8);
     map.heed({ people: new Map([['luoyang', 1]]), chosen: new Set(['luoyang']) });
     const tale = { x: 270, y: 450, width: 540, height: 610 };
     map.arrange({ size: FULL, overlays: { mini: false, tools: [], tale }, labels: new Map(), course: null });
@@ -570,7 +575,7 @@ describe('a wonder', () => {
   });
 
   it('leaves the capital its name and its mark until its veins begin', () => {
-    const { map, at } = begin(FULL, false, [], [0, -250], 18);
+    const { map, at } = begin(FULL, false, [0, -250], 18);
     pace = 'waits';
     map.press(at([113, -309]), true);
     map.press(at([30, -358]), true);
@@ -585,7 +590,7 @@ describe('a wonder', () => {
   });
 
   it('keeps the first two ridges if the reader drags away while the last is still loading', () => {
-    const { map, atNow } = begin(FULL, false, [], [0, -250], 18);
+    const { map, atNow } = begin(FULL, false, [0, -250], 18);
     pace = 'waits';
     map.press(atNow([113, -309]), true);
     map.press(atNow([30, -358]), true);
@@ -735,16 +740,14 @@ describe('a wonder', () => {
     const seconds = (count: number) => Math.ceil(count / 0.08);
     const whole = seconds(wakesFor('untouched')) + 2;
 
-    it('does so once its time goes by, and not before', () => {
-      const { map, at } = begin();
-      pace = 'waits';
+    it.each(['waits', 'goes'] as const)('keeps the army and only a started deer shot on graphics failure (pace: %s)', (state) => {
+      const { map, at, onBare } = begin(FULL, false, LAKE, 1, ['army']);
+      pace = state;
       map.press(at(LAKE), true);
-      play(40);
-      expect(moment).toMatchObject({ changed: untouched, awake: { deer: 0 } });
-      expect(heard.changed).toEqual([]);
-      pace = 'goes';
       play(2);
-      expect(heard.changed).toEqual(['deer']);
+      loseGraphics();
+      const [land] = onBare.mock.calls[0];
+      expect(changedBy(land)).toEqual(changedBy(state === 'goes' ? ['army', 'deer'] : ['army']));
     });
 
     it('leaves it as it was for a reader who moves on before anything has begun', () => {
@@ -756,26 +759,24 @@ describe('a wonder', () => {
       pace = 'goes';
       play(whole);
       expect(moment).toMatchObject({ changed: untouched, awake: {} });
-      expect(heard.changed).toEqual([]);
     });
 
-    it.each([['deer', LAKE, 1], ['army', ICE, 6]] as const)('does so for good, and says so once: the %s', (id, spot, closer) => {
-      const { map, at } = begin(FULL, false, [], spot, closer);
+    it.each([['deer', LAKE, 1], ['army', ICE, 6]] as const)('keeps the new land after the %s settles', (id, spot, closer) => {
+      const { map, at } = begin(FULL, false, spot, closer);
       map.press(at(spot), false);
       play(seconds(4));
       // Until it sleeps again the painting goes by the land on which it was woken.
       expect(moment?.changed).toBe(untouched);
       play(whole);
       expect(moment).toMatchObject({ changed: changedBy([id]), awake: {} });
-      expect(heard).toMatchObject({ changed: [id], pressed: [] });
+      expect(heard.pressed).toEqual([]);
     });
 
     it('leaves alone what another has changed', () => {
-      const { map, at } = begin(FULL, false, ['deer'], ICE, 6);
+      const { map, at } = begin(FULL, false, ICE, 6, ['deer']);
       map.press(at(ICE), false);
       play(seconds(ARMY_COURSE.lasts('untouched')) + 2);
       expect(moment).toMatchObject({ changed: changedBy(['army', 'deer']), awake: {} });
-      expect(heard.changed).toEqual(['army']);
     });
 
     it('does so even where the rest of it cannot be had', () => {
@@ -787,20 +788,28 @@ describe('a wonder', () => {
       expect(moment).toMatchObject({ changed: changedBy(['deer']), awake: {} });
     });
 
-    it('wakes again from the land that it has changed, wherever it lies on that', () => {
-      const { map, at } = begin(FULL, false, ['deer']);
+    it('moves the deer target from the lake to its chin until the map closes', () => {
+      const { map, at } = begin();
+      map.press(at(LAKE), false);
+      play(whole);
       map.press(at(LAKE), false);
       play(2);
       expect(moment?.awake).toEqual({});
       map.press(at(CHIN), false);
       play(2);
       expect(moment?.awake.deer).toBeGreaterThan(0);
-      // That it will never be again as it was the page knows already.
-      expect(heard.changed).toEqual([]);
+
+      life.current.close();
+      life.current = createLifetime(liveRunner);
+      const reopened = begin();
+      reopened.map.press(reopened.at(LAKE), false);
+      play(2);
+      expect(moment?.changed).toBe(untouched);
+      expect(moment?.awake.deer).toBeGreaterThan(0);
     });
 
     it('leaves the camera with the reader where it has nothing new to show, and answers from the spot that they pressed', () => {
-      const { map, at, atNow } = begin(FULL, false, ['army'], ICE, 6);
+      const { map, at, atNow } = begin(FULL, false, ICE, 6, ['army']);
       const [from, spot]: [View | undefined, Point] = [view, [-700, 1600]];
       map.hover(at(spot));
       play(3);
@@ -821,7 +830,7 @@ describe('a wonder', () => {
       const moved = placed(view);
       play(seconds(ARMY_COURSE.lasts('changed')));
       expect([moment?.awake, placed(view)]).toEqual([{}, moved]);
-      expect(heard).toMatchObject({ changed: [], pressed: [] });
+      expect(heard.pressed).toEqual([]);
     });
 
     it('is shown whole while it is up, and leaves the reader where they were', () => {

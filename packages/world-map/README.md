@@ -22,8 +22,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| What a reader has done to the map (`localStorage`, `daoyuan_world_map`) | browser Envelope v1 | Only ids in `CHANGING` affect the land. A write preserves other ids. Missing, invalid, future or refused storage means an untouched map. `stage/keeping.ts` |
-| Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. The worker decodes the initial canvas message and orders, the page decodes reports, and neither saves the calls. |
+| Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. The worker decodes the canvas and orders. The page decodes reports, including the land handed back if the worker loses graphics. No call survives the map instance. |
 | Picture requests, cancellations and bitmap replies | Same build | `render/decoding.ts` loads its dedicated decoder by a bundler-generated URL. Each receiver checks its messages with `render/bitmap.ts`. No message survives the session. |
 
 ## Where positions come from
@@ -254,7 +253,7 @@ Each instance supplies only the [callbacks](src/ui/render/encounter.ts) it needs
   A brush can return a hit to play the same action as a tap, as on 青音湖.
 - For a timed action, attach a [Course](src/ui/life/course.ts). A press starts it by default. A custom `press`
   can wait for more gestures or react during playback. The [stage](src/ui/stage/runtime.ts) advances the clock
-  when resources are ready, lends the camera for a shot and reports permanent changes. Each encounter owns its
+  when resources are ready, lends the camera for a shot and updates the land when the action ends. Each encounter owns its
   own timing decisions and handles cancellation or completion through `end` when needed.
 
 ## Wonders
@@ -269,8 +268,8 @@ choice of places and the gallery filters alone.
 | `monk` | an old monk sweeping the road below 大雷音寺 | the leaves scatter | on the third press he looks up and a single stroke of the broom turns the sand of 西漠佛国 |
 | `dragon` | the bones of a dragon across 南离火洲 | its eyes take fire | the fire runs through all of its bones and sinks back |
 | `kun` | a Kun under the sea off the north-eastern cape of 北冥雪原 | one amber eye opens | it leaps over the northern peaks and dives into the western sea |
-| `deer` | a beast of earth and rock under the north-east of 东极青木域 | the wind falls silent, and an eye opens under the lake | it rises, stands, and lies down as a mountain of bare rock, for good |
-| `army` | a host of demonic cultivators, frozen in the glacier under 北冥雪原 as they climbed to it (lore 41) | a patch of the ice gets clear before a torn banner, and later light gathers in it | the outer ice breaks off and lays all of them bare, for good. From then on light runs through the ice and over their spears |
+| `deer` | a beast of earth and rock under the north-east of 东极青木域 | the wind falls silent, and an eye opens under the lake | it rises, stands, and lies down as a mountain of bare rock |
+| `army` | a host of demonic cultivators, frozen in the glacier under 北冥雪原 as they climbed to it (lore 41) | a patch of the ice gets clear before a torn banner, and later light gathers in it | the outer ice breaks off and lays all of them bare. From then on light runs through the ice and over their spears |
 | `alchemy` | the little alchemy house beyond the eastern ridge of 杏临谷 | the stove brightens and the blue smoke thickens | the roof lifts in a rush of soot. Two seconds later a blackened disciple runs out, looks both ways and nudges it back into place |
 | `moons` | a moon reflected between the three boats on 青音湖 | a stroke across a reflection breaks it, and one more appears as the water settles | a tap does the same. At nine a carp leaps, swallows eight and leaves the first |
 | `web` | 千里蛛网 between the peaks in the south-east of 东极青木域 | mist gathers on the silk and drops run down it | the touched strand trembles, and a single great claw stirs behind the far ridge |
@@ -311,10 +310,11 @@ The ground over the deer breathes and swells in the scene shader, and the wind o
 Move the name of its land if that stands on the drawing (`LAND_NAMES`).
 **The programs that make its art come with it**, so that it can be changed later.
 
-**Permanent changes.** The deer and the army leave their land changed. [CHANGING](src/ui/art/lands.ts)
-owns the ids that the stage may report, the browser may restore and the renderer can replace. A course reports a
-change when it first advances. Until it ends, the drawing describes the transition with `lies`. A cancelled start
-leaves the previous land intact.
+**Land changes.** The [encounter runtime](src/ui/stage/runtime.ts) owns the land for one open map.
+The deer and the army have replacement land, listed in [CHANGING](src/ui/art/lands.ts). During a shot
+the drawing describes the transition with `lies`. A shot cancelled before playback leaves the land untouched.
+Switching between the minimap and full screen keeps the land. Folding the map ends the instance.
+Opening it again starts with the original land.
 
 All combinations share a base index of tile paths. The first view of a square computes its geometry and
 edge mask. Each land adds its replacements from `art/changed/<id>` and recomputes neighbouring masks
@@ -449,7 +449,7 @@ that as its antlers, and neck, shoulders and back follow under falling earth. It
 eastern sea and shakes pollen from its crown, which drifts along the valleys. Then it lies down as any heavy animal does: it draws breath, its foreleg gives way, its breast follows and strikes the ground, and last it lays down its
 neck and its head, chin in the sea.
 
-**It changes its land for good.** From then on the coast is broken, the old lake is dry, and the beast lies there as a mountain of bare rock, which is nothing but its own body. From the changed land it can be woken
+**After the deer settles**, the coast is broken, the old lake is dry, and the beast lies there as a mountain of bare rock, which is nothing but its own body. From the changed land it can be woken
 again and again. Then it breathes in, lifts its head out of the sea, gathers itself and gets up.
 
 **It is one body, and nothing else moves.** The mountain that sleeps there, the beast that stands, and all that lies between them are the same stone on the same joints. It is never exchanged for another picture, never
@@ -693,7 +693,7 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 | `art` | The painting: its tiles, maps, outlines and cut-outs, where each place stands on it and what of it belongs to the place |
 | `life` | What lives on it, as data and as functions of the clock |
 | `render` | What a frame shows, written against `device.ts`. Only `webgpu` and `webgl` in it know a graphics API |
-| `stage` | The camera, the names and the loop that paints, and the page's side of all that: the reader's gestures, the layout, the lettering, and what a browser remembers |
+| `stage` | The encounter runtime, camera, names and paint loop, plus gestures, layout and lettering on the page |
 
 `math.ts` beside them holds the numbers that all of them share, such as the chance that is always the same for the same keys, and
 `art/ground.ts` how pieces of the ground lie to each other. `index.tsx` renders the page's part and tells the scene who lives where and
@@ -704,7 +704,9 @@ what is chosen (`Scene.heed`); the scene never reads that back from the page.
 Add a method there by defining its argument tuple. The receiver checks the method and arguments before dispatch,
 and TypeScript derives the method signatures from those schemas. When a browser draws on the page's own
 thread, direct calls use the same types without repeating the message checks. A lost graphics device pauses
-active courses until their drawings are ready on the replacement.
+active courses until their drawings are ready on the replacement. If the worker cannot recover graphics,
+`onBare` hands the land to the page once. The new renderer starts with the results of completed and
+already playing shots because it cannot resume them. Shots still waiting to start have no effect.
 
 What the page keeps is what readers read or press beside the picture: the inscription, the tools, and **a button for every location, unseen, for
 the keyboard and for readers who hear the page**. The buttons come to their places when the map rests. What a pointer presses the map
