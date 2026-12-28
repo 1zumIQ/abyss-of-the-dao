@@ -7,6 +7,7 @@ import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { messages as cardMessages } from '@/features/gallery/components/messages';
 import { WORKSHOP_WIKI_VISIBILITY_PATH } from '@daoyuan/content/wiki-dataset/routes';
 import { GalleryClient } from "./GalleryClient";
+import { WORLD_MAP_VISIBILITY_PATH } from './world-map-visibility-path';
 import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
 import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
@@ -255,7 +256,7 @@ describe('Gallery application integration', () => {
     searchMocks.search.mockReset().mockImplementation(async (query: string) => searchResult(
       (new Map([['玉', [1, 2]], ['阵天宗', [2]], ['灵根设定', [1]], ['唯一检索关键词', [47]]]).get(query.trim()) ?? []),
     ));
-    vi.stubGlobal('fetch', vi.fn());
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
   });
 
   afterEach(() => {
@@ -272,7 +273,7 @@ describe('Gallery application integration', () => {
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
     animationFrames.runFrames();
 
-    expect(fetch).not.toHaveBeenCalled();
+    expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual([WORLD_MAP_VISIBILITY_PATH]);
   });
 
   it.each([204, 404])('offers the Workshop gallery in a version menu according to the visibility response (%s)', async (status) => {
@@ -782,7 +783,7 @@ describe('Gallery with the Workshop source', () => {
     window.sessionStorage.clear();
     searchMocks.get.mockReset().mockReturnValue({ preload: searchMocks.preload, search: searchMocks.search });
     searchMocks.search.mockReset();
-    vi.stubGlobal('fetch', vi.fn());
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
   });
 
   afterEach(() => {

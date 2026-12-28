@@ -15,6 +15,20 @@ It has no Workshop counterpart, because Workshop characters carry nothing that p
 That element belongs to the page, which draws the folded button without loading the map. At full screen the
 chosen place is told on the picture; what the atlas records beyond that, such as distances, shows only as lines.
 
+## Switching it off
+
+The boolean `world-map` in the environment's Workshop Flagship app (the Wiki's `WIKI_FLAGS` binding) offers the map.
+Off, missing or unreadable, a gallery has no map, no entry to it in the phone's filter sheet, and ignores `?place=`.
+The gallery's stored page is the same either way. As it loads it asks `HEAD /api/v1/world-map/visibility`, which
+answers 204 while the map is on, so a change needs no deployment and no purge.
+
+Local development has a flag store of its own, which starts empty. To see the map there, run this once in `apps/wiki`
+with the Preview `app_id` of its `wrangler.jsonc`:
+
+```bash
+pnpm exec wrangler flagship flags create <app-id> world-map --default on --local
+```
+
 ## Where positions come from
 
 The atlas follows the latest game version's lore. Every scene and distance it shows is
