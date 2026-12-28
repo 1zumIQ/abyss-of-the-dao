@@ -267,7 +267,7 @@ function action(index: number) {
 export async function draw() {
   for (const sheet of [stall, chase]) {
     const [columns, rows] = sheet.grid;
-    const scale = sheet === stall ? 1 : 1.5;
+    const scale = sheet === stall ? 1 : chase.density;
     const [width, height] = [cell[0] * scale, cell[1] * scale];
     const page = new OffscreenCanvas(columns * width, rows * height);
     const c = page.getContext('2d')!;

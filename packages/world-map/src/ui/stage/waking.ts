@@ -1,10 +1,12 @@
 import type { Point } from '@daoyuan/world-map/atlas';
+import { middleOf } from '../art/ground';
+import { closestAt } from '../art/index';
 import { changedBy, landOf } from '../art/lands';
 import { WONDER_IDS, WONDERS, type WonderId } from '../art/wonders';
 import { foxIn, nextFoxStop } from '../life/fox';
 import { FIRST_MOON, MOON_TIME, ninth } from '../life/moons';
 import { returnsAt, tease, waiting, type Teasing } from '../life/rabbit';
-import { changedOf, COURSES, joltOf, shotAt, type WonderSpots, type WonderTimes } from '../life/wonders';
+import { changedOf, COURSES, joltOf, shotAt, shotFor, type Shot, type WonderSpots, type WonderTimes } from '../life/wonders';
 import type { Pace } from '../render/films';
 import { groundOf } from '../render/look';
 import type { Camera } from './camera';
@@ -26,7 +28,7 @@ export function createWaking(camera: Camera, before: Iterable<WonderId>, onWoken
   let awake: WonderTimes = {};
   let pressed: WonderSpots = {};
   /** The one that the camera goes with and how, from where it set out, where it comes back to, and for how many seconds it has stood still. */
-  let watched: (Readonly<{ id: WonderId; shot: Parameters<typeof shotAt>[0] }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
+  let watched: (Readonly<{ id: WonderId; shot: Shot }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
   /** What has not begun does not begin any more. */
   const drop = () => { if (Object.values(awake).includes(0)) awake = Object.fromEntries(Object.entries(awake).filter(([, since]) => since > 0)); };
 
@@ -56,14 +58,13 @@ export function createWaking(camera: Camera, before: Iterable<WonderId>, onWoken
       if (id === 'rabbit') rabbit = tease(rabbit, awake.rabbit);
       if (awake[id] !== undefined) return false;
       if (id === 'moons') lake = { count: lake.count, struck: moon };
-      const { shot } = COURSES[id];
-      const goes = shot !== undefined && (shot.always || !woken.has(id));
-      if (goes) {
+      const shot = shotFor(id, woken);
+      if (shot) {
         drop();
-        watched = { id, shot, ...camera.lend(WONDERS[id].bounds, changedOf(new Set([...woken, id])), shot.paint), stood: 0 };
+        watched = { id, shot, ...camera.lend(closestAt(changedOf(new Set([...woken, id])), middleOf(WONDERS[id].bounds), shot.paint)), stood: 0 };
       }
       [awake, pressed] = [{ ...awake, [id]: 0 }, { ...pressed, [id]: at }];
-      return goes;
+      return shot !== undefined;
     },
     /** The reader moves the camera. */
     letGo() {

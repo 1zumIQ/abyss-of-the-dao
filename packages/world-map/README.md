@@ -200,7 +200,7 @@ A still map shows the painting alone.
    own that nobody can make out from the map, as the feather and the desk do. Any other small scene has none. It lives by its place and its mood, and up close one would see how it is made. Whoever wants
    to see more of it comes closer by themselves. A `Course` in `life/<wonder>.ts` has a `shot` or it has not.
 2. **A shot comes no closer than the paint allows.** `closestAt` in `art/index.ts` says how far that may be enlarged, for a reader and a shot alike. A scene with a painting of its own says how fine that is (`paint`).
-3. **It goes only the first time**, unless nothing could be seen without it (`always`: the feather and the desk). From then on the camera, the pointer and all names stay with the reader. `stage/waking.ts` knows
+3. **It goes only the first time**, unless nothing could be seen without it (`always`: the feather and the desk): `shotFor` in `life/wonders.ts`. From then on the camera, the pointer and all names stay with the reader. `stage/waking.ts` knows
    who has been woken, and the browser remembers it.
 
 After a shot the camera returns to the reader's view. Dragging, zooming or visiting another place takes it back at once, and that counts as the first time as well.

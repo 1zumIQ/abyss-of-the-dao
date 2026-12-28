@@ -25,7 +25,7 @@ import { returnsAt, tease, waiting } from '../../src/ui/life/rabbit';
 import { PASS as SAND_PASS } from '../../src/ui/life/skiff';
 import { GROVE } from '../../src/ui/life/tails';
 import { weddingAt } from '../../src/ui/life/wedding';
-import { changedOf, COURSES } from '../../src/ui/life/wonders';
+import { changedOf, COURSES, shotFor } from '../../src/ui/life/wonders';
 import { along, smooth } from '../../src/ui/math';
 import { groundOf, type Moment, type View } from '../../src/ui/render/look';
 import { createPainting, type Painting } from '../../src/ui/render/painting';
@@ -118,26 +118,24 @@ const comesTo = (moment: number, seconds: number) => since >= moment && since - 
 /** How long the fish has been at the float. */
 let biting = 0;
 
-/** How it stands with a wonder just now: which lands have changed, whether it has woken and slept before, and when it was woken. As on the map it goes on when it is pressed while it is awake, and its land has changed once it sleeps again. */
+/** How it stands with a wonder just now: which have woken and sleep again, and when it was woken last. As on the map it goes on when it is pressed while it is awake, and its land has changed once it sleeps again. */
 function standing(wonder: WonderId, { changed, ...own }: Setting) {
-  let left = changedBy(changed);
+  const woken = new Set(changed);
   let begun: number | undefined;
-  let slept = left.has(wonder);
-  const { lasts, changes } = COURSES[wonder];
+  const { lasts } = COURSES[wonder];
   for (const at of [0, ...('again' in own && own.again ? own.again : []), Infinity]) {
-    if (begun !== undefined && Math.min(at, since) >= begun + lasts(landOf(left, wonder))) {
-      if (changes) left = changedBy([...left, wonder]);
-      [begun, slept] = [undefined, true];
+    if (begun !== undefined && Math.min(at, since) >= begun + lasts(landOf(changedOf(woken), wonder))) {
+      woken.add(wonder);
+      begun = undefined;
     }
     if (at > since) break;
     begun ??= at;
   }
-  return { changed: left, begun, slept };
+  return { woken, changed: changedOf(woken), begun };
 }
 /** Where the pointer is on its way, if it has come yet. Without a way it stays where it presses. */
 function handAt(wonder: WonderId, { hand, way }: Hand, at: number): Point | null {
-  const [west, south, east, north] = WONDERS[wonder].bounds;
-  if (!way) return hand ?? [(west + east) / 2, (south + north) / 2];
+  if (!way) return hand ?? middleOf(WONDERS[wonder].bounds);
   return at < way[0][0] ? null : [along(way.map(([then, to]) => [then, to]), at), along(way.map(([then, , to]) => [then, to]), at)];
 }
 
@@ -159,10 +157,10 @@ function viewAt(stage: Setting): View {
   /** What the camera goes to the first time, and else the wonder itself, from as close as a reader comes. */
   const seen = (of: WonderId) => {
     const { bounds } = WONDERS[of];
-    const { begun = 0, slept } = standing(of, stage);
-    const { shot } = COURSES[of];
-    const goes = shot && (shot.always || !slept) && since - begun >= shot.times[0] && since - begun < shot.times[3];
-    return { shown: goes ? shot.view(since - begun, width / height).bounds : bounds, most: closest(middleOf(bounds), changedOf(new Set([...stage.changed, of])), shot?.paint) };
+    const { begun = 0, woken } = standing(of, stage);
+    const shot = shotFor(of, woken);
+    const goes = shot && since - begun >= shot.times[0] && since - begun < shot.times[3];
+    return { shown: goes ? shot.view(since - begun, width / height).bounds : bounds, most: closest(middleOf(bounds), changedOf(new Set([...woken, of])), shot?.paint) };
   };
   const { shown, most } = wonder === 'market' ? { shown: MARKET, most: scaleOf(FINEST_LEVEL) / ratio } : wonder === 'wedding' ? { shown: BRIDGE, most: Infinity } : seen(wonder);
   const [west, south, east, north] = shown;

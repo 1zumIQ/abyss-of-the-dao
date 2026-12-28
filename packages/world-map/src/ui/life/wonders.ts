@@ -31,7 +31,7 @@ import { WEB_COURSE } from './web';
  * tells its story in a painting of its own that nobody can make out from the map. **Any other small scene has none.** It lives by its place and its mood, and up close one would see how it is made.
  * However a shot is framed, the camera comes no closer than the paint allows (`closestAt` in `art/index.ts`).
  */
-type Shot = Readonly<{
+export type Shot = Readonly<{
   view(since: number, aspect: number): Readonly<{ bounds: Extent; /** A location whose name and mark would lie over it. */ behind?: string }>;
   /** The seconds after the press at which it sets out, is there, turns back, and is where the reader was. */
   times: readonly [out: number, there: number, turns: number, home: number];
@@ -66,6 +66,11 @@ export type WonderTimes = Readonly<Partial<Record<WonderId, number>>>;
 /** The spots of the ground on which they were pressed. */
 export type WonderSpots = Readonly<Partial<Record<WonderId, Point>>>;
 
+/** The shot with which the camera goes with a wonder for a reader who has woken these before, if it goes at all. */
+export function shotFor(id: WonderId, woken: ReadonlySet<WonderId>): Shot | undefined {
+  const { shot } = COURSES[id];
+  return shot?.always || !woken.has(id) ? shot : undefined;
+}
 /** What the camera shows of a wonder at a moment, how far it has gone there, and what steps aside for it. It begins and ends in the reader's own view. */
 export function shotAt({ view, times: [out, there, turns, home] }: Shot, since: number, aspect: number) {
   return { ...view(since, aspect), share: smooth((since - out) / (there - out)) * smooth((home - since) / (home - turns)) };

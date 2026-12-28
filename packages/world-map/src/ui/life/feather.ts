@@ -17,7 +17,7 @@ export const FEATHER_COURSE = {
   lasts: () => end,
   shot: {
     // At the hand nothing but the portrait of the sage fills the view.
-    times: [0, 1.57, clear, end], always: true, paint: FEATHER.sheet.wide / (FEATHER.sage.width * FEATHER.sage.size / FEATHER.scale),
+    times: [0, 1.57, clear, end], always: true, paint: FEATHER.sheet.fine,
     view(since: number) {
       const [, x, y, h, w] = sample(SHOTS, since);
       return { bounds: under([onBend(x - w, y - h), onBend(x + w, y + h)]), behind: FEATHER.place };

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Extent } from '@daoyuan/world-map/atlas';
+import { middleOf } from '../art/ground';
+import { closestAt } from '../art/index';
 import { changedBy } from '../art/lands';
 import { SCROLL } from '../art/scroll';
 import type { View } from '../render/look';
@@ -74,13 +76,13 @@ describe('createCamera', () => {
       return camera;
     });
     const figure: Extent = [-1857, -414, -1849, -406];
-    const { start, most } = lent.lend(figure, untouched);
+    const { start, most } = lent.lend(closestAt(untouched, middleOf(figure)));
     lent.frame(start(), figure, 1, most);
     own.flyTo([-2053, -610, -1653, -210], 0);
     own.zoom(1000, 720, 450, false);
     expect(lent.view.scale).toBeCloseTo(own.view.scale, 6);
     // A painting of its own can be seen from as close as that allows.
-    lent.frame(start(), figure, 1, lent.lend(figure, untouched, 20).most);
+    lent.frame(start(), figure, 1, lent.lend(closestAt(untouched, middleOf(figure), 20)).most);
     expect(lent.view.scale / own.view.scale).toBeCloseTo(20 / 10.24, 6);
     // What fills the stage from farther off is shown whole.
     lent.frame(start(), WORLD, 1, most);
@@ -308,7 +310,7 @@ describe('createCamera', () => {
       const camera = mini();
       // Its breadth fills the small stage, and not what the inscription leaves of the large one.
       const shot: Extent = [-400, -400, 400, -100];
-      const { home, most } = camera.lend(shot, untouched);
+      const { home, most } = camera.lend(Infinity);
       camera.frame(home(), shot, 1, most);
       camera.resize(FULL, BESIDE_TALE, MINI);
       camera.frame(home(), shot, 1, most);

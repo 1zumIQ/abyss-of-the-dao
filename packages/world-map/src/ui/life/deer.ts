@@ -1,7 +1,7 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { MOST_SWELLS, SCENES, SWELLS, type Scene } from '../art/deer';
 import type { Playing } from '../art/films';
-import type { Land } from '../art/ground';
+import { middleOf, type Land } from '../art/ground';
 import { landOf, type Changed } from '../art/lands';
 import { along, clamp, smooth } from '../math';
 
@@ -138,7 +138,7 @@ export function quakeOf(act: Act | undefined): number {
 /** The ground that shows all of it, to which the camera goes as it rises for the first time. */
 export const FRAMED: Extent = [3330, 790, 5910, 3240];
 /** It darkens the land and shakes the ground around it: in full up to so many 亿里 from its middle, and not at all from so many on. */
-export const FELT = { at: [(FRAMED[0] + FRAMED[2]) / 2, (FRAMED[1] + FRAMED[3]) / 2], full: 3000, none: 4500 } as const;
+export const FELT = { at: middleOf(FRAMED), full: 3000, none: 4500 } as const;
 /** How much of that is felt at a spot, from 0 to 1. */
 const feltAt = ([east, north]: Point) => smooth((FELT.none - Math.hypot(east - FELT.at[0], north - FELT.at[1])) / (FELT.none - FELT.full));
 export const DEER_COURSE = {

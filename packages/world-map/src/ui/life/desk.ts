@@ -13,13 +13,9 @@ const PULL = 9.02;
 const SHUT = 11.58;
 const AGAIN = 14.23;
 const END = 16.6;
-const CLOSE = 1310;
 const breadth = (aspect: number) => smooth((aspect - .58) / .91);
 const across = (wide: number) => .76 + .24 * wide;
 const DEPTH = .62;
-
-/** How finely the drawings will show at the closest point of the flight. */
-export const deskScale = (width: number, height: number) => Math.min(width / across(breadth(width / height)), height / DEPTH) * DESK.scale / CLOSE;
 
 export const DESK_COURSE = {
   lasts: () => END,
@@ -30,7 +26,7 @@ export const DESK_COURSE = {
       const wide = breadth(aspect);
       const rest = 559 + 115 * wide;
       const [, middle, down, span] = sample([
-        [0, 789, 343, 1536], [START, 789, 343, 1536], [DRAWN, 788, 293, CLOSE],
+        [0, 789, 343, 1536], [START, 789, 343, 1536], [DRAWN, 788, 293, 1310],
         [TOUCH, 858 - 46 * wide, 302, 1340], [PULL, 858 - 46 * wide, 302, 1340],
         [SHUT, rest, 323, 1430], [AGAIN, rest, 323, 1510],
       ], since);
@@ -42,6 +38,9 @@ export const DESK_COURSE = {
     },
   },
 } as const;
+
+/** The ground that shows when the camera is closest. */
+export const nearestTo = (aspect: number) => DESK_COURSE.shot.view(DRAWN, aspect).bounds;
 
 /** The packer paints the time of arrival from the very curve the brush will follow. */
 export const handStroke = (points = hand.contour) => samplesOf({ form: 'curve', points });

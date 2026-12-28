@@ -1,5 +1,4 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { middleOf } from '../art/ground';
 import { closestAt } from '../art/index';
 import type { Changed } from '../art/lands';
 import { scaleOf, SCROLL } from '../art/scroll';
@@ -103,8 +102,8 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
 
   const farthest = ({ width, height } = size) => Math.min(height / (SCROLL[3] - SCROLL[1]), width / (SCROLL[2] - SCROLL[0])) * 0.98;
   const closest = () => mount.closest ?? Infinity;
-  const nearestPainted = (spot: Point, changed = changedNow(), own?: number) => closestAt(changed, spot, own) / ratio;
-  const nearest = ({ east, north }: View) => Math.min(nearestPainted([east, north]), closest());
+  const nearestPainted = ({ east, north }: View) => closestAt(changedNow(), [east, north]) / ratio;
+  const nearest = (at: View) => Math.min(nearestPainted(at), closest());
   /** Keeps a view on the scroll. A dragged one may show some of the dark beyond the sides, so a place at the edge can stand in the middle. */
   const settle = (next: View, beyond = 0.5, on = size): View => {
     const scale = Math.max(next.scale, farthest(on));
@@ -128,7 +127,7 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
   };
   /** Keeps the ground in the middle of the opening, however the stage changes. */
   const holding = () => {
-    const [held, from, most] = [view, openingOf(size, mount), Math.max(nearestPainted([view.east, view.north]), view.scale)];
+    const [held, from, most] = [view, openingOf(size, mount), Math.max(nearestPainted(view), view.scale)];
     return () => settle(reframed(held, from, openingOf(size, mount), Math.min(most, closest())));
   };
   /** The opening of the stage right now. */
@@ -235,16 +234,16 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
     /** Flies to `bounds` in the time their distance asks for, or in so many milliseconds; 0 is at once. */
     flyTo(bounds: Extent, milliseconds?: number) { flyOn(() => fitting(bounds), milliseconds); },
     /**
-     * Lends the camera to a wonder on some ground, whose land will lie `changed` after it and which may bring a painting of its `own`. Gives where it sets out, where it comes back to, which is what the reader has the map framed for or was on the way to, and how close it may come:
-     * no closer than a reader can there by then, or than that painting allows. The first two are views on the stage as it is by then. A stage that changes in the meantime goes by the second.
+     * Lends the camera to a wonder, whose paint allows so many pixels of the canvas to an 亿里 (`closestAt`). Gives where it sets out, where it comes back to, which is what the reader has the map framed for or was on the way to, and how close it may come.
+     * The first two are views on the stage as it is by then. A stage that changes in the meantime goes by the second.
      */
-    lend(ground: Extent, changed: Changed, own?: number): Readonly<{ start: () => View; home: () => View; most: number }> {
+    lend(finest: number): Readonly<{ start: () => View; home: () => View; most: number }> {
       const home = goal ?? holding();
       halt();
       // It may have been on its way, or with another one.
       const start = sameView(view, home()) ? home : holding();
       goal = home;
-      return { start, home, most: nearestPainted(middleOf(ground), changed, own) };
+      return { start, home, most: finest / ratio };
     },
     /** Flies back to where it was lent, or on to where it was going then. */
     flyBack(home: () => View) { if (!sameView(view, home())) flyOn(home); },

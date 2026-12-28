@@ -32,6 +32,8 @@ export const FEATHER = {
   bend: under([onBend(-centre[0], -centre[1]), onBend(width - centre[0], height - centre[1])]),
   eddy: under([onBend(-182, -125), onBend(182, 125)]),
   /** A single sheet. Below the seated figure, the changing hand in pixels of the original portrait. */
-  sage, hand, sheet: { wide, high: wide * sage.height / sage.width, cell: [hand.width * hand.density, hand.height * hand.density] },
+  sage, hand, sheet: { wide, high: wide * sage.height / sage.width, cell: [hand.width * hand.density, hand.height * hand.density],
+    /** Its pixels to an 亿里. */
+    fine: wide * scale / (sage.width * sage.size) },
   abyss: [720, 2160],
 } as const;

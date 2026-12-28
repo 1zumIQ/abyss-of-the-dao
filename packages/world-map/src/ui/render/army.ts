@@ -1,7 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { BARED, FALLS_ON, FIRST_BANNER, GAP, GLIMPSED, LEDGES, SWEPT } from '../art/army';
 import { SPEARS } from '../art/army-spears';
-import { overlap } from '../art/ground';
+import { middleOf, overlap } from '../art/ground';
 import { tilesOver } from '../art/index';
 import { changedBy, landOf, onceForAll } from '../art/lands';
 import { ARMY_PICTURES } from '../art/pictures';
@@ -40,8 +40,8 @@ const CRUMBLY = 45;
 const partedAt = ([east, north]: Point, far: number) => [(east - SWEPT[0]) / (SWEPT[2] - SWEPT[0]), (SWEPT[3] - north) / (SWEPT[3] - SWEPT[1]), far, 0] as const;
 
 /** The wall in the gap as one strip: a rim along the line around it, and then all that this holds. */
-function wallIn({ line, bounds: [west, south, east, north] }: typeof GAP): Float32Array {
-  const middle: Point = [(west + east) / 2, (south + north) / 2];
+function wallIn({ line, bounds }: typeof GAP): Float32Array {
+  const middle = middleOf(bounds);
   const around = [...line, line[0]].map(([x, y]) => {
     const inwards = BRINK / Math.hypot(middle[0] - x, middle[1] - y);
     return { edge: [x, y, 0], within: [mix(x, middle[0], inwards), mix(y, middle[1], inwards), 1] };

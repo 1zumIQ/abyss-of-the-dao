@@ -60,7 +60,7 @@ export const TENTH_PICTURES = {
 export const HUNDRED_PICTURE = pictureOf('hundred', 'exact');
 const stall = BARGAIN.stall.grid[0] * BARGAIN.cell[0];
 export const BARGAIN_PICTURES = {
-  stall: across('bargain-stall', 'exact', stall, stall / STREET_SCALE), chase: across('bargain', 'exact', 1.5 * stall, stall / STREET_SCALE),
+  stall: across('bargain-stall', 'exact', stall, stall / STREET_SCALE), chase: across('bargain', 'exact', BARGAIN.chase.density * stall, stall / STREET_SCALE),
 } as const;
 
 export const ALCHEMY_PICTURES = {
