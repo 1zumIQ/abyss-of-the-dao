@@ -107,7 +107,7 @@ pnpm exec tsx ../testing/stage/stage.ts look army changed at=-766,1545,2.2 hand=
 ## The takes
 
 61 pictures were painted for the army and for the glacier before it. The chosen ones are among the originals, and the
-others are [not in the repository](../README.md#originals). The name of each ends in the mark of what its painter was told
+others are [not kept](../README.md#originals). The name of each ends in the mark of what its painter was told
 and shown, and in its number. Here is what became of them:
 
 | Takes | Chosen | What was wrong with the others |

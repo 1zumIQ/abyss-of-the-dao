@@ -62,8 +62,9 @@ sheets alone would be lost on the next run.
 
 ## Mending a spot
 
-The [first repairs](../mends/README.md) keep the old outlines and hand corrections. Start there to locate the same spot
-on today's map.
+[`traces`](traces) keeps the outlines and the words of the first repairs, 317 spots. Find one by its coordinates or
+its words, and move what is of use into [`mends.toml`](mends.toml). There `px` is the side of the window in pixels of
+level 7, so divide it by the pixels per map unit of that level to get `side`. Check the fit on today's map first.
 
 The painting is liked as it is. **Mend faults, design nothing anew, and have nothing painted anew that is fine.** There
 are two kinds of faults:

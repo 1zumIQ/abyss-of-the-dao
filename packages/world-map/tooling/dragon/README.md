@@ -32,9 +32,8 @@ they are**.
 | `design-eye`, `design-body`, `design-stages` | how the fire was to look |
 | `body`, `threads-like` | the dragon while it was whole, and a piece of another take that shows what threads of fire are |
 
-[`paintings.toml`](paintings.toml) holds the prompts for the light. The [earlier studies](studies/README.md) recover the
-whole `body` from its model, two painted windows and their instructions. A piece and its lit twin belong together,
-for the light is what differs between them. Before you have one painted over, cut it anew, as the map may have
+[`paintings.toml`](paintings.toml) holds the prompts for the light. A piece and its lit twin belong together, for the light is
+what differs between them. Before you have one painted over, cut it anew, as the map may have
 changed since. The skull lies where `socket_of_skull.py` says:
 
 ```bash

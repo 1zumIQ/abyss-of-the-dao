@@ -65,15 +65,13 @@ still glows (`glow.webp`). `levels.py` puts them there together with the paint (
    `socket_of_skull.py`, and lay the beds in `fire/eye.ts` where its eye and its brow are. On the new tiles trace the
    `ridges` along which flames stand, the `eye`, and the line around all of it (`DRAGON` in `src/ui/art/dragon.ts`).
 
-**Another form needs another whole dragon.** Start with the [coloured model and the first paintings](../studies/README.md).
-Change the bones in `../skeleton.py`, fit the body and tail, and keep the resulting `design-before.webp` as
-`design-guide` here and `body.webp` in the parent folder. Then all begins anew with `design`, for what stands in
+**Another form needs another whole dragon.** Change the bones in `../skeleton.py`, have a
+whole dragon painted over them, and keep it as `design-guide` here and as `body.webp` in the parent folder. Then all begins anew with `design`, for what stands in
 `placed.toml` was placed over this dragon. Of the fire the `threads` and the `spine` follow as well.
 
 ## The originals
 
-`kit/fetch.sh dragon` fetches them with those of the fire, and `kit/fetch.sh map` the painting. The [early studies](../studies/README.md)
-also make the guide and the material sample from their sources.
+`kit/fetch.sh dragon` fetches them with those of the fire, and `kit/fetch.sh map` the painting.
 
 | Original | What it is |
 | --- | --- |

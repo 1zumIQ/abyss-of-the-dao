@@ -63,11 +63,8 @@ blob-report/
 # Local third-party runtimes
 /third-party/
 
-# Drafts from which nothing on the world map is made: takes that were not chosen, the first repairs and the early dragon.
-# They stay on the machine that has them, also as links.
+# Paintings that were not chosen for the world map stay on the machine that asked for them.
 /packages/world-map/tooling/originals/takes
-/packages/world-map/tooling/originals/mends
-/packages/world-map/tooling/originals/dragon/studies
 
 # Local agent artifacts
 /.daoyuan/

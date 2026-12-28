@@ -7,7 +7,6 @@ alone**.
 | Folder | What it makes |
 | --- | --- |
 | [`map`](map/README.md) | the painting itself, cut into tiles, and the maps of what moves in it |
-| [`mends`](mends/README.md) | the first repairs and the painting before and after the dragon, whose drafts stay [out of the repository](#originals) |
 | [`market`](market/README.md) | the canopy, the hollow and its motion window, the four lamps and the traders on the steps |
 | [`wedding`](wedding/README.md) | the wedding chair, the travellers and the stone in front of them outside 神都洛阳 |
 | [`peak`](peak/README.md) | the pine peak east of 蜀山, the valley behind it, its feet and the mist they stir |
@@ -274,12 +273,9 @@ pixels of its width are kept, as an AVIF. The 39 paintings of the [`chest`](ches
 with all their takes it was 1.4 GB. So give every new `paintings.toml` such a line, about four times as fine as the map.
 
 The other takes were paid for, and whoever comes back to a painting may find a better one among them than a new one would
-be. They stay on the machine that asked for them until somebody deletes them. So do the drafts of the
-[first repairs](mends/README.md) and of the [early dragon](dragon/studies/README.md), from which nothing is made any more.
-Link such a folder into the checkout to look at it. Git ignores the link:
+be. They stay on the machine that asked for them until somebody deletes them. This shows some of them side by side:
 
 ```bash
-ln -s <where it is kept>/takes/chest originals/takes/chest
 uv run kit/sheet.py originals/takes/chest/lick-*.webp
 ```
 
