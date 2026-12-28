@@ -436,7 +436,7 @@ describe('runWikiGenerationLane', () => {
       prepareAgent: vi.fn<WikiGenerationLaneRuntime['prepareAgent']>(async () => true),
       beginGroup: vi.fn(async () => undefined),
       readConversationBudget: vi.fn<WikiGenerationLaneRuntime['readConversationBudget']>(async () => (
-        { modelSteps: 800, spentSteps: 12, tokens: 24_000_000, spentTokens: 600_000, requestTokens: 60_000 }
+        { modelSteps: 400, spentSteps: 12, tokens: 16_000_000, spentTokens: 600_000, requestTokens: 60_000 }
       )),
       narrowGroup: vi.fn<WikiGenerationLaneRuntime['narrowGroup']>(async () => undefined),
       clearTurn: vi.fn(async () => undefined),
@@ -463,7 +463,9 @@ describe('runWikiGenerationLane', () => {
     } satisfies WikiGenerationLaneRuntime;
     const runtime: WikiGenerationLaneRuntime = { ...mocks, ...options.overrides };
     const sleeps: string[] = [];
+    const timeouts: string[] = [];
     const step: WikiGenerationStep = {
+      executionId: 'wiki-test',
       async sleep(name) {
         sleeps.push(name);
       },
@@ -475,8 +477,9 @@ describe('runWikiGenerationLane', () => {
         }
         return callback();
       },
-      async prompt(name, { output, prompt }) {
+      async prompt(name, { output, prompt, timeout }) {
         messages.push(prompt);
+        timeouts.push(timeout);
         const next = queue.shift();
         if (next === undefined) throw new Error(`No answer scripted for ${name}`);
         if (next instanceof Error) throw next;
@@ -488,7 +491,7 @@ describe('runWikiGenerationLane', () => {
       groups: options.groups ?? [[A, B]], rewrite: false,
       ...(options.review ? { review: true } : {}),
     });
-    return { run: () => runWikiGenerationLane(payload, step, runtime), runtime: mocks, messages, proposals, sleeps };
+    return { run: () => runWikiGenerationLane(payload, step, runtime), runtime: mocks, messages, proposals, sleeps, timeouts };
   }
 
   // What the Agent reads of an entry of the release fixture, hashed by an independent canonical form.
@@ -654,6 +657,24 @@ describe('runWikiGenerationLane', () => {
     ]);
     expect(runtime.startPublication).toHaveBeenCalledOnce();
     expect(runtime.failPending).toHaveBeenCalledExactlyOnceWith({ runId: RUN, lane: 0, reason: 'credential_missing' });
+  });
+
+  it('measures each draft against the remaining targets in its own group and round', async ({ onTestFinished }) => {
+    const records: unknown[] = [];
+    const log = vi.spyOn(console, 'info').mockImplementation((line: string) => { records.push(JSON.parse(line)); });
+    onTestFinished(() => log.mockRestore());
+    const { run } = lane([
+      { entries: [document(A)] }, { entries: [document(B)] }, { entries: [document(C)] },
+    ], { groups: [[A, B], [C]] });
+    await run();
+    expect(records).toEqual([
+      { event: 'agent.answer', executionId: 'wiki-test', stepName: 'group 1: write', round: 1,
+        verdict: 'returned', measurements: { targets: 2, passed: 1 } },
+      { event: 'agent.answer', executionId: 'wiki-test', stepName: 'group 1: write round 2', round: 2,
+        verdict: 'accepted', measurements: { targets: 1, passed: 1 } },
+      { event: 'agent.answer', executionId: 'wiki-test', stepName: 'group 2: write', round: 1,
+        verdict: 'accepted', measurements: { targets: 1, passed: 1 } },
+    ]);
   });
 
   it('keeps an accepted proposal during correction and starts no publication', async () => {
@@ -1017,7 +1038,7 @@ describe('runWikiGenerationLane', () => {
 
   it('fails a group\'s unresolved entries once its step budget is spent, keeping what it selected, and goes on', async () => {
     const readConversationBudget = vi.fn<WikiGenerationLaneRuntime['readConversationBudget']>(async () => (
-      { modelSteps: 800, spentSteps: 800, tokens: 24_000_000, spentTokens: 3_000_000, requestTokens: 60_000 }
+      { modelSteps: 400, spentSteps: 400, tokens: 16_000_000, spentTokens: 3_000_000, requestTokens: 60_000 }
     ));
     const { run, messages } = lane([{ entries: [document(A), document(B, { summary: '' })] }, { entries: [document(C)] }], {
       groups: [[A, B], [C]],
@@ -1083,16 +1104,17 @@ describe('runWikiGenerationLane', () => {
       },
       model: 'anthropic:direct/writer@default',
       sdkRevision: SDK_REVISION,
-      promptTimeoutMinutes: 25,
+      promptTimeoutMinutes: 120,
       startedAt: 1_000,
     };
-    const { run, sleeps } = lane([{ entries: [document(A), document(B)] }], {
+    const { run, sleeps, timeouts } = lane([{ entries: [document(A), document(B)] }], {
       checkpoints: { 'prepare agent': prepared },
       overrides: { admitWriting },
     });
     expect(await run()).toMatchObject({ status: 'completed', entries: [{ status: 'selected' }, { status: 'selected' }] });
     expect(admitWriting).not.toHaveBeenCalled();
     expect(sleeps).toEqual([]);
+    expect(timeouts).toEqual(['120 minutes']);
   });
 
   const spent = { ...NO_AGENT_MODEL_USAGE, inputTokens: 52_000, outputTokens: 1_300, modelSteps: 7 };
@@ -1151,7 +1173,7 @@ describe('runWikiGenerationLane', () => {
 
   it('refuses unreadable Workflow input before running any step, under its tag and reason with the decoder issues', async () => {
     const { runtime } = lane([]);
-    const step = { do: vi.fn(), prompt: vi.fn(), sleep: vi.fn() };
+    const step = { executionId: 'wiki-test', do: vi.fn(), prompt: vi.fn(), sleep: vi.fn() };
     const refused = runWikiGenerationLane({ schemaVersion: 2, data: {} }, step, runtime);
     await expect(refused).rejects.toBeInstanceOf(WikiGenerationInputError);
     await expect(refused).rejects.toMatchObject({

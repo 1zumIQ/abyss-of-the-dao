@@ -45,6 +45,7 @@ function generationStep(
     step.do(name, policy, markWorkflowStep({ operation: name, executionId: workflowRunId }, callback))
   );
   return Object.freeze({
+    executionId: workflowRunId,
     do: stepDo as WikiGenerationStep['do'],
     sleep: (name, duration) => step.sleep(name, duration),
     prompt: (name, options) => promptWithDeadline(step, agent, name, options),

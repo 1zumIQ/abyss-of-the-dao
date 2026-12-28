@@ -4,7 +4,6 @@ import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@dao
 
 import { wikiGenerationWorkflowInputCodec } from './generation';
 import { wikiSdk } from './sdk';
-import { wikiAgentSettingsPolicy } from './settings';
 import { wikiSourceMaterials } from './source';
 import { WikiSummaryAgent, type WikiSummaryAgentDelivery } from './summary-agent';
 
@@ -310,15 +309,17 @@ it('records provider usage', async () => {
   });
 });
 
-it('gives each group a step and token budget of its own that its corrections share', async () => {
-  const { agent } = await preparedAgent();
+it('keeps the open group budget through corrections and applies the new token limit to the next group', async () => {
+  const { agent, stored } = await preparedAgent();
+  // A group started before the lower limit was deployed.
+  stored.set('wiki-summary:conversation-budget', { modelSteps: 400, tokens: 24_000_000, startTokens: 0, startedSteps: 0 });
   agent.beforeStep({ stepNumber: 0, messages: [] } as never);
   agent.onStepEnd({ usage: { inputTokens: 900, outputTokens: 40 } } as never);
   await agent.narrowGroup([LORE]);
-  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 400, spentSteps: 1, spentTokens: 940 });
+  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 400, tokens: 24_000_000, spentSteps: 1, spentTokens: 940 });
 
   await agent.beginGroup([LORE]);
-  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 400, spentSteps: 0, spentTokens: 0 });
+  await expect(agent.readConversationBudget()).resolves.toMatchObject({ modelSteps: 400, tokens: 16_000_000, spentSteps: 0, spentTokens: 0 });
 });
 
 it('reports its usage to one reporter: again on that reporter\'s replay, and to no other', async () => {
@@ -337,7 +338,8 @@ it('has no usage to report once released, when it holds no settings', async () =
 it('recovers a turn its object lost for as long as a lane Workflow may wait for it', () => {
   // Think reads the window from the Agent's class; a turn older than it is ended as interrupted.
   const { submissionRecoveryStaleMs } = WikiSummaryAgent as unknown as { submissionRecoveryStaleMs: number };
-  expect(submissionRecoveryStaleMs).toBeGreaterThanOrEqual(wikiAgentSettingsPolicy.maxPromptTimeoutMinutes * 60_000);
+  // Lanes admitted under the earlier policy can still wait for two hours.
+  expect(submissionRecoveryStaleMs).toBeGreaterThanOrEqual(120 * 60_000);
 });
 
 it('keeps counting on a usage record an earlier version wrote for the lane', async () => {

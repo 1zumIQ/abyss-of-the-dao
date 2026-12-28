@@ -83,7 +83,9 @@ export function agentModelName(modelId: string): string {
   return model.slice(model.lastIndexOf('/') + 1);
 }
 
-export type AgentSettingsPolicyOptions = Readonly<{
+type AgentBudgetLimits = Readonly<{ maxSteps: number; maxPromptTimeoutMinutes: number }>;
+
+export type AgentSettingsPolicyOptions = AgentBudgetLimits & Readonly<{
   /**
    * A provider row names an entry in the task's key dictionary or a local secret.
    * Only names under this prefix are read, so a row cannot send another
@@ -92,17 +94,16 @@ export type AgentSettingsPolicyOptions = Readonly<{
   keySecretPrefix: string;
   /** What a stored `agent` row defaults to. */
   defaults: Readonly<{ maxSteps: number; promptTimeoutMinutes: number }>;
-  maxSteps: number;
-  /** A turn waits at most this long; the task's Workflow enforces the same bound. */
-  maxPromptTimeoutMinutes: number;
+  /** Earlier limits still valid in operator rows and snapshots of runs already admitted. */
+  storedLimits?: AgentBudgetLimits;
 }>;
 
 /** One task's settings policy: its limits, the decoding of its rows and their administration view. */
 export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
   const { keySecretPrefix } = options;
   const secretNameSchema = z.string().regex(new RegExp(`^${keySecretPrefix}[A-Z0-9_]{1,40}$`, 'u'));
-  const maxStepsSchema = z.number().int().min(1).max(options.maxSteps);
-  const promptTimeoutMinutesSchema = z.number().int().min(1).max(options.maxPromptTimeoutMinutes);
+  const storedLimits = options.storedLimits ?? options;
+  const positiveInteger = z.number().int().positive();
 
   /** One `providers` row as an operator stored it. */
   const providerRowSchema = z.object({
@@ -129,11 +130,12 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     provider: slugSchema,
     model: modelSchema,
     effort: effortSchema,
-    max_steps: maxStepsSchema,
-    prompt_timeout_minutes: promptTimeoutMinutesSchema,
+    max_steps: positiveInteger.max(storedLimits.maxSteps),
+    prompt_timeout_minutes: positiveInteger.max(storedLimits.maxPromptTimeoutMinutes),
     sdk_revision: agentSdkRevisionSchema,
   });
 
+  // A pending command replays the settings it pinned, even after the admission limits fall.
   const settingsSchema = z.object({
     provider: z.object({
       id: providerRowSchema.shape.provider,
@@ -154,6 +156,8 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
   const viewSchema = z.discriminatedUnion('status', [
     settingsSchema.extend({
       status: z.literal('configured'),
+      maxSteps: positiveInteger.max(options.maxSteps),
+      promptTimeoutMinutes: positiveInteger.max(options.maxPromptTimeoutMinutes),
       provider: settingsSchema.shape.provider.extend({ keyConfigured: z.boolean() }),
       modelId: z.string().min(1).max(200),
     }),
@@ -200,8 +204,9 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
         },
         model: agent.data.model,
         effort,
-        maxSteps: agent.data.max_steps,
-        promptTimeoutMinutes: agent.data.prompt_timeout_minutes,
+        // Apply today's limits to new runs without changing the operator's stored row.
+        maxSteps: Math.min(agent.data.max_steps, options.maxSteps),
+        promptTimeoutMinutes: Math.min(agent.data.prompt_timeout_minutes, options.maxPromptTimeoutMinutes),
         sdkRevision: agent.data.sdk_revision,
       },
     };

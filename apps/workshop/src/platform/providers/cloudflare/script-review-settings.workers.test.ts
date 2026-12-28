@@ -39,7 +39,7 @@ it('creates its tables with defaults and reads the operator-edited rows undecode
       provider: 'anthropic',
       model: 'claude-opus-5-5',
       effort: 'high',
-      max_steps: 80,
+      max_steps: 100,
       prompt_timeout_minutes: 30,
       sdk_revision: 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8',
     },
