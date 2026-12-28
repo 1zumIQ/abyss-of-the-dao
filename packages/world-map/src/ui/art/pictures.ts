@@ -3,6 +3,7 @@ import { APE } from './ape';
 import { BARED, BARED_SIZE, GLIMPSED, GLIMPSED_SIZE } from './army';
 import { BARGAIN, STREET_SCALE } from './bargain';
 import { BOTTLE } from './bottle';
+import { CHEST, CHEST_SHEET } from './chest';
 import { CITY, CITY_SHEET } from './city';
 import { LANDS, LANDS_SIZE, STANDING_SCALE, STANDS_ON } from './deer';
 import { DESK } from './desk';
@@ -72,6 +73,13 @@ export const ALCHEMY_PICTURES = {
 export const FOX_PICTURES = {
   cub: across('fox-cub', 'exact', 2 * FOX.sheet.cell, 2 * FOX.sheet.cell / FOX.scale),
   action: across('fox', 'exact', FOX.sheet.columns * FOX.sheet.cell, FOX.sheet.columns * FOX.sheet.cell / FOX.scale),
+} as const;
+
+const wideSheet = (name: string, { grid: [acrossSheet] }: Readonly<{ grid: readonly number[] }>, cell: number) => across(name, 'exact', acrossSheet * cell, acrossSheet * cell / CHEST_SHEET.scale);
+/** What shows of the chest at rest, the ground it stands on, and all the drawings of the scene. */
+export const CHEST_PICTURES = {
+  quiet: wideSheet('chest-quiet', CHEST_SHEET.quiet, CHEST_SHEET.coffer.cell[0]), bed: across('chest-bed', 'packed', 1152, wideOf(CHEST.bed)),
+  coffer: wideSheet('chest', CHEST_SHEET.coffer, CHEST_SHEET.coffer.cell[0]), people: wideSheet('chest-sisters', CHEST_SHEET.people, CHEST_SHEET.people.cell[0]),
 } as const;
 
 /** The scales and translucent fins of the carp on a single sheet. */

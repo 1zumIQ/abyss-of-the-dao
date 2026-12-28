@@ -33,9 +33,10 @@ alone**.
 | [`feather`](feather/README.md) | the bend of the weak water at 玄冥仙域, the drowned palace and the hand that catches the feather |
 | [`ape`](ape/README.md) | the young ape, the hand behind the ridge and the light on the ore in 万妖山脉 |
 | [`desk`](desk/README.md) | the painting table beyond the wall, the ink island and the hand that rolls up 玄天界 |
+| [`chest`](chest/README.md) | the coffer that swallows treasure hunters in 陨圣乱墟, both sisters and the ground under them |
 | [`studies`](studies/README.md) | earlier views beside the current map, details for tracing, key frames and films of the hidden scenes |
 | `kit` | what they share |
-| `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs. In `takes` lie also paintings that were not chosen |
+| `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs. What was not chosen stays [out of the repository](#originals) |
 
 Some scenes are drawn as the map runs. They need no separate picture to fetch or pack.
 
@@ -84,7 +85,7 @@ There are three kinds of files, and each has one place:
 - **Everything on the way** goes to `.daoyuan/world-map/<folder>`. Git ignores it, and it can be deleted at any time.
   Then all steps of a `make.sh` have to run once more, and not only the one that is wanted. All of it together takes
   about 55 GB, of which 45 are the pictures of the deer and the army before they are packed into films. **So nothing may
-  lie only there that no program makes**, no outline and no take, and just as little in a folder for scraps.
+  lie only there that no program makes**, no outline and no chosen take, and just as little in a folder for scraps.
 
 ## Running them
 
@@ -221,7 +222,7 @@ and so far only ever on Apple silicon.
 
 | File | Holds |
 | --- | --- |
-| `paths.py` | where everything lies. `original()` finds an original or says how to fetch it, `made()` finds what another program has made or says which one that is, `TAKES` is where all that was painted is kept, and `art_folder()` is where the art goes |
+| `paths.py` | where everything lies. `original()` finds an original or says how to fetch it, `made()` finds what another program has made or says which one that is, `TAKES` is where all that was painted goes, and `art_folder()` is where the art goes |
 | `facts.py`, `facts.ts` | what the map knows, straight out of its own code: where a wonder lies, when what happens, how films and sheets are laid out, and how its maps code what they tell. **A number that stands in two places will differ one day** |
 | `chart.py` | any piece of the published map at any size. As a program it cuts one out, to trace on it or to have it painted over. `ruled` puts a ruler in map units along it, and `changed=army` shows the land as a wonder leaves it |
 | `painting.py` | the same of the painting from which the map's tiles are cut, the light in which the map shows it, and the way back into its sheets |
@@ -240,13 +241,15 @@ and so far only ever on Apple silicon.
 | `svg.ts` | what drawings in SVG have in common |
 | `browser.ts`, `gpu.ts` | a browser with a graphics card for the other programs, and what they do with that |
 | `paint.py`, `draw.ts` | has an image model paint what a `paintings.toml` describes, and draws the outlines that it is shown. **Every take costs money**, is known by all that its painter was told and shown, and goes to `originals/takes` |
+| `choose.py` | puts the chosen take among the originals, and a sheet of drawings only as fine as the map needs it |
 | `fetch.sh` | fetches originals |
 
 ## Originals
 
-A painter never paints the same picture twice, and a line drawn by hand is drawn once. So these files are kept as they
-were made, without loss. Together they take several gigabytes, and every download counts against the monthly quota of the
-repository. Therefore nothing fetches them by itself, neither `pnpm bootstrap` nor CI. Whoever needs them asks for them:
+A painter never paints the same picture twice, and a line drawn by hand is drawn once. So these files are kept, and what
+gets painted into the land without any loss. Together they take several gigabytes, and every download counts against the
+monthly quota of the repository. Therefore nothing fetches them by itself, neither `pnpm bootstrap` nor CI. Whoever needs
+them asks for them:
 
 ```bash
 kit/fetch.sh dragon
@@ -262,10 +265,20 @@ accepted paintings never calls a painter.
 
 When saving a new transparent original, use lossless WebP with `-exact` in `cwebp` to keep colours under zero alpha.
 
-**All takes of a painting are kept, also those that were not chosen**, in `originals/takes/<folder>`: they were paid for,
-and whoever comes back to a painting may find a better one among them than a new one would be. No program needs them, so
-they come only by their name, and those of the army are 610 MB. What is left of older ones lies in `mends` and beside the
-originals that they led to.
+**Only what was chosen goes into the repository, and no finer than the art needs it.** `kit/paint.py` puts all takes into
+`originals/takes/<folder>`, which Git ignores, and `kit/choose.py` puts the chosen one among the originals:
+
+```bash
+uv run kit/choose.py chest lick originals/takes/chest/lick-413eab08-3.webp
+```
+
+A sheet of drawings is painted many times finer than the map shows it. With `keeps` in its `paintings.toml` only so many
+pixels of its width are kept, as an AVIF. The 39 paintings of the [`chest`](chest/README.md) take 17 MB that way, and
+with all their takes it was 1.4 GB. So give every new `paintings.toml` such a line, about four times as fine as the map.
+
+The other takes were paid for, and whoever comes back to a painting may find a better one among them than a new one would
+be. They stay on the machine that asked for them until somebody deletes them. The 610 MB of the army were committed before
+this rule and come only by their name. What is left of older ones lies in `mends` and beside the originals that they led to.
 
 ```bash
 kit/fetch.sh takes/army
@@ -276,7 +289,8 @@ uv run kit/sheet.py originals/takes/army/untouched/foot-*.webp
 ```
 
 A take can be laid in as it is as long as its painter would still be told and shown the same: then `kit/paint.py` asked
-for as many takes of it says that they are there, and paints nothing. Copy it over the original that it is to replace.
+for as many takes of it says that they are there, and paints nothing. `kit/choose.py` puts it over the original that it is
+to replace.
 What a finished painting has under it now, or what was read from it by hand, has to follow.
 
 ## What follows from what
@@ -314,8 +328,8 @@ kit/fetch.sh
    Record the camera in [the working views](studies/views.toml). For a repeatable crop, keep the cutting instructions.
 6. If it leaves replacement land after its shot, its `land.py` writes that down as a `Changed` (`map/changed.py`), and all else about
    its tiles is there already, also where they meet those of another wonder.
-7. Bring its originals, its takes, its programs and its art **in the same commit**, and prove that the one makes the
-   other: empty its folder in `.daoyuan/world-map`, run `make.sh`, and `git status` shows no change.
+7. Bring its originals, its programs and its art **in the same commit**, but [not its takes](#originals), and prove that
+   the one makes the other: empty its folder in `.daoyuan/world-map`, run `make.sh`, and `git status` shows no change.
 
 What holds for all of them:
 

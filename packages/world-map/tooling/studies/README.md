@@ -34,7 +34,7 @@ The last three commands work for every scene in the table. Pass several names to
 | I | `market` hollow, canopy, forest · `alchemy` terrace, valley · `monk` gate | `web`, `practice`, `ghosts`, `footprints`, `moons` |
 | II | `rabbit` gallery · `wedding` bridge · `shed` bank, pool · `fox` spring, lake · `peaches` eaves | `dunes`, `tenth`, `sunset` |
 | III | `falling-isle` gate · `cranes` bridge · `bargain` roof · `fishing` willow · `bottle` island, steps, ledge | `hundred`, `woodcutter`, `falls` |
-| IV | `feather` palace, stairs, close · `skiff` ridge · `caravan` road · `peak` pines · `ape` ore · `tails` grove · `ferry` landing · `desk` wall, shore | |
+| IV | `feather` palace, stairs, close · `skiff` ridge · `caravan` road · `peak` pines · `ape` ore · `tails` grove · `ferry` landing · `desk` wall, shore · `chest` ribs | |
 
 The bottle's ledge already shows the first cottage. Keep that frame for joining the second painting to it.
 The older market, alchemy and gate studies predate the unpressed stage. The comparisons use the same framing at rest.

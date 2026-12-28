@@ -12,9 +12,8 @@ one if nothing is said, and **those that are there already count**, fetched or n
 mark follows from who paints and from all that this painter is told and shown. So what another model has painted does
 not count, nor what was painted after other words or pictures.
 
-**No painter paints the same picture twice, so all of them are kept**, and `kit/sheet.py` shows them side by side. Copy
-the one that is chosen to `originals/<wonder>/<painting>.webp`, where the other programs and later paintings find it,
-and commit it with the others.
+**No painter paints the same picture twice**, and `kit/sheet.py` shows the takes side by side. Git ignores them. The one
+that is chosen gets among the originals with `kit/choose.py`, and is committed there.
 
 The addresses and keys of the two services come from the environment (see .env.example) and are never shown.
 """
@@ -36,7 +35,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from kit.paths import MADE, TAKES, TOOLING, original
+from kit.paths import MADE, ORIGINALS, TAKES, TOOLING, original
 from kit.pictures import keep, read
 
 SERVICES = ("OPENAI_BASE_URL", "OPENAI_API_KEY", "NANOBANANA_BASE_URL", "NANOBANANA_API_KEY")
@@ -81,12 +80,14 @@ def picture_of(wonder: str, shown: str | dict[str, str]) -> np.ndarray:
         return cv2.imdecode(np.frombuffer(drawn, np.uint8), cv2.IMREAD_UNCHANGED)
     if shown.startswith("made/"):
         return read(MADE / wonder / f"{shown.removeprefix('made/')}.webp")
-    return read(original(f"{wonder}/{shown}.webp"))
+    # A painting of which only a part of the pixels was kept is an AVIF (see choose.py).
+    smaller = f"{wonder}/{shown}.avif"
+    return read(original(smaller if (ORIGINALS / smaller).exists() else f"{wonder}/{shown}.webp"))
 
 
 def mark_of(painting: dict, prompt: str, shown: list[bytes]) -> str:
     """A short mark of who paints and of all that this painter is told and shown, by which the takes of it are known."""
-    settings = {key: painting[key] for key in sorted(painting) if key not in ("prompt", "shows")}
+    settings = {key: painting[key] for key in sorted(painting) if key not in ("prompt", "shows", "keeps")}
     told = json.dumps([MODELS[painting["by"]], settings, prompt]).encode()
     return hashlib.sha256(b"".join([told, *shown])).hexdigest()[:8]
 
