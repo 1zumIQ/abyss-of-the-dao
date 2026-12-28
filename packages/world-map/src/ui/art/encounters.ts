@@ -8,16 +8,22 @@ import { CITY } from './city';
 import { DEER } from './deer';
 import { DESK } from './desk';
 import { DRAGON } from './dragon';
+import { DUEL } from './duel';
+import { EXPLOSION } from './explosion';
 import { FALLS } from './falls';
 import { FEATHER } from './feather';
 import { FOX } from './fox';
+import { GINSENG } from './ginseng';
+import { GOURD } from './gourd';
 import type { Outline } from './ground';
 import { HUNDRED } from './hundred';
 import { KUN } from './kun';
+import { LINK } from './link';
 import { MONK } from './monk';
 import { MOONS } from './moons';
 import { RABBIT } from './rabbit';
 import { SHED } from './shed';
+import { SUNS } from './suns';
 import { SUNSET } from './sunset';
 import { TENTH } from './tenth';
 import { VEINS } from './veins';
@@ -43,6 +49,9 @@ export const TARGETS = {
   tenth: TENTH, sunset: SUNSET, fox: FOX, rabbit: RABBIT, shed: SHED,
   falls: FALLS, hundred: HUNDRED, bargain: BARGAIN, bottle: BOTTLE,
   feather: FEATHER, ape: APE, desk: DESK, chest: CHEST,
+  explosion: EXPLOSION, ginseng: GINSENG, gourd: GOURD, suns: SUNS, duel: DUEL,
+  // Its login covers the whole map, so it comes last.
+  link: LINK,
 } as const satisfies Readonly<Record<string, Target>>;
 export type TargetId = keyof typeof TARGETS;
 export const TARGET_IDS = Object.keys(TARGETS) as readonly TargetId[];

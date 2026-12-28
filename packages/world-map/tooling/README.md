@@ -230,6 +230,7 @@ and so far only ever on Apple silicon.
 | `twins.py` | finds what a painter has painted twice, for he copies what he is shown. **Run it over whatever has been painted anew**: over a take before it is chosen, and over the map after that |
 | `films.py`, `pops.py` | packs the sheets of a film into the files that the map plays, and compares these with what was packed; and finds what appears or vanishes in a film from one frame to the next |
 | `recording.py` | looks through a film of the stage: how much moves in it from second to second, and where it jumps |
+| `flashes.py` | counts how often a film of the stage flashes in a second. **Run it over every scene that gets bright**: the map allows two, because flashing light can harm readers |
 | `sheet.py` | lays pictures side by side, such as the takes of a painting or moments of a scene |
 | `raster.py` | draws painted triangles with a depth of their own |
 | `physics.py` | moves things by their weight, in Blender |

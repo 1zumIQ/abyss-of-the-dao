@@ -9,15 +9,21 @@ import { CITY_COURSE } from '../life/city';
 import { DEER_COURSE } from '../life/deer';
 import { DESK_COURSE } from '../life/desk';
 import { DRAGON_COURSE } from '../life/dragon';
+import { DUEL_COURSE } from '../life/duel';
+import { EXPLOSION_COURSE } from '../life/explosion';
 import { FALLS_COURSE } from '../life/falls';
 import { FEATHER_COURSE } from '../life/feather';
 import { createAttempts } from '../life/fox';
+import { GINSENG_COURSE } from '../life/ginseng';
+import { GOURD_COURSE } from '../life/gourd';
 import { HUNDRED_COURSE } from '../life/hundred';
 import { KUN_COURSE } from '../life/kun';
+import { LINK_COURSE } from '../life/link';
 import { createKnocks } from '../life/monk';
 import { createLake } from '../life/moons';
 import { createTeasing } from '../life/rabbit';
 import { SHED_COURSE } from '../life/shed';
+import { SUNS_COURSE } from '../life/suns';
 import { SUNSET_COURSE } from '../life/sunset';
 import { TENTH_COURSE } from '../life/tenth';
 import { createRidges } from '../life/veins';
@@ -34,16 +40,21 @@ import { createCranes } from './cranes';
 import { createDeer } from './deer';
 import { createDesk } from './desk';
 import { createDragon } from './dragon';
+import { createDuel } from './duel';
 import { createSandbank } from './dunes';
 import type { Encounter } from './encounter';
+import { createExplosion } from './explosion';
 import { createFallingIsle } from './falling-isle';
 import { createFalls } from './falls';
 import { createFeather } from './feather';
 import { createFerry } from './ferry';
 import { createFishing } from './fishing';
 import { createFox } from './fox';
+import { createGinseng } from './ginseng';
+import { createGourd } from './gourd';
 import { createHundred } from './hundred';
 import { createKun } from './kun';
+import { createLink } from './link';
 import { createMarket } from './market';
 import { createMonk } from './monk';
 import { createMoons } from './moons';
@@ -53,6 +64,7 @@ import { createPractice } from './practice';
 import { createRabbit } from './rabbit';
 import { createShed } from './shed';
 import { createSkiff } from './skiff';
+import { createSuns } from './suns';
 import { createSunset } from './sunset';
 import { createTails } from './tails';
 import { createTenth } from './tenth';
@@ -104,6 +116,12 @@ export function createEncounters() {
     ape: { course: APE_COURSE, still: true, mount: (palette) => createApe(palette, palette.still) },
     desk: { course: DESK_COURSE, still: true, mount: (palette) => createDesk(palette, palette.still) },
     chest: { course: CHEST_COURSE, still: true, mount: (palette) => createChest(palette, palette.still) },
+    explosion: { course: EXPLOSION_COURSE, mount: createExplosion },
+    ginseng: { course: GINSENG_COURSE, mount: createGinseng },
+    gourd: { course: GOURD_COURSE, mount: createGourd },
+    suns: { course: SUNS_COURSE, mount: createSuns },
+    duel: { course: DUEL_COURSE, mount: createDuel },
+    link: { course: LINK_COURSE, mount: createLink },
   } satisfies Readonly<Record<EncounterId, Encounter>>;
 }
 export type Encounters = ReturnType<typeof createEncounters>;

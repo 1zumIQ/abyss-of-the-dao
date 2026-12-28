@@ -5,7 +5,7 @@ without a break from the whole scroll to a single hall, and a location selector 
 The Wiki's version galleries filter characters with it, by land, sect or secret realm.
 It has no Workshop counterpart, because Workshop characters carry nothing that places them.
 
-[Preview the map locally](#local-preview) or [find all 39 hidden scenes](#hidden-scenes) in the painting.
+[Preview the map locally](#local-preview) or [find all 45 hidden scenes](#hidden-scenes) in the painting.
 
 | Entry | Holds |
 | --- | --- |
@@ -176,9 +176,9 @@ and uses the same graphics devices and local artwork as the map. No app imports 
 
 ## Hidden scenes
 
-Follow any of the **39 scenes** below for directions and timing.
+Follow any of the **45 scenes** below for directions and timing.
 
-The first 23 are [wonders](#wonders). Hover for the clue, then tap to see the action in the last column.
+The first 29 are [wonders](#wonders). Hover for the clue, then tap to see the action in the last column.
 The next 14 are [other encounters](#other-encounters) that play out up close or respond to a moving hand.
 The last two are [hidden details](#hidden-details) in the landscape.
 
@@ -207,6 +207,12 @@ The last two are [hidden details](#hidden-details) in the landscape.
 | [`ape`](#a-star-for-the-young-ape-万妖山脉--神猿摘星) | a young ape on the red peak in 万妖山脉 | the star glints above the reaching fingers | a great hand reaches out of the cloud, plucks the star and gives it to the little one |
 | [`desk`](#the-unfinished-map-界壁之外--画不完的地图) | a brush dipping into a map of 玄天界 beyond the south-eastern wall | the ferrule catches the lamplight | the brush stops, draws a hand and steps aside. The hand reaches out of the paper and rolls the map shut |
 | [`chest`](#the-glutton-coffer-of-陨圣乱墟) | a pair of boots in the mouth of a red chest under the third of the giant ribs in 陨圣乱墟 | the boots stop swinging and fingertips drum under the lid | her sister pulls, gives up and slaps a talisman on it. It spits the girl out, and she cannot leave the gold alone |
+| [`explosion`](#the-explosion-over-the-river-bend) | 苏灿灿 on the ridge west of the pavilion, between 神都洛阳 and the river bend to its north-east | a glint at her feet, among old scorch marks | three scarlet rings lock over the far bank and the whole foothill goes up. The spell takes all her strength, and a lotus catches her |
+| [`ginseng`](#the-stone-by-the-forest-pool) | a flat stone in a ring of pebbles on the left bank below the falls in 东极青木域 | two leaves under it twitch against the wind | hold the stone up and a ginseng spirit thanks its rescuer. Let go and it is back underneath, each time better prepared |
+| [`gourd`](#caught-at-灵墟宗) | a small round beast and a berry on the grass below the stone bridge of 灵墟宗 | a straw hat and a red cord show behind the reeds | a gourd swallows the beast, shakes twice and lets it go. Then the beast turns the gourd round |
+| [`suns`](#the-pilgrim-of-炎极仙域) | a pilgrim in gold armour on the ledge south of the gate of 炎极仙域, both arms raised | the shadow behind the pilgrim draws a perfect Y | the pilgrim praises whichever sun is touched. After all three, one pair of arms is not enough |
+| [`duel`](#blades-against-gold-at-庚金剑冢) | the great blade that leans against the cliff west of the sword heap | a glint of blue light slides up its edge | the canyon turns to sunset. Gold weapons rain out of rings in the sky, and the buried swords rise to meet them |
+| [`link`](#the-rift-in-the-northwest-wall) | the wall of heaven north-west of 北冥雪原, across the sea | a streak of light slips out of line at a hairline crack | Link Start. The map cannot be closed after that until the crack is found again |
 | [`market`](#the-market-under-the-tree) | four lamps among the roots west of the falls above 建木 | hold a finger or the pointer over the hollow, then move away | the lamps go out and relight one by one as animals visit the stalls |
 | [`skiff`](#the-skiff-south-of-the-buried-city) | a boat below the white stupa south of the buried city in 西漠佛国 | move close to the boat or touch it | the boatman draws in his paddle and sinks into the sand, hat last |
 | [`wedding`](#the-wedding-outside-luoyang) | the arched bridge outside the south-west wall of 神都洛阳 | tap the red chair as the bearers cross | one corner of the curtain lifts |
@@ -263,6 +269,7 @@ They mark when the camera sets out, arrives, turns back and returns to the origi
 1. Large scenes use a shot to show the whole action. These are the veins, the city, the monk, the Kun, the deer, the army and the web.
    Small scenes play where the reader found them. The feather and the desk have their own paintings and need a close view every time.
 2. [`closestAt`](src/ui/art/index.ts) limits magnification for both the reader and the camera. A shot with its own painting supplies its density in `paint`.
+   Ground that an encounter lays over the tiles and that is finer than these is listed in [`BEDS`](src/ui/art/beds.ts), which lets a reader come closer there.
 3. `shotFor` gives the camera to a scene on its first playback in this map. Only the feather and the desk set `always` for repeat shots.
    The [runtime](src/ui/stage/runtime.ts) counts an encounter once its clock advances. Cancelling while the first frame loads leaves the shot available.
 
@@ -664,6 +671,43 @@ a thread of gold light shows under the lid, and the round ends where it began.
   the paws hide them, because the shader lets that ground show through.
 - The boots go on swinging from the drawing with which the scene ends, and so does the breath of wind in which the
   sister stands. Pressing again plays the same round.
+
+### The explosion over the river bend
+
+East of 神都洛阳 a ridge with a small pavilion looks over the river. On its western end 苏灿灿 stands among overlapping
+scorch marks. Tap the glint at her feet. She lifts 修罗魔剑, three rings lock over the far bank, and the light, the shock
+wave, the dust and the smoke each cross the valley in their own time. By the time she looks back the lotus of her mother
+慕清弦 has opened behind her. It catches her as she topples, and only then does the sword fall over.
+
+### The stone by the forest pool
+
+Below the falls in the south of 东极青木域 a flat stone lies out of place in a ring of pebbles on the left bank. Hold it for
+a moment and it rises. Whoever sits under it believes to be saved for as long as the stone is held. A quick tap lifts it
+too, and another sets it down. The answer to being crushed gets better with every try, up to the fourth.
+
+### Caught at 灵墟宗
+
+On the sunlit grass below the stone bridge a round little beast has found a berry. Tap either of them. A red and white
+gourd tumbles out of the reeds and draws the beast in. Count the shakes. The second time the gourd lands on that spot it
+is somebody else who sits in it.
+
+### The pilgrim of 炎极仙域
+
+South of the gate a pilgrim in gold armour stands on a shelf of black lava and praises a sun with both arms. Tap one of
+the three suns to be shown how it is praised, in any order and at any pace. Once all three have had their turn the
+pilgrim has to think.
+
+### Blades against gold at 庚金剑冢
+
+West of the sword heap a great blade leans against the cliff. Tap the light that slides along it. For thirteen seconds the
+canyon belongs to two armouries, one that rises from the ground and one that opens in the air. Neither owner is seen. The
+line on which their weapons meet tells who is winning.
+
+### The rift in the northwest wall
+
+Follow the wall of heaven across the sea between 西漠佛国 and 北冥雪原 to where one streak of light is out of line. Tap the
+crack. The login takes seven seconds and ends on the ordinary view of 玄天界, whose close button now carries a seal. The
+only way out is the way in: find the crack a second time.
 
 ## Other encounters
 

@@ -1,4 +1,5 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import { bedAt } from './beds';
 import { CUTOUTS } from './cutouts';
 import type { Window } from './ground';
 import { changedBy, changesLand, onceForAll, type Changed, type ChangeId } from './lands';
@@ -108,7 +109,7 @@ function levelAt(changed: Changed, [east, north]: Point): number {
 /** How much farther than its painted pixels a spot may be enlarged. */
 const OVERZOOM = 1.7;
 /** The most pixels of the canvas to an 亿里 with which a spot is seen, whether a reader comes close or a wonder takes the camera. A wonder may bring a painting of its `own` that has so many. */
-export const closestAt = (changed: Changed, spot: Point, own = 0): number => Math.max(scaleOf(levelAt(changed, spot)), own) * OVERZOOM;
+export const closestAt = (changed: Changed, spot: Point, own = 0): number => Math.max(scaleOf(levelAt(changed, spot)), bedAt(spot), own) * OVERZOOM;
 
 /** The squares of a level whose tiles, with what they show beyond their edges, touch a piece of ground, row by row from the north-west. */
 function squaresOver(level: number, [west, south, east, north]: Extent): number[] {
