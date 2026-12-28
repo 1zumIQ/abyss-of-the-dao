@@ -4,9 +4,6 @@ import { messages as worldMapMessages } from '@daoyuan/world-map/ui/messages';
 import { wikiGalleryState } from './fixtures/app-copy';
 import { copy } from './fixtures/copy';
 
-/** Turns the world map on, whatever its switch says in the environment under test. */
-const offerWorldMap = (page: Page) => page.route('**/api/v1/world-map/visibility', (route) => route.fulfill({ status: 204 }));
-
 const ui = copy(uiMessages);
 const worldMap = copy(worldMapMessages);
 
@@ -33,6 +30,9 @@ test('restores gallery sorting from a direct URL and keeps the switch in sync', 
   await expect(selectedSort).toBeChecked();
   await expect(otherSort).not.toBeChecked();
 });
+
+/** Turns the world map on, whatever its switch says in the environment under test. */
+const offerWorldMap = (page: Page) => page.route('**/api/v1/world-map/visibility', (route) => route.fulfill({ status: 204 }));
 
 test('filters a version by a place picked on the world map', async ({ page }) => {
   test.setTimeout(60_000);
