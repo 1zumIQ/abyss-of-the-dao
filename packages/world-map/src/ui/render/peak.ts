@@ -1,12 +1,14 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { around, overlap } from '../art/ground';
+import { around, holds, overlap } from '../art/ground';
+import type { Picture } from '../art/index';
 import { onPeak, PEAK, PEAK_ROOT } from '../art/peak';
 import { PEAK_PICTURE } from '../art/pictures';
 import { depthIn } from '../art/sites';
 import { PAINTED, type Piece, type Sheet } from '../life/movement';
-import { visiblePeak, type Peak } from '../life/peak';
+import { createPeak, visiblePeak, type Peak } from '../life/peak';
 import { smooth } from '../math';
 import type { Cutouts } from './cutouts';
+import type { Drag, Encounter } from './encounter';
 import type { Frame } from './look';
 import type { Pictures } from './pictures';
 
@@ -61,28 +63,32 @@ function place({ x, y, tilt, stand, stride, cloud, feet, amount }: Peak) {
 }
 
 export function createMountain(cutouts: Cutouts, show: Pictures['show']) {
+  const peak = createPeak();
   let near = false;
   let visible = false;
   let pose: Peak | undefined;
   return {
-    ask({ look, passing }: Frame) {
+    needs({ look, passing }: Frame): readonly Picture[] {
       near = !passing && overlap(look.ground, reach) && visiblePeak(look.view.scale, look.ratio);
-      return near ? PEAK_PICTURE : undefined;
+      return near ? [PEAK_PICTURE] : [];
     },
     lay(frame: Frame) {
       const ink = near ? show(PEAK_PICTURE, frame.now) : undefined;
-      pose = frame.peak;
+      pose = peak.at(frame.clock, frame.held);
       visible = !!ink && (!pose || pose.cloud < .68);
       if (!ink || !pose) return undefined;
       return cutouts.lay({ sheet, texture: ink.texture, age: 0, settled: 1, opacity: pose.amount, fringe: 16 }, frame, place(pose));
     },
     /** Invert the last painted rigid motion, so that the pines answer even in mid-step. */
     under([east, north]: Point, room: number) {
-      if (!visible) return false;
+      if (!visible) return undefined;
       const dx = (east - PEAK_ROOT[0]) * pixels - (pose?.x ?? 0);
       const dy = (PEAK_ROOT[1] - north) * pixels - (pose?.y ?? 0);
       const [c, s] = [Math.cos(pose?.tilt ?? 0), Math.sin(pose?.tilt ?? 0)];
-      return depthIn(PEAK.outline, [cx + dx * c - dy * s, cy + dy * c + dx * s]) >= -room * pixels;
+      return depthIn(PEAK.outline, [cx + dx * c - dy * s, cy + dy * c + dx * s]) >= -room * pixels ? { tap: peak.tap } : undefined;
     },
-  };
+    drag({ first, by: [x, y], ground, scale, ratio, clock }: Drag) {
+      if (visiblePeak(scale, ratio) && holds(ground, PEAK_ROOT)) peak.drag(first, x, y, scale, clock);
+    },
+  } satisfies Encounter;
 }

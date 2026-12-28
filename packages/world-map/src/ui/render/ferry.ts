@@ -4,6 +4,7 @@ import { ferryAt, LANDING, TRAVELLERS } from '../life/ferry';
 import { chance, mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device, Mesh } from './device';
+import type { Encounter } from './encounter';
 import type { Frame } from './look';
 import type { Draw, DrawCall } from './recorder';
 import { watchPath } from './walkers';
@@ -307,22 +308,25 @@ export function createFerry(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh, 
   let brush: Brush | undefined;
   let seen: Boat | undefined;
   let glow = 0;
+  let called = -Infinity;
+  const tap = (clock: number) => { called = clock; };
   return {
     /** An occupied boat still takes the tap. The reflected lantern does not. */
-    onBoat([x, y]: Point, room: number) {
-      if (!seen) return;
+    under([x, y]: Point, room: number) {
+      if (!seen) return undefined;
       const { on, lamp, size } = seen;
       const p: Point = [x - east, y - north];
       const rim = [on(-9, 3.16), on(-5.91, 1.98), on(5.68, 2.04), on(8.8, 2.55), on(6.24, .09), on(-6.28, .09)];
-      if (depthIn(rim, p) >= -room || Math.hypot(p[0] - lamp[0], p[1] - lamp[1]) <= .85 * size + room) return seen.moored;
+      if (depthIn(rim, p) < -room && Math.hypot(p[0] - lamp[0], p[1] - lamp[1]) > .85 * size + room) return undefined;
+      return seen.moored ? { tap } : {};
     },
     paint(draw: Draw, frame: Frame) {
       seen = undefined;
       const visit = watch(frame);
       if (!visit) return;
       const { time } = visit;
-      const { look, pointed, ferryTap, seconds } = frame;
-      const crossing = ferryAt(time, ferryTap);
+      const { look, clock, pointed, seconds } = frame;
+      const crossing = ferryAt(time, clock - called);
       const { boat, shadows } = crossing;
       const { size, x, y, mist, pitch, away } = boat;
       const ink = brush ??= createBrush(device, 384);
@@ -366,5 +370,5 @@ export function createFerry(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh, 
         draw({ pipeline: 'riverMist', mesh: quad, textures, numbers: { area: [cx - w, cy - h, 2 * w, 2 * h], amount: amount * fog } });
       }
     },
-  };
+  } satisfies Encounter;
 }

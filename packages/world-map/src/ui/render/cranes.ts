@@ -1,14 +1,14 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { atSpan, INK_SCALE, OPEN_AIR, SPAN } from '../art/cranes';
-import { overlap } from '../art/ground';
 import { depthIn } from '../art/sites';
 import { cranesAt, type Crane } from '../life/cranes';
-import { presence } from '../life/living';
 import { smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device } from './device';
+import type { Encounter } from './encounter';
 import type { Frame } from './look';
 import type { Draw, DrawCall } from './recorder';
+import { inSight } from './walkers';
 
 type Scene = ReturnType<typeof cranesAt>;
 const [INK, SLATE, BLUE, GREY, IVORY, SUN, GOLD, CINNABAR] = [
@@ -239,24 +239,27 @@ function pen(brush: ReturnType<typeof createBrush>, size: number, opacity: numbe
 export function createCranes(device: Pick<Device, 'mesh' | 'ready'>, textures: DrawCall<'cranes'>['textures']) {
   let begun: number | undefined;
   let brush: ReturnType<typeof createBrush> | undefined;
+  let startled = -Infinity;
+  const tap = (clock: number) => { startled = clock; };
   const targets: Point[][] = [];
   return {
-    onCrane([x, y]: Point, room: number) {
-      if (!targets.length) return false;
+    under([x, y]: Point, room: number) {
+      if (!targets.length) return undefined;
       const p: Point = [(x - origin[0]) * INK_SCALE, (origin[1] - y) * INK_SCALE];
-      return depthIn(OPEN_AIR, p) > 0 && targets.some((line) => depthIn(line, p) > -10 - room * INK_SCALE);
+      return depthIn(OPEN_AIR, p) > 0 && targets.some((line) => depthIn(line, p) > -10 - room * INK_SCALE) ? { tap } : undefined;
     },
-    paint(draw: Draw, { clock, moving, passing, look, craneTap }: Frame) {
+    paint(draw: Draw, frame: Frame) {
+      const { clock, moving, look } = frame;
       targets.length = 0;
-      const amount = presence(look.scale * 6.4);
-      if (passing || !amount || !overlap(look.ground, SPAN)) {
+      const amount = inSight(frame, SPAN, 6.4);
+      if (!amount) {
         begun = undefined;
         return;
       }
       if ((begun === undefined && moving) || !device.ready('cranes')) return;
       begun ??= clock;
       const ink = brush ??= createBrush(device, 288);
-      const { lead, chase, walker, herb, since, t } = cranesAt(clock - begun, craneTap);
+      const { lead, chase, walker, herb, since, t } = cranesAt(clock - begun, clock - startled);
       const show = (behind: number, mist: number, foot: readonly number[] = [0, 0, 0]) => {
         draw({ pipeline: 'cranes', ...ink.take(), textures, numbers: { origin: look.on(origin), amount, behind, mist, foot } });
       };
@@ -284,5 +287,5 @@ export function createCranes(device: Pick<Device, 'mesh' | 'ready'>, textures: D
         show(0, 0, [walker.x, walker.y, walker.slope]);
       }
     },
-  };
+  } satisfies Encounter;
 }

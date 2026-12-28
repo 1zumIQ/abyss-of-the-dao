@@ -15,7 +15,7 @@ import { chance, clamp, smooth, TURN } from '../math';
 import { DIAL_RINGS, JET_SPREAD, JOINTS, PLUME_FOOT, SHAPES, STREAK } from './contract';
 import type { Device, Mesh } from './device';
 import { latest, touches, type Frame, type Look } from './look';
-import { gridOf, joined, QUAD } from './meshes';
+import { gridOf, joined, QUAD, seedsOf } from './meshes';
 import { paintOpacity, type Pictures } from './pictures';
 import { lengthOf as rowLength, type Numbers, type Pipeline } from './pipelines';
 import type { Draw, DrawCall } from './recorder';
@@ -99,7 +99,7 @@ const surging = (surge: Surge | undefined, clock: number, before?: number) => (s
 
 /** Draws every living layer over the finished scene, and the weather over them. With `still` nothing moves by itself, so what only exists in motion stays away. */
 export function createLivingLayers(device: Pick<Device, 'mesh' | 'ready'>, textures: Surroundings, living: readonly Living[], still: boolean, show: Pictures['show']): LivingLayers {
-  const seeds = { row: 'seed', data: Float32Array.from({ length: SEEDS * 4 }, (_, index) => chance(index, 1)) } as const;
+  const seeds = seedsOf(SEEDS, 1);
   const corners = device.mesh({ row: 'corner', data: QUAD });
   const motes = { spark: device.mesh({ row: 'corner', data: QUAD }, seeds), sheet: device.mesh({ row: 'corner', data: gridOf(4, 6) }, seeds) };
   /** A band and a bolt that are another at every moment. */

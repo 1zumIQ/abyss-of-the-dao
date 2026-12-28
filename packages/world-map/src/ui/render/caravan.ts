@@ -5,7 +5,7 @@ import { caravanAt, foot, type Exchange, type Walker } from '../life/caravan';
 import { chance, clamp, mix, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device } from './device';
-import type { Frame } from './look';
+import type { Encounter } from './encounter';
 import type { Draw, DrawCall } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
@@ -252,19 +252,20 @@ export function createCaravan(device: Pick<Device, 'mesh' | 'ready'>, textures: 
   const shadows: Mark[] = [];
   const bodies: Mark[] = [];
   let seenAt: Exchange | undefined;
+  let exchange: Exchange | undefined;
   return {
-    onShadow([east, north]: Point, room: number) {
-      if (!seenAt) return;
+    under([east, north]: Point, room: number) {
+      if (!seenAt) return undefined;
       const [x, y] = [(east - origin[0]) * SCALE, (origin[1] - north) * SCALE];
-      if (depthIn(RIM, [x, y]) < 0 || bodies.some((mark) => underHand(x, y, 0, mark))) return;
-      if (shadows.some((mark) => underHand(x, y, room * SCALE, mark))) return seenAt;
+      if (depthIn(RIM, [x, y]) < 0 || bodies.some((mark) => underHand(x, y, 0, mark))) return undefined;
+      return shadows.some((mark) => underHand(x, y, room * SCALE, mark)) ? { tap() { exchange = seenAt; } } : undefined;
     },
-    paint(draw: Draw, frame: WalkFrame & Pick<Frame, 'exchange'>) {
+    paint(draw: Draw, frame: WalkFrame) {
       shadows.length = bodies.length = 0;
       seenAt = undefined;
       const seen = watch(frame);
       if (!seen) return;
-      const scene = caravanAt(seen.time, frame.clock, frame.exchange);
+      const scene = caravanAt(seen.time, frame.clock, exchange);
       const amount = seen.amount * smooth(seen.time / .48);
       if (amount > .42 && !scene.changing) seenAt = { at: frame.clock, travel: scene.travel };
       const ink = brush ??= createBrush(device, 320);
@@ -292,5 +293,5 @@ export function createCaravan(device: Pick<Device, 'mesh' | 'ready'>, textures: 
         show(0);
       }
     },
-  };
+  } satisfies Encounter;
 }

@@ -1,11 +1,11 @@
 import { HUNDRED as tower } from '../../art/hundred';
 import { HUNDRED_TIME } from '../../life/hundred';
-import { constants, float } from './numbers';
+import { BELL, constants, float } from './numbers';
 
 /** A little night in the snow. Coordinates in the study run down to the tip of the old needle. */
 export const HUNDRED = `
 ${constants(HUNDRED_TIME)}
-fn bell(x: f32) -> f32 { return exp(-x * x); }
+${BELL}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let t = its.since;
   let pixel = pixelOf(in.position);

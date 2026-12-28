@@ -18,7 +18,7 @@ import { createFilms, type Pace, type Wanted } from './films';
 import { createFox } from './fox';
 import { createHundred } from './hundred';
 import { createKun } from './kun';
-import type { Look } from './look';
+import { latest, type Look } from './look';
 import { createMonk } from './monk';
 import { createMoons } from './moons';
 import type { Needs, Palette, WonderFrame, WonderPainter } from './painter';
@@ -61,9 +61,11 @@ export function createWonders(device: Device, life: Lifetime, palette: Omit<Pale
   let [pointed, cameAt]: [string | null, number] = [null, 0];
   const FLAT = { sleeper: [...BREATHES.untouched], breath: [0, 0, 0], ...swellsOf(undefined) } as const satisfies Moves;
 
+  const asleep = (look: Look): readonly Picture[] => there.flatMap(({ painter }) => painter.asleep?.(look) ?? []);
   return {
     tenth,
-    asleep: (look: Look): readonly Picture[] => there.flatMap(({ painter }) => painter.asleep?.(look) ?? []),
+    /** The pictures with which a view shows those that sleep: of the one that is painted, and of one that the camera is on its way to. */
+    asleep: latest(asleep), asleepAt: asleep,
     /** Has the films that a frame shows play, and gives the pictures that it takes. */
     needs(frame: WonderFrame): readonly Picture[] {
       if (still) return [];

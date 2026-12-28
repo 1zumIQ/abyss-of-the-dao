@@ -3,6 +3,7 @@ import { BEND, footAt, lastPetal, LAST_STEP, lowerPath, peachesAt, REST, ROUND, 
 import { chance, mix, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device, Mesh } from './device';
+import type { Encounter } from './encounter';
 import type { Draw, DrawCall } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
@@ -203,27 +204,29 @@ export function createPeaches(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh
   let brush: Brush | undefined;
   let petals: ReturnType<typeof shakenLoose> | undefined;
 
-  return (draw: Draw, frame: WalkFrame) => {
-    const seen = watch(frame);
-    if (!seen || seen.time > LAST_STEP) return;
-    const { time: t, amount } = seen;
-    const { look } = frame;
-    brush ??= createBrush(device, 384);
-    petals ??= shakenLoose();
-    const { red, jade, mist } = peachesAt(t);
-    const origin = look.on(BEND);
-    underfoot(brush.scaled(1), t);
-    figure(brush, jade);
-    figure(brush, red);
-    together(brush, red);
-    petals(brush.scaled(1), t);
-    const last = lastPetal(red);
-    if (last) petal(brush.scaled(1), last.x, last.y, .33, last.turn, last.shown);
-    draw({ pipeline: 'peaches', ...brush.take(), textures, numbers: { origin, amount } });
-    if (mist) {
-      const [x, y] = origin;
-      const [w, h] = [17 * look.scale, 12 * look.scale];
-      draw({ pipeline: 'peachMist', mesh: quad, textures, numbers: { area: [x - w, y - h, 2 * w, 2 * h], since: t, amount: amount * mist } });
-    }
-  };
+  return {
+    paint(draw: Draw, frame: WalkFrame) {
+      const seen = watch(frame);
+      if (!seen || seen.time > LAST_STEP) return;
+      const { time: t, amount } = seen;
+      const { look } = frame;
+      brush ??= createBrush(device, 384);
+      petals ??= shakenLoose();
+      const { red, jade, mist } = peachesAt(t);
+      const origin = look.on(BEND);
+      underfoot(brush.scaled(1), t);
+      figure(brush, jade);
+      figure(brush, red);
+      together(brush, red);
+      petals(brush.scaled(1), t);
+      const last = lastPetal(red);
+      if (last) petal(brush.scaled(1), last.x, last.y, .33, last.turn, last.shown);
+      draw({ pipeline: 'peaches', ...brush.take(), textures, numbers: { origin, amount } });
+      if (mist) {
+        const [x, y] = origin;
+        const [w, h] = [17 * look.scale, 12 * look.scale];
+        draw({ pipeline: 'peachMist', mesh: quad, textures, numbers: { area: [x - w, y - h, 2 * w, 2 * h], since: t, amount: amount * mist } });
+      }
+    },
+  } satisfies Encounter;
 }

@@ -1,5 +1,5 @@
 import { APE as peak } from '../../art/ape';
-import { float, vector } from './numbers';
+import { float, POOL, vector } from './numbers';
 
 const { cub, hand } = peak;
 
@@ -10,7 +10,7 @@ const GIANT = ${vector(...hand.grid)};
 const TRACE = ${vector(...hand.tracing)};
 const SCALE = ${float(peak.scale)};
 const SUN = vec3f(1., .56, .19);
-fn pool(q: vec2f) -> f32 { return exp(-dot(q, q)); }
+${POOL}
 fn cell(uv: vec2f, grid: vec2f, id: f32) -> vec2f {
   return (uv + vec2f(wrapped(id, grid.x), floor(id / grid.x))) / grid;
 }

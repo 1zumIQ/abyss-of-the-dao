@@ -1,9 +1,8 @@
-import type { Point } from '@daoyuan/world-map/atlas';
-import { outlineOf, under } from './ground';
+import { outlineOf, studied, under } from './ground';
 
 /** The low street viewed at -23,-48,20 on a 1792 by 680 stage. The tile silhouettes and both flights share this tracing. */
 export const STREET_SCALE = 20;
-export const street = (x: number, y: number): Point => [-23 + (x - 896) / STREET_SCALE, -48 + (340 - y) / STREET_SCALE];
+export const street = studied([-23, -48], [896, 340], STREET_SCALE);
 
 /** The second awning from the left, including the customer standing outside its post. */
 export const BARGAIN = {

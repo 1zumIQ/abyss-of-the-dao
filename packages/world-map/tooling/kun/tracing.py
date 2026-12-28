@@ -1,12 +1,12 @@
 """Helps to trace the water of a design, strand by strand.
 
-    uv run kun/tracing.py grid leap|crown OUT.png WEST SOUTH EAST NORTH
+    uv run kun/tracing.py grid leap|crown OUT.png WEST SOUTH EAST NORTH [inked]
     uv run kun/tracing.py light leap|crown
 
-`grid` cuts a piece out of `painted-leap` or `painted-crown` and lays a grid over it, to read off where a strand goes:
-in map units from where the Kun crosses the sea, to the east and up the picture. What was read off stands in
-`water/leap.json` and `water/crown.json`. `light` reads how light the design is at each of these spots, and writes that
-down there as its third number.
+`grid` cuts a piece out of `painted-leap` or `painted-crown`, or of the `inked` one, and lays a grid over it, to read
+off where a strand goes: in map units from where the Kun crosses the sea, to the east and up the picture. What was read
+off stands in `water/leap.json` and `water/crown.json`. `light` reads how light the design is at each of these spots,
+and writes that down there as its third number.
 """
 
 import json
@@ -32,8 +32,8 @@ STEP, FINELY = 50, 1.8
 class Design:
     """A design, and where on it a spot is seen."""
 
-    def __init__(self, name: str) -> None:
-        self.picture = Image.open(original(f"kun/designs/painted-{name}.webp")).convert("RGB")
+    def __init__(self, name: str, style: str = "painted") -> None:
+        self.picture = Image.open(original(f"kun/designs/{style}-{name}.webp")).convert("RGB")
         told = facts()["kun"]["designs"][name]
         west, south, east, north = told["view"]
         self.scale = self.picture.height / (north - south)
@@ -80,10 +80,11 @@ def write(path: Path, traced: dict) -> None:
 
 if __name__ == "__main__":
     task, name, *words = sys.argv[1:]
-    design = Design(name)
     if task == "grid":
-        design.grid(*map(float, words[1:])).save(words[0])
+        out, west, south, east, north, *style = words
+        Design(name, *style).grid(*map(float, (west, south, east, north))).save(out)
     elif task == "light":
+        design = Design(name)
         path = Path(__file__).parent / f"water/{name}.json"
         traced = json.loads(path.read_text())
         traced["sheets"] = {own: [*map(design.lit, strands)] for own, strands in traced["sheets"].items()}

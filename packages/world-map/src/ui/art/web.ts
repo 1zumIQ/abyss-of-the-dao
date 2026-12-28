@@ -1,9 +1,9 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { outlineOf } from './ground';
+import { outlineOf, studied } from './ground';
 
 /** The study of the valley south-west of the loop in the river. Two pixels to an 亿里, counted from its north-west corner. */
 export const WEB_SIZE = [1800, 1120] as const;
-export const webSpot = (x: number, y: number): Point => [3500 + x / 2, -1080 - y / 2];
+export const webSpot = studied([3500, -1080], [0, 0], 2);
 export const webGround = (left: number, top: number, right: number, bottom: number): Extent => [...webSpot(left, bottom), ...webSpot(right, top)];
 
 /** The twin grey teeth, the trees on the far ridge, the crowns to the east, then the near rocks from right to left. */

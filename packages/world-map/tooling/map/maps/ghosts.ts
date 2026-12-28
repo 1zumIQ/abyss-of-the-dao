@@ -1,5 +1,5 @@
 import { GHOST_SHEET, smooth, TURN } from '@daoyuan/world-map/ui/tooling';
-import { give } from '../../kit/gpu';
+import { giveDrawing } from '../../kit/gpu';
 
 /** Draw all poses at four times their size, down to the loose threads of the sleeves. */
 export async function draw() {
@@ -223,6 +223,5 @@ export async function draw() {
   const out = sheet.getContext('2d')!;
   out.imageSmoothingQuality = 'high';
   out.drawImage(canvas, 0, 0, sheet.width, sheet.height);
-  const png = await sheet.convertToBlob();
-  await give(new Uint8Array(await png.arrayBuffer()));
+  await giveDrawing(sheet);
 }

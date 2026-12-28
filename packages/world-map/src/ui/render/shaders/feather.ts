@@ -1,6 +1,6 @@
 import { FEATHER as drawing } from '../../art/feather';
 import { FEATHER_TIME } from '../../life/feather';
-import { constants, float, vector } from './numbers';
+import { BELL, constants, float, OVER, vector } from './numbers';
 
 const { sage, hand, sheet: { wide, high, cell } } = drawing;
 
@@ -14,9 +14,9 @@ const SHEET = ${vector(wide, high + cell[1] * hand.rows)};
 const CELL = ${vector(...cell)};
 const COLUMNS = ${float(hand.columns)};
 const LAST = ${float(hand.columns * hand.rows - 1)};
-fn bell(x: f32) -> f32 { return exp(-x * x); }
+${BELL}
 fn grain(p: vec2f) -> vec3f { return textureSampleLevel(grainMap, tiled, p, 0.).rgb - .5; }
-fn over(a: vec4f, b: vec4f) -> vec4f { return a + b * (1. - a.a); }
+${OVER}
 
 // Slender barbs spring from a bowed shaft. They part in uneven locks and turn edge on at different times.
 fn feather(p: vec2f, pixel: f32, t: f32) -> vec4f {

@@ -38,6 +38,8 @@ export type Course = Readonly<{
   /** How hard it shakes the ground at a spot, and how dark it makes the land around it, from 0 to 1. */
   quake?(since: number, land: Land, at: Point): number;
   dusk?(since: number, land: Land): number;
+  /** Whether it listens for more taps, so that a double click on it does not zoom. */
+  taps?: boolean;
   /** Whether it leaves its land changed for good. */
   changes?: boolean;
 }>;

@@ -2,11 +2,11 @@ import { around, overlap } from '../art/ground';
 import { CRESTS, MONK, MONK_SHEET } from '../art/monk';
 import { MONK_PICTURES } from '../art/pictures';
 import { monkAt, sweptAt } from '../life/monk';
-import { chance, smooth } from '../math';
+import { smooth } from '../math';
 import { fitted } from './contents';
 import type { Mesh } from './device';
 import { areaOf, latest, type Look } from './look';
-import { QUAD } from './meshes';
+import { QUAD, seedsOf } from './meshes';
 import type { Palette, WonderPainter } from './painter';
 import { paintOpacity } from './pictures';
 
@@ -57,7 +57,7 @@ export function createMonk({ mesh, quad, rectangle, show, surroundings }: Palett
       const area = [x - size * foot[0], y + size * foot[1], width * size, -height * size];
       const opacity = paintOpacity(now - shown.since) * smooth((look.view.scale - FIGURE) / .85);
       const pose = monkAt(clock, since);
-      leaves ??= mesh({ row: 'corner', data: QUAD }, { row: 'seed', data: Float32Array.from({ length: 78 * 4 }, (_, i) => chance(i, 79)) });
+      leaves ??= mesh({ row: 'corner', data: QUAD }, seedsOf(78, 79));
       const numbers = { origin: [x, y], pose, gaze: Math.min(4, clock - stirred), since: since ?? -1, opacity };
       draw({ pipeline: 'leaves', mesh: leaves, numbers: { ...numbers, shade: 1 }, textures: {} });
       draw({ pipeline: 'poses', mesh: quad, numbers: { area, pose, opacity, grid: GRID }, textures: { picture: shown.texture } });

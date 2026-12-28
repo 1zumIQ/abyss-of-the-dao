@@ -1,10 +1,10 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { outlineOf, under } from './ground';
+import { outlineOf, studied, under } from './ground';
 import { ORIGIN, TILE_UNITS } from './scroll';
 
 /** The brush table on the thin bank of cloud outside the south-eastern arc. Measure down from its far edge. */
 const [width, height, scale, sky] = [1536, 1344, 4.8, 336];
-export const deskSpot = (x: number, y: number): Point => [6470 + (x - width / 2) / scale, -3075 + (460 - y) / scale];
+export const deskSpot = studied([6470, -3075], [width / 2, 460], scale);
 const island: Point = [5410, -2490];
 
 /** The two axes lean apart towards the reader. The painting stays put as the right one travels across it. */

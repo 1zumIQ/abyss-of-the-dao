@@ -26,7 +26,7 @@ export function waiting(teasing: Teasing, since: number): Teasing {
 }
 const uncoverAt = ({ taps, back }: Teasing) => back + (taps === 3 ? PEEK + REPLACE : 0);
 export const returnsAt = (teasing: Teasing) => uncoverAt(teasing) + RETURN;
-export const RABBIT_COURSE = { lasts: () => returnsAt(FIRST_TAP) } as const;
+export const RABBIT_COURSE = { taps: true, lasts: () => returnsAt(FIRST_TAP) } as const;
 
 const BEAT = 1.28;
 const HIGH = 1.01;

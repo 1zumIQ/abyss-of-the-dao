@@ -2,12 +2,12 @@ import { ALCHEMY } from '../art/alchemy';
 import { overlap } from '../art/ground';
 import { ALCHEMY_PICTURES } from '../art/pictures';
 import { ALCHEMY_TIME, discipleAt, roofAt } from '../life/alchemy';
-import { chance, smooth } from '../math';
+import { smooth } from '../math';
 import { MOVING_FROM } from './contents';
 import type { Mesh } from './device';
 import { createEased, EASE } from './eased';
 import { areaOf, latest, type Look } from './look';
-import { QUAD } from './meshes';
+import { QUAD, seedsOf } from './meshes';
 import type { Palette, WonderPainter } from './painter';
 import { paintOpacity } from './pictures';
 
@@ -28,7 +28,7 @@ export function createAlchemy({ mesh, quad, surroundings: { grainMap }, blank, s
     asleep: (look) => seenIn(look) ? QUIET : [],
     needs({ look, awake: { alchemy: since } }, stays) {
       if ((since === undefined && !stays) || !seenIn(look)) return undefined;
-      cinders ??= mesh({ row: 'corner', data: QUAD }, { row: 'seed', data: Float32Array.from({ length: 58 * 4 }, (_, i) => chance(i, 19)) });
+      cinders ??= mesh({ row: 'corner', data: QUAD }, seedsOf(58, 19));
       return { pictures: since !== undefined && since >= ALCHEMY_TIME.inside ? LEAVING : AWAKE, waits: since !== undefined };
     },
     paint(draw, { look, now, pointed, awake: { alchemy: since = -1 } }) {

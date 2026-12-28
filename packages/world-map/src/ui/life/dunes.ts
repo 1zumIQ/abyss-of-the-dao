@@ -1,6 +1,5 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { mix, sample, smooth } from '../math';
-import { presence } from './living';
 
 /** The sand between the pavilion and the black outcrop. East, near and far crests from the star, and how readily the sand gives way. */
 export const STAR: Point = [-1555, -237];
@@ -14,7 +13,8 @@ const HALF = -crests[0][0];
 export const RIDGE: Extent = [STAR[0] - HALF, STAR[1] - 16, STAR[0] + HALF, STAR[1] + 16];
 const STEP = 2;
 export const BANKS = (RIDGE[2] - RIDGE[0]) / STEP + 1;
-export const visibleSand = (scale: number) => presence(18 * scale);
+/** Width in 亿里 by which the ridge can be read. */
+export const RIDGE_READS = 18;
 
 type Hand = Readonly<{ at: Point; tip: Point; clock: number; held: boolean }>;
 

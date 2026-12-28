@@ -2,7 +2,7 @@ import { RISE, TILT } from '../../art/kun';
 import { CARP_SHEET } from '../../art/moons';
 import { CARP_JOINTS, WATERLINE } from '../../life/moons';
 import { CARP_PARTS } from '../contract';
-import { constants, float, LUMA, vector } from './numbers';
+import { BELL, constants, float, LUMA, vector } from './numbers';
 
 /** The same curve carries the pearl and draws out the last threads of light behind it. */
 const TAKEN = `
@@ -61,7 +61,7 @@ fn phaseAt(back: f32) -> f32 { return back * (40. + 47. * back); }`;
 export const MOONLIGHT = `
 ${LUMA}
 ${RINGS}
-fn bell(x: f32) -> f32 { return exp(-x * x); }
+${BELL}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = in.local;
   var broken = in.water.x; let lifted = in.water.y; let seed = in.water.z;

@@ -1,5 +1,5 @@
 import { mix, smooth, TURN, WONDERS } from '@daoyuan/world-map/ui/tooling';
-import { give } from '../kit/gpu';
+import { giveDrawing } from '../kit/gpu';
 import { bloom, coat, face, hand, mark, paper, pen, skirt, sleeve } from './traders';
 
 const { stall, chase, cell, sole } = WONDERS.bargain;
@@ -283,6 +283,6 @@ export async function draw() {
       c.drawImage(paper, i % columns * width, Math.floor(i / columns) * height, width, height);
     }
     if (sheet === chase) roof(c, scale);
-    await give(new Uint8Array(await (await page.convertToBlob()).arrayBuffer()), sheet === stall ? 'bargain-stall' : 'bargain');
+    await giveDrawing(page, sheet === stall ? 'bargain-stall' : 'bargain');
   }
 }

@@ -9,6 +9,9 @@ export const smooth = (value: number) => { const t = clamp(value); return t * t 
 /** What lies such a share of the way from one number to another. */
 export const mix = (from: number, to: number, share: number) => from + (to - from) * share;
 
+/** A leap from 0 over 1 and back to 0. */
+export const arch = (share: number) => 4 * share * (1 - share);
+
 export type Ease = (share: number) => number;
 /** The easing that a stylesheet calls `cubic-bezier`. */
 export function bezier(x1: number, y1: number, x2: number, y2: number): Ease {

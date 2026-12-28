@@ -1,5 +1,5 @@
 import { WONDERS } from '@daoyuan/world-map/ui/tooling';
-import { give } from '../kit/gpu';
+import { giveDrawing } from '../kit/gpu';
 import { across, brush, cell, fill, fine, line } from './coat';
 import { little } from './cub';
 import { giant } from './hand';
@@ -43,7 +43,7 @@ async function sheet(name: string, { size: [w, h], grid: [columns, rows], pixels
     brush.restore();
     page.drawImage(cell, 0, 0, w * fine, h * fine, i % columns * width, Math.floor(i / columns) * height, width, height);
   }
-  await give(new Uint8Array(await (await paper.convertToBlob()).arrayBuffer()), name);
+  await giveDrawing(paper, name);
 }
 
 export async function draw() {

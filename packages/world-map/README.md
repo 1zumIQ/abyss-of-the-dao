@@ -234,6 +234,16 @@ The [crossing](src/ui/life/ferry.ts) starts on a close, steady view. The [same b
 draw each traveller and their reflection. The [waterline](src/ui/render/shaders/ferry.ts) stays with the river as the boat settles.
 Like the cranes, the ferry leaves the camera and selection alone. A still map keeps the original bank.
 
+## Encounters
+
+An **encounter** is a small scene that goes on by itself where a reader comes close: the market, the skiff, the wedding, the walkers, the angler,
+the sand over the mirror and all others that need no press to begin. It neither takes the camera nor stands for a place, and it is gone from a map that keeps still, but for the lamps of the market.
+
+`Encounter` in `render/encounter.ts` says what one can do: ask for its pictures, paint itself, and answer a hand that comes close (`approach`), taps (`under`), strokes over the map (`brush`)
+or drags it (`drag`). `createEncounters` lists all of them in the order in which they are painted. **What a hand has done to one is its own to remember**, so the stage knows none of them by name: it only passes on
+where the hand is, and a frame tells nothing of them. To add one, write its module in `life` and `render` and add it to that list. `inSight` in `render/walkers.ts` is the one rule for when a scene can be read,
+and `watchPath` waits there until the view has settled.
+
 ## Wonders
 
 A **wonder** is a scene hidden in the painting. It has no name, mark or button on the map. Waking one leaves the reader's

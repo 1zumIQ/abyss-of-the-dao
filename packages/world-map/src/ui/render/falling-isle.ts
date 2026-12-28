@@ -1,19 +1,19 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { LANTERN, LIP, PERCH, RIM, SHARDS, SPRAY, STEP, STONE } from '../art/falling-isle';
-import { holds, overlap } from '../art/ground';
+import { holds } from '../art/ground';
 import { fallAt, turnAbout } from '../life/falling-isle';
-import { presence } from '../life/living';
 import type { Piece } from '../life/movement';
 import { mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
-import type { Cutouts } from './cutouts';
+import type { Laid } from './cutouts';
 import type { Device, Mesh } from './device';
-import type { Frame } from './look';
+import type { Encounter } from './encounter';
 import type { Draw, DrawCall } from './recorder';
+import { inSight, type WalkFrame } from './walkers';
 
 type Turn = ReturnType<typeof turnAbout>;
 type Fall = ReturnType<typeof fallAt>;
-type Sheet = Pick<ReturnType<Cutouts['lay']>, 'sheet' | 'texture' | 'settled'>;
+type Sheet = Pick<Laid, 'sheet' | 'texture' | 'settled'>;
 type Mark = (spot: Point, u: number, v: number, twist?: number) => void;
 const knotAt = (at: Turn) => at(-1.57, 5.28);
 
@@ -126,38 +126,41 @@ export function createFallingIsle(device: Pick<Device, 'mesh' | 'ready'>, quad: 
   let begun: number | undefined;
   let brush: ReturnType<typeof createBrush> | undefined;
   let rock: Mesh | undefined;
-  return (draw: Draw, { look, moving, passing, clock }: Pick<Frame, 'look' | 'moving' | 'passing' | 'clock'>, laid: readonly Sheet[]) => {
-    const near = presence(look.scale * 18);
-    if (!near || passing || !overlap(look.ground, pit)) {
-      begun = undefined;
-      return;
-    }
-    if (begun === undefined && (moving || !holds(look.ground, PERCH))) return;
-    const stone = laid.find(({ sheet }) => sheet.pieces === SHARDS);
-    if (!stone || !device.ready('shard', 'gilt', 'rift')) return;
-    begun ??= clock;
-    brush ??= createBrush(device, 32);
-    rock ??= device.mesh({ row: 'shard' });
-    const age = clock - begun;
-    const pose = fallAt(age);
-    const { island: { x, y, roll, pitch }, crossing } = pose;
-    const at = turnAbout(x, y, roll, pitch);
-    const amount = near * stone.settled * smooth(age / .56);
-    const stream = stones(pose, at, clock);
-    lantern(brush.scaled(1), at, pose);
-    const gilt = brush.take();
-    // Between the first chip and the last tip of silk, show both ends of the very same strip.
-    const views = crossing < -1.6 ? [PERCH] : crossing > .65 ? [returned] : [PERCH, returned];
-    for (const spot of views) {
-      const numbers = { origin: look.on(spot), amount };
-      draw({ pipeline: 'shard', mesh: rock, stream, textures: { ...textures, picture: stone.texture }, numbers });
-      draw({ pipeline: 'gilt', ...gilt, textures, numbers });
-    }
-    const [w, h] = [look.scale * wide, look.scale * high];
-    for (const [i, edge] of [LIP, SPRAY].entries()) {
-      if (!i && (crossing < -1.6 || crossing > 1.2)) continue;
-      const [cx, cy] = look.on([east + edge[0], north + edge[1]]);
-      draw({ pipeline: 'rift', mesh: quad, textures, numbers: { area: [cx - w, cy - h, w * 2, h * 2], crossing, amount, high: i } });
-    }
-  };
+  return {
+    paint(draw: Draw, frame: WalkFrame, laid: readonly Sheet[]) {
+      const { look, clock, moving } = frame;
+      const near = inSight(frame, pit, 18);
+      if (!near) {
+        begun = undefined;
+        return;
+      }
+      if (begun === undefined && (moving || !holds(look.ground, PERCH))) return;
+      const stone = laid.find(({ sheet }) => sheet.pieces === SHARDS);
+      if (!stone || !device.ready('shard', 'gilt', 'rift')) return;
+      begun ??= clock;
+      brush ??= createBrush(device, 32);
+      rock ??= device.mesh({ row: 'shard' });
+      const age = clock - begun;
+      const pose = fallAt(age);
+      const { island: { x, y, roll, pitch }, crossing } = pose;
+      const at = turnAbout(x, y, roll, pitch);
+      const amount = near * stone.settled * smooth(age / .56);
+      const stream = stones(pose, at, clock);
+      lantern(brush.scaled(1), at, pose);
+      const gilt = brush.take();
+      // Between the first chip and the last tip of silk, show both ends of the very same strip.
+      const views = crossing < -1.6 ? [PERCH] : crossing > .65 ? [returned] : [PERCH, returned];
+      for (const spot of views) {
+        const numbers = { origin: look.on(spot), amount };
+        draw({ pipeline: 'shard', mesh: rock, stream, textures: { ...textures, picture: stone.texture }, numbers });
+        draw({ pipeline: 'gilt', ...gilt, textures, numbers });
+      }
+      const [w, h] = [look.scale * wide, look.scale * high];
+      for (const [i, edge] of [LIP, SPRAY].entries()) {
+        if (!i && (crossing < -1.6 || crossing > 1.2)) continue;
+        const [cx, cy] = look.on([east + edge[0], north + edge[1]]);
+        draw({ pipeline: 'rift', mesh: quad, textures, numbers: { area: [cx - w, cy - h, w * 2, h * 2], crossing, amount, high: i } });
+      }
+    },
+  } satisfies Encounter;
 }

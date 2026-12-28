@@ -1,6 +1,6 @@
 import { FOX as CLEARING } from '../../art/fox';
 import { SHEET_BETWEEN } from './motes';
-import { float, vector } from './numbers';
+import { float, POOL, vector } from './numbers';
 
 const { sheet: { cell, sole, columns, rows, boughs, mask } } = CLEARING;
 const PAVING = `
@@ -20,7 +20,7 @@ export const CUB = `
 const GRID = ${vector(columns, rows)};
 const BOUGHS = ${vector(...boughs)};
 const MASK = ${vector(...mask)};
-fn pool(p: vec2f) -> f32 { return exp(-dot(p, p)); }
+${POOL}
 fn figure(q: vec2f, grid: vec2f, level: f32) -> vec4f {
   let p = (q + ${vector(...sole)}) / ${float(cell)};
   if (any(p < vec2f(0.)) || any(p > vec2f(1.))) { return vec4f(0.); }

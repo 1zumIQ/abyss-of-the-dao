@@ -23,7 +23,7 @@ it('takes a tap only on visible shadow ink in the last painted frame', () => {
     const look = lookAt({ east: -1587, north: 106.4, scale }, { width: 1032, height: 444, ratio: 1 });
     caravan.paint(() => {}, { look, clock, passing: false, moving: false });
   };
-  const tap = (x: number, y: number) => caravan.onShadow(atPass(x, y), 2 / 16);
+  const tap = (x: number, y: number) => caravan.under(atPass(x, y), 2 / 16);
   paint(0);
   paint(3.8);
   expect(tap(766, 539)).toBeUndefined(); // The hoof behind the rock.

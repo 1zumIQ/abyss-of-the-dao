@@ -1,12 +1,12 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { overlap } from '../art/ground';
-import { BANK, fishingAt, FLOAT, NEAR_FLOAT } from '../life/fishing';
-import { presence } from '../life/living';
+import { BANK, catches, fishingAt, FLOAT, type Haul, NEAR_FLOAT } from '../life/fishing';
 import { chance, mix, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device } from './device';
+import type { Encounter } from './encounter';
 import type { Frame } from './look';
 import type { Draw, DrawCall } from './recorder';
+import { inSight } from './walkers';
 
 type Fishing = ReturnType<typeof fishingAt>;
 type Elder = Fishing['man'];
@@ -494,15 +494,25 @@ export function createFishing(device: Pick<Device, 'mesh' | 'ready'>, textures: 
   let brush: ReturnType<typeof createBrush> | undefined;
   const floats: Point[] = [];
   let bite = -1;
+  let catching: ReturnType<typeof catches> | undefined;
+  let haul: Haul | undefined;
+  const tap = (clock: number) => {
+    // The moment of the first strike decides in what order the shoal bites.
+    catching ??= catches(clock);
+    haul = { at: clock, bite, what: catching.next().value };
+    bite = -1;
+  };
   return {
     /** Even a quiet float keeps a tap from clearing the choice. Only a bite can start a haul. */
-    onFloat([x, y]: Point, room: number) {
-      for (const [u, v] of floats) if (Math.hypot(x - east - u, y - north - v) < .92 + room) return bite;
+    under([x, y]: Point, room: number) {
+      if (!floats.some(([u, v]) => Math.hypot(x - east - u, y - north - v) < .92 + room)) return undefined;
+      return bite < 0 ? {} : { tap };
     },
-    paint(draw: Draw, { look, clock, passing, haul }: Frame) {
+    paint(draw: Draw, frame: Frame) {
+      const { look, clock } = frame;
       floats.length = 0;
-      const amount = presence(look.scale * 6);
-      if (!amount || passing || !overlap(look.ground, INLET) || !device.ready('fishing')) return;
+      const amount = inSight(frame, INLET, 6);
+      if (!amount || !device.ready('fishing')) return;
       brush ??= createBrush(device, 384);
       const origin = look.on(BANK);
       const pose = fishingAt(clock, haul);
@@ -523,5 +533,5 @@ export function createFishing(device: Pick<Device, 'mesh' | 'ready'>, textures: 
       water(brush.scaled(1), pose, clock);
       draw({ pipeline: 'fishing', ...brush.take(), textures, numbers: { origin, amount, water: -9 } });
     },
-  };
+  } satisfies Encounter;
 }

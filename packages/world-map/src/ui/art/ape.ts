@@ -1,10 +1,10 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { outlineOf, under } from './ground';
+import { outlineOf, studied, under } from './ground';
 
 /** The red tooth below the twin grey ones, opposite the hanging roots. East and down from its sunlit tip. */
 const foot: Point = [1778.12, 1151.48];
 const scale = 24;
-const spot = (x: number, y: number): Point => [foot[0] + x / scale, foot[1] - y / scale];
+const spot = studied(foot, [0, 0], scale);
 export const apeGround = (left: number, top: number, right: number, bottom: number) => under([spot(left, top), spot(right, bottom)]);
 
 export const APE = {

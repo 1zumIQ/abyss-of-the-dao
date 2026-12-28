@@ -1,5 +1,5 @@
 import { chairSide, clamp, TURN, WEDDING_SHEET } from '@daoyuan/world-map/ui/tooling';
-import { give } from '../kit/gpu';
+import { giveDrawing } from '../kit/gpu';
 
 const { rows, steps, pieces, mask, cell, foot, gathered, drop } = WEDDING_SHEET;
 const [ink, blue, stone, silk, rust, gold, sun] = ['#192331', '#344552', '#829291', '#b63226', '#681e25', '#dfa150', '#ffe3a0'];
@@ -327,5 +327,5 @@ export async function draw() {
   fill('M244 314 L245 308 L250 309 L250 316Z M264 321 L264 312 L269 313 V322Z M287 327 L287 305 L293 300 L299 305 V330Z M310 326 L309 315 L320 311 L323 326Z', ink);
   line('M214 302 L291 323', ink, 2.2);
   fill('M534 32 H615 V173 L592 160 L575 140 L575 98 L562 84 L545 85 L539 94Z', ink);
-  await give(new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer()));
+  await giveDrawing(sheet);
 }

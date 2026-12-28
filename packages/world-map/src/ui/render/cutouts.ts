@@ -40,7 +40,7 @@ type Table = Readonly<{
 /** What of a sheet moves only with the view: where the ground behind its pieces is, and its wheels with their rings. */
 type Still = Readonly<{ look: Look; behind: readonly Area[]; wheels: readonly Readonly<{ wheel: NonNullable<Sheet['wheels']>[number]; stream: Float32Array; area: Area }>[] }>;
 /** What lies on one sheet, laid out for a moment. */
-type Laid = State & Pick<Table, 'both' | 'grounds' | 'pieces' | 'solid'> & Pick<Still, 'wheels'> & Readonly<{
+export type Laid = State & Pick<Table, 'both' | 'grounds' | 'pieces' | 'solid'> & Pick<Still, 'wheels'> & Readonly<{
   /** Where all of it is on the canvas, with some room around it. */
   within: readonly Area[];
 }>;

@@ -1,9 +1,8 @@
-import type { Point } from '@daoyuan/world-map/atlas';
-import { outlineOf, under } from './ground';
+import { outlineOf, studied, under } from './ground';
 
 /** The round paving under the lone pine where the stream leaves 青丘. Coordinates on the close painting, from its top left. */
 const [wide, high, scale] = [1536, 1024, 32];
-export const foxSpot = (x: number, y: number): Point => [3046 + (x - wide / 2) / scale, 959 + (high / 2 - y) / scale];
+export const foxSpot = studied([3046, 959], [wide / 2, high / 2], scale);
 
 export const FOX = {
   place: 'qingqiu', meantFrom: 24,

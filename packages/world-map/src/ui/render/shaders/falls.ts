@@ -1,7 +1,7 @@
 import { FALLS as STUDY } from '../../art/falls';
 import { FINEST_LEVEL, scaleOf } from '../../art/scroll';
 import { FALL_TIME } from '../../life/falls';
-import { constants, EDGES, float, vector } from './numbers';
+import { BELL, constants, EDGES, float, OVER, vector, WASH } from './numbers';
 
 /** The cliff is behind the water but the pines along the near bank are in front of it. */
 const BANK = `
@@ -28,10 +28,10 @@ const LEDGE = ${float(STUDY.ledge)};
 const ROCK = ${vector(...STUDY.rock)};
 const ICE = vec3f(.71, .96, 1.);
 const SWEEP = 1560.;
-fn bell(x: f32) -> f32 { return exp(-x * x); }
+${BELL}
 fn grain(p: vec2f) -> vec3f { return textureSampleLevel(grainMap, tiled, p, 1.35).rgb - .5; }
-fn wash(colour: vec3f, cover: f32) -> vec4f { return vec4f(colour, 1.) * cover; }
-fn over(c: vec4f, back: vec4f) -> vec4f { return c + back * (1. - c.a); }
+${WASH}
+${OVER}
 fn seam(x: f32) -> f32 { return x * (.0625 + .00023 * x); }
 
 fn light(p: vec2f, t: f32, pixel: f32) -> vec3f {

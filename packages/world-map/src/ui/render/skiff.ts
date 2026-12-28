@@ -1,8 +1,9 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { PASS, skiffAt } from '../life/skiff';
-import { chance, mix, smooth } from '../math';
+import { arch, chance, mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device } from './device';
+import type { Encounter } from './encounter';
 import type { Draw, DrawCall } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
@@ -172,7 +173,7 @@ function spray(mark: Stroke, { time, sand, oar, speed, drive, sink }: Crossing) 
     const blade = i < 15;
     const t = (time * (1.22 + chance(i, 1)) + chance(i)) % 1;
     const u = -24 + 11 * chance(i, 2) + 17 * t;
-    const v = 4 * t * (1 - t) * chance(i, 3) * (blade ? 4.61 : 3.9 * rush);
+    const v = arch(t) * chance(i, 3) * (blade ? 4.61 : 3.9 * rush);
     const [px, py] = blade ? [a + t * (9 * chance(i, 4) - 3), b + v] : sand(u, v - .6 - u * .075);
     const amount = Math.sin(Math.PI * t) * (blade ? oar.bite : rush);
     if (i % 3 === 1) mark([px, py], [px + 7, py - 1], 1.24, .21, STRAW, amount * .41, -.2, 1);
@@ -224,5 +225,5 @@ export function createSkiff(device: Pick<Device, 'mesh' | 'ready'>, textures: Dr
       spray(mark, pose);
       lay(0);
     },
-  };
+  } satisfies Encounter;
 }

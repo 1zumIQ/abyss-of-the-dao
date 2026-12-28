@@ -3,12 +3,12 @@ import { overlap } from '../art/ground';
 import { CARP_LENGTH, MOONS, REFLECTIONS } from '../art/moons';
 import { CARP } from '../art/pictures';
 import { CARP_JOINTS, carpAt, drawnIn, LANDING, MOON_TIME, moonrise, ninth, shedding, TAKEOFF, WATERLINE } from '../life/moons';
-import { chance, smooth } from '../math';
+import { smooth } from '../math';
 import { fitted } from './contents';
 import { CARP_PARTS } from './contract';
 import type { Mesh } from './device';
 import { latest, rectangleOf, touches, type Look } from './look';
-import { gridOf, QUAD } from './meshes';
+import { gridOf, QUAD, seedsOf } from './meshes';
 import type { Palette, WonderPainter } from './painter';
 import { lengthOf } from './pipelines';
 
@@ -41,7 +41,7 @@ export function createMoons({ mesh, quad, surroundings, show }: Palette): Wonder
   function* prepareLeap() {
     fish = mesh({ row: 'corner', data: gridOf(40, 16) }, { row: 'fin', data: PARTS });
     yield;
-    spray = mesh({ row: 'corner', data: gridOf(9, 1) }, { row: 'seed', data: Float32Array.from({ length: 216 * 4 }, (_, i) => chance(i, 151)) });
+    spray = mesh({ row: 'corner', data: gridOf(9, 1) }, seedsOf(216, 151));
     silk = mesh({ row: 'corner', data: gridOf(22, 1) }, { row: 'moon' });
     yield;
     beads = mesh({ row: 'corner', data: QUAD }, { row: 'bead', data: shedding() });

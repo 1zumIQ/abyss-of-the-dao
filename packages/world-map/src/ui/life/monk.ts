@@ -46,4 +46,4 @@ function view(since: number, aspect: number) {
   return { bounds, behind: MONK.place };
 }
 
-export const MONK_COURSE = { lasts: () => end, shot: { view, enters: 1.02, leaves: end - bowed } } as const;
+export const MONK_COURSE = { taps: true, lasts: () => end, shot: { view, enters: 1.02, leaves: end - bowed } } as const;

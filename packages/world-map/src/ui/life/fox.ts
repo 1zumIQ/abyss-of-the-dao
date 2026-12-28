@@ -1,7 +1,7 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { FOX, foxSpot } from '../art/fox';
 import { overlap, under } from '../art/ground';
-import { clamp, mix, smooth } from '../math';
+import { arch, clamp, mix, smooth } from '../math';
 
 /** The cub can wait for another tap while the terrace is still in sight. */
 export const foxIn = (ground: Extent, scale: number) => overlap(ground, FOX.body) ? smooth((scale - 1.7) / 1.5) : 0;
@@ -16,7 +16,6 @@ const END = BACK + 1.67;
 
 const [x, y] = FOX.feet;
 const [edgeX, edgeY] = [968, 592];
-const arch = (u: number) => 4 * u * (1 - u);
 const seated = (pose: number) => [x, y, 0, pose];
 
 /** Where the feet meet the stones, lift above them, and drawing. The tips of the tails are the last to go under the bough. */
@@ -87,6 +86,7 @@ export function petalsAt(t: number) {
 }
 
 export const FOX_COURSE = {
+  taps: true,
   lasts: () => END,
   shot: {
     enters: 1.04, leaves: 1.48,

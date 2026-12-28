@@ -1,6 +1,6 @@
 import { LEG, PINS, WEB_SIZE } from '../../art/web';
 import { WEB_TIME } from '../../life/web';
-import { constants, float, vector } from './numbers';
+import { BELL, constants, float, vector } from './numbers';
 
 /** Coordinates of the study, east and down. The same gust crosses the valley, the threads and the drops. */
 const RAIN = `
@@ -15,7 +15,7 @@ fn wet(p: vec2f, n: vec4f) -> f32 {
   let passing = 1. - smoothstep(61., 433., abs(windward));
   return max(passing, its.damp) * (.37 + .63 * n.g);
 }
-fn bell(x: f32) -> f32 { return exp(-x * x); }
+${BELL}
 `;
 
 /** The rain catches light in long broken strokes. It takes the hue of the mist already painted in the valley. */

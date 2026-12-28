@@ -1,6 +1,6 @@
 import { ALCHEMY, alchemySpot } from '../art/alchemy';
 import { under } from '../art/ground';
-import { clamp, mix, smooth } from '../math';
+import { arch, clamp, mix, smooth } from '../math';
 
 const BURST = 2.1;
 const RUN = BURST + 2;
@@ -9,7 +9,6 @@ const SEATED = PUSH + .24;
 const INSIDE = SEATED + 1.52;
 export const ALCHEMY_TIME = { burst: BURST, run: RUN, push: PUSH, seated: SEATED, inside: INSIDE } as const;
 
-const arch = (t: number) => 4 * t * (1 - t);
 const REST = [0, 0, 1, 0] as const;
 const STEPS = [8, 9, 15, 8, 15];
 

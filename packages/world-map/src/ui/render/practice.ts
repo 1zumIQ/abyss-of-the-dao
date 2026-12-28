@@ -1,14 +1,14 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { holds, overlap } from '../art/ground';
+import { holds } from '../art/ground';
 import { carrierOf } from '../life/isles';
-import { presence } from '../life/living';
 import { LEDGE, practiceAt } from '../life/practice';
 import { chance, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
-import type { Cutouts } from './cutouts';
+import type { Laid } from './cutouts';
 import type { Device } from './device';
-import type { Frame } from './look';
+import type { Encounter } from './encounter';
 import type { Draw, DrawCall } from './recorder';
+import { inSight, type WalkFrame } from './walkers';
 
 type Practice = ReturnType<typeof practiceAt>;
 const [INK, BLUE, GREY, SILK, SUN, BRASS, TIE] = [0x1b293b, 0x325069, 0x7897a6, 0xd6e1de, 0xfff3d5, 0xcda363, 0xab4530];
@@ -190,7 +190,7 @@ function createLesson(device: Pick<Device, 'mesh'>) {
   };
 }
 
-type Island = Pick<ReturnType<Cutouts['lay']>, 'sheet' | 'settled'>;
+type Island = Pick<Laid, 'sheet' | 'settled'>;
 
 /** Begin with the first attempt when the reader stops by the ledge. Keep the same start if they pan after him. */
 export function createPractice(device: Pick<Device, 'mesh' | 'ready'>, textures: DrawCall<'practice'>['textures']) {
@@ -200,19 +200,22 @@ export function createPractice(device: Pick<Device, 'mesh' | 'ready'>, textures:
   let begun: number | undefined;
   let lesson: ReturnType<typeof createLesson> | undefined;
 
-  return (draw: Draw, { look, clock, moving, passing }: Pick<Frame, 'look' | 'clock' | 'moving' | 'passing'>, laid: readonly Island[]) => {
-    const amount = presence(look.scale * 5.6);
-    if (!amount || passing || !overlap(look.ground, valley)) {
-      begun = undefined;
-      return;
-    }
-    if (begun === undefined && (moving || !holds(look.ground, LEDGE))) return;
-    if (!peak || !laid.some(({ sheet, settled }) => sheet === peak.sheet && settled === 1) || !device.ready('practice')) return;
-    begun ??= clock;
-    lesson ??= createLesson(device);
-    const pose = practiceAt(clock - begun);
-    const [dx, dy] = peak.move(clock);
-    const origin = look.on([east + dx, north + dy]);
-    draw({ pipeline: 'practice', ...lesson(pose), textures, numbers: { origin, far: pose.far, amount: amount * smooth((clock - begun) / .45) } });
-  };
+  return {
+    paint(draw: Draw, frame: WalkFrame, laid: readonly Island[]) {
+      const { look, clock, moving } = frame;
+      const amount = inSight(frame, valley, 5.6);
+      if (!amount) {
+        begun = undefined;
+        return;
+      }
+      if (begun === undefined && (moving || !holds(look.ground, LEDGE))) return;
+      if (!peak || !laid.some(({ sheet, settled }) => sheet === peak.sheet && settled === 1) || !device.ready('practice')) return;
+      begun ??= clock;
+      lesson ??= createLesson(device);
+      const pose = practiceAt(clock - begun);
+      const [dx, dy] = peak.move(clock);
+      const origin = look.on([east + dx, north + dy]);
+      draw({ pipeline: 'practice', ...lesson(pose), textures, numbers: { origin, far: pose.far, amount: amount * smooth((clock - begun) / .45) } });
+    },
+  } satisfies Encounter;
 }

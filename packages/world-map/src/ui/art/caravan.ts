@@ -1,9 +1,10 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import { studied } from './ground';
 
 /** The road above the sword heap, traced on the 1920 by 1008 stage at -1584,105,16. */
 export const PASS: Point = [-1584, 105];
 export const SCALE = 16;
-export const atPass = (x: number, y: number): Point => [PASS[0] + (x - 960) / SCALE, PASS[1] + (504 - y) / SCALE];
+export const atPass = studied(PASS, [960, 504], SCALE);
 export const ROAD: Extent = [...atPass(400, 601), ...atPass(1360, 263)];
 
 /** The double rock on the left, the spur above the sandfall and the broken ridge at the far turn.

@@ -3,12 +3,12 @@ import { overlap } from '../art/ground';
 import { FOX_PICTURES } from '../art/pictures';
 import { PLACE_MOTES } from '../life/atmosphere';
 import { foxAt, FOX_COURSE, foxIn, petalsAt } from '../life/fox';
-import { chance, smooth } from '../math';
+import { smooth } from '../math';
 import { fitted } from './contents';
 import { SHAPES } from './contract';
 import type { Mesh } from './device';
 import { areaOf, latest, type Look } from './look';
-import { QUAD } from './meshes';
+import { QUAD, seedsOf } from './meshes';
 import type { Palette, WonderPainter } from './painter';
 import { paintOpacity } from './pictures';
 
@@ -55,7 +55,7 @@ export function createFox({ quad, mesh, show }: Palette, still: boolean): Wonder
       const opacity = strength * (drawings ? 1 : paintOpacity(now - ink.since));
       const scatter = (behind: number) => {
         if (spray[2] < (spray[3] ? -.62 : 0) || spray[2] > 1.32) return;
-        petals ??= mesh({ row: 'corner', data: QUAD }, { row: 'seed', data: Float32Array.from({ length: 64 * 4 }, (_, i) => chance(i, 90)) });
+        petals ??= mesh({ row: 'corner', data: QUAD }, seedsOf(64, 90));
         draw({ pipeline: 'peach', mesh: petals, numbers: { area, opacity, spray, behind, hue, second, shape: SHAPES[shape][1], solid: .92, soft: .18 }, textures: {} });
       };
       if (spray[3]) scatter(1);

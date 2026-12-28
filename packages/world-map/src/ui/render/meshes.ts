@@ -1,8 +1,13 @@
+import { chance } from '../math';
+
 /** The unit square as one strip. */
 export const QUAD = Float32Array.of(0, 0, 1, 0, 0, 1, 1, 1);
 
 /** A triangle that covers the unit square and as much again to the north and to the east. */
 export const WHOLE = Float32Array.of(0, 0, 2, 0, 0, 2);
+
+/** So many rows of numbers without order, which a key tells from other seeds. */
+export const seedsOf = (count: number, key: number) => ({ row: 'seed', data: Float32Array.from({ length: count * 4 }, (_, index) => chance(index, key)) }) as const;
 
 /** Consecutive rows of one mesh. */
 export function joined(lists: readonly ArrayLike<number>[]): Float32Array {

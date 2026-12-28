@@ -1,26 +1,30 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner, runPromise } from '@daoyuan/effect-kit/run';
+import type { Point } from '@daoyuan/world-map/atlas';
 import { atPass, PASS } from '../../src/ui/art/caravan';
+import { atSpan } from '../../src/ui/art/cranes';
 import { FILMS } from '../../src/ui/art/films';
-import { MARKET } from '../../src/ui/art/market';
+import { HOLLOW, MARKET } from '../../src/ui/art/market';
 import { REFLECTIONS } from '../../src/ui/art/moons';
+import { PEAK_ROOT } from '../../src/ui/art/peak';
 import { RABBIT } from '../../src/ui/art/rabbit';
 import { FINEST_LEVEL, scaleOf } from '../../src/ui/art/scroll';
-import { BRIDGE } from '../../src/ui/art/wedding';
+import { atBridge, BRIDGE } from '../../src/ui/art/wedding';
 import { WONDERS, type WonderId } from '../../src/ui/art/wonders';
-import { createDunes, STAR } from '../../src/ui/life/dunes';
+import { cranesAt } from '../../src/ui/life/cranes';
+import { STAR } from '../../src/ui/life/dunes';
 import { LANDING } from '../../src/ui/life/ferry';
-import { BANK, castingTime, type Haul, QUIET, SHOAL } from '../../src/ui/life/fishing';
+import { BANK, FLOAT } from '../../src/ui/life/fishing';
 import { CLIFF } from '../../src/ui/life/footprints';
 import { WATERS } from '../../src/ui/life/kun';
 import { FIRST_MOON } from '../../src/ui/life/moons';
-import { createPeak } from '../../src/ui/life/peak';
 import { returnsAt, tease, waiting } from '../../src/ui/life/rabbit';
 import { PASS as SAND_PASS } from '../../src/ui/life/skiff';
-import { createTenthTail, GROVE } from '../../src/ui/life/tails';
+import { GROVE } from '../../src/ui/life/tails';
+import { weddingAt } from '../../src/ui/life/wedding';
 import { COURSES, shotAt } from '../../src/ui/life/wonders';
 import { smooth } from '../../src/ui/math';
-import type { Moment, View } from '../../src/ui/render/look';
+import { groundOf, type Moment, type View } from '../../src/ui/render/look';
 import { createPainting, type Painting } from '../../src/ui/render/painting';
 import { openWebgl } from '../../src/ui/render/webgl/device';
 import { openWebgpu } from '../../src/ui/render/webgpu/device';
@@ -105,18 +109,11 @@ let active: WonderId | undefined;
 let ahead = 0;
 
 const pressable = (wonder: Setting['wonder']): wonder is WonderId => Object.hasOwn(WONDERS, wonder);
-const dunes = createDunes();
-let exchange: Moment['exchange'];
-const tail = createTenthTail();
-const peak = createPeak();
 const dragAt = (t: number) => smooth((t - .28) / .42) - smooth((t - 1.06) / .38);
-/** Tap the second dip on every cast and show each catch once, ending with the two old men. */
-const hauls: Haul[] = [];
-for (const what of new Set(SHOAL)) {
-  const last = hauls[0];
-  const at = (last ? last.at + castingTime(last.what) : 0) + 3;
-  hauls.unshift({ what, at, bite: 3 - QUIET });
-}
+/** Whether a frame is the one that comes to a moment. */
+const comesTo = (moment: number, seconds: number) => since >= moment && since - seconds < moment;
+/** How long the fish has been at the float. */
+let biting = 0;
 
 function viewAt(stage: Setting): View {
   if (stage.wonder === 'map') return stage.view;
@@ -153,7 +150,7 @@ function reaction(wonder: Setting['wonder'], at: number): Pick<Moment, 'pointed'
 /** Paints what there is just now. Before the press the pointer is on the wonder. */
 function paint(seconds: number, now: number) {
   if (!setting || !painting) throw new Error('Nothing is open yet');
-  const { wonder, land, width, height } = setting;
+  const { wonder, land, width, height, ratio } = setting;
   const ambient = !pressable(wonder) && wonder !== 'market';
   let view = viewAt(setting);
   let pan: Moment['pan'] = [0, 0];
@@ -168,58 +165,66 @@ function paint(seconds: number, now: number) {
     pan = [x * view.scale, -y * view.scale];
     view = { ...view, east: view.east - x, north: view.north + y };
   }
+  const clock = PRESSED + (ambient ? Math.max(0, since) : since);
+  const { hands } = painting;
+  const tap = (spot: Point) => {
+    const figure = hands.under(spot, 2 / view.scale);
+    if (!figure?.tap) throw new Error(`Nothing at ${wonder} takes the tap at ${since.toFixed(2)} seconds`);
+    figure.tap(clock);
+  };
+  const brush = (spot: Point) => { hands.brush({ at: [spot[0] * view.scale, -spot[1] * view.scale], spot, scale: view.scale, ratio, held: false, clock }); };
   if (wonder === 'peak') {
     const before = dragAt(since - seconds);
     const pull = dragAt(since);
     const distance = 21 * view.scale;
     const dx = (before - pull) * distance;
     const slope = .18;
-    if (dx) peak.drag(before === 0 || before === 1, dx, -dx * slope, view.scale, since);
-    if (since >= 3 && since - seconds < 3) peak.tap(3);
+    if (dx) hands.drag({ first: before === 0 || before === 1, by: [dx, -dx * slope], ground: groundOf(view, setting), scale: view.scale, ratio, clock });
+    if (comesTo(3, seconds)) tap(PEAK_ROOT);
     pan = [-distance * pull, -distance * pull * slope];
     moving = pull !== dragAt(since - .15);
     view = { ...view, east: view.east - pan[0] / view.scale, north: view.north - pan[1] / view.scale };
   }
-  const clock = wonder === 'fishing' ? Math.max(0, since) : PRESSED + (ambient ? Math.max(0, since) : since);
-  if (wonder === 'caravan' && since >= 5.1 && since - seconds < 5.1) {
-    const figure = painting.figureAt?.(atPass(698, 511), 2 / view.scale);
-    if (figure?.kind === 'shadow') exchange = figure.exchange;
+  // A hand approaches the market at zero and moves away a second later.
+  if (wonder === 'market' && since >= 0 && since <= 1) hands.approach(HOLLOW, clock);
+  if (wonder === 'caravan' && comesTo(5.1, seconds)) tap(atPass(698, 511));
+  if (wonder === 'wedding' && comesTo(5, seconds)) {
+    const { chair: [x, y] } = weddingAt(since);
+    tap(atBridge(x, y - 30));
+  }
+  if (wonder === 'cranes' && comesTo(7.6, seconds)) tap(atSpan(...cranesAt(since).lead.on(12)));
+  if (wonder === 'ferry' && comesTo(6, seconds)) tap([-324.55, -2170.5]);
+  if (wonder === 'fishing') {
+    // Strike once a bite has gone on for a while, over and over, to see what comes out.
+    const float: Point = [BANK[0] + FLOAT[0], BANK[1] + FLOAT[1]];
+    biting = hands.under(float, 1)?.tap ? biting + seconds : 0;
+    if (since > 0 && biting > .3) tap(float);
   }
   if (wonder === 'dunes') {
     const along = since - 1;
     if (Math.abs(along) <= .24) {
       const x = along * 170;
-      const y = x * .23 - 1.6 * Math.sin(x / 12);
-      dunes.move([x * view.scale, -y * view.scale], [STAR[0] + x, STAR[1] + y], view.scale, false, clock);
-    } else dunes.leave();
+      brush([STAR[0] + x, STAR[1] + x * .23 - 1.6 * Math.sin(x / 12)]);
+    } else hands.lift();
   }
   // Approach from above as the bow crosses the notch.
-  if (wonder === 'skiff' && since >= 10.5 && since < 11.5) painting.approachSkiff?.([SAND_PASS[0], SAND_PASS[1] + 48 - 48 * (since - 10.5)]);
+  if (wonder === 'skiff' && since >= 10.5 && since < 11.5) hands.approach([SAND_PASS[0], SAND_PASS[1] + 48 - 48 * (since - 10.5)], clock);
   if (wonder === 'tails') {
     // Cross the fan, hold still, then draw the other way once it has sunk below the trees.
     const late = since > 10;
     const along = late ? (since - 11) / 2 : (since - 4.5) / 1.6;
     if (along >= 0 && along <= 1) {
       const x = late ? 38 - 85 * along : -52 + 88 * along;
-      const y = 21 - .15 * x + 7 * Math.sin(along * 6.28);
-      tail.move([x * view.scale, -y * view.scale], [GROVE[0] + x, GROVE[1] + y], view.scale, false, clock);
-    } else tail.leave();
+      brush([GROVE[0] + x, GROVE[1] + 21 - .15 * x + 7 * Math.sin(along * 6.28)]);
+    } else hands.lift();
   }
   const response = reaction(wonder, since);
   active = pressable(wonder) && response.awake[wonder] !== undefined ? wonder : undefined;
   return painting.draw(view, {
-    now, seconds, clock, pan, dunes: dunes.at(clock, seconds), tenthTail: tail.at(clock),
+    now, seconds, clock, pan, held: false,
     ...response, unnamed: false, land, chosen: new Set(),
     // For the lake, show the last stroke and the leap it brings.
     lake: wonder === 'moons' ? { count: REFLECTIONS.length - 1, struck: 0 } : FIRST_MOON,
-    // At the market the hand approaches at zero and moves away a second later.
-    unwatched: wonder === 'market' && since >= 0 ? Math.max(0, since - 1) : Infinity,
-    curtain: wonder === 'wedding' ? since - 5 : undefined,
-    craneTap: wonder === 'cranes' ? since - 7.6 : undefined,
-    exchange,
-    ferryTap: wonder === 'ferry' ? since - 6 : undefined,
-    peak: wonder === 'peak' ? peak.at(since) : undefined,
-    haul: wonder === 'fishing' ? hauls.find(({ at }) => at <= clock) : undefined,
     stage: { width, height }, moving, passing: false,
     signage: { signs: [], grown: -1, mini: false, small: false, told: null },
   } satisfies Moment);
@@ -230,7 +235,6 @@ const isLate = () => waits() || (active !== undefined && painting?.pace(active) 
 /** Opens a setting, settled a moment before the wonder is pressed, with the pointer on it. */
 async function open(wanted: Setting) {
   setting = wanted;
-  exchange = undefined;
   since = wanted.wonder === 'ape' ? -9 : wanted.wonder === 'rabbit' ? -4 : -1;
   const { width, height, ratio, webgl } = wanted;
   const canvas = document.body.appendChild(document.createElement('canvas'));

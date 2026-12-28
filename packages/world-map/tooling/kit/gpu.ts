@@ -63,3 +63,6 @@ export async function give(bytes: Uint8Array<ArrayBuffer>, note: unknown = null)
   const { ok, statusText } = await fetch(`/given?${encodeURIComponent(JSON.stringify(note))}`, { method: 'POST', body: new Blob([bytes]) });
   if (!ok) throw new Error(`What the page has made was not taken: ${statusText}`);
 }
+
+/** Hands in what was drawn, as a PNG. */
+export const giveDrawing = async (drawing: OffscreenCanvas, note?: unknown) => give(new Uint8Array(await (await drawing.convertToBlob()).arrayBuffer()), note);

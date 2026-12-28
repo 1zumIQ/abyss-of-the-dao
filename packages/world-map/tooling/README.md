@@ -188,8 +188,8 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
   pnpm exec tsx ../testing/stage/stage.ts look map 0 1344x816x1 at=-29,-1116,16
   ```
 
-  At `fishing` the stage taps on the second dip. The catches follow their first appearance in the shoal, ending
-  with the other angler at 48 seconds. Use `map` with the same view to watch the undisturbed float.
+  At `fishing` the stage strikes at every bite, so a longer film shows more of what the shoal holds. Use `map`
+  with the same view to watch the undisturbed float.
 
   ```bash
   pnpm exec tsx ../testing/stage/stage.ts film fishing 0 59 768x432x1
@@ -215,7 +215,8 @@ browser works them out on the graphics card through Metal (`kit/browser.ts`), an
 | `joining.py` | how a painted window is laid over the land and joined to it, so that nobody sees where |
 | `pictures.py` | how pictures are read and kept, and what is done to them everywhere: how bright they look, how a mask grows, how paint goes on into a hole |
 | `films.py` | packs the sheets of a film into the files that the map plays, and compares these with what was packed |
-| `brush.ts` | the brush used for the rabbit and the two apes, with one enlarged cell to draw on |
+| `brush.ts` | the brush used for the monk, the rabbit and the two apes, with one enlarged cell to draw on |
+| `svg.ts` | what drawings in SVG have in common |
 | `browser.ts`, `gpu.ts` | a browser with a graphics card for the other programs, and what they do with that |
 | `paint.py`, `draw.ts` | has an image model paint what a `paintings.toml` describes, and draws the outlines that it is shown. **Every take costs money**, and is known by all that its painter was told and shown |
 | `fetch.sh` | fetches originals |

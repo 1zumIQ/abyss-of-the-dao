@@ -38,25 +38,11 @@ is along each. The colours in [`common.wgsl`](water/shaders/common.wgsl) were me
 after was designed in the same hand: how the head breaks through, how the waves fall, how the sea closes over the pit
 that the dive has left, and the burst that shoots up where it meets.
 
-`kit/fetch.sh kun/designs` fetches them. Only `tracing.py` and `guides.py` need them, and no step above. GPT Image
+`kit/fetch.sh kun/designs` fetches them. Only `tracing.py` needs them, and no step above. GPT Image
 painted them, so none of them can be made again as it is; [`paintings.toml`](paintings.toml) holds the prompts.
 
-### The first tracing
-
-[`guides.py`](guides.py) recovers the views on which the first waves of both crests were traced: four close views and two
-grids over the inked designs, in `.daoyuan/world-map/kun/guides`. From [the tooling folder](../README.md#running-them) run
-
-```bash
-uv run kun/guides.py
-```
-
-Its grid counts east and up in map units from the crossing, as in [`Seen`](water/numbers.ts), with a line every 100 units.
-The historical framing stays with the designs even if the camera or the leap changes. The waves of today were traced in the
-painted designs with [`tracing.py`](tracing.py), which follows the map's own camera. Use that one for
-[new waves](#changing-the-water).
-
-[`originals/kun/studies`](../originals/kun/studies) holds two full views with those first waves, and the same views of the
-sea alone. Fetch them with `kit/fetch.sh kun/studies` to check placement against the ice.
+[`originals/kun/studies`](../originals/kun/studies) holds two full views with the first waves that were traced, and the same
+views of the sea alone. Fetch them with `kit/fetch.sh kun/studies` to check placement against the ice.
 
 ## Changing the water
 

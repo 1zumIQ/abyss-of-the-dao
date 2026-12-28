@@ -1,10 +1,10 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { around, outlineOf, under } from './ground';
+import { around, outlineOf, studied, under } from './ground';
 
 /** The last steps between the lilac tree and the white one, traced on the close view of the south shore. */
 const [wide, high, scale] = [1536, 1024, 42];
-const spot = (x: number, y: number): Point => [5605 + (x - wide / 2) / scale, -82.5 + (high / 2 - y) / scale];
-const bank = (x: number, y: number): Point => [5608.5 + (x - wide / 2) / 24.8, -85.8 + (high / 2 - y) / 24.8];
+const spot = studied([5605, -82.5], [wide / 2, high / 2], scale);
+const bank = studied([5608.5, -85.8], [wide / 2, high / 2], 24.8);
 const cell = 512;
 const square = (x: number, y: number) => ({ x, y, area: under([spot(x, y), spot(x + cell, y + cell)]) });
 const sea: Point = [5641.4, -114.7];

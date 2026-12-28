@@ -3,6 +3,7 @@ import { FORD, STRIKE, WAIT, woodcutterAt } from '../life/woodcutter';
 import { chance, mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Device } from './device';
+import type { Encounter } from './encounter';
 import type { Draw, DrawCall } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
@@ -263,20 +264,22 @@ export function createWoodcutter(device: Pick<Device, 'mesh' | 'ready'>, texture
   const slope: Extent = [east - 42, north - 2, east + 34, north + 43];
   const watch = watchPath(FORD, slope, WAIT, () => device.ready('woodcutter'));
   let brush: Brush | undefined;
-  return (draw: Draw, frame: WalkFrame) => {
-    const seen = watch(frame);
-    if (!seen) return;
-    const { time: t, amount } = seen;
-    const { look } = frame;
-    const pose = woodcutterAt(t);
-    brush ??= createBrush(device, 288);
-    // The hand closes over the grip. Later the traveller walks behind the planted sword.
-    if (!pose.released) blade(brush, pose);
-    traveller(brush, pose);
-    if (pose.released) blade(brush, pose);
-    draw({
-      pipeline: 'woodcutter', ...brush.take(), textures,
-      numbers: { origin: look.on(FORD), amount: amount * smooth(t / .45), behind: Number(pose.behindRidge) },
-    });
-  };
+  return {
+    paint(draw: Draw, frame: WalkFrame) {
+      const seen = watch(frame);
+      if (!seen) return;
+      const { time: t, amount } = seen;
+      const { look } = frame;
+      const pose = woodcutterAt(t);
+      brush ??= createBrush(device, 288);
+      // The hand closes over the grip. Later the traveller walks behind the planted sword.
+      if (!pose.released) blade(brush, pose);
+      traveller(brush, pose);
+      if (pose.released) blade(brush, pose);
+      draw({
+        pipeline: 'woodcutter', ...brush.take(), textures,
+        numbers: { origin: look.on(FORD), amount: amount * smooth(t / .45), behind: Number(pose.behindRidge) },
+      });
+    },
+  } satisfies Encounter;
 }

@@ -1,6 +1,6 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { HUB, PINS, SPOKES, webGround, webSpot } from '../art/web';
-import { chance, mix, smooth } from '../math';
+import { arch, chance, mix, smooth } from '../math';
 
 /** Even a pluck on the easternmost stay reaches the crag before the cloud parts. */
 export const WEB_TIME = { follow: 1.65, part: 3.05, lift: 4.25, settle: 4.78, touch: 5.68, hide: 5.87, clear: 7.1, end: 8.8 } as const;
@@ -51,7 +51,7 @@ export function weave() {
   for (const [turn, share] of TURNS.entries()) {
     const row = SPOKES.map(([x, y], i) => {
       const t = share + (share < 1 ? (chance(i, turn) - .5) * Math.min(.052, share * .42) : 0);
-      const hang = 4 * t * (1 - t);
+      const hang = arch(t);
       const end = knot([mix(HUB[0], x, t) + (chance(i) - .5) * 8 * hang, mix(HUB[1], y, t) + 9 * hang]);
       tie(last[i], end, 0, .18, .74 + .47 * chance(i));
       return end;

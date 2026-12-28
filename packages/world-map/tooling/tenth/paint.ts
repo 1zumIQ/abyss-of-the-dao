@@ -3,15 +3,12 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { chance, FINEST_LEVEL, mix, smooth, WONDERS } from '@daoyuan/world-map/ui/tooling';
 import { MADE, onPage } from '../kit/browser';
+import { repeat, wash } from '../kit/svg';
 
 const { tile: { column, row, left, top, side, height, scale }, sheet } = WONDERS.tenth;
 const { x, y, cell, columns, enters, turns, reaches, drawn, falls } = sheet;
-const repeat = (count: number, paint: (i: number) => string) => Array.from({ length: count }, (_, i) => paint(i)).join('');
 
 /** Foreground runs left to right, into shadow at the near corner. */
-const wash = (name: string, colours: string[], down = false) => `<linearGradient id="${name}" x2="${down ? 0 : 1}" y2="${down ? 1 : 0}">
-  ${colours.map((colour, i) => `<stop offset="${i / (colours.length - 1)}" stop-color="${colour}"/>`).join('')}
-</linearGradient>`;
 const opening = 'M81 235L81 205Q83 202 87 201L90 196L99 195L103 193L108 195L118 196L120 200Q125 202 126 205L126 235Z';
 const defs = `
   ${wash('post', ['#2c2621', '#ae9163', '#faf3c9', '#c2af89', '#766652', '#292528'])}

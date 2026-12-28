@@ -3,15 +3,12 @@ import path from 'node:path';
 import { chance, clamp, FINEST_LEVEL, HUNDRED_TIME, hundredStrokes, mix, WONDERS } from '@daoyuan/world-map/ui/tooling';
 import sharp from 'sharp';
 import { MADE, onPage } from '../kit/browser';
+import { repeat, wash } from '../kit/svg';
 
 const { side } = WONDERS.hundred;
 const [folder, pixels] = [path.join(MADE, 'hundred'), 2 * side];
 const tile = (name: string) => sharp(path.resolve(import.meta.dirname, `../../src/ui/art/tiles/${FINEST_LEVEL}-${name}.avif`));
 const tower = await tile('56-29').extract({ left: 540, top: 0, width: 260, height: 420 }).png().toBuffer();
-const repeat = (count: number, paint: (i: number) => string) => Array.from({ length: count }, (_, i) => paint(i)).join('');
-const wash = (name: string, colours: string[], down = false) => `<linearGradient id="${name}" x2="${down ? 0 : 1}" y2="${down ? 1 : 0}">
-  ${colours.map((colour, i) => `<stop offset="${i / (colours.length - 1)}" stop-color="${colour}"/>`).join('')}
-</linearGradient>`;
 const arch = 'M103 224L104 183Q104 173 113 170L123 164Q138 170 140 181L141 222Z';
 const sideArch = 'M178 222L179 182Q180 174 190 168Q201 175 202 184L203 227Z';
 const defs = `

@@ -1,9 +1,9 @@
 /** Paint the markings, scales, gill covers and rays of the carp on the same sheet its shader reads. */
 import { CARP_SHEET, chance, mix } from '@daoyuan/world-map/ui/tooling';
 import { onPage } from '../kit/browser';
+import { repeat } from '../kit/svg';
 
 const { width, height, flank, tail, dorsal, fin } = CARP_SHEET;
-const repeat = (count: number, one: (i: number) => string) => Array.from({ length: count }, (_, i) => one(i)).join('');
 
 /** The angle round the flank runs down the sheet. Fewer, narrower scales cover the wrist of the tail. */
 function scales() {

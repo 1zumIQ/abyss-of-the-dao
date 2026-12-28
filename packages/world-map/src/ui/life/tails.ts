@@ -1,12 +1,12 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { overlap } from '../art/ground';
 import { mix, sample, smooth } from '../math';
-import { presence } from './living';
 
 /** Behind the flowering ridge at the head of the bamboo grove. East and north from here, in 亿里. */
 export const GROVE: Point = [2993, 1156];
 export const MIST: Extent = [2920, 1130, 3132, 1220];
-export const visibleTails = (scale: number) => presence(24 * scale);
+/** Width in 亿里 by which the mist can be read. */
+export const MIST_READS = 24;
 
 /** From the root to the white tip. The two handles bend the stroke across its chord. */
 export type Tail = readonly [...Point, ...Point, first: number, last: number, width: number, light: number, grain: number, loose: number];

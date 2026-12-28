@@ -2,9 +2,9 @@
 import path from 'node:path';
 import { chance, mix, WONDERS } from '@daoyuan/world-map/ui/tooling';
 import { MADE, onPage } from '../kit/browser';
+import { repeat } from '../kit/svg';
 
 const { action, bank, paving } = WONDERS.shed;
-const repeat = (count: number, draw: (i: number) => string) => Array.from({ length: count }, (_, i) => draw(i)).join('');
 const washes = {
   pearl: ['#fffcdfd8', '#f7e9c576', '#f2efd530', '#edfffa0a', '#d9f8e918', '#e7efdb5a', '#49828280'],
   rim: ['#fae6b1', '#fffbee', '#daf2ef', '#fcf4d3', '#bd9d70'],

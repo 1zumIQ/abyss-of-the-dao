@@ -1,6 +1,6 @@
 import { SUNSET as BAY } from '../../art/sunset';
 import { SUNSET_TIME } from '../../life/sunset';
-import { constants, LUMA, vector } from './numbers';
+import { BELL, constants, GRAIN, LUMA, vector, WASH } from './numbers';
 
 /** Pixels of the bay study, down from the snowfields towards the sea. The ice never moves. */
 export const SUNSET = `
@@ -8,9 +8,9 @@ ${constants(SUNSET_TIME)}
 ${LUMA}
 const SIZE = ${vector(BAY.wide, BAY.high)};
 const SUN = ${vector(...BAY.sun)};
-fn bell(d: f32) -> f32 { return exp(-d * d); }
-fn grain(p: vec2f) -> vec3f { return textureSampleLevel(grainMap, tiled, p, 0.).rgb; }
-fn wash(colour: vec3f, cover: f32) -> vec4f { return vec4f(colour, 1.) * cover; }
+${BELL}
+${GRAIN}
+${WASH}
 
 // A broken path, only on the water between the two spurs. It draws in to the foot of the ice.
 fn reflection(p: vec2f, t: f32, water: f32, value: f32) -> vec4f {

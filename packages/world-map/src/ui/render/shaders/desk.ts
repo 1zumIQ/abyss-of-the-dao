@@ -1,6 +1,6 @@
 import { DESK as study } from '../../art/desk';
 import { CLOUDS } from './air';
-import { constants, EDGES, float, GEOGRAPHY, LEVEL, vector } from './numbers';
+import { constants, EDGES, float, GEOGRAPHY, LEVEL, OVER, vector } from './numbers';
 
 const { width, height, sky, dot, hand, paper, sheet, island, sea, pineWidth } = study;
 const materials = `
@@ -70,7 +70,7 @@ const ROLLER = ${vector(...sheet.roller)};
 const CORD = ${vector(...sheet.cord)};
 const PEN = ${vector(...sheet.pen)};
 const DOT = ${vector(...dot)};
-fn over(front: vec4f, back: vec4f) -> vec4f { return front + (1. - front.a) * back; }
+${OVER}
 
 // The nearer end of the rod hides the cut end of the silk. The shadow grows as the paper winds on.
 fn rod(q: vec2f, travel: f32, grain: vec3f) -> vec4f {

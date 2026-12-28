@@ -1,9 +1,10 @@
-import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import type { Extent } from '@daoyuan/world-map/atlas';
+import { studied } from './ground';
 
 /** Traced on the 720 by 416 view centred on (-78, -288), with the double eaves on the left.
  * Both the steps and the stone that hides the feet are in pixels of that view, down from its top left. */
 export const BRIDGE_SCALE = 16;
-export const atBridge = (x: number, y: number): Point => [-78 + (x - 360) / BRIDGE_SCALE, -288 + (208 - y) / BRIDGE_SCALE];
+export const atBridge = studied([-78, -288], [360, 208], BRIDGE_SCALE);
 export const BRIDGE: Extent = [...atBridge(130, 340), ...atBridge(593, 60)];
 
 /** From behind the pavilion, up the shallow flight, over the steep arch and into the shadow beside the gold pillar. */

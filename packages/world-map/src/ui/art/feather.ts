@@ -1,12 +1,12 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { outlineOf, under } from './ground';
+import { outlineOf, studied, under } from './ground';
 
 /** The first bend past the stairs. Pixels of the close painting, measured from the resting feather. */
 const [width, height, scale] = [1536, 1024, 56];
 const centre = [822, 422] as const;
 const east = 815.5 + (centre[0] - width / 2) / scale;
 const north = 10_781 + (height / 2 - centre[1]) / scale;
-export const onBend = (x: number, y: number): Point => [east + x / scale, north - y / scale];
+export const onBend = studied([east, north], [0, 0], scale);
 
 const finger = (joints: readonly [Point, Point, Point, Point], angles: readonly [number, number, number], radius: number, start: number) => (
   { joints, angles, radius, start }

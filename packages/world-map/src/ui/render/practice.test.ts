@@ -5,7 +5,7 @@ import { createPractice } from './practice';
 
 it('keeps the first attempt for a close look at the ledge and starts it again after zooming away', () => {
   const texture = { release() {} };
-  const paint = createPractice({ mesh: () => ({ kind: 'mesh' }), ready: () => true }, { scene: texture, grainMap: texture, air: texture, front: texture });
+  const { paint } = createPractice({ mesh: () => ({ kind: 'mesh' }), ready: () => true }, { scene: texture, grainMap: texture, air: texture, front: texture });
   const peak = SHEETS.filter(({ key }) => key === 'cutouts/shushan').map((sheet) => ({ sheet, settled: 1 }));
   const view = (scale: number) => lookAt({ east: -700, north: -375, scale }, { width: 960, height: 540, ratio: 1 });
   const [near, far] = [view(16), view(1)];

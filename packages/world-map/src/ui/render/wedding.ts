@@ -1,16 +1,17 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { overlap } from '../art/ground';
+import type { Picture } from '../art/index';
 import { WEDDING_PICTURE } from '../art/pictures';
 import { atBridge, BRIDGE, BRIDGE_SCALE, chairSide, WEDDING_SHEET } from '../art/wedding';
-import { presence } from '../life/living';
 import { curtainAt, weddingAt } from '../life/wedding';
 import { smooth } from '../math';
 import { fitted } from './contents';
 import type { Device, Mesh } from './device';
+import type { Encounter } from './encounter';
 import { latest, type Frame, type Look } from './look';
 import { QUAD } from './meshes';
 import { paintOpacity, type Pictures } from './pictures';
 import type { Draw } from './recorder';
+import { inSight } from './walkers';
 
 const { rows, steps, pieces, gathered, shoulder } = WEDDING_SHEET;
 const origin = atBridge(0, 0);
@@ -62,20 +63,22 @@ export function createWedding(device: Pick<Device, 'mesh' | 'ready'>, show: Pict
   let mesh: Mesh | undefined;
   let begun: number | undefined;
   let amount = 0;
+  let lifted = -Infinity;
   let chair: Readonly<{ centre: Point; unit: number }> | undefined;
   return {
-    ask({ look, passing }: Frame) {
-      amount = passing || !overlap(look.ground, BRIDGE) ? 0 : presence(look.scale * 6);
+    needs(frame: Frame): readonly Picture[] {
+      amount = inSight(frame, BRIDGE, 6);
       if (!amount) begun = undefined;
-      return amount ? sheetFor(look) : undefined;
+      return amount ? [sheetFor(frame.look)] : [];
     },
     /** Only the visible box intercepts a press. The ground around it still belongs to the nine veins. */
-    onChair([east, north]: Point, room: number) {
-      if (!chair) return false;
+    under([east, north]: Point, room: number) {
+      if (!chair) return undefined;
       const { centre, unit } = chair;
-      return Math.abs(east - centre[0]) < 22 * unit + room && Math.abs(north - centre[1]) < 28 * unit + room;
+      if (Math.abs(east - centre[0]) >= 22 * unit + room || Math.abs(north - centre[1]) >= 28 * unit + room) return undefined;
+      return { tap(clock: number) { if (!curtainAt(clock - lifted)) lifted = clock; } };
     },
-    paint(draw: Draw, { look, now, clock, moving, curtain }: Frame) {
+    paint(draw: Draw, { look, now, clock, moving }: Frame) {
       chair = undefined;
       if (!amount || (begun === undefined && moving)) return;
       const sheet = show(WEDDING_PICTURE, now);
@@ -90,9 +93,9 @@ export function createWedding(device: Pick<Device, 'mesh' | 'ready'>, show: Pict
         chair = { centre: atBridge(x, y - 34 * size), unit: size / BRIDGE_SCALE };
       }
       draw({
-        pipeline: 'wedding', mesh, stream: crossing(action, curtainAt(curtain ?? Infinity)),
+        pipeline: 'wedding', mesh, stream: crossing(action, curtainAt(clock - lifted)),
         textures: { picture: sheet.texture }, numbers: { origin: look.on(origin), opacity },
       });
     },
-  };
+  } satisfies Encounter;
 }

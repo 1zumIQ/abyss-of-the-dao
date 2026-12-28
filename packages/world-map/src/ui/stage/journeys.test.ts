@@ -17,20 +17,21 @@ import { BEND } from '../life/peaches';
 import { contentsOf, picturesIn } from '../render/contents';
 import type { Graphics } from '../render/device';
 import { lookAt, type Moment, type View } from '../render/look';
+import type { Painting } from '../render/painting';
 import { lengthOf, PIPELINES, PLACES, type Pipeline } from '../render/pipelines';
 import type { Reports } from './contract';
 import { runMap } from './map';
 
 let surroundings: ReturnType<typeof createSurroundings>;
 /** What the last frame showed. */
-let last: Readonly<{ view: View; moment: Moment }> | undefined;
+let last: Readonly<{ view: View; moment: Moment; hands: Painting['hands'] }> | undefined;
 vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => { begin(surroundings.device, life); }) satisfies Graphics }));
 vi.mock('../render/painting', async (original) => {
   const { createPainting } = await original<typeof import('../render/painting')>();
   return {
     createPainting: (...given: Parameters<typeof createPainting>) => {
       const painting = createPainting(...given);
-      return { ...painting, draw: (view: View, moment: Moment) => { last = { view, moment }; return painting.draw(view, moment); } };
+      return { ...painting, draw: (view: View, moment: Moment) => { last = { view, moment, hands: painting.hands }; return painting.draw(view, moment); } };
     },
   };
 });
@@ -48,8 +49,8 @@ describe('a map as a whole', () => {
       await new Promise((done) => { setImmediate(done); });
     }
   };
-  async function begin(onPress: Reports['onPress'] = () => {}) {
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still: false, land: 'untouched' }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged() {}, onOpen() {}, onPress }, life.current);
+  async function begin(onPress: Reports['onPress'] = () => {}, still = false) {
+    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, land: 'untouched' }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged() {}, onOpen() {}, onPress }, life.current);
     map.arrange({ size: STAGE, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['kunlun', 1]]), chosen: new Set() });
     await pass(1);
@@ -61,16 +62,22 @@ describe('a map as a whole', () => {
   };
   const awake = () => last?.moment.awake ?? {};
   const painted = (name: Pipeline) => surroundings.painted?.passes.some(({ moves }) => moves.some(({ pipeline }) => pipeline === name));
-  const instances = (name: 'market' | 'tails') => surroundings.painted?.passes.flatMap(({ moves }) => moves).reduce((count, { pipeline, stream }) => (
-    pipeline === name && stream ? count + stream.length / lengthOf(PIPELINES[name].instances) : count
-  ), 0);
+  /** What each instance is drawn with. */
+  const rows = (name: 'market' | 'tails' | 'wedding') => surroundings.painted?.passes.flatMap(({ moves }) => moves).flatMap(({ pipeline, stream }) => {
+    if (pipeline !== name || !stream) return [];
+    const length = lengthOf(PIPELINES[name].instances);
+    return Array.from({ length: stream.length / length }, (_, i) => surroundings.painted!.streams.slice(stream.from + i * length, stream.from + (i + 1) * length));
+  }) ?? [];
+  const instances = (name: 'market' | 'tails') => rows(name).length;
+  /** One number of every draw. */
+  const told = (name: 'skiff' | 'ferry' | 'poses', key: string) => {
+    const { from } = PLACES[name].places.find((place) => place.name === key)!;
+    const { passes, numbers } = surroundings.painted!;
+    return passes.flatMap(({ moves }) => moves.filter(({ pipeline }) => pipeline === name).map((draw) => numbers[draw.numbers + from]));
+  };
   const market = () => instances('market');
   /** The drawing of the rabbit followed by any ice flowers still aloft. */
-  function gallery() {
-    const { numbers, passes } = surroundings.painted!;
-    const pose = PLACES.poses.places.find(({ name }) => name === 'pose')!.from;
-    return passes.flatMap(({ moves }) => moves.filter(({ pipeline }) => pipeline === 'poses').map((draw) => numbers[draw.numbers + pose]));
-  }
+  const gallery = () => told('poses', 'pose');
 
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
@@ -197,6 +204,16 @@ describe('a map as a whole', () => {
     expect(surroundings.asked).not.toContain(MARKET_PICTURES.porters.url);
   });
 
+  it('leaves a press at the market to the map where nothing moves', async () => {
+    const press = vi.fn();
+    const map = await begin(press, true);
+    map.zoom(45, at(HOLLOW), false);
+    await pass(1);
+    expect(market()).toBe(4);
+    map.press(at(HOLLOW), false);
+    expect(press).toHaveBeenCalledOnce();
+  });
+
   it('lets a tap send the porters into hiding until the lights have been back for a while', async () => {
     const map = await begin();
     map.zoom(45, at(HOLLOW), false);
@@ -216,11 +233,7 @@ describe('a map as a whole', () => {
     const map = await begin(press);
     const notch: Point = [-2340, -1210];
     // Only the hull, boatman and paddle are cut by the surface. The tracks lie on top.
-    const cut = PLACES.skiff.places.find(({ name }) => name === 'cut')!.from;
-    const aboveSand = () => {
-      const { passes, numbers } = surroundings.painted!;
-      return passes.some(({ moves }) => moves.some((draw) => draw.pipeline === 'skiff' && numbers[draw.numbers + cut]));
-    };
+    const aboveSand = () => told('skiff', 'cut').some(Boolean);
     map.zoom(24, at(notch), false);
     await pass(11);
     const view = last?.view;
@@ -298,18 +311,20 @@ describe('a map as a whole', () => {
     map.visit('qingqiu');
     await pass(4);
     const mist: Point = [2991, 1174];
+    // The nine have grains of their own, and the drawn one the next.
+    const drawn = () => rows('tails').find((row) => row[8] === 9);
     const [x, y] = at(mist);
     map.hover([x, y], true);
     await pass(.1);
-    expect(last?.moment.tenthTail).toBeUndefined();
+    expect(drawn()).toBeUndefined();
     map.pan(90, 0);
     map.hover([x + 90, y], true);
     await pass(.05);
-    const [root, , tip] = last!.moment.tenthTail!;
+    const [root, , tip] = drawn()!;
     expect(at(mist)[0]).toBeCloseTo(x + 90);
     expect(tip).toBeLessThan(root);
     await pass(1);
-    expect(last?.moment.tenthTail).toBeUndefined();
+    expect(drawn()).toBeUndefined();
   });
 
   it('waits for the ferry to dock and takes a single crossing without zooming or choosing a place', async () => {
@@ -325,10 +340,12 @@ describe('a map as a whole', () => {
     map.press(at([-329.6, -2167.2]), false);
     await pass(3);
     map.press(at(berth), true);
+    // None of the shadows has risen from the water.
+    expect(told('ferry', 'reflected').filter((share) => share > 0 && share < 1)).toEqual([]);
     await pass(.3);
     map.press(at(berth), false, 2);
     await pass(.4);
-    expect(last?.moment.ferryTap).toBeCloseTo(.7);
+    expect(told('ferry', 'reflected').filter((share) => share > 0 && share < 1)).not.toEqual([]);
     expect(last?.view).toEqual(view);
     expect(press).not.toHaveBeenCalled();
   });
@@ -344,14 +361,14 @@ describe('a map as a whole', () => {
     const before = last?.view;
     map.press(at(cork), false);
     await pass(1.25);
-    expect(last?.moment.haul).toBeUndefined();
+    expect(last?.hands.under(cork, 0)).toBeDefined();
     map.press(at(cork), true);
     await pass(.15);
-    const strike = last?.moment.haul;
-    expect(strike).toBeDefined();
+    expect(last?.hands.under(cork, 0)?.tap).toBeUndefined();
     map.press(at(cork), false, 2);
     await pass(.7);
-    expect(last?.moment.haul).toEqual(strike);
+    // The line is out of the water with what it has caught.
+    expect(last?.hands.under(cork, 0)).toBeUndefined();
     expect(last?.view).toEqual(before);
     expect(press).not.toHaveBeenCalled();
   });
@@ -364,15 +381,7 @@ describe('a map as a whole', () => {
     await pass(3);
     map.zoom(8, at(stone), false);
     await pass(6);
-    const curtain = () => {
-      const frame = surroundings.painted;
-      const batch = frame?.passes.flatMap(({ moves }) => moves).find(({ pipeline }) => pipeline === 'wedding')?.stream;
-      if (!frame || !batch) return undefined;
-      for (let i = batch.from; i < batch.from + batch.length; i += lengthOf('wedding')) {
-        if (frame.streams[i + 5] === WEDDING_SHEET.rows.indexOf('silk')) return frame.streams[i + 4];
-      }
-      return undefined;
-    };
+    const curtain = () => rows('wedding').find((row) => row[5] === WEDDING_SHEET.rows.indexOf('silk'))?.[4];
     map.press(at(stone), true);
     await pass(.8);
     expect(awake().veins).toBeUndefined();
@@ -396,9 +405,12 @@ describe('a map as a whole', () => {
     // The birds over the falls in the stage's view just before the tap.
     await pass(7.76);
     const view = last?.view;
+    const bird = () => last?.hands.under(atSpan(x, y), .5);
+    expect(bird()).toBeDefined();
     map.press(at(atSpan(x, y)), finger);
-    await pass(.3);
-    expect(last?.moment.craneTap).toBeCloseTo(.3);
+    await pass(1 / 60);
+    // They answer nobody while they flee.
+    expect(bird()).toBeUndefined();
     expect(last?.view).toEqual(view);
   });
 
@@ -407,31 +419,30 @@ describe('a map as a whole', () => {
     map.visit('shushan');
     await pass(4);
     const [x, y] = at(PEAK_ROOT);
+    // In the still painting this point is mist, west of both pines.
+    const lags = () => last?.hands.under(onPeak(104, 390), 0) !== undefined;
     map.pan(-50, 15, 'start');
     map.pan(-50, 15, 'move');
     await pass(.1);
     expect(at(PEAK_ROOT)).toEqual([expect.closeTo(x - 100), expect.closeTo(y + 30)]);
-    expect(last?.moment.peak).toBeUndefined();
+    expect(lags()).toBe(false);
     map.hover([360, 410], true);
     map.pan(100, -30, 'start');
     await pass(.65);
-    expect(last?.moment.peak?.stride).toBe(0);
+    expect(lags()).toBe(true);
     map.hover(null, true);
     await pass(.1);
     expect(at(PEAK_ROOT)).toEqual([expect.closeTo(x), expect.closeTo(y)]);
-    const lag = last!.moment.peak!.x;
-    expect(lag).toBeLessThan(0);
-    await pass(.52);
-    expect(last?.moment.peak?.x).toBeGreaterThan(lag);
-    await pass(.8);
-    expect(last?.moment.peak).toBeUndefined();
+    expect(lags()).toBe(true);
+    await pass(1.32);
+    expect(lags()).toBe(false);
 
     // Bringing the peak into view mid-drag cannot revive a lag from a previous gesture.
     map.pan(-x - 80, 0);
     map.pan(20, 0, 'start');
     map.pan(x + 60, 0, 'move');
     await pass(.1);
-    expect(last?.moment.peak).toBeUndefined();
+    expect(lags()).toBe(false);
   });
 
   it('takes a tap on the displaced western flank without selecting Shushan or moving the camera', async () => {
@@ -446,7 +457,8 @@ describe('a map as a whole', () => {
     // In the still painting this point is mist, west of both pines.
     map.press(at(onPeak(104, 390)), true);
     await pass(1.4);
-    expect(last?.moment.peak?.cloud).toBeGreaterThan(0);
+    // The mountain has run for the clouds.
+    expect(last?.hands.under(PEAK_ROOT, 0)).toBeUndefined();
     expect(pressed).not.toHaveBeenCalled();
     expect(last?.view).toEqual(view);
   });

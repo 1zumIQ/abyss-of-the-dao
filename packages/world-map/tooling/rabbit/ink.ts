@@ -1,6 +1,6 @@
 /** Each drawing is registered on the same three rail posts. Positive y runs down the page. */
 import { chance, clamp, mix, RABBIT_SHEET, smooth, TURN } from '@daoyuan/world-map/ui/tooling';
-import { give } from '../kit/gpu';
+import { giveDrawing } from '../kit/gpu';
 import { across, brush, cell, dab, fill, glow, line } from './brush';
 import { arm, body, head, paw } from './fur';
 import { blossom, hollow, mortar, pestle } from './jade';
@@ -148,5 +148,5 @@ export async function draw() {
     } else blossom((i - flower) * TURN / columns);
     page.drawImage(cell, (i % columns) * pixels, Math.floor(i / columns) * pixels, pixels, pixels);
   }
-  await give(new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer()));
+  await giveDrawing(sheet);
 }

@@ -1,8 +1,9 @@
-import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import type { Extent } from '@daoyuan/world-map/atlas';
+import { studied } from './ground';
 
 /** The span below the twin waterfalls. Traced from the top left of the 1344 by 816 stage at -29,-1116,16. */
 export const INK_SCALE = 16;
-export const atSpan = (x: number, y: number): Point => [-29 + (x - 672) / INK_SCALE, -1116 + (408 - y) / INK_SCALE];
+export const atSpan = studied([-29, -1116], [672, 408], INK_SCALE);
 export const SPAN: Extent = [...atSpan(200, 645), ...atSpan(1160, 35)];
 
 /** The gap between the eaves and above the back rail, for presses on a half-hidden wing. */

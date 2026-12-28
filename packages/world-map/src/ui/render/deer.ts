@@ -11,7 +11,7 @@ import type { Mesh, Texture } from './device';
 import { createEased, EASE } from './eased';
 import { finely } from './films';
 import { areaOf, latest, type Look } from './look';
-import { QUAD } from './meshes';
+import { QUAD, seedsOf } from './meshes';
 import type { Palette, WonderFrame, WonderPainter } from './painter';
 import type { Numbers } from './pipelines';
 import type { Draw } from './recorder';
@@ -44,7 +44,7 @@ export type Moves = Pick<Numbers<'scene'>, 'sleeper' | 'breath' | 'swells' | 'li
 export function createDeer({ mesh, quad, rectangle, surroundings, show, films }: Palette): WonderPainter & Readonly<{ dusk(frame: WonderFrame): number; moves(frame: WonderFrame): Moves }> {
   const { grainMap } = surroundings;
   let pollen: Mesh | undefined;
-  const birds = mesh({ row: 'corner', data: QUAD }, { row: 'seed', data: Float32Array.from({ length: BIRDS * 4 }, (_, index) => chance(index, 23)) });
+  const birds = mesh({ row: 'corner', data: QUAD }, seedsOf(BIRDS, 23));
   const valleys = VALLEYS.flat().flatMap(([east, north]) => [east - MIDDLE[0], north - MIDDLE[1]]);
   const [silence, gaze] = [createEased(), createEased()];
   let [noticed, scared] = [false, -Infinity];

@@ -1,23 +1,17 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
-import { around, holds, overlap } from '../art/ground';
+import { around, overlap } from '../art/ground';
 import { REFLECTIONS } from '../art/moons';
-import { PEAK_ROOT } from '../art/peak';
 import { PAINTED, wandererAt } from '../art/sites';
 import type { WonderId } from '../art/wonders';
-import type { Exchange } from '../life/caravan';
-import { createDunes, visibleSand } from '../life/dunes';
-import { catches, type Haul } from '../life/fishing';
-import { nearMarket } from '../life/market';
 import { moonrise } from '../life/moons';
-import { createPeak, visiblePeak } from '../life/peak';
-import { createTenthTail, visibleTails } from '../life/tails';
-import { curtainAt } from '../life/wedding';
+import { COURSES } from '../life/wonders';
 import { mix } from '../math';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
 import { groundOf, type View } from '../render/look';
-import { createPainting, type Figure, type Painting } from '../render/painting';
+import type { EncounterId } from '../render/encounters';
+import { createPainting, type Painting } from '../render/painting';
 import type { Lettering } from '../render/lettering';
 import { boundsOf, brushedMoon, FINGER_ROOM, landAt, paintedAt, regionOf, wonderAt } from './bounds';
 import { createCamera, HEAVEN, REALM_BORDER, sameSize, WORLD, type Mount } from './camera';
@@ -85,26 +79,17 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
   const camera = createCamera(ratio, () => waking.land);
   const names = createNames(camera);
   const waking = createWaking(camera, land, page.onChanged);
-  const dunes = createDunes();
-  const peak = createPeak();
-  const tail = createTenthTail();
-  const liftHand = () => {
-    dunes.leave();
-    tail.leave();
-  };
   /** Nothing while the graphics are being opened, and null where there are none. */
   let painting: Painting | null | undefined;
   let lettering: Lettering | undefined;
 
   let clock = Math.random() * 9000;
-  const fishing = catches(clock);
-  let haul: Haul | undefined;
   let [knocks, knockedAt] = [0, -Infinity];
   let following = false;
   const letGo = (dragging = false) => {
     knocks = 0;
     following = false;
-    if (!dragging) liftHand();
+    if (!dragging) painting?.hands.lift();
     waking.letGo();
   };
   const zoom: Orders['zoom'] = (factor, about, eased = true) => {
@@ -126,19 +111,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
   /** Undefined before entry, null after a drag, or the pointer that the map is following. */
   let pointer: Point | null | undefined;
   let touching = false;
-  /** A hand held over the hollow keeps the market dark. */
-  let startled = -Infinity;
-  let lifted = -Infinity;
-  let craneTappedAt = -Infinity;
-  let exchange: Exchange | undefined;
-  let ferryTappedAt = -Infinity;
-  const startle = (spot: Point) => {
-    if (still) return false;
-    if (painting?.approachSkiff?.(spot)) return true;
-    if (!nearMarket(spot, camera.view.scale * ratio)) return false;
-    startled = clock;
-    return true;
-  };
+  const startle = (spot: Point) => painting?.hands.approach(spot, clock) ?? false;
   let [aimedIn, aimedAt]: [View | null, number] = [null, 0];
   let pointed: string | null = null;
   let open = false;
@@ -158,7 +131,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
   const prepare = () => { painting?.prepare(camera.bound, pixelsOf(camera.boundSize)); };
   const isOpen = (id: string | null) => id !== null && people.has(id) && !chosen.has(id);
 
-  const point = (id: string | null, bySign = false, target: WonderId | Figure['kind'] = null) => {
+  const point = (id: string | null, bySign = false, target: WonderId | EncounterId | null = null) => {
     // A still map is seldom painted anew, but it answers at once.
     if (names.point(id)) [settled, drawn] = [false, still ? null : drawn];
     const chooses = isOpen(id);
@@ -175,7 +148,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     const sign = waking.unnamed ? null : names.under(at, finger);
     if (sign !== null) return { id: sign, bySign: true };
     const spot = camera.groundAt(...at);
-    const figure = painting?.figureAt?.(spot, (finger ? FINGER_ROOM : 2) / camera.view.scale);
+    const figure = painting?.hands.under(spot, (finger ? FINGER_ROOM : 2) / camera.view.scale);
     if (figure) return { id: null, figure };
     const place = paintedAt(spot, clock, camera.view.scale);
     const wonder = wonderAt(spot, camera.view.scale, place, waking.land, finger);
@@ -197,7 +170,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     }
     const { id, bySign, wonder, spot, figure } = under(pointer);
     if (spot) startle(spot);
-    point(id, bySign, figure?.kind ?? wonder);
+    point(id, bySign, figure?.tap ? figure.id : wonder);
   };
 
   openGraphics(canvas, life, (device, session) => {
@@ -288,9 +261,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     if (knocks > 0 && now - knockedAt > KNOCK_GAP_MS) knocks = 0;
     const over = (!pointer || touching) && knocks > 0 ? 'monk' : pointed;
     const shown = painting === null || painting?.draw(trembling, {
-      now, seconds, clock, pan, pointed: over, unwatched: clock - startled,
-      dunes: dunes.at(clock, seconds), tenthTail: tail.at(clock), peak: peak.at(clock, touching && !!pointer),
-      curtain: clock - lifted, craneTap: clock - craneTappedAt, ferryTap: clock - ferryTappedAt, haul, exchange,
+      now, seconds, clock, pan, pointed: over, held: touching && !!pointer,
       awake: waking.awake, webOrigin: waking.webOrigin, lake: waking.lake, rabbit: waking.rabbit, unnamed: waking.unnamed, land: waking.land,
       chosen, moving, passing: camera.flying, stage: size, signage,
     }) === true;
@@ -313,7 +284,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
   };
   return {
     arrange(next) {
-      liftHand();
+      painting?.hands.lift();
       const { size, course } = next;
       // It begins at the size of what opened it.
       if (!layout && course) camera.resize(course.from, mountOf({ ...next, size: course.from }));
@@ -351,9 +322,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     pan(x, y, drag) {
       letGo(touching);
       camera.pan(x, y);
-      if (drag && !still && visiblePeak(camera.view.scale, ratio) && holds(groundOf(camera.view, camera.size), PEAK_ROOT)) {
-        peak.drag(drag === 'start', x, y, camera.view.scale, clock);
-      }
+      if (drag) painting?.hands.drag({ first: drag === 'start', by: [x, y], ground: groundOf(camera.view, camera.size), scale: camera.view.scale, ratio, clock });
     },
     glide(x, y) { if (!still) camera.release(x, y); },
     zoom,
@@ -362,14 +331,8 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
       camera.approach(nearness);
     },
     hover(at, held = false) {
-      if (at && !still && waking.answers && !camera.moving && !camera.growing) {
-        const { scale } = camera.view;
-        const spot = camera.groundAt(...at);
-        if (visibleSand(scale * ratio)) dunes.move(at, spot, scale, held, clock);
-        else dunes.leave();
-        if (visibleTails(scale * ratio)) tail.move(at, spot, scale, held, clock);
-        else tail.leave();
-      } else liftHand();
+      if (at && waking.answers && !camera.moving && !camera.growing) painting?.hands.brush({ at, spot: camera.groundAt(...at), scale: camera.view.scale, ratio, held, clock });
+      else painting?.hands.lift();
       // Releasing a drag must not brush a reflection.
       if (at && !held && !touching && pointer !== null && waking.answers && waking.awake.moons === undefined && !camera.moving && camera.view === drawn && painting?.able('moons')) {
         const moon = brushedMoon(waking.lake.count, camera.view.scale, camera.groundAt(...at), pointer ? camera.groundAt(...pointer) : undefined);
@@ -380,7 +343,7 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
       aimedIn = null;
     },
     point(id) {
-      liftHand();
+      painting?.hands.lift();
       pointer = undefined;
       touching = false;
       point(id);
@@ -388,21 +351,13 @@ export function runMap({ canvas, ratio, still: asked, land }: Beginning, page: R
     press(at, finger, clicks = 1) {
       const { id, bySign = false, wonder, moon, spot, figure } = under(at, finger);
       if (figure) {
-        if (!waking.answers) return;
-        if (figure.kind === 'crane') craneTappedAt = clock;
-        if (figure.kind === 'shadow') exchange = figure.exchange;
-        if (figure.kind === 'ferry') ferryTappedAt = clock;
-        if (figure.kind === 'peak') peak.tap(clock);
-        if (figure.kind === 'chair' && !curtainAt(clock - lifted)) lifted = clock;
-        if (figure.kind === 'float' && haul?.at !== clock) {
-          haul = { at: clock, bite: figure.bite, what: fishing.next().value };
-        }
+        if (waking.answers) figure.tap?.(clock);
         return;
       }
       // Startling the boatman or the traders leaves the chosen place alone.
       if (spot && startle(spot)) return;
       // Double clicks zoom unless the figure is listening for another tap.
-      if (clicks > 1 && wonder !== 'monk' && wonder !== 'fox' && wonder !== 'rabbit') {
+      if (clicks > 1 && !(wonder && COURSES[wonder].taps)) {
         if (clicks === 2) zoom(2, at);
         return;
       }

@@ -18,6 +18,15 @@ export const LUMA = 'const LUMA = vec3f(.299, .587, .114);';
 export const EDGES = 'fn edged(spot: vec2f) -> f32 { let v = spot - .5; return 1. - .30 * dot(v, v); }';
 /** The level at which a picture is as fine as the canvas, where neighbouring pixels lie so much of its width apart. */
 export const LEVEL = 'fn levelOf(picture: texture_2d<f32>, apart: f32) -> f32 { return log2(apart * f32(textureDimensions(picture).x)); }';
+/** Paint that already covers a share of what it lies on, over other such paint. */
+export const OVER = 'fn over(top: vec4f, below: vec4f) -> vec4f { return top + below * (1. - top.a); }';
+/** Light and shade that thin out softly to both sides of a line, and all round a spot. */
+export const BELL = 'fn bell(x: f32) -> f32 { return exp(-x * x); }';
+export const POOL = 'fn pool(q: vec2f) -> f32 { return exp(-dot(q, q)); }';
+/** The grain of the paper as it is. */
+export const GRAIN = 'fn grain(at: vec2f) -> vec3f { return textureSampleLevel(grainMap, tiled, at, 0.).rgb; }';
+/** One colour that covers so much. */
+export const WASH = 'fn wash(colour: vec3f, cover: f32) -> vec4f { return vec4f(colour, 1.) * cover; }';
 /** Where things lie on the ground, in 亿里. */
 export const GEOGRAPHY = `
 const SCROLL = ${vector(...SCROLL)};

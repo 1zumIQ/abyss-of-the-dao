@@ -1,18 +1,20 @@
+import type { Point } from '@daoyuan/world-map/atlas';
 import { overlap } from '../art/ground';
 import type { Picture } from '../art/index';
 import { LAMPS, LIGHT_SPAN, MARKET } from '../art/market';
 import { MARKET_PICTURES } from '../art/pictures';
-import { FIRST_STEP, lampAt, marketLight, portersAt } from '../life/market';
+import { FIRST_STEP, lampAt, marketLight, nearMarket, portersAt } from '../life/market';
 import { smooth } from '../math';
 import { fitted } from './contents';
 import type { Device, Mesh } from './device';
+import type { Encounter } from './encounter';
 import { latest, type Frame, type Look } from './look';
 import { QUAD } from './meshes';
 import { paintOpacity, type Pictures } from './pictures';
 import type { Draw } from './recorder';
 
 /** The market answers a hand without a press. It borrows neither the camera nor the map's choice of a place. */
-export function createMarket(device: Pick<Device, 'mesh'>, show: Pictures['show'], still: boolean) {
+export function createMarket(device: Pick<Device, 'mesh'>, show: Pictures['show'], still = false) {
   let mesh: Mesh | undefined;
   const inView = latest(({ scale, ground }: Look) => {
     const light = marketLight(scale);
@@ -24,19 +26,27 @@ export function createMarket(device: Pick<Device, 'mesh'>, show: Pictures['show'
   });
   let rested: number | undefined;
   let quiet = 0;
+  /** A hand held over the hollow keeps it dark. */
+  let startled = -Infinity;
+  let scale = 0;
 
   return {
-    ask({ look, moving, passing, clock, unwatched }: Frame, wanted: Picture[]) {
+    needs({ look, moving, passing, clock }: Frame): readonly Picture[] {
+      ({ scale } = look);
       const seen = passing ? undefined : inView(look);
       // A hand may follow them once they are on their way.
       if (!seen?.steps || (moving && quiet < FIRST_STEP)) rested = undefined;
       else rested ??= clock;
-      quiet = rested === undefined ? 0 : Math.min(unwatched, clock - rested);
-      if (!seen) return;
-      wanted.push(seen.lamps);
-      if (quiet > FIRST_STEP - 1.4) wanted.push(seen.porters);
+      quiet = rested === undefined ? 0 : clock - Math.max(startled, rested);
+      if (!seen) return [];
+      return quiet > FIRST_STEP - 1.4 ? [seen.lamps, seen.porters] : [seen.lamps];
     },
-    paint(draw: Draw, { look, now, clock, unwatched, passing }: Frame) {
+    approach(spot: Point, clock: number) {
+      if (still || !nearMarket(spot, scale)) return false;
+      startled = clock;
+      return true;
+    },
+    paint(draw: Draw, { look, now, clock, passing }: Frame) {
       const seen = passing ? undefined : inView(look);
       if (!seen) return;
       const lit = show(seen.lamps, now);
@@ -45,7 +55,7 @@ export function createMarket(device: Pick<Device, 'mesh'>, show: Pictures['show'
       const strength = seen.light * paintOpacity(now - lit.since);
       const side = LIGHT_SPAN * look.scale;
       const lights = LAMPS.flatMap((at, index) => {
-        const amount = strength * (still ? 1 : lampAt(index, unwatched, clock));
+        const amount = strength * (still ? 1 : lampAt(index, clock - startled, clock));
         if (!amount) return [];
         const [x, y] = look.on(at);
         return [x - side / 2, y + side / 2, side, -side, index, -1, amount, 1];
@@ -64,5 +74,5 @@ export function createMarket(device: Pick<Device, 'mesh'>, show: Pictures['show'
       });
       draw({ pipeline: 'market', mesh, stream: Float32Array.from(feet), numbers: {}, textures: { picture: walking.texture } });
     },
-  };
+  } satisfies Encounter;
 }

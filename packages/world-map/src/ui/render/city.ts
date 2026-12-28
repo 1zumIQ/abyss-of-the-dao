@@ -8,7 +8,7 @@ import { fitted } from './contents';
 import type { Mesh } from './device';
 import { createEased, EASE } from './eased';
 import { areaOf, latest, type Look } from './look';
-import { QUAD } from './meshes';
+import { QUAD, seedsOf } from './meshes';
 import type { Needs, Palette, WonderPainter } from './painter';
 import { paintOpacity } from './pictures';
 
@@ -112,7 +112,7 @@ export function createCity({ mesh, quad, surroundings: { grainMap }, show }: Pal
       const pictures = ruinsIn(look).length ? sheetsAt(since) : undefined;
       moves = pictures !== undefined;
       if (!pictures) return undefined;
-      if (pictures !== AFTERGLOW && !sand) sand = mesh(corners, { row: 'seed', data: Float32Array.from({ length: 2048 * 4 }, (_, i) => chance(i, 83)) });
+      if (pictures !== AFTERGLOW && !sand) sand = mesh(corners, seedsOf(2048, 83));
       else if (pictures === REBUILD && !people) preparing.next();
       return { pictures, waits: since !== undefined && since >= CITY_TIME.first };
     },

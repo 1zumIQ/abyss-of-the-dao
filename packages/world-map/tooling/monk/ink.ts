@@ -1,36 +1,11 @@
 /** The monk at the foot of 须弥山. All sizes are in pixels of one cell, lit from the upper left as the stair is. */
-import { chance, clamp, mix, MONK_SHEET, TURN } from '@daoyuan/world-map/ui/tooling';
-import { give } from '../kit/gpu';
+import { chance, clamp, mix, MONK_SHEET } from '@daoyuan/world-map/ui/tooling';
+import { brushes } from '../kit/brush';
+import { giveDrawing } from '../kit/gpu';
 
 const { width, height, columns, rest, up, stroke, down } = MONK_SHEET;
 const FINE = 4;
-const canvas = new OffscreenCanvas(width * FINE, height * FINE);
-const brush = canvas.getContext('2d')!;
-brush.scale(FINE, FINE);
-brush.lineCap = 'round';
-brush.lineJoin = 'round';
-
-type Ink = string | CanvasGradient;
-function wash(x: number, y: number, to: number, below: number, ...colours: string[]) {
-  const gradient = brush.createLinearGradient(x, y, to, below);
-  colours.forEach((colour, i) => { gradient.addColorStop(i / (colours.length - 1), colour); });
-  return gradient;
-}
-function shape(ink: Ink, path: string) {
-  brush.fillStyle = ink;
-  brush.fill(new Path2D(path));
-}
-function line(ink: Ink, size: number, path: string) {
-  brush.strokeStyle = ink;
-  brush.lineWidth = size;
-  brush.stroke(new Path2D(path));
-}
-function dab(ink: Ink, x: number, y: number, w: number, h: number, lean = 0) {
-  brush.fillStyle = ink;
-  brush.beginPath();
-  brush.ellipse(x, y, w, h, lean, 0, TURN);
-  brush.fill();
-}
+const { cell: canvas, brush, across: wash, fill: shape, line, dab } = brushes(width, height, FINE);
 
 /** The long blue-grey shadows lie flat on the paving, darkest where cloth or straw touches it. */
 function shadow(x: number, y: number, w: number, h: number, tilt: number, colour: string) {
@@ -228,5 +203,5 @@ export async function draw() {
     paint(i);
     page.drawImage(canvas, (i % columns) * width, Math.floor(i / columns) * height, width, height);
   }
-  await give(new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer()));
+  await giveDrawing(sheet);
 }

@@ -1,6 +1,6 @@
 import { ALCHEMY as HOUSE } from '../../art/alchemy';
 import { ALCHEMY_TIME } from '../../life/alchemy';
-import { constants, vector } from './numbers';
+import { constants, GRAIN, OVER, POOL, vector } from './numbers';
 
 /** Only the part that moves. Coordinates stay in pixels of the original painting throughout. */
 export const COURTYARD = `
@@ -15,9 +15,9 @@ export const ALCHEMY = `
 ${constants(HOUSE.sheet)}
 ${constants(ALCHEMY_TIME)}
 const SHEET = vec2f(2. * WIDTH, HEIGHT + 4. * CELL);
-fn over(front: vec4f, back: vec4f) -> vec4f { return front + (1. - front.a) * back; }
-fn pool(q: vec2f) -> f32 { return exp(-dot(q, q)); }
-fn grain(at: vec2f) -> vec3f { return textureSampleLevel(grainMap, tiled, at, 0.).rgb; }
+${OVER}
+${POOL}
+${GRAIN}
 
 /** The blue wisp breaks off at the pipe, leaving its upper end to drift away. It starts up again once the roof is true. */
 fn wisp(p: vec2f, t: f32) -> vec4f {

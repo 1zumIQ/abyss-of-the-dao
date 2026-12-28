@@ -1,10 +1,9 @@
-import type { Point } from '@daoyuan/world-map/atlas';
-import { outlineOf, under } from './ground';
+import { outlineOf, studied, under } from './ground';
 
 /** Two studies of 碧玉温泉, 1440 by 900. The first looks just east of the low pine on the south bank, the second across the pool. */
 export const BANK_SCALE = 30;
-export const bank = (x: number, y: number): Point => [2986 + (x - 720) / BANK_SCALE, 1335 + (450 - y) / BANK_SCALE];
-export const pool = (x: number, y: number): Point => [3004 + (x - 720) / 13, 1361 + (450 - y) / 13];
+export const bank = studied([2986, 1335], [720, 450], BANK_SCALE);
+export const pool = studied([3004, 1361], [720, 450], 13);
 
 export const SHED = {
   place: 'biyu', meantFrom: 42,

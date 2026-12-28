@@ -23,6 +23,7 @@ vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => 
 vi.mock('../render/painting', () => ({
   createPainting: (_device: Device, _life: unknown, still: boolean): Painting => ({
     resize() {}, prepare() {}, letter() {}, able: () => able && !still, pace: () => pace,
+    hands: { under: () => undefined, approach: () => false, brush() {}, lift() {}, drag() {} },
     draw(...painted) {
       [view, moment] = painted;
       return true;

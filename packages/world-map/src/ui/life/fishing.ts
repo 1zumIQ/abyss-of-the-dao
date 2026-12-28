@@ -6,7 +6,7 @@ export const BANK: Point = [108.02, -866.05];
 export const FLOAT: Point = [9.48, -3.1];
 export const NEAR_FLOAT: Point = [2.53, FLOAT[1]];
 
-export const SHOAL = [
+const SHOAL = [
   'fish', 'fish', 'fish', 'fish', 'fish', 'fish', 'shoe', 'shoe',
   'shoe', 'sword', 'sword', 'star', 'star', 'wyrm', 'adept', 'angler',
 ] as const;
@@ -21,7 +21,7 @@ export function* catches(seed: number): Generator<Catch, never> {
   }
 }
 
-export const QUIET = 2.1;
+const QUIET = 2.1;
 const INTERVAL = 4.6;
 const [CAST_TIME, MEETING, FREE] = [4.5, 9.2, 2.79];
 export const castingTime = (what: Catch) => what === 'angler' ? MEETING : CAST_TIME;
