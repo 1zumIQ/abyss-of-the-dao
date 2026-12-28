@@ -11,14 +11,18 @@ from collections.abc import Iterator
 import numpy as np
 
 from kit.films import Film, pack
-from kit.paths import MADE, art_folder
+from kit.paths import MADE, art_folder, made
+
+
+def sheet_of(film: Film, name: str, number: int) -> np.ndarray:
+    """A sheet of a film: blue, green and red of each pixel."""
+    path = made(MADE / f"kun/{name}/sheets/{number:04d}.rgb", f"pnpm exec tsx kun/water/bake.ts {name}")
+    return np.ascontiguousarray(np.fromfile(path, np.uint8).reshape(*film.size[::-1], 3)[..., ::-1])
 
 
 def sheets(name: str) -> Iterator[np.ndarray]:
     film = Film(f"kun-{name}")
-    for number in range(film.frames):
-        sheet = np.fromfile(MADE / f"kun/{name}/sheets/{number:04d}", np.uint8)
-        yield np.ascontiguousarray(sheet.reshape(*film.size[::-1], 3)[..., ::-1])
+    return (sheet_of(film, name, number) for number in range(film.frames))
 
 
 if __name__ == "__main__":

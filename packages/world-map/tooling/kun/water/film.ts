@@ -24,6 +24,8 @@ export type Film = Readonly<{
   plain: readonly number[];
   /** Where the server has what `coast.py` has worked out. */
   coast: string;
+  /** Whether nothing is drawn but the bare form of the sea, lit like clay. */
+  bare: boolean;
 }>;
 
 /** A part of a picture, in pixels. */

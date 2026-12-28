@@ -7,11 +7,12 @@
  *
  * WONDER is a name in `WONDERS`, such as kun, and all seconds count from the press. More words change the stage: `1440x900x2`
  * for its size in CSS pixels and how many pixels of the screen make one, `webgl` for the other graphics API, `changed` for
- * the land as the deer has left it, `at=EAST,NORTH,SCALE` for a camera that stands still, and for `play` also `safari` for
- * Safari's own engine. Everything goes to .daoyuan/world-map/stage.
+ * the land as the deer has left it, `at=EAST,NORTH,SCALE` for a camera that stands still, `drawn` for the sea of the Kun as
+ * `tooling/kun/water/bake.ts` has drawn it, before it is packed, and for `play` also `safari` for Safari's own engine.
+ * Everything goes to .daoyuan/world-map/stage.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { WONDERS } from '../../src/ui/art/wonders';
@@ -25,13 +26,18 @@ const numbersIn = (pattern: RegExp) => words.flatMap((word) => pattern.exec(word
 const seconds = numbersIn(SECOND);
 const [width = 1440, height = 900, ratio = 2] = numbersIn(SIZE);
 const [east, north, scale] = numbersIn(PLACE);
-const odd = words.find((word) => ![SECOND, SIZE, PLACE, /^(webgl|safari|changed)$/].some((pattern) => pattern.test(word)));
+const odd = words.find((word) => ![SECOND, SIZE, PLACE, /^(webgl|safari|changed|drawn)$/].some((pattern) => pattern.test(word)));
 if (odd !== undefined) throw new Error(`There is nothing like ${odd}: a size is written as 1440x900x2 and a place as at=846,-3470,2.4`);
 if (!['look', 'film', 'play'].includes(task) || !(wonder in WONDERS) || seconds.length < (task === 'look' ? 1 : 2)) {
   throw new Error(`It takes look, film or play, then ${Object.keys(WONDERS).join(' or ')}, then seconds after the press, two of them for a stretch`);
 }
+/** The pictures of the sea of the Kun that its program has drawn for a film. */
+function drawnFor(film: string) {
+  const folder = path.join(MADE, 'kun', film, 'sheets');
+  return Object.fromEntries((existsSync(folder) ? readdirSync(folder) : []).map((file) => [Number.parseInt(file, 10), path.join(folder, file)]));
+}
 const setting = {
-  wonder, land: words.includes('changed') ? 'changed' : 'untouched', width, height, ratio, webgl: words.includes('webgl'), ...(scale === undefined ? {} : { view: { east, north, scale } }),
+  wonder, land: words.includes('changed') ? 'changed' : 'untouched', width, height, ratio, webgl: words.includes('webgl'), ...(words.includes('drawn') ? { drawn: { 'kun-breach': drawnFor('breach'), 'kun-dive': drawnFor('dive') } } : {}), ...(scale === undefined ? {} : { view: { east, north, scale } }),
 } as Setting;
 const PAGE = 'testing/stage/index.html';
 const folder = path.join(MADE, 'stage');

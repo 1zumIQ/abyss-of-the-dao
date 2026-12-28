@@ -14,6 +14,6 @@ export { WONDERS } from './art/wonders';
 export { CITY_TIME } from './life/city';
 export { TREMBLES } from './life/deer';
 export { ASIDE, UPON } from './life/dragon';
-export { BREACH, SOUND, WATERS } from './life/kun';
+export { BREACH, KUN_COURSE, SOUND, WATERS } from './life/kun';
 export { clamp, mix, smooth, TURN } from './math';
 export { WINDOW_EDGE } from './render/contract';

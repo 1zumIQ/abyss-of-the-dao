@@ -1,7 +1,9 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner, runPromise } from '@daoyuan/effect-kit/run';
 import type { Land } from '../../src/ui/art/deer';
+import { FILMS } from '../../src/ui/art/films';
 import { WONDERS, type WonderId } from '../../src/ui/art/wonders';
+import { WATERS } from '../../src/ui/life/kun';
 import { COURSES, shotAt } from '../../src/ui/life/wonders';
 import type { Moment, View } from '../../src/ui/render/look';
 import { createPainting, type Painting } from '../../src/ui/render/painting';
@@ -9,8 +11,12 @@ import { openWebgl } from '../../src/ui/render/webgl/device';
 import { openWebgpu } from '../../src/ui/render/webgpu/device';
 import { requestGpu } from '../../src/ui/render/webgpu/request';
 
-/** A stage and the wonder that is pressed on it, on the land as the deer left it. Without a view the camera goes with the wonder. */
-export type Setting = Readonly<{ wonder: WonderId; land: Land; width: number; height: number; ratio: number; webgl: boolean; view?: View }>;
+type Drawn = Readonly<Record<keyof typeof WATERS, Readonly<Record<number, string>>>>;
+/**
+ * A stage and the wonder that is pressed on it, on the land as the deer left it. Without a view the camera goes with the wonder. `drawn` has the pictures of the sea of the Kun as they were drawn, by their numbers: then these are
+ * shown, and not the packed films.
+ */
+export type Setting = Readonly<{ wonder: WonderId; land: Land; width: number; height: number; ratio: number; webgl: boolean; drawn?: Drawn; view?: View }>;
 /** A frame that was played: when it was shown, and in milliseconds how long after the last one and how long it took. */
 export type Played = Readonly<{ since: number; after: number; took: number; waits: boolean }>;
 declare global {
@@ -37,16 +43,40 @@ window.Worker = class extends Worker {
     super.postMessage(asked);
   }
 };
+/** A picture of the sea of the Kun as it was drawn. Where there is none it is empty. */
+async function drawnOf(drawn: Drawn, film: keyof typeof WATERS, number: number) {
+  const { size: [codedWidth, codedHeight] } = FILMS[film];
+  const pixels = new Uint8Array(codedWidth * codedHeight * 4);
+  const file = drawn[film][number];
+  if (file) (await (await fetch(`/@fs${file}`)).bytes()).forEach((byte, at) => { pixels[Math.floor(at / 3) * 4 + at % 3] = byte; });
+  return new VideoFrame(pixels, { format: 'RGBX', codedWidth, codedHeight, timestamp: number });
+}
 if (typeof VideoDecoder !== 'undefined') {
   window.VideoDecoder = class extends VideoDecoder {
     private readonly own = { asked: 0, come: 0 };
+    private readonly output: VideoFrameOutputCallback;
+    /** The pictures as they were drawn that have come before the one that is next. */
+    private readonly early = new Map<number, VideoFrame>();
+    private readonly film = since < WATERS['kun-dive'] - 1 ? 'kun-breach' : 'kun-dive';
     constructor({ output, error }: VideoDecoderInit) {
-      super({ output: (picture) => { this.own.come += 1; output(picture); }, error });
+      const counts = (picture: VideoFrame) => { this.own.come += 1; output(picture); };
+      super({ output: counts, error });
+      this.output = counts;
       decoders.add(this.own);
     }
     override decode(chunk: EncodedVideoChunk) {
       this.own.asked += 1;
-      super.decode(chunk);
+      if (!setting?.drawn) {
+        super.decode(chunk);
+        return;
+      }
+      void drawnOf(setting.drawn, this.film, chunk.timestamp).then((picture) => {
+        this.early.set(picture.timestamp, picture);
+        for (let next = this.early.get(this.own.come); next; next = this.early.get(this.own.come)) {
+          this.early.delete(next.timestamp);
+          this.output(next);
+        }
+      });
     }
     override close() {
       decoders.delete(this.own);
