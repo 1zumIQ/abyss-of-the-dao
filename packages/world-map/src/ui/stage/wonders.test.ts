@@ -4,15 +4,14 @@ import { WANDERER, type Point } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSurroundings } from '../../../testing/map';
 import { CROWNS, EYES, SCENES } from '../art/deer';
-import type { EncounterId } from '../art/encounters';
 import { holds } from '../art/ground';
-import { changedBy } from '../art/lands';
+import { changedBy, type ChangeId } from '../art/lands';
 import { REFLECTIONS } from '../art/moons';
 import { wandererAt } from '../art/sites';
 import { ARMY_COURSE } from '../life/army';
+import type { Pace } from '../life/course';
 import { DARKENS, wakesFor } from '../life/deer';
 import type { Graphics } from '../render/device';
-import type { Pace } from '../render/films';
 import { groundOf, type Moment, type View } from '../render/look';
 import type { Painting } from '../render/painting';
 import type { Reports } from './contract';
@@ -75,10 +74,10 @@ describe('a wonder', () => {
     const heights = Array.from({ length: 30 }, () => { play(1, 1000 / 60); return (view?.north ?? NaN) * (view?.scale ?? NaN); });
     return Math.max(...heights) - Math.min(...heights);
   }
-  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[], changed: [] as EncounterId[] };
+  const heard = { opened: [] as boolean[], pressed: [] as Parameters<Reports['onPress']>[], changed: [] as ChangeId[] };
 
   /** Opens a map on the mortal world, or so many times closer about a spot, and tells where on the stage it shows one. */
-  function begin(size = FULL, still = false, changed: readonly EncounterId[] = [], about?: Point, closer = 1) {
+  function begin(size = FULL, still = false, changed: readonly ChangeId[] = [], about?: Point, closer = 1) {
     const page: Reports = { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onChanged: (id) => { heard.changed.push(id); }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
     const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, changed }, page, life.current);
     map.arrange({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });

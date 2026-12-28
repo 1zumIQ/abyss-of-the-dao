@@ -12,6 +12,9 @@ type Shot = Readonly<{
   enters: number;
   leaves: number;
 }>;
+/** Whether the shared clock can advance, must wait for a resource, or has lost it. */
+export type Pace = 'goes' | 'waits' | 'ends';
+
 /** What becomes of a wonder that a reader has woken, by the seconds since then and by how its land lay. */
 export type Course = Readonly<{
   /** After how many seconds it ordinarily sleeps again. The lake and the rabbit also depend on the reader's gestures. */
@@ -20,8 +23,6 @@ export type Course = Readonly<{
   /** How hard it shakes the ground at a spot, and how dark it makes the land around it, from 0 to 1. */
   quake?(since: number, land: Land, at: Point): number;
   dusk?(since: number, land: Land): number;
-  /** Whether it leaves its land changed for good. */
-  changes?: boolean;
   /** Stop the clock here until another tap advances the action. */
   pauseAt?(): number;
   /** Once the reader takes back the camera some actions stop out of sight. */
@@ -32,7 +33,7 @@ export type Course = Readonly<{
   end?(since: number, completed: boolean): void;
 }>;
 /** Active courses, each with how many seconds have gone by for it since the press. */
-export type CourseTimes = Readonly<Partial<Record<EncounterId, number>>>;
+export type CourseTimes = Partial<Record<EncounterId, number>>;
 /** The spots of the ground on which they were pressed. */
 export type PressSpots = Readonly<Partial<Record<EncounterId, Point>>>;
 
@@ -43,11 +44,11 @@ export function shotAt({ lasts, shot }: Course, since: number, land: Land, aspec
   return { ...shown, share: smooth(since / shot.enters) * smooth((lasts(land) - since) / shot.leaves) };
 }
 
-const AT_REST: Point = [0, 0];
+export const AT_REST: Point = [0, 0];
 /** By how many CSS pixels a wonder that is awake shakes the ground at a spot, to the east and to the north: too fast for anybody to see an order in it. It goes by the time of the wonder, and stands still with that. */
-export function joltOf({ quake }: Course, since: number | undefined, land: Land, at: Point): Point {
-  const hard = since === undefined ? 0 : quake?.(since, land, at) ?? 0;
-  if (since === undefined || hard < 0.01) return AT_REST;
+export function joltOf({ quake }: Course, since: number, land: Land, at: Point): Point {
+  const hard = quake?.(since, land, at) ?? 0;
+  if (hard < 0.01) return AT_REST;
   const jolt = (fast: number, ahead: number) => Math.sin(since * fast + ahead) + 0.6 * Math.sin(since * fast * 1.73 + 2 * ahead);
   return [1.6 * hard * jolt(71, 1), 2.2 * hard * jolt(83, 4)];
 }

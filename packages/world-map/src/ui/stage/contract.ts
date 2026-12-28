@@ -1,64 +1,89 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import type { EncounterId } from '../art/encounters';
-import type { Lettering } from '../render/lettering';
-import type { Sign } from '../render/look';
-import type { Size } from './labels';
-import type { Course, Overlays } from './overlays';
+import * as z from 'zod/mini';
+import { CHANGING } from '../art/lands';
+import { bitmap } from '../render/bitmap';
 
-/** What the page knows of the locations: how many live at each, and which are chosen. */
-export type Choice = Readonly<{ people: ReadonlyMap<string, number>; chosen: ReadonlySet<string> }>;
+const number = z.number();
+const flag = z.boolean();
+const id = z.string();
+const location = z.nullable(id);
+const point = z.readonly(z.tuple([number, number])) satisfies z.ZodMiniType<Point>;
+const position = { x: number, y: number };
+const dimensions = { width: number, height: number };
+const size = z.object(dimensions);
+const box = z.object({ ...position, ...dimensions });
+const change = z.enum(CHANGING);
 
-/** The layout the stage comes to rest in: its size, what lies over it, and the labels of the names. */
-export type Layout = Readonly<{ size: Size; overlays: Overlays; labels: ReadonlyMap<string, Size>; course: Course | null }>;
+/** A map worker owns the transferred canvas. The same map can run directly on an HTML canvas. */
+export const beginning = z.object({
+  canvas: z.custom<OffscreenCanvas>((value) => value instanceof OffscreenCanvas),
+  ratio: number, still: flag, changed: z.readonly(z.array(change)),
+});
+export type WorkerBeginning = Readonly<z.output<typeof beginning>>;
+export type Beginning = Omit<WorkerBeginning, 'canvas'> & Readonly<{ canvas: HTMLCanvasElement | WorkerBeginning['canvas'] }>;
 
-/** What the page asks of the map. Points and distances are in CSS pixels on the stage, from its north-west corner. */
-export type Orders = Readonly<{
-  arrange(layout: Layout): void;
-  letter(lettering: Lettering): void;
-  /** Hears who lives where and what is chosen, whenever that changes. */
-  heed(choice: Choice): void;
-  /** Flies to a location, or to the whole mortal world. */
-  visit(id: string | null): void;
-  /** Stays where the view is, on no location. */
-  release(): void;
-  ascend(): void;
-  /** Only a single pointer drags. Pinch centres and keys also pan. */
-  pan(x: number, y: number, drag?: 'start' | 'move'): void;
-  glide(x: number, y: number): void;
-  /** Zooms about a point, or about the middle: at once for a pinch, eased for a wheel or a button. */
-  zoom(factor: number, about?: Point, eased?: boolean): void;
-  /** Zooms at once to a nearness between 0 and 1. */
-  approach(nearness: number): void;
-  /** A hand held down can disturb the market or the dunes without pointing at a place. */
-  hover(at: Point | null, held?: boolean): void;
-  /** Points at a location that the reader has come to in another way, or lets go of what was pointed at. The mouse does not point until it moves again. */
-  point(id: string | null): void;
-  /** The map decides whether a second click belongs to the picture or zooms. A finger needs more room than the mouse. */
-  press(at: Point, finger: boolean, clicks?: number): void;
-}>;
+/** Layout at rest, and the page's progress through a resize from the previous layout. */
+const layout = z.object({
+  size, labels: z.readonly(z.map(id, size)),
+  overlays: z.object({ mini: flag, tools: z.readonly(z.array(box)), tale: z.nullable(box) }),
+  course: z.nullable(z.object({ from: size, begun: number, milliseconds: number, shares: z.readonly(z.array(number)) })),
+});
+const choice = z.object({ people: z.readonly(z.map(id, number)), chosen: z.readonly(z.set(id)) });
+const lettering = z.object({
+  sheet: bitmap,
+  ratio: number, cells: z.readonly(z.map(id, z.object({ ...position, room: number }))),
+});
+const spot = z.object({ ...position, offset: number, named: flag, present: flag });
+export type Layout = Readonly<z.output<typeof layout>>;
+export type Choice = Readonly<z.output<typeof choice>>;
+export type Lettering = Readonly<z.output<typeof lettering>>;
+export type Spot = Readonly<z.output<typeof spot>>;
 
-/** Where the button of a location belongs while the map rests: on its mark or its land's name, with the middle of its name so far beside. */
-export type Spot = Readonly<Pick<Sign, 'x' | 'y' | 'offset' | 'named' | 'present'>>;
+/** Calls are sent as [method, ...arguments]. Select the argument schema once by name, even for frequent pointer events. */
+type Arguments = Readonly<Record<string, z.ZodMiniType<unknown[]>>>;
+type Methods<Of extends Arguments> = { readonly [Name in keyof Of]: (...values: z.output<Of[Name]>) => void };
 
-/** What the map tells the page. */
-export type Reports = Readonly<{
-  /** There is something to see. */
-  onReady(): void;
-  /** Whether nothing moves by itself: the reader asked for it, or no graphics card paints it. */
-  onStill(still: boolean): void;
-  /** There are no graphics here, neither at the beginning nor any more. */
-  onBare(): void;
-  /** What the reader sees, or will once a flight ends: how near, from 0 to 1, whether it is the immortal realm, and whether the chosen place's land is out of sight. */
-  onSight(sight: Readonly<{ nearness: number; immortal: boolean; away: boolean }>): void;
-  /** Where every mark and name lies. */
-  onSpots(spots: ReadonlyMap<string, Spot>): void;
-  /** Whether a click where the mouse rests would choose something, or let go of what is chosen by its mark or name. */
-  onOpen(open: boolean): void;
-  /** What was pressed: a location, by its mark or name or only where it is painted, or ground that stands for nothing. */
-  onPress(id: string | null, bySign: boolean): void;
-  /** A wonder was woken whose land will never be again as it was. */
-  onChanged(id: EncounterId): void;
-}>;
+function receiver<Of extends Arguments>(args: Of) {
+  const method = z.keyof(z.object(args));
+  return (to: Methods<Of>, message: unknown) => {
+    if (!Array.isArray(message)) throw new TypeError('Expected a map call');
+    const name = method.parse(message[0]);
+    to[name](...args[name].parse(message.slice(1)));
+  };
+}
+
+/** What the page asks of the map. Points and distances are in CSS pixels from the stage's north-west corner. */
+const orders = {
+  arrange: z.tuple([layout]),
+  letter: z.tuple([lettering]),
+  heed: z.tuple([choice]),
+  visit: z.tuple([location]),
+  release: z.tuple([]),
+  ascend: z.tuple([]),
+  pan: z.tuple([number, number, z.optional(z.enum(['start', 'move']))]),
+  glide: z.tuple([number, number]),
+  zoom: z.tuple([number, z.optional(point), z.optional(flag)]),
+  approach: z.tuple([number]),
+  hover: z.tuple([z.nullable(point), z.optional(flag)]),
+  point: z.tuple([location]),
+  press: z.tuple([point, flag, z.optional(number)]),
+};
+export type Orders = Methods<typeof orders>;
+export const receiveOrder = receiver(orders);
+
+/** What the map tells the page. A press can mean a location, its sign or empty ground. */
+const reports = {
+  onReady: z.tuple([]),
+  onStill: z.tuple([flag]),
+  onBare: z.tuple([]),
+  onSight: z.tuple([z.object({ nearness: number, immortal: flag, away: flag })]),
+  onSpots: z.tuple([z.readonly(z.map(id, spot))]),
+  onOpen: z.tuple([flag]),
+  onPress: z.tuple([location, flag]),
+  onChanged: z.tuple([change]),
+};
+export type Reports = Methods<typeof reports>;
+export const receiveReport = receiver(reports);
 
 /** The calls of an interface as messages, for the two sides may live on different threads. */
 export type Call<Of> = { [Name in keyof Of]: Of[Name] extends (...values: infer Values) => void ? readonly [name: Name, ...values: Values] : never }[keyof Of];
@@ -70,6 +95,3 @@ export function carryOut<Of extends object>(to: Of, [name, ...values]: Call<Of>)
 export const sending = <Of extends object>(send: (call: Call<Of>) => void): Of => new Proxy({} as Of, {
   get: (_, name) => (...values: readonly unknown[]) => { send([name, ...values] as unknown as Call<Of>); },
 });
-
-/** What the map begins with. `changed` are the wonders whose land the reader has seen change. */
-export type Beginning = Readonly<{ canvas: HTMLCanvasElement | OffscreenCanvas; ratio: number; still: boolean; changed: readonly EncounterId[] }>;

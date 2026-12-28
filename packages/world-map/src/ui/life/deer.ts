@@ -2,7 +2,6 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { MOST_SWELLS, SCENES, SWELLS, type Scene } from '../art/deer';
 import type { Playing } from '../art/films';
 import type { Land } from '../art/ground';
-import { landOf, type Changed } from '../art/lands';
 import { along, clamp, smooth } from '../math';
 
 /**
@@ -18,21 +17,20 @@ export type Act = Readonly<{ name: 'darkens' | 'stands' | 'dawns' | Scene; time:
 /** A beast that a reader woke so many seconds ago, and the land from which it rose. */
 export type Awake = Readonly<{ since: number; from: Land }>;
 
-/** The one that is up, by how many seconds ago it was woken and how the land lay then. */
-export const awakeOf = ({ awake: { deer: since }, changed }: Readonly<{ awake: Readonly<{ deer?: number }>; changed: Changed }>): Awake | undefined => (since === undefined ? undefined : { since, from: landOf(changed, 'deer') });
-
 /** The scene in which it gets up. */
 export const risesFrom = (from: Land): Scene => (from === 'untouched' ? 'rise' : 'wake');
-const actsFrom = (from: Land): readonly (readonly [name: Act['name'], seconds: number])[] => {
+const timeline = (from: Land) => {
   const rises = risesFrom(from);
-  return [['darkens', DARKENS], [rises, SCENES[rises]], ['stands', STANDS], ['lie', SCENES.lie], ['dawns', DAWNS]];
+  const acts: readonly (readonly [name: Act['name'], seconds: number])[] = [['darkens', DARKENS], [rises, SCENES[rises]], ['stands', STANDS], ['lie', SCENES.lie], ['dawns', DAWNS]];
+  return { acts, duration: acts.reduce((sum, [, seconds]) => sum + seconds, 0) };
 };
+const TIMELINES = { untouched: timeline('untouched'), changed: timeline('changed') };
 /** How many seconds it is awake. */
-export const wakesFor = (from: Land) => actsFrom(from).reduce((sum, [, seconds]) => sum + seconds, 0);
+export const wakesFor = (from: Land) => TIMELINES[from].duration;
 /** What it does so many seconds after it was woken, or nothing once it sleeps again. */
 export function actOf({ since, from }: Awake): Act | undefined {
   let time = since;
-  for (const [name, seconds] of actsFrom(from)) {
+  for (const [name, seconds] of TIMELINES[from].acts) {
     if (time < seconds) return { name, time };
     time -= seconds;
   }
@@ -90,17 +88,27 @@ export function goesByChanged(awake: Awake): number {
 
 /** The ground never swells quite evenly: how strongly it trembles, how fast in radians a second, and how much ahead. **The films were made over a ground that trembles exactly so.** */
 export const TREMBLES = [[0.035, 61, 0], [0.03, 83, 1]] as const;
-/** Where the ground is swollen just now: for each of `MOST_SWELLS` its middle and its reach, and how far it is lifted, in 亿里. */
+export const isScene = (name: Act['name']): name is Scene => name in SCENES;
+const LEVEL_GROUND = {
+  swells: Array.from({ length: MOST_SWELLS }, () => [0, 0, 1, 1]).flat(),
+  lifts: Array<number>(MOST_SWELLS).fill(0),
+};
+/** Where the ground is swollen just now. The three ridges share the same tremor. */
 export function swellsOf(act: Act | undefined): Readonly<{ swells: readonly number[]; lifts: readonly number[] }> {
-  const all = act && act.name in SWELLS ? SWELLS[act.name as Scene] : [];
-  const time = act?.time ?? 0;
-  const rows = Array.from({ length: MOST_SWELLS }, (_, index) => {
-    const swell = all[index];
-    if (!swell) return { row: [0, 0, 1, 1], lift: 0 };
-    const trembles = TREMBLES.reduce((sum, [share, fast, ahead]) => sum + share * Math.sin(time * fast + ahead), 0);
-    return { row: [along(swell.east, time), swell.north, ...swell.reach], lift: along(swell.high, time) * (1 + trembles) };
-  });
-  return { swells: rows.flatMap(({ row }) => row), lifts: rows.map(({ lift }) => lift) };
+  if (!act || !isScene(act.name)) return LEVEL_GROUND;
+  const { time } = act;
+  const trembles = TREMBLES.reduce((sum, [share, fast, ahead]) => sum + share * Math.sin(time * fast + ahead), 0);
+  const swells = LEVEL_GROUND.swells.slice();
+  const lifts = LEVEL_GROUND.lifts.slice();
+  for (const [index, swell] of SWELLS[act.name].entries()) {
+    const start = index * 4;
+    swells[start] = along(swell.east, time);
+    swells[start + 1] = swell.north;
+    swells[start + 2] = swell.reach[0];
+    swells[start + 3] = swell.reach[1];
+    lifts[index] = along(swell.high, time) * (1 + trembles);
+  }
+  return { swells, lifts };
 }
 
 /** How dark it is, from 0 to 1. */
@@ -143,7 +151,7 @@ export const FELT = { at: [(FRAMED[0] + FRAMED[2]) / 2, (FRAMED[1] + FRAMED[3]) 
 const feltAt = ([east, north]: Point) => smooth((FELT.none - Math.hypot(east - FELT.at[0], north - FELT.at[1])) / (FELT.none - FELT.full));
 export const DEER_COURSE = {
   lasts: wakesFor, shot: { view: () => ({ bounds: FRAMED }), enters: 2, leaves: 2.8 },
-  quake: (since: number, from: Land, at: Point) => quakeOf(actOf({ since, from })) * feltAt(at), dusk: (since: number, from: Land) => duskOf(actOf({ since, from })), changes: true,
+  quake: (since: number, from: Land, at: Point) => quakeOf(actOf({ since, from })) * feltAt(at), dusk: (since: number, from: Land) => duskOf(actOf({ since, from })),
 } as const;
 
 /** How far the land over the sleeper rises with a breath, in 亿里, and the seconds from one to the next. */

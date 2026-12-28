@@ -1,7 +1,6 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import * as z from 'zod';
-import { changedBy, type Changed } from '../art/lands';
-import { ENCOUNTER_IDS, type EncounterId } from '../art/encounters';
+import { changedBy, CHANGING, type Changed, type ChangeId } from '../art/lands';
 
 /** Where a browser remembers what its reader has done to the map. */
 export const MAP_STORAGE_KEY = 'daoyuan_world_map';
@@ -23,11 +22,11 @@ function kept(): readonly string[] {
 /** The wonders that have changed their land in this browser. */
 export function keptChanged(): Changed {
   const ids = kept();
-  return changedBy(ENCOUNTER_IDS.filter((id) => ids.includes(id)));
+  return changedBy(CHANGING.filter((id) => ids.includes(id)));
 }
 
 /** Remembers that a wonder has changed its land, and leaves alone what this map does not know. */
-export function keepChanged(id: EncounterId): void {
+export function keepChanged(id: ChangeId): void {
   try {
     window.localStorage.setItem(MAP_STORAGE_KEY, codec.encodeJson({ changed: [...new Set([...kept(), id])] }));
   // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- The land then stays changed only as long as this page is open, which is all that a browser without storage can offer.

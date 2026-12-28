@@ -77,10 +77,10 @@ export function createArmy({ mesh, quad, rectangle, surroundings: { grainMap, sc
   const glimpse = latest((look: Look) => (overlap(look.ground, GLIMPSED) ? [fitted(ARMY_PICTURES.glimpse, look.scale, 2)] : []));
   const bared = latest((look: Look) => fitted(ARMY_PICTURES.bared, scaleOver(look, FARTHEST), 1));
 
-  function seen({ awake: { army: since }, pressed: { army: touched = FIRST_BANNER }, changed, pointed }: Frame) {
+  const seen = latest(({ awake: { army: since }, pressed: { army: touched = FIRST_BANNER }, changed, pointed }: Frame) => {
     const [land, near] = [landOf(changed, 'army'), pointed === 'army'];
     return { since, touched, land, near, /** Whether it answers the pointer. A press comes first, and once the host lies bare the pointer is answered again as soon as the light of that has gone by. */ answers: near && (since === undefined || (land === 'changed' && since > LIGHT.gathers)) };
-  }
+  });
 
   /** What the wind does. Over the untouched ice it blows once as somebody comes near and once more as they leave, and lets go of the first banner in the meantime. Later it only makes room around the pointer. A scene has a wind of its own. None of that begins or ends at once, for a reader may press in the middle of a gust. */
   function driftIn(frame: Frame) {

@@ -7,15 +7,14 @@ import { PAINTED, wandererAt } from '../art/sites';
 import { mix } from '../math';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
-import type { Lettering } from '../render/lettering';
 import { groundOf, type View } from '../render/look';
 import { createPainting, type Painting } from '../render/painting';
 import { boundsOf, regionOf } from './bounds';
 import { createCamera, HEAVEN, REALM_BORDER, sameSize, WORLD, type Mount } from './camera';
-import type { Beginning, Choice, Layout, Orders, Reports } from './contract';
+import type { Beginning, Choice, Layout, Lettering, Orders, Reports } from './contract';
 import type { Size } from './labels';
 import { createNames } from './names';
-import { sharedNow, type Course } from './overlays';
+import { sharedNow, type Resize } from './overlays';
 import { createEncounterRuntime, type Hit } from './runtime';
 
 /** A map on which nothing moves by itself only looks for new tiles so often. */
@@ -58,7 +57,7 @@ function mountOf({ overlays: { mini, tale }, size: { width, height } }: Layout):
 }
 
 /** How far a stage has come on its way to another size. */
-function shareOf({ begun, milliseconds, shares }: Course): number {
+function shareOf({ begun, milliseconds, shares }: Resize): number {
   const step = (Math.max(0, sharedNow() - begun) / milliseconds) * (shares.length - 1);
   const [before, after] = [shares[Math.floor(step)] ?? 1, shares[Math.floor(step) + 1] ?? 1];
   return step >= shares.length - 1 ? 1 : mix(before, after, step % 1);
@@ -254,7 +253,10 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
     if (ready && !still) pace(seconds, moving);
   };
   frame = requestAnimationFrame(paint);
-  life.defer(() => { cancelAnimationFrame(frame); });
+  life.defer(() => {
+    cancelAnimationFrame(frame);
+    lettering?.sheet.close();
+  });
 
   const fly = (bounds: Extent) => {
     // What the reader pointed at moves away.

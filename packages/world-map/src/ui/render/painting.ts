@@ -7,18 +7,18 @@ import { changedBy, onceForAll, type Changed } from '../art/lands';
 import { TILE_OVERLAP, TILE_PIXELS } from '../art/scroll';
 import { WANDERER_SIZE, wandererAt, wandererWidth } from '../art/sites';
 import { LAYERS } from '../life/atmosphere';
+import type { Pace } from '../life/course';
 import { sweptAt } from '../life/monk';
 import { strikesAt } from '../life/storm';
 import { smooth } from '../math';
+import type { Lettering } from '../stage/contract';
 import { contentsOf, eitherOf, FADE_FROM, MOVING_FROM, picturesIn, widthFor, type Contents } from './contents';
 import { MOST_COVERS, WINDOW_EDGE } from './contract';
 import { createCutouts } from './cutouts';
 import { atOnce, sideOf, type Device, type Shares } from './device';
-import { mountEncounters } from './drawings';
+import { mountEncounters, type LandShares } from './drawings';
 import { createEased, EASE } from './eased';
 import type { Encounters } from './encounters';
-import type { Pace } from './films';
-import type { Lettering } from './lettering';
 import { createLivingLayers } from './living-layers';
 import { latest, lookAt, rectangleOf, touches, type Frame, type Look, type Moment, type Size, type View } from './look';
 import { QUAD, WHOLE } from './meshes';
@@ -46,8 +46,6 @@ const HUSHES = [450, EASE.soft] as const;
 
 /** What a frame may show. While a wonder is up that changes its land, that is what either has. */
 type Shows = ReturnType<typeof eitherOf>;
-/** How much shows of the maps of the land that wonders leave behind which are up just now. All others show in full. */
-type Parts = Readonly<Partial<Record<EncounterId, number>>>;
 
 /** Pixels beyond the part of the canvas that shows which are painted as well: what lies there shines into it. */
 const AROUND = 96;
@@ -78,8 +76,8 @@ export type Painting = Readonly<{
 export function createPainting(device: Device, life: Lifetime, still: boolean, cast: Encounters): Painting {
   const quad = device.mesh({ row: 'corner', data: QUAD });
   const rectangle = device.mesh({ row: 'corner', data: QUAD }, { row: 'area' });
-  const recorders = () => ({ resting: createRecorder(device, rectangle, 'resting'), moving: createRecorder(device, rectangle, 'moving') });
-  let record = recorders();
+  // A second set of frame buffers is only needed if this device switches resolution during motion.
+  let recorders: Partial<Record<keyof Shares, ReturnType<typeof createRecorder>>> = {};
   let shares: Shares = { resting: 1, moving: 1 };
   const whole = device.mesh({ row: 'corner', data: WHOLE });
   const beacons = device.mesh({ row: 'corner', data: QUAD }, { row: 'beacon' });
@@ -127,7 +125,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
 
   /** Resolve each loaded window once for the moving pieces and the ground beneath them.
    * A window hides only what is under its fully opaque interior. Later windows are finer. */
-  function layMaps({ look: seen, now }: Frame, windows: Shows['windows'], parts: Parts) {
+  function layMaps({ look: seen, now }: Frame, windows: Shows['windows'], parts: LandShares) {
     const covers: number[] = [];
     const maps = windows.flatMap((window) => {
       const shown = pictures.show(window, now);
@@ -171,7 +169,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
     }
   }
 
-  function paintOutlines(draw: Draw, now: number, windows: Shows['fronts'], parts: Parts) {
+  function paintOutlines(draw: Draw, now: number, windows: Shows['fronts'], parts: LandShares) {
     for (const window of windows) {
       const shown = pictures.show(window, now);
       if (shown) draw({ pipeline: 'outline', mesh: rectangle, numbers: { area: window.area, opacity: cameIn(now - shown.since) * (window.of ? parts[window.of] ?? 1 : 1) }, textures: { picture: shown.texture } });
@@ -219,10 +217,10 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       [size, shares] = [next, by];
       look = undefined;
       device.resize(next.width, next.height, by);
-      record = recorders();
+      recorders = {};
     },
     letter: signs.letter,
-    able: (id) => encounters.able(id) && encounters.open(id),
+    able: encounters.able,
     hands: encounters,
     pace: encounters.pace,
     prepare(view, on) {
@@ -238,12 +236,13 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       ({ changed } = lies);
       const contents = contentsOn(changed)(look);
       const { tiles, windows, fronts }: Shows = lies.up ? eitherOn(lies.up.before)(lies.up.after)(look) : contents;
-      const parts: Parts = lies.up?.shares ?? {};
+      const parts: LandShares = lies.up?.shares ?? {};
       // A prepared picture is asked for once; after that it stays only as long as others do.
-      if (prepared.length) prepared = prepared.filter((picture) => !pictures.answered(picture));
+      if (prepared.length) prepared = prepared.filter((picture) => pictures.pace(picture) === 'waits');
       const wanderer = wandererIn(frame);
       wanted.length = 0;
-      wanted.push(...encounters.needs(frame, [...ALWAYS, ...tiles]));
+      wanted.push(...ALWAYS, ...tiles);
+      encounters.needs(frame, wanted);
       // What moves in a view that a flight only passes would be gone before it has come in.
       if (!moment.passing) wanted.push(...encounters.asleep(look, changed), ...windows, ...fronts, ...contents.sheets, ...living.pictures(look));
       if (wanderer) wanted.push(wanderer.picture);
@@ -262,7 +261,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
       const pace = shares.moving < shares.resting && moment.moving ? 'moving' : 'resting';
       const grain = [width, height].map((side) => side / sideOf(side, shares[pace]));
-      record[pace]({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, dusk: encounters.dusk(frame), hushed: hushing(Number(moment.unnamed), now, HUSHES), detail, patternLevel }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
+      const record = recorders[pace] ??= createRecorder(device, rectangle, pace);
+      record({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, dusk: encounters.dusk(frame), hushed: hushing(Number(moment.unnamed), now, HUSHES), detail, patternLevel }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
         pass('ground', { rests: (draw) => {
           paintTiles(draw, frame, contents.tiles);
           encounters.ground(draw, frame);
@@ -291,7 +291,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
           paintVeil(draw, frame);
         } });
       });
-      shows ||= pictures.answered(contents.tiles[0]);
+      shows ||= pictures.pace(contents.tiles[0]) !== 'waits';
       return shows;
     },
   };

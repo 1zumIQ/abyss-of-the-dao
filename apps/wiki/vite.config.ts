@@ -70,6 +70,8 @@ export default defineConfig({
     // the Worker environments only.
     client: {
       resolve: { conditions: ['cloudflare', 'module', 'browser'] },
+      // Discover the lazy map's message schemas before the first click, which would otherwise reload the gallery.
+      optimizeDeps: { include: ['zod/mini'] },
     },
     // The server-side dep optimizer externalizes these packages' transitive
     // deps into bare imports that pnpm's layout cannot resolve from the chunk

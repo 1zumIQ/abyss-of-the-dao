@@ -5,7 +5,7 @@ import { atPass, PASS } from '../../src/ui/art/caravan';
 import { atSpan } from '../../src/ui/art/cranes';
 import { TARGETS, type TargetId } from '../../src/ui/art/encounters';
 import { FILMS } from '../../src/ui/art/films';
-import { changedBy, landOf } from '../../src/ui/art/lands';
+import { changedBy, CHANGING, changesLand, landOf } from '../../src/ui/art/lands';
 import { HOLLOW, MARKET } from '../../src/ui/art/market';
 import { REFLECTIONS } from '../../src/ui/art/moons';
 import { PEAK_ROOT } from '../../src/ui/art/peak';
@@ -23,8 +23,9 @@ import { PASS as SAND_PASS } from '../../src/ui/life/skiff';
 import { GROVE } from '../../src/ui/life/tails';
 import { weddingAt } from '../../src/ui/life/wedding';
 import { along, smooth } from '../../src/ui/math';
+import type { Answer, Asked } from '../../src/ui/render/bitmap';
 import type { Encounter } from '../../src/ui/render/encounter';
-import { createEncounters, entriesOf, type Encounters } from '../../src/ui/render/encounters';
+import { createEncounters, type Encounters } from '../../src/ui/render/encounters';
 import { groundOf, type Moment, type View } from '../../src/ui/render/look';
 import { createPainting, type Painting } from '../../src/ui/render/painting';
 import { openWebgl } from '../../src/ui/render/webgl/device';
@@ -44,13 +45,12 @@ const decoders = new Set<{ asked: number; come: number }>();
 /** So many pictures of a film a decoder may keep until it is given more. */
 const KEPT = 4;
 const waits = () => pictures.size > 0 || [...decoders].some(({ asked, come }) => asked - come > KEPT);
-type ForPictures = Readonly<{ id: number; url?: string }>;
 window.Worker = class extends Worker {
   constructor(url: string | URL, options?: WorkerOptions) {
     super(url, options);
-    this.addEventListener('message', ({ data }: MessageEvent<ForPictures>) => { pictures.delete(data.id); });
+    this.addEventListener('message', ({ data }: MessageEvent<Answer>) => { pictures.delete(data.id); });
   }
-  override postMessage(asked: ForPictures) {
+  override postMessage(asked: Asked) {
     if (asked.url === undefined) pictures.delete(asked.id);
     else pictures.add(asked.id);
     super.postMessage(asked);
@@ -125,10 +125,10 @@ function standing(wonder: TargetId, own: Setting) {
   let begun: number | undefined;
   const { course } = encounterAt(wonder);
   if (!course) return { changed: left, begun };
-  const { lasts, changes } = course;
+  const { lasts } = course;
   for (const at of [0, ...('again' in own && own.again ? own.again : []), Infinity]) {
     if (begun !== undefined && Math.min(at, since) >= begun + lasts(landOf(left, wonder))) {
-      if (changes) left = changedBy([...left, wonder]);
+      if (changesLand(wonder)) left = changedBy([...left, wonder]);
       begun = undefined;
     }
     if (at > since) break;
@@ -294,9 +294,8 @@ function drawPointer(on: CanvasRenderingContext2D, own: Setting) {
 async function open(wanted: Setting) {
   setting = wanted;
   cast = createEncounters();
-  const changing = entriesOf(cast).flatMap(([id, { course }]) => course?.changes ? [id] : []);
-  const own = changing.find((id) => id === wanted.wonder);
-  initial = changedBy(wanted.changed ? (own ? [own] : changing) : []);
+  const own = CHANGING.find((id) => id === wanted.wonder);
+  initial = changedBy(wanted.changed ? (own ? [own] : CHANGING) : []);
   // For the lake, show the last stroke and the leap it brings.
   if (wanted.wonder === 'moons') {
     for (let i = 1; i < REFLECTIONS.length - 1; i++) cast.moons.course.end(cast.moons.course.lasts(), true);

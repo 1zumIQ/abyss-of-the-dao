@@ -22,8 +22,9 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| What a reader has done to the map (`localStorage`, `daoyuan_world_map`) | browser Envelope v1 | Holds the ids of the wonders whose land has changed, and keeps those it does not know. Missing, invalid, future or refused storage means an untouched map. `stage/keeping.ts` |
-| Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. Neither side saves these calls. |
+| What a reader has done to the map (`localStorage`, `daoyuan_world_map`) | browser Envelope v1 | Only ids in `CHANGING` affect the land. A write preserves other ids. Missing, invalid, future or refused storage means an untouched map. `stage/keeping.ts` |
+| Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. The worker decodes the initial canvas message and orders, the page decodes reports, and neither saves the calls. |
+| Picture requests, cancellations and bitmap replies | Same build | `render/decoding.ts` loads its dedicated decoder by a bundler-generated URL. Each receiver checks its messages with `render/bitmap.ts`. No message survives the session. |
 
 ## Where positions come from
 
@@ -310,14 +311,19 @@ The ground over the deer breathes and swells in the scene shader, and the wind o
 Move the name of its land if that stands on the drawing (`LAND_NAMES`).
 **The programs that make its art come with it**, so that it can be changed later.
 
-**Two of them change their land for good**, the deer and the army, and any other may. Each such land has two states (`Land` in `art/ground.ts`): `untouched`, and `changed` once the wonder has woken for the
-first time. All that shows land goes by the set of those that have changed theirs (`Changed` in `art/lands.ts`): the tiles, the maps of what moves, how close one can come, and where a wonder answers. What one of them has
-changed lies in `art/changed/<wonder>`, only the squares that differ. From afar one square shows the lands of several, and `art/changed/<wonder>-<wonder>` has it as it looks once all of these have. While such a wonder is up it says itself
-how its land lies under what it shows (`lies` of a painter). The browser remembers which of them a reader has woken (`stage/keeping.ts`), so after a reload the land lies as it was left. A course only has to say `changes`.
+**Permanent changes.** The deer and the army leave their land changed. [CHANGING](src/ui/art/lands.ts)
+owns the ids that the stage may report, the browser may restore and the renderer can replace. A course reports a
+change when it first advances. Until it ends, the drawing describes the transition with `lies`. A cancelled start
+leaves the previous land intact.
+
+All combinations share a base index of tile paths. The first view of a square computes its geometry and
+edge mask. Each land adds its replacements from `art/changed/<id>` and recomputes neighbouring masks
+where it fills a gap. At coarse levels a joint replacement in
+`art/changed/<id>-<id>` takes precedence. The same state selects the motion maps, zoom limits and hit outlines.
 
 **What is loaded when.** At rest a map loads only what of a wonder belongs to the picture that it shows (`asleep` of a painter), and no larger than that. What answers the pointer comes
 with the pointer. What is large comes only for a reader who stays over it for 0.7 seconds or presses it, as fine as the camera will show it, and so do the pipelines that draw it. Its time then goes by
-only as long as that is there (`Pace` in `render/films.ts`): it waits for what is on its way or has fallen behind, and the ground that it shakes stands still with it. The map goes on, and after half a
+only as long as that is there (`Pace` in `life/course.ts`): it waits for what is on its way or has fallen behind, and the ground that it shakes stands still with it. The map goes on, and after half a
 second it answers the reader as always. Where something cannot be had without which it cannot begin, it goes back to sleep and the camera flies back.
 
 **Films.** What is too much paint for a browser to draw was drawn before: the sea of the Kun, all of the deer, and the ice that falls off the army. `FILMS` in `art/films.ts` lists these films, and `render/films.ts` plays every one
@@ -693,11 +699,12 @@ The code under `src/ui` has four parts. Each builds only on those above it, exce
 `art/ground.ts` how pieces of the ground lie to each other. `index.tsx` renders the page's part and tells the scene who lives where and
 what is chosen (`Scene.heed`); the scene never reads that back from the page.
 
-**Threads.** The map runs in a worker of its own (`stage/worker.ts`), and its pictures are loaded and decoded in another (`render/decoder.ts`). So
-nothing that the page does, such as filtering its gallery, holds up a frame. `stage/map.ts` is the map and knows no page. `stage/scene.ts` is the
-page's side. They talk through the two interfaces in `stage/contract.ts`: `Orders` is what the page asks, `Reports` what the map tells. A call of
-either goes out as a message; to add one, add it to the interface. Where a browser cannot draw in a worker, the same map runs on the
-page's thread with the same calls.
+**Threads.** The stage runs in its own worker (`stage/worker.ts`). A second worker decodes pictures
+(`render/decoder.ts`). The page sends `Orders` and receives `Reports` through [the stage contract](src/ui/stage/contract.ts).
+Add a method there by defining its argument tuple. The receiver checks the method and arguments before dispatch,
+and TypeScript derives the method signatures from those schemas. When a browser draws on the page's own
+thread, direct calls use the same types without repeating the message checks. A lost graphics device pauses
+active courses until their drawings are ready on the replacement.
 
 What the page keeps is what readers read or press beside the picture: the inscription, the tools, and **a button for every location, unseen, for
 the keyboard and for readers who hear the page**. The buttons come to their places when the map rests. What a pointer presses the map

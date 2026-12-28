@@ -4,6 +4,7 @@ import { BOTTLE } from '../art/bottle';
 import { TARGET_IDS, TARGETS } from '../art/encounters';
 import { FEATHER } from '../art/feather';
 import { overlap, type Land } from '../art/ground';
+import { changesLand } from '../art/lands';
 import { PINS, webSpot } from '../art/web';
 import type { Encounter } from '../render/encounter';
 import { createEncounters } from '../render/encounters';
@@ -29,7 +30,7 @@ it('keeps the disciple indoors for two seconds after the blast and straightens t
 const LANDS = TARGET_IDS.flatMap((id) => {
   const { course }: Encounter = cast[id];
   if (!course) return [];
-  const lands: Land[] = course.changes ? ['untouched', 'changed'] : ['untouched'];
+  const lands: Land[] = changesLand(id) ? ['untouched', 'changed'] : ['untouched'];
   return lands.map((land) => [id, land, course] as const);
 });
 const SHOWN = LANDS.filter(([, land, course]) => shotAt(course, 0, land, 1.6));

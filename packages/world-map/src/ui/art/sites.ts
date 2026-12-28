@@ -94,14 +94,18 @@ export function precinctOf(id: string, seconds: number, scale: number): Precinct
 
 /** How far inside a closed line a spot lies, or how far outside, as a negative number. */
 export function depthIn(line: readonly Point[], [x, y]: Point): number {
-  let [nearest, inside] = [Infinity, false];
-  let [ax, ay] = line[line.length - 1];
-  for (const [bx, by] of line) {
-    const [dx, dy] = [bx - ax, by - ay];
+  let nearest = Infinity;
+  let inside = false;
+  let previous = line[line.length - 1];
+  for (const point of line) {
+    const ax = previous[0];
+    const ay = previous[1];
+    const dx = point[0] - ax;
+    const dy = point[1] - ay;
     const along = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy));
     nearest = Math.min(nearest, (ax + along * dx - x) ** 2 + (ay + along * dy - y) ** 2);
-    if ((ay > y) !== (by > y) && x < ax + ((y - ay) / dy) * dx) inside = !inside;
-    [ax, ay] = [bx, by];
+    if ((ay > y) !== (point[1] > y) && x < ax + ((y - ay) / dy) * dx) inside = !inside;
+    previous = point;
   }
   return Math.sqrt(nearest) * (inside ? 1 : -1);
 }

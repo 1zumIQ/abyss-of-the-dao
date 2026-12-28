@@ -1,11 +1,10 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import type { EncounterId } from '../art/encounters';
-import { changedBy, landOf, type Changed } from '../art/lands';
-import { joltOf, shotAt, type Course, type PressSpots, type CourseTimes } from '../life/course';
+import { changedBy, changesLand, landOf, type Changed, type ChangeId } from '../art/lands';
+import { AT_REST, joltOf, shotAt, type Course, type CourseTimes, type Pace, type PressSpots } from '../life/course';
 import type { Hand } from '../life/interaction';
 import type { Encounter } from '../render/encounter';
 import { createEncounters, entriesOf } from '../render/encounters';
-import type { Pace } from '../render/films';
 import { groundOf } from '../render/look';
 import type { Painting } from '../render/painting';
 import { FINGER_ROOM, landAt, paintedAt, targetAt } from './bounds';
@@ -13,6 +12,7 @@ import type { Camera } from './camera';
 
 /** So many seconds after what the camera shows has come to a stop, because something of it is still on its way, the map answers as always until it goes on. */
 const ANSWERS_AFTER = 0.5;
+const ASLEEP: Readonly<CourseTimes> = {};
 
 export type Hit = Readonly<{
   id: string | null;
@@ -25,32 +25,34 @@ export type Hit = Readonly<{
 }>;
 
 /** Play optional courses on the shared camera. The encounter owns the meaning of a tap, stroke or pause. */
-export function createEncounterRuntime(camera: Camera, left: Changed, onChanged: (id: EncounterId) => void) {
+export function createEncounterRuntime(camera: Camera, left: Changed, onChanged: (id: ChangeId) => void) {
   const encounters = createEncounters();
   const all: Readonly<Record<EncounterId, Encounter>> = encounters;
   const entries = entriesOf(encounters);
   const courses = entries.flatMap(([id, { course }]) => course ? [{ id, course }] : []);
   const shaking = courses.filter(({ course }) => course.quake);
   const highlights = entries.filter(([, encounter]) => encounter.lit);
+  const interrupted = entries.filter(([, encounter]) => encounter.interrupt);
   let changed = left;
-  let awake: CourseTimes = {};
+  let awake = ASLEEP;
   let pressed: PressSpots = {};
   let watched: (Readonly<{ id: EncounterId; course: Course }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
   /** A reader moving on cancels only shots that never started. */
   const drop = () => {
-    if (!Object.values(awake).includes(0)) return;
+    if (awake === ASLEEP || !Object.values(awake).includes(0)) return;
     for (const { id, course } of courses) if (awake[id] === 0) course.end?.(0, false);
-    awake = Object.fromEntries(Object.entries(awake).filter(([, since]) => since > 0));
+    const running = Object.entries(awake).filter(([, since]) => since > 0);
+    awake = running.length ? Object.fromEntries(running) : ASLEEP;
   };
   const interrupt = (except?: EncounterId) => {
-    for (const [id, encounter] of entries) if (id !== except) encounter.interrupt?.();
+    for (const [id, encounter] of interrupted) if (id !== except) encounter.interrupt?.();
   };
   const answers = () => !watched || awake[watched.id] === 0 || watched.stood >= ANSWERS_AFTER
     || (watched.course.pauseAt !== undefined && awake[watched.id] === watched.course.pauseAt());
   const play = (id: EncounterId, spot: Point, part: number, clock: number, now: number) => {
     const { press, course, taps } = all[id];
     const since = awake[id];
-    if (press?.({ spot, part, clock, now, since }) === false || !course) return false;
+    if (press?.({ part, clock, now, since }) === false || !course) return false;
     if (since !== undefined) return taps === 'duringShot' && watched?.id === id;
     if (shotAt(course, 0, landOf(changed, id), camera.aspect)) {
       drop();
@@ -68,10 +70,19 @@ export function createEncounterRuntime(camera: Camera, left: Changed, onChanged:
     get watching() { return watched !== undefined; },
     get answers() { return answers(); },
     get unnamed() { return watched !== undefined && (watched.course.dusk?.(awake[watched.id] ?? 0, landOf(changed, watched.id)) ?? 0) > 0.5; },
-    joltAt: (at: Point): Point => shaking.reduce<Point>(([east, north], { id, course }) => {
-      const [aside, up] = joltOf(course, awake[id], landOf(changed, id), at);
-      return [east + aside, north + up];
-    }, [0, 0]),
+    joltAt(at: Point): Point {
+      if (awake === ASLEEP) return AT_REST;
+      let east = 0;
+      let north = 0;
+      for (const { id, course } of shaking) {
+        const since = awake[id];
+        if (since === undefined) continue;
+        const [aside, up] = joltOf(course, since, landOf(changed, id), at);
+        east += aside;
+        north += up;
+      }
+      return east || north ? [east, north] : AT_REST;
+    },
     /** A painted figure intercepts a tap before the ground. An outline can instead give the tap back to a place within it. */
     under(spot: Point, finger: boolean, clock: number, now: number, far: boolean, painting?: Painting | null): Hit {
       const { scale } = camera.view;
@@ -107,7 +118,8 @@ export function createEncounterRuntime(camera: Camera, left: Changed, onChanged:
     },
     /** Lets time go by for those for which it does. */
     pass(seconds: number, paceOf: (id: EncounterId) => Pace, pointed: string | null) {
-      const next: Partial<Record<EncounterId, number>> = {};
+      if (awake === ASLEEP) return;
+      let next: CourseTimes | undefined;
       for (const { id, course } of courses) {
         const since = awake[id];
         if (since === undefined) continue;
@@ -115,7 +127,7 @@ export function createEncounterRuntime(camera: Camera, left: Changed, onChanged:
           course.end?.(since, false);
           continue;
         }
-        const { lasts, changes } = course;
+        const changes = changesLand(id);
         const land = landOf(changed, id);
         const pace = paceOf(id);
         const elapsed = pace === 'goes' ? since + seconds : since;
@@ -129,13 +141,13 @@ export function createEncounterRuntime(camera: Camera, left: Changed, onChanged:
         }
         if (changes && land === 'untouched' && since === 0 && then > 0) onChanged(id);
         course.update?.(then, pointed === id);
-        if (pace !== 'ends' && then < lasts(land)) next[id] = then;
+        if (pace !== 'ends' && then < course.lasts(land)) (next ??= {})[id] = then;
         else {
           course.end?.(since, pace !== 'ends');
           if (changes && since > 0) changed = changedBy([...changed, id]);
         }
       }
-      awake = next;
+      awake = next ?? ASLEEP;
     },
     /** Takes the camera to what it shows of a wonder. Gives the location whose name and mark step aside for that once it has begun. */
     frame(): string | undefined {

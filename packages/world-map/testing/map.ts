@@ -1,9 +1,15 @@
 /** What a whole map takes from the browser, the network and the graphics card, for tests in which all of its parts work together. */
 import { vi } from 'vitest';
 import { FILMS, type FilmId } from '../src/ui/art/films';
-import type { Answer, Asked } from '../src/ui/render/decoder';
+import type { Answer, Asked } from '../src/ui/render/bitmap';
 import { createPlanes, type Device, type Recording } from '../src/ui/render/device';
 import { createDecoders, filmed } from './films';
+
+export class Bitmap implements ImageBitmap {
+  readonly height: number;
+  constructor(readonly width: number) { this.height = width; }
+  close() {}
+}
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** A film whose file comes as a whole. */
@@ -24,17 +30,18 @@ export function createSurroundings() {
   let [frames, now]: [FrameRequestCallback[], number] = [[], 0];
 
   class PictureThread extends EventTarget {
-    postMessage({ id, url, width = 256 }: Asked & { width?: number }) {
+    postMessage({ id, url, width = 256 }: Asked) {
       if (url === undefined) return;
       asked.push(url);
       const comes = network.picture(url);
-      const data: Answer = comes === 'fails' ? { id, failure: 'offline' } : { id, bitmap: { width, height: width, close() {} } };
+      const data: Answer = comes === 'fails' ? { id, failure: 'offline' } : { id, bitmap: new Bitmap(width) };
       const answer = () => { this.dispatchEvent(new MessageEvent('message', { data })); };
       if (comes === 'stalls') stalled.push(answer);
       else queueMicrotask(answer);
     }
     terminate() {}
   }
+  vi.stubGlobal('ImageBitmap', Bitmap);
   vi.stubGlobal('Worker', PictureThread);
   vi.stubGlobal('VideoDecoder', browser.VideoDecoder);
   vi.stubGlobal('EncodedVideoChunk', browser.EncodedVideoChunk);

@@ -1,6 +1,8 @@
+import type { Layout } from './contract';
+
 /** A box on the stage, in CSS pixels from its middle point. */
-export type Box = Readonly<{ x: number; y: number; width: number; height: number }>;
-export type Size = Pick<Box, 'width' | 'height'>;
+export type Box = Readonly<Layout['overlays']['tools'][number]>;
+export type Size = Readonly<Layout['size']>;
 /** A mark on the stage, with the size of its name. */
 export type Mark = Box & Readonly<{ id: string; /** It is named even where there is no room. */ always?: boolean }>;
 

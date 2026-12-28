@@ -133,6 +133,13 @@ describe('the painting', () => {
     expect(new Set(after.map(({ square }) => square)).size).toBe(after.length);
   });
 
+  it('fills two gaps along the north edge of an unchanged tile only on the land left by the deer', () => {
+    // The square below the new slopes has no replacement of its own. Its north-west neighbour stays bare.
+    const edge = (changed: Parameters<typeof tileAt>[0]) => (tileAt(changed, 6, 4440, 2178)?.bare ?? -1) & 0b111;
+    expect(edge(changedBy(['deer']))).toBe(0b001);
+    expect(edge(untouched)).toBe(0b111);
+  });
+
   it('has a tile that shows all that several wonders have changed, wherever more than one of them has', () => {
     const squaresOf = (changed: Parameters<typeof tilesOver>[2]) => new Map(tilesOver(FINEST_LEVEL, SCROLL, changed).map(({ square, key }) => [square, key]));
     const [none, deer, army, both] = [untouched, changedBy(['deer']), changedBy(['army']), changedBy(['army', 'deer'])].map(squaresOf);

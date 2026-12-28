@@ -2,6 +2,7 @@ import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
 import { FILMS, FRAMES_A_SECOND, SHEETS, type FilmId, type Playing } from '../art/films';
 import { printsOf, type Print } from '../art/pictures';
+import type { Pace } from '../life/course';
 import type { Device, Screen, Texture } from './device';
 import { RETRY_MS } from './pictures';
 import { lengthOf, reelOf, type Reel } from './reel';
@@ -23,8 +24,6 @@ const COLOURS = { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'bt709',
 export type Wanted = Playing & Readonly<{ width: number }>;
 /** The two pictures between which a film is, and how far it is on its way to the second. */
 type Shown = Readonly<{ picture: Texture; next: Texture; share: number }>;
-/** Whether time can go on for what a film belongs to: it stands still while that has not come or has fallen behind, and ends where nothing of it can be had. */
-export type Pace = 'goes' | 'waits' | 'ends';
 export type Films = Readonly<{
   /** Whether this browser can decode films. That is found out for the first one, and not known before. */
   readonly able: boolean | undefined;

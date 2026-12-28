@@ -1,6 +1,7 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { type Keeping, type Picture } from '../art/index';
 import { TILE_PIXELS } from '../art/scroll';
+import type { Pace } from '../life/course';
 import { smooth } from '../math';
 import { createDecoding } from './decoding';
 import type { Device, Loading, Texture } from './device';
@@ -34,10 +35,8 @@ export type Pictures = Readonly<{
   take(size: Pick<Size, 'width' | 'height'>, moment: Pick<Moment, 'now' | 'clock'>, steps: number, until?: number): boolean;
   /** One to show now, if it is there. */
   show(picture: Picture, now: number): Loaded | undefined;
-  /** Whether a picture is there as large as it is asked for. */
-  holds(picture: Picture): boolean;
-  /** Whether it is, or could not be loaded. */
-  answered(picture: Picture): boolean;
+  /** A smaller copy can still be shown while the requested one waits or fails. */
+  pace(picture: Picture): Pace;
 }>;
 
 /** Loads the pictures of the map, and keeps as many as the canvas can use. */
@@ -120,7 +119,6 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
       return goesOn();
     },
     show: use,
-    holds: (picture) => suffices(loaded.get(picture.key), picture),
-    answered: (picture) => suffices(loaded.get(picture.key), picture) || failed.has(picture.key),
+    pace: (picture) => suffices(loaded.get(picture.key), picture) ? 'goes' : failed.has(picture.key) ? 'ends' : 'waits',
   };
 }

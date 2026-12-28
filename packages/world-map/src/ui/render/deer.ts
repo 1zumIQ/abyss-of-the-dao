@@ -5,7 +5,7 @@ import { tilesOver } from '../art/index';
 import { changedBy, landOf, onceForAll, TIMES, type Changed } from '../art/lands';
 import { DEER_PICTURES } from '../art/pictures';
 import { levelOf } from '../art/scroll';
-import { actOf, AIRS, awakeOf, breathAt, breathesIn, duskOf, filmsOf, FRAMED, goesByChanged, handover, HANDS_OVER, HEAVES, landUnder, opensOf, risesFrom, shedsFor, STANDS, swellsOf, type Act } from '../life/deer';
+import { actOf, AIRS, breathAt, breathesIn, duskOf, filmsOf, FRAMED, goesByChanged, handover, HANDS_OVER, HEAVES, isScene, landUnder, opensOf, risesFrom, shedsFor, STANDS, swellsOf } from '../life/deer';
 import { chance, smooth } from '../math';
 import { finestIn, fitted } from './contents';
 import type { Mesh, Texture } from './device';
@@ -38,7 +38,6 @@ const BIRDS = 44;
 const COMES_BY = { rise: [1, 0, 0], lie: [0, 1, 0], wake: [0, 0, 1], first: [1, 1, 0], ever: [1, 1, 1] } as const satisfies Readonly<Record<Scene | 'first' | 'ever', readonly number[]>>;
 /** So far beyond the last moment of a scene those spots count as well in which nothing is new but the beast itself. */
 const WITH_ITSELF = (TIMES.itself + TIMES.never) / 2 / TIMES.last;
-const isScene = (name: Act['name']): name is Scene => name in SCENES;
 /** What the scene has to know of the land over it. */
 export type Moves = Pick<Numbers<'scene'>, 'sleeper' | 'breath' | 'swells' | 'lifts'>;
 
@@ -65,10 +64,12 @@ export function createDeer({ mesh, quad, rectangle, surroundings, show, films }:
   }));
   const pictureOf = (name: keyof typeof DEER_PICTURES, now: number) => show(DEER_PICTURES[name], now)?.texture;
   /** What it does just now, and whether somebody is over it. */
-  function seen(frame: Frame) {
-    const awake = awakeOf(frame);
-    return { awake, act: awake && actOf(awake), near: frame.pointed === 'deer' };
-  }
+  const seen = latest(({ awake: { deer: since }, changed, pointed }: Frame) => {
+    const from = landOf(changed, 'deer');
+    const awake = since === undefined ? undefined : { since, from };
+    return { awake, act: awake && actOf(awake), near: pointed === 'deer', land: awake ? landUnder(awake) : from };
+  });
+  const filmsAt = latest(filmsOf);
 
   function paintEye(draw: Draw, { look: { on, scale } }: Frame, { at, half, leans, shore }: Eye, open: number, looks: number, rung: number) {
     draw({ pipeline: 'gaze', mesh: quad, textures: { grainMap }, numbers: { eye: [...on(at), half[0] * scale, half[1] * scale], leans: [Math.cos(leans), -Math.sin(leans)], open, looks, shore, rung: Math.min(rung, RINGS) } });
@@ -104,7 +105,7 @@ export function createDeer({ mesh, quad, rectangle, surroundings, show, films }:
       const { awake } = seen(frame);
       if (!awake && !stays) return undefined;
       pollen ??= mesh({ row: 'corner', data: QUAD }, { row: 'pollen', data: pollenOf() });
-      const playing: readonly Playing[] = awake ? filmsOf(awake) : [{ film: `deer-${risesFrom(landOf(changed, 'deer'))}`, at: -1 }];
+      const playing: readonly Playing[] = awake ? filmsAt(awake) : [{ film: `deer-${risesFrom(landOf(changed, 'deer'))}`, at: -1 }];
       return {
         pictures: risesWith(changed)(look),
         films: playing.map(({ film, at }) => ({ film, at, width: finely(film, scaleThere(look), look.ratio) })),
@@ -112,20 +113,20 @@ export function createDeer({ mesh, quad, rectangle, surroundings, show, films }:
       };
     },
     lies(frame) {
-      const { awake } = seen(frame);
-      return awake && { land: landUnder(awake), share: goesByChanged(awake) };
+      const { awake, land } = seen(frame);
+      return awake && { land, share: goesByChanged(awake) };
     },
     dusk: (frame) => duskOf(seen(frame).act),
     moves(frame) {
-      const { awake, act, near } = seen(frame);
+      const { act, near, land } = seen(frame);
       const quiet = near || (act !== undefined && act.name !== 'dawns');
       const hush = silence(Number(quiet), frame.now, quiet ? [HUSH_MS[0], EASE.out] : [HUSH_MS[1], EASE.soft]);
       const [breathes, full] = [breathesIn(act), breathAt(frame.clock)];
-      return { sleeper: [...BREATHES[awake ? landUnder(awake) : landOf(frame.changed, 'deer')]], breath: [HEAVES * full * breathes, (1 - full) * breathes, hush], ...swellsOf(act) };
+      return { sleeper: BREATHES[land], breath: [HEAVES * full * breathes, (1 - full) * breathes, hush], ...swellsOf(act) };
     },
     /** What of the land lies over the tiles. */
     ground(draw, frame) {
-      const { act, awake } = seen(frame);
+      const { act, awake, land } = seen(frame);
       if (!awake || !act || act.name === 'darkens') return;
       const times = pictureOf('times', frame.now);
       const lay = (name: 'open' | 'asleep', by: keyof typeof COMES_BY, since: number, opacity = 1) => {
@@ -134,7 +135,7 @@ export function createDeer({ mesh, quad, rectangle, surroundings, show, films }:
       };
       const [comes, left] = handover(act.time);
       // The tiles of the changed land have the beast on them, and look a little softer from afar. That goes once the first film hides it, and shows again before the last one goes.
-      if (landUnder(awake) === 'changed') {
+      if (land === 'changed') {
         lay('asleep', 'ever', WITH_ITSELF, act.name === 'dawns' ? 1 - comes : 1 - left);
         return;
       }
@@ -157,7 +158,7 @@ export function createDeer({ mesh, quad, rectangle, surroundings, show, films }:
       if (open > 0.004 || (!act && clock - scared < RINGS)) paintEye(draw, frame, EYES[land], open, 0.25 * Math.sin(clock * 0.23), clock - scared);
 
       if (awake && act) {
-        const filmed = filmsOf(awake);
+        const filmed = filmsAt(awake);
         const standing = act.name === 'stands' ? pictureOf('standing', now) : undefined;
         for (const { film, at, opacity } of filmed) {
           if (standing && film === 'deer-lie') paintStanding(draw, frame, standing, act.time, Math.max(...filmed.map((each) => each.opacity)));

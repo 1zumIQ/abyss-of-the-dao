@@ -15,6 +15,8 @@ export function createEased(): Eased {
   let [from, to, begun, milliseconds]: [number, number | undefined, number, number] = [0, undefined, 0, 0];
   let ease: Ease = EASE.out;
   return (target, now, way) => {
+    // A settled sign or highlight keeps the same target for most frames.
+    if (target === to && (from === to || now - begun >= milliseconds)) return target;
     const at = to === undefined ? target : mix(from, to, milliseconds > 0 ? ease((now - begun) / milliseconds) : 1);
     if (target === to) return at;
     [from, to, begun, milliseconds, ease] = [at, target, now, way[0], way[1]];

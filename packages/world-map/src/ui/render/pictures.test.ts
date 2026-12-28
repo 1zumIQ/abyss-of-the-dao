@@ -1,7 +1,8 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Answer, Asked } from './decoder';
+import { Bitmap } from '../../../testing/map';
+import type { Answer, Asked } from './bitmap';
 import type { Device, Texture } from './device';
 import { createPictures } from './pictures';
 
@@ -20,6 +21,7 @@ describe('createPictures', () => {
   let side = 8;
 
   let ready = true;
+  let arrived = 0;
 
   /** Decodes as the worker beside the map does, which the tests have no thread for. */
   class Decoder extends EventTarget {
@@ -28,7 +30,7 @@ describe('createPictures', () => {
       super();
       decoders.push(this);
     }
-    postMessage({ id, url, width = side }: Asked & { width?: number }) {
+    postMessage({ id, url, width = side }: Asked) {
       if (url === undefined) {
         this.asked.get(id)?.abort();
         return;
@@ -38,7 +40,7 @@ describe('createPictures', () => {
       requests.push(url.split('/').at(-1) ?? '');
       const answer = (data: Answer) => { this.dispatchEvent(new MessageEvent('message', { data })); };
       answers(url, request.signal).then(
-        () => { answer({ id, bitmap: { width, height: width, close() {} } }); }, (error: unknown) => { answer({ id, failure: String(error) }); },
+        () => { answer({ id, bitmap: new Bitmap(width) }); }, (error: unknown) => { answer({ id, failure: String(error) }); },
       );
     }
     terminate() {}
@@ -47,12 +49,17 @@ describe('createPictures', () => {
   const pictures = () => createPictures({
     ready: () => ready,
     bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 },
-    * texture() {
-      const texture: Texture = { release: () => { held.delete(texture); } };
-      held.add(texture);
-      return texture;
+    texture() {
+      arrived++;
+      return upload();
     },
   } as Partial<Device> as Device, life.current);
+
+  function* upload() {
+    const texture: Texture = { release: () => { held.delete(texture); } };
+    held.add(texture);
+    return texture;
+  }
 
   beforeEach(() => {
     life.current = createLifetime(liveRunner);
@@ -62,6 +69,8 @@ describe('createPictures', () => {
     answers = () => Promise.resolve();
     side = 8;
     ready = true;
+    arrived = 0;
+    vi.stubGlobal('ImageBitmap', Bitmap);
     vi.stubGlobal('Worker', Decoder);
   });
   afterEach(() => {
@@ -87,7 +96,7 @@ describe('createPictures', () => {
     await vi.waitFor(() => {
       shelf.want(all, 6800);
       shelf.take(size, moment(6800), 10);
-      expect(all.every(shelf.answered)).toBe(true);
+      expect(all.every((each) => shelf.pace(each) === 'goes')).toBe(true);
     });
     for (const each of shown) shelf.show(each, 8000);
     shelf.want(all, 8000);
@@ -99,20 +108,27 @@ describe('createPictures', () => {
     ready = false;
     const shelf = pictures();
     const all = Array.from({ length: 40 }, (_, index) => picture(String(index)));
-    const turns = async () => { for (let turn = 0; turn < 20; turn += 1) { shelf.want(all, 0); shelf.take(size, moment(turn), 10); await new Promise((done) => { setTimeout(done); }); } };
-    await turns();
+    shelf.want(all, 0);
+    await vi.waitFor(() => {
+      expect(arrived).toBeGreaterThan(0);
+      expect(arrived).toBe(requests.length);
+    });
+    shelf.take(size, moment(16), 10);
+    shelf.want(all, 16);
     expect(held.size).toBe(0);
     expect(requests.length).toBeLessThan(all.length);
     ready = true;
-    await turns();
-    expect(requests).toHaveLength(all.length);
+    await vi.waitFor(() => {
+      shelf.take(size, moment(32), 10);
+      shelf.want(all, 32);
+      expect(requests).toHaveLength(all.length);
+    });
   });
 
   it('takes only one step in a frame that has no time for more', async () => {
     const shelf = pictures();
     shelf.want(['a', 'b', 'c', 'd'].map((key) => picture(key)), 0);
-    await vi.waitFor(() => { expect(requests).toHaveLength(4); });
-    await new Promise((done) => { setTimeout(done); });
+    await vi.waitFor(() => { expect(arrived).toBe(4); });
     expect(shelf.take(size, moment(16), 10, 0)).toBe(false);
     expect(held.size).toBe(1);
     expect(shelf.take(size, moment(32), 10)).toBe(true);
@@ -127,31 +143,33 @@ describe('createPictures', () => {
     await vi.waitFor(() => { expect(requests).toEqual(['a']); });
     shelf.want([], 16);
     await vi.waitFor(() => { expect(aborted).toBe(true); });
-    expect(shelf.answered(picture('a'))).toBe(false);
+    expect(shelf.pace(picture('a'))).toBe('waits');
   });
 
   it('asks again for a picture that failed, but not at once', async () => {
     answers = () => Promise.reject(new Error('offline'));
     const shelf = pictures();
     shelf.want([picture('a')], 0);
-    await vi.waitFor(() => { expect(shelf.answered(picture('a'))).toBe(true); });
-    expect(shelf.holds(picture('a'))).toBe(false);
+    await vi.waitFor(() => { expect(shelf.pace(picture('a'))).toBe('ends'); });
     shelf.want([picture('a')], 1000);
-    expect(shelf.answered(picture('a'))).toBe(true);
+    expect(shelf.pace(picture('a'))).toBe('ends');
     answers = () => new Promise(() => {});
     shelf.want([picture('a')], 6000);
     // Now it may come after all.
-    expect(shelf.answered(picture('a'))).toBe(false);
+    expect(shelf.pace(picture('a'))).toBe('waits');
     await vi.waitFor(() => { expect(requests).toEqual(['a', 'a']); });
   });
 
-  it('does without the pictures of a decoder that breaks, and asks another for them later', async () => {
+  it.each([
+    ['crashes', new Event('error')],
+    ['sends an invalid bitmap', new MessageEvent('message', { data: { id: 1, bitmap: {} } })],
+  ] as const)('releases pending requests when a decoder %s and asks another later', async (_, failure) => {
     answers = () => new Promise(() => {});
     const shelf = pictures();
     shelf.want([picture('a')], 0);
     await vi.waitFor(() => { expect(requests).toEqual(['a']); });
-    decoders[0].dispatchEvent(new Event('error'));
-    await vi.waitFor(() => { expect(shelf.answered(picture('a'))).toBe(true); });
+    decoders[0].dispatchEvent(failure);
+    await vi.waitFor(() => { expect(shelf.pace(picture('a'))).toBe('ends'); });
     answers = () => Promise.resolve();
     await vi.waitFor(() => {
       shelf.want([picture('a')], 6000);
@@ -167,12 +185,12 @@ describe('createPictures', () => {
       await vi.waitFor(() => {
         shelf.want([picture('a', width)], now);
         shelf.take(size, moment(now), 10);
-        expect(shelf.answered(picture('a', width))).toBe(true);
+        expect(shelf.pace(picture('a', width))).toBe('goes');
       });
       return shelf.show(picture('a'), now);
     };
     const small = await showing(256, 16);
-    expect([256, 1024].map((width) => shelf.holds(picture('a', width)))).toEqual([true, false]);
+    expect([256, 1024].map((width) => shelf.pace(picture('a', width)))).toEqual(['goes', 'waits']);
     const large = await showing(1024, 5000);
     expect(large?.texture).not.toBe(small?.texture);
     expect(large).toMatchObject({ since: 16 });
@@ -190,7 +208,7 @@ describe('createPictures', () => {
         shelf.want(all, 0);
         // A few are taken each frame.
         for (let frame = 0; frame < all.length; frame += 1) shelf.take(size, moment(0), 10);
-        expect(all.every((each) => shelf.answered(each))).toBe(true);
+        expect(all.every((each) => shelf.pace(each) === 'goes')).toBe(true);
       });
       shelf.show(all[0], 5000);
       shelf.take(size, moment(5000), 10);
@@ -207,14 +225,14 @@ describe('createPictures', () => {
     it('keeps those that are still asked for, however long they wait to be shown', async () => {
       side = 1024;
       const shelf = await settled();
-      const kept = all.filter((each) => shelf.holds(each));
-      const more = all.filter((each) => !shelf.holds(each)).slice(0, 4);
+      const kept = all.filter((each) => shelf.pace(each) === 'goes');
+      const more = all.filter((each) => shelf.pace(each) === 'waits').slice(0, 4);
       await vi.waitFor(() => {
         shelf.want([...more, ...kept], 9000);
         shelf.take(size, moment(9000), 10);
-        expect(more.every((each) => shelf.holds(each))).toBe(true);
+        expect(more.every((each) => shelf.pace(each) === 'goes')).toBe(true);
       });
-      expect(kept.every((each) => shelf.holds(each))).toBe(true);
+      expect(kept.every((each) => shelf.pace(each) === 'goes')).toBe(true);
     });
 
     it('keeps all where they are small', async () => {

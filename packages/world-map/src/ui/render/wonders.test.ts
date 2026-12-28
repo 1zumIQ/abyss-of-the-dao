@@ -6,7 +6,7 @@ import { createDecoders, filmed } from '../../../testing/films';
 import { AT_REST } from '../../../testing/frame';
 import { TARGET_IDS, type TargetId } from '../art/encounters';
 import type { Picture } from '../art/index';
-import { changedBy } from '../art/lands';
+import { changedBy, type ChangeId } from '../art/lands';
 import {
   ALCHEMY_PICTURES, APE_PICTURES, ARMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CITY_PICTURES, DEER_PICTURES, DESK_PICTURES,
   DRAGON_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES,
@@ -54,7 +54,7 @@ describe('the wonders', () => {
     const surroundings = { grainMap: texture, scene: texture, motion: texture, air: texture, things: texture, front: texture, haze: texture, heaves: texture };
     const show = ({ key }: Picture) => (held.has(key) ? { texture, since: 0, clock: 0 } : undefined);
     const wonders = mountEncounters(cast, device, life.current, { quad: mesh, rectangle: mesh, surroundings, blank: texture, show }, {
-      holds: ({ key }) => held.has(key), answered: ({ key }) => held.has(key) || failed.has(key),
+      pace: ({ key }) => held.has(key) ? 'goes' : failed.has(key) ? 'ends' : 'waits',
     }, createCutouts(device, { grainMap: texture, blank: texture }), still);
     return wonders;
   }
@@ -317,7 +317,7 @@ describe('the wonders', () => {
   });
 
   describe('that change their land', () => {
-    const lands = (awake: Frame['awake'], changed: readonly TargetId[] = []) => begin().lands({ ...over('nothing'), awake, changed: changedBy(changed) });
+    const lands = (awake: Frame['awake'], changed: readonly ChangeId[] = []) => begin().lands({ ...over('nothing'), awake, changed: changedBy(changed) });
 
     it('leave it as it lies while they sleep', () => {
       expect(lands({}, ['deer'])).toEqual({ changed: changedBy(['deer']) });
@@ -348,9 +348,11 @@ describe('the wonders', () => {
 
     it('cannot be woken where the browser decodes no films, as far as it turns out', async () => {
       const wonders = begin({ knows: [] });
-      expect(TARGET_IDS.every((id) => wonders.able(id))).toBe(true);
+      // The tenth storey can remain shut independently of the decoder.
+      const available = TARGET_IDS.filter((id) => wonders.able(id));
+      expect(FILMED.every((id) => available.includes(id))).toBe(true);
       await vi.waitFor(() => { wonders.needs(over('kun', { since: 0 })); expect(wonders.able('kun')).toBe(false); });
-      expect(TARGET_IDS.filter((id) => !wonders.able(id))).toEqual(FILMED);
+      expect(available.filter((id) => !wonders.able(id))).toEqual(FILMED);
     });
   });
 

@@ -45,7 +45,7 @@ const feltAt = ([east, north]: Point) => smooth((UNFELT - Math.hypot(east - (WES
 
 export const ARMY_COURSE = {
   lasts: (land: Land) => LASTS[land], shot: { view: (since: number, _aspect: number, land: Land) => (land === 'untouched' ? { bounds: shownAt(since) } : undefined), enters: 1.7, leaves: 2.8 },
-  quake: (since: number, land: Land, at: Point) => (land === 'untouched' ? along(SHAKES, since) * feltAt(at) : 0), changes: true,
+  quake: (since: number, land: Land, at: Point) => (land === 'untouched' ? along(SHAKES, since) * feltAt(at) : 0),
 } as const;
 
 /** How the land lies that the map paints under the film. */

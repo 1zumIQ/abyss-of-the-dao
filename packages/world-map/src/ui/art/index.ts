@@ -1,8 +1,7 @@
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { CUTOUTS } from './cutouts';
-import type { EncounterId } from './encounters';
 import type { Window } from './ground';
-import { onceForAll, type Changed } from './lands';
+import { changedBy, changesLand, onceForAll, type Changed, type ChangeId } from './lands';
 import { CHANGED_MOTION, MAP_PIXELS, MOTION, OUTLINE_PIXELS } from './motion';
 import { ORIGIN, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WHOLE_LEVEL } from './scroll';
 import { WANDERER_SIZE } from './sites';
@@ -18,7 +17,8 @@ import { WANDERER_SIZE } from './sites';
 const painted = import.meta.glob<string>('./tiles/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
 /** The tiles that wonders have changed for good. Everything else looks as before. What one of them has changed lies in `changed/<id>`, and what several have changed together in `changed/<id>-<id>`. */
 const repainted = import.meta.glob<string>('./changed/*/tiles/*.avif', { eager: true, import: 'default', query: '?url&no-inline' });
-const changersOf = (path: string) => (path.split('/')[2]).split('-');
+const replacements = Object.keys(repainted).map((path) => ({ path, ids: path.split('/')[2].split('-') }))
+  .sort((a, b) => a.ids.length - b.ids.length);
 
 /**
  * How a picture lies on the graphics card, where it can in much less memory: `packed` as a painting without anything transparent,
@@ -43,24 +43,54 @@ export type Tile = Picture & Readonly<{
 /** The number of a square, in a level that may be one finer than the finest and a step beyond the scroll. A view asks for hundreds of them in every frame that it moves, so they are no text. */
 const squareAt = (level: number, column: number, row: number) => (level * 1024 + row + 512) * 1024 + column + 1;
 
-/** Every tile there is, by its square, where these wonders have changed their land. The more of them have changed one together the later it comes, and takes the place of those before it. */
-const tilesOn = onceForAll((changed): ReadonlyMap<number, Tile> => {
-  const own = Object.entries(repainted).filter(([path]) => changersOf(path).every((id) => changed.has(id as EncounterId))).sort(([a], [b]) => changersOf(a).length - changersOf(b).length);
-  const squares = new Map([...Object.entries(painted), ...own].map(([path, url]) => {
-    const [level, column, row] = /(\d+)-(\d+)-(-?\d+)\.avif$/.exec(path)?.slice(1).map(Number) ?? [];
-    return [squareAt(level, column, row), { path, url, level, column, row }];
-  }));
-  return new Map([...squares].map(([square, { path, url, level, column, row }]) => {
-    const side = 2 ** level;
-    let bare = 0;
-    for (let beside = 0; beside < 9; beside += 1) {
-      const [x, y] = [column + (beside % 3) - 1, row + Math.floor(beside / 3) - 1];
-      if (level > WHOLE_LEVEL && x >= 0 && x < side && y >= -side / 2 && y < side && !squares.has(squareAt(level, x, y))) bare |= 1 << beside;
-    }
-    const units = TILE_UNITS / side;
-    const beyond = (units * TILE_OVERLAP) / TILE_PIXELS;
-    return [square, { key: path, url, keeping: 'packed', square, level, west: ORIGIN.west + column * units - beyond, north: ORIGIN.north - row * units + beyond, units: units + 2 * beyond, bare }];
-  }));
+type TileIndex = Readonly<{ squares: ReadonlyMap<number, string | Tile>; get(square: number): Tile | undefined }>;
+const positionOf = (path: string) => /(\d+)-(\d+)-(-?\d+)\.avif$/.exec(path)!.slice(1).map(Number);
+
+/** Which squares the edge mask considers, in the same order as its bits. */
+function neighbours(level: number, column: number, row: number, visit: (square: number, bit: number) => void) {
+  if (level <= WHOLE_LEVEL) return;
+  const side = 2 ** level;
+  for (let bit = 0; bit < 9; bit++) {
+    const x = column + (bit % 3) - 1;
+    const y = row + Math.floor(bit / 3) - 1;
+    if (x >= 0 && x < side && y >= -side / 2 && y < side) visit(squareAt(level, x, y), bit);
+  }
+}
+
+/** Index paths once. Only squares a view reaches need their geometry and edge masks. */
+const tilesOn = onceForAll((changed): TileIndex => {
+  const base = changed.size ? tilesOn(changedBy([])) : undefined;
+  const paths = base ? replacements.filter(({ ids }) => ids.every((id) => changesLand(id) && changed.has(id))).map(({ path }) => path) : Object.keys(painted);
+  const squares = new Map<number, string | Tile>();
+  for (const path of paths) {
+    const [level, column, row] = positionOf(path);
+    const square = squareAt(level, column, row);
+    squares.set(square, path);
+    if (!base || base.squares.has(square)) continue;
+    // A new square also fills a gap in its neighbours' masks. Recalculate those on this land alone.
+    neighbours(level, column, row, (adjacent) => {
+      const near = base.squares.get(adjacent);
+      if (near && !squares.has(adjacent)) squares.set(adjacent, typeof near === 'string' ? near : near.key);
+    });
+  }
+
+  return {
+    squares,
+    get(square) {
+      const key = squares.get(square);
+      if (typeof key !== 'string') return key ?? base?.get(square);
+      const [level, column, row] = positionOf(key);
+      let bare = 0;
+      neighbours(level, column, row, (other, bit) => {
+        if (!squares.has(other) && !base?.squares.has(other)) bare |= 1 << bit;
+      });
+      const units = TILE_UNITS / 2 ** level;
+      const beyond = (units * TILE_OVERLAP) / TILE_PIXELS;
+      const tile: Tile = { key, url: painted[key] ?? repainted[key], keeping: 'packed', square, level, west: ORIGIN.west + column * units - beyond, north: ORIGIN.north - row * units + beyond, units: units + 2 * beyond, bare };
+      squares.set(square, tile);
+      return tile;
+    },
+  };
 });
 
 /** The tile that a level paints a spot with. */
@@ -128,8 +158,8 @@ export function unhidden<Shown extends Readonly<{ tile: SeenTile }>>(shown: read
 const moving = import.meta.glob<string>(['./motion/*.avif', './changed/*/motion/*.avif'], { eager: true, import: 'default', query: '?url&no-inline' });
 /** What each window has, and `of` which wonder that is where one has changed it for good. */
 function inWindowsOf(changed: Changed, kind: 'motion' | 'fronts', files: Readonly<Record<string, string | undefined>>) {
-  const windows = new Map(Object.entries(MOTION).map(([id, at]): [string, Readonly<{ at: Window; of?: EncounterId }>] => [id, { at }]));
-  for (const of of changed) for (const [id, at] of Object.entries(CHANGED_MOTION[of] ?? {})) windows.set(id, { at, of });
+  const windows = new Map(Object.entries(MOTION).map(([id, at]): [string, Readonly<{ at: Window; of?: ChangeId }>] => [id, { at }]));
+  for (const of of changed) for (const [id, at] of Object.entries(CHANGED_MOTION[of])) windows.set(id, { at, of });
   return [...windows].flatMap(([id, { at, of }]) => {
     const key = `./${of ? `changed/${of}/` : ''}${kind}/${id}.avif`;
     const url = files[key];

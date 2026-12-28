@@ -1,9 +1,10 @@
 import { DISTANCES, isPlace, LOCATIONS, type Point } from '@daoyuan/world-map/atlas';
+import type { Lettering } from '../stage/contract';
 import { LABEL } from './contract';
 import { atOnce, type Device, type Mesh, type Texture } from './device';
 import { createEased, EASE, type Eased } from './eased';
-import { heavier, type Lettering } from './lettering';
-import type { Frame, Sign, Signage } from './look';
+import { heavier } from './lettering';
+import type { Frame, Sign } from './look';
 import { gridOf, QUAD } from './meshes';
 import { lengthOf } from './pipelines';
 import type { Draw } from './recorder';
@@ -39,14 +40,14 @@ const SCRIM = { wide: 942, high: 544 };
 const [NAMES, MARKS, RULES] = (['name', 'mark', 'rule'] as const).map(lengthOf);
 
 /** How a sign has come to look as it does, so that it changes as smoothly as the rest of the page. */
-type Course = Readonly<Record<'shown' | 'size' | 'strength' | 'red' | 'green' | 'blue' | 'name' | 'offset' | 'label' | 'rim' | 'opened', Eased>> & {
+type Course = Readonly<Record<'shown' | 'size' | 'strength' | 'red' | 'green' | 'blue' | 'name' | 'offset' | 'label' | 'opened', Eased>> & {
   /** Since when its name is written, and since when the sheen passes over it. */
   written: number | null;
   gleams: number | null;
 };
 const courseOf = (): Course => ({
   shown: createEased(), size: createEased(), strength: createEased(), red: createEased(), green: createEased(), blue: createEased(),
-  name: createEased(), offset: createEased(), label: createEased(), rim: createEased(), opened: createEased(), written: null, gleams: null,
+  name: createEased(), offset: createEased(), label: createEased(), opened: createEased(), written: null, gleams: null,
 });
 
 /** Rows that are filled anew for every frame. */
@@ -98,20 +99,23 @@ export function createSigns(device: Device, square: Mesh, still: boolean): Signs
   /** Where a point of the stage is on the canvas, whose south-east corner is the stage's. */
   const place = ({ look: { ratio, width }, stage }: Frame, x: number, y: number): Point => [width + (x - stage.width) * ratio, (stage.height - y) * ratio];
 
-  function addMark(frame: Frame, sign: Sign, course: Course, { mini, small, grown }: Signage) {
+  function addMark(frame: Frame, sign: Sign, course: Course, shown: number) {
+    const { mini, small, grown } = frame.signage;
     const { now, look: { ratio } } = frame;
     const { chosen, pointed, named, recorded, open, x, y } = sign;
     const { fill, rims, shade, line } = LOOKS[chosen ? (mini ? 'chosen' : 'told') : !named && !pointed ? 'quiet' : recorded ? 'recorded' : 'unrecorded'];
-    const shown = course.shown(Number(sign.present && (!sign.covered || pointed)), now, WAYS.appears);
     const size = course.size(chosen ? SIZES[mini ? 'chosen' : 'told'] : pointed ? SIZES.pointed : named ? SIZES.quiet + (1 - SIZES.quiet) * Math.max(0, grown) : SIZES.quiet, now, WAYS.springs);
     const strength = course.strength(chosen || pointed ? 1 : !open ? 0.5 : named ? 1 : 0.85, now, WAYS.appears);
-    const [red, green, blue] = [course.red(fill[0], now, WAYS.colours), course.green(fill[1], now, WAYS.colours), course.blue(fill[2], now, WAYS.colours)];
+    const red = course.red(fill[0], now, WAYS.colours);
+    const green = course.green(fill[1], now, WAYS.colours);
+    const blue = course.blue(fill[2], now, WAYS.colours);
     // From afar the painting has a light for each place, and only the chosen one keeps its mark.
     if (shown * strength <= 0 || (grown < 0 && !chosen)) return;
     markRows.add(...place(frame, x, y), size * ratio, shown * strength, red, green, blue, small ? HALF.small : HALF.wide, ...rims, ...shade, line);
   }
 
-  function addName(frame: Frame, sign: Sign, course: Course, { mini }: Signage) {
+  function addName(frame: Frame, sign: Sign, course: Course, presence: number) {
+    const { mini } = frame.signage;
     const { now, look: { ratio } } = frame;
     const { id, land, chosen, pointed, x, y, width, height, scale } = sign;
     const cell = letters?.cells.get(chosen && !land ? heavier(id) : id);
@@ -125,7 +129,6 @@ export function createSigns(device: Device, square: Mesh, still: boolean): Signs
     const golden = land ? course.red(Number(chosen || (pointed && sign.open)), now, WAYS.landColours) : 0;
     course.written = named && !land ? course.written ?? now : null;
     course.gleams = named && !land && pointed ? course.gleams ?? now + 60 : null;
-    const presence = land ? Number(sign.present) * sign.opacity : course.shown(Number(sign.present && (!sign.covered || pointed)), now, WAYS.appears);
     if (!letters || !cell || shown * presence <= 0) return;
 
     const { side } = sign;
@@ -202,8 +205,10 @@ export function createSigns(device: Device, square: Mesh, still: boolean): Signs
             course = courseOf();
             courses.set(sign.id, course);
           }
-          if (!sign.land) addMark(frame, sign, course, signage);
-          addName(frame, sign, course, signage);
+          const presence = sign.land ? Number(sign.present) * sign.opacity
+            : course.shown(Number(sign.present && (!sign.covered || sign.pointed)), frame.now, WAYS.appears);
+          if (!sign.land) addMark(frame, sign, course, presence);
+          addName(frame, sign, course, presence);
         }
         draw({ pipeline: 'mark', mesh: marks, stream: markRows.filled, textures: {}, numbers: {} });
         if (letters) draw({ pipeline: 'name', mesh: names, stream: nameRows.filled, textures: { letters: letters.texture }, numbers: {} });

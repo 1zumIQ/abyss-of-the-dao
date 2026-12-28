@@ -3,6 +3,7 @@ import type { Window } from '../art/ground';
 import type { Changed } from '../art/lands';
 import { levelOf, scaleOf } from '../art/scroll';
 import type { PressSpots, CourseTimes } from '../life/course';
+import type { Spot } from '../stage/contract';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
 export type View = Readonly<{ east: number; north: number; scale: number }>;
@@ -27,24 +28,19 @@ export type Look = Size & Readonly<{
 }>;
 
 /** What stands on the map for a location, in CSS pixels on the stage from its north-west corner: the mark of a place with its name beside it, or the name of a land. */
-export type Sign = Readonly<{
+export type Sign = Spot & Readonly<{
   id: string;
   /** Whether it is a land, which has a name alone, and for a place whether the lore says where it lies, or only the painting does. */
   land: boolean;
   recorded: boolean;
-  x: number;
-  y: number;
   /** The label around its name, how many times as large that is drawn, and how much of it shows. */
   width: number;
   height: number;
   scale: number;
   opacity: number;
-  /** How far the middle of the name stands from the mark, and on which side: 1 is the east. */
-  offset: number;
+  /** Which side of the mark the name stands on. 1 is the east. */
   side: number;
-  /** Whether it is on the stage at all, whether its name shows, and whether another name lies over its mark. */
-  present: boolean;
-  named: boolean;
+  /** Whether another name lies over its mark. */
   covered: boolean;
   /** Whether it can be chosen, is chosen, and is what the reader points at. */
   open: boolean;
@@ -80,7 +76,7 @@ export type Moment = Readonly<{
   pointer: Point | null;
   held: boolean;
   /** The wonders that are awake, where each of them was pressed, whatever the camera shows since then, and those that have changed their land for good. One that is about to counts only once it sleeps again. */
-  awake: CourseTimes;
+  awake: Readonly<CourseTimes>;
   pressed: PressSpots;
   changed: Changed;
   /** Whether what the reader watches has made it too dark for names and marks. */

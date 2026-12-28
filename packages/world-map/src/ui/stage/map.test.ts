@@ -2,8 +2,9 @@ import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { WANDERER } from '@daoyuan/world-map/atlas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { core } from 'zod/mini';
 import type { Graphics } from '../render/device';
-import type { Orders, Reports, Spot } from './contract';
+import { receiveOrder, type Orders, type Reports, type Spot } from './contract';
 import { runMap } from './map';
 
 // There is no graphics card here, so the page shows the marks and names where the map says.
@@ -55,6 +56,15 @@ describe('runMap', () => {
     life.current.close();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('rejects a malformed worker press before it can change the selection', () => {
+    const map = begin();
+    const spot = spotOf('shushan');
+    expect(() => receiveOrder(map, ['press', spot, 'false'])).toThrow(core.$ZodError);
+    expect(heard.pressed).toEqual([]);
+    receiveOrder(map, ['press', spot, false]);
+    expect(heard.pressed).toEqual([['shushan', true]]);
   });
 
   it('points at a place that drifts under a resting mouse while the map rests', () => {

@@ -33,7 +33,7 @@ vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => 
   replaceDevice = () => {
     session.close();
     session = life.child();
-    begin({ ...surroundings.device }, session);
+    begin({ ...surroundings.device, lost: false }, session);
   };
 }) satisfies Graphics }));
 vi.mock('../render/painting', async (original) => {
@@ -98,6 +98,22 @@ describe('a map as a whole', () => {
     life.current.close();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('pauses the ripple while the device is lost and resumes it on the replacement', async () => {
+    const map = await begin();
+    map.visit('qingyinhu');
+    await pass(4);
+    map.press(at(REFLECTIONS[0].at), true);
+    await pass(.3);
+    const before = awake().moons;
+    expect(before).toBeGreaterThan(0);
+    Object.assign(surroundings.device, { lost: true });
+    await pass(MOON_TIME.calm);
+    expect(awake().moons).toBe(before);
+    replaceDevice();
+    await pass(.4);
+    expect(awake().moons).toBeGreaterThan(before!);
   });
 
   it('still answers on the second reflection after replacing the graphics device', async () => {

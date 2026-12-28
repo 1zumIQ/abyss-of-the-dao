@@ -1,5 +1,5 @@
-import type { EncounterId } from './encounters';
 import type { Window } from './ground';
+import type { ChangeId } from './lands';
 import { MARKET_WINDOW } from './market';
 
 /**
@@ -121,7 +121,7 @@ export const MOTION: Readonly<Record<string, Window>> = {
  * Those that wonders have changed for good, in `./changed/<id>/motion`: both over the coast that the deer has broken, with one more over each of its trees, and both over the glacier from which the ice has fallen. The trees
  * stand before open water, so they have an outline in `./changed/deer/fronts` as well.
  */
-export const CHANGED_MOTION: Readonly<Partial<Record<EncounterId, Readonly<Record<string, Window>>>>> = {
+export const CHANGED_MOTION: Readonly<Record<ChangeId, Readonly<Record<string, Window>>>> = {
   deer: { 'wide-e10': MOTION['wide-e10'], 'wide-e20': MOTION['wide-e20'], 'deer-west': [4640, 2385, 450], 'deer-east': [5320, 2290, 470] },
   army: { 'ground-g3': MOTION['ground-g3'], 'ground-g4': MOTION['ground-g4'] },
 };

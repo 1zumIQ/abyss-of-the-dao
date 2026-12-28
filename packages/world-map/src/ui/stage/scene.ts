@@ -3,7 +3,7 @@ import { liveRunner } from '@daoyuan/effect-kit/run';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import * as Effect from 'effect/Effect';
 import { changedBy } from '../art/lands';
-import { carryOut, sending, type Beginning, type Call, type Choice, type Orders, type Reports } from './contract';
+import { carryOut, receiveReport, sending, type Beginning, type Call, type Choice, type Orders, type Reports, type WorkerBeginning } from './contract';
 import { listenToGestures } from './gestures';
 import { keepChanged, keptChanged } from './keeping';
 import { createLetters, type Named } from './letters';
@@ -19,16 +19,16 @@ export type Scene = Pick<Orders, 'heed' | 'visit' | 'release' | 'ascend' | 'zoom
 }>;
 
 /** Runs the map on a thread of its own. `onRefused` hears that it could not begin there. */
-function runAside({ canvas, ...rest }: Beginning, reports: Reports, life: Lifetime, onRefused: () => void): Orders {
+function runAside(start: WorkerBeginning, reports: Reports, life: Lifetime, onRefused: () => void): Orders {
   const worker = life.acquire(() => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'world-map' }), (made) => { made.terminate(); });
   let begun = false;
-  life.listen<MessageEvent<Call<Reports>>>(worker, 'message', ({ data }) => {
+  life.listen<MessageEvent<unknown>>(worker, 'message', ({ data }) => {
+    receiveReport(reports, data);
     begun = true;
-    carryOut(reports, data);
   });
   // An error of a map that runs is one of the page as well, which reports it.
   life.listen(worker, 'error', () => { if (!begun) onRefused(); });
-  worker.postMessage({ canvas, ...rest } satisfies Beginning, [canvas as OffscreenCanvas]);
+  worker.postMessage(start, [start.canvas]);
   return sending((call) => { worker.postMessage(call, call[0] === 'letter' ? [call[1].sheet] : []); });
 }
 
@@ -40,6 +40,7 @@ function runHere(beginning: Beginning, reports: Reports, life: Lifetime): Orders
     if (outcome.kind === 'failed') throw outcome.error;
     orders = outcome.value.runMap(beginning, reports, life);
     for (const call of early) carryOut(orders, call);
+    early.length = 0;
   });
   return sending((call) => {
     if (orders) carryOut(orders, call);

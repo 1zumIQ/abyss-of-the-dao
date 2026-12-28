@@ -3,16 +3,17 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { BREATHES } from '../art/deer';
 import type { EncounterId } from '../art/encounters';
 import type { Picture } from '../art/index';
-import { changedBy, onceForAll, type Changed } from '../art/lands';
+import { changedBy, CHANGING, onceForAll, type Changed, type ChangeId } from '../art/lands';
+import type { Pace } from '../life/course';
 import { swellsOf } from '../life/deer';
 import type { Drag, Hand } from '../life/interaction';
 import type { Strike } from '../life/storm';
 import type { Cutouts, Laid } from './cutouts';
 import type { Moves } from './deer';
 import type { Device } from './device';
-import type { Drawing } from './encounter';
+import type { Drawing, Encounter } from './encounter';
 import { entriesOf, type Encounters } from './encounters';
-import { createFilms, type Pace, type Wanted } from './films';
+import { createFilms, type Wanted } from './films';
 import { latest, type Frame, type Look } from './look';
 import type { Needs, Palette } from './painter';
 import type { Pictures } from './pictures';
@@ -23,36 +24,49 @@ const STAYS_MS = 700;
 
 const NOTHING: Needs = { pictures: [] };
 
-type Mounted = { [Id in EncounterId]?: Drawing & ReturnType<Encounters[Id]['mount']> };
+/** How much of each replacement motion map shows during a transition. */
+export type LandShares = Readonly<Partial<Record<ChangeId, number>>>;
+
+type Mounted = Pick<Encounter, 'course'> & {
+  id: EncounterId;
+  painter: Drawing;
+  /** Resource readiness belongs to this device and only to the current playback. */
+  taken?: Needs;
+  begun: boolean;
+};
 
 /** One device session. All passes and gestures visit the same mounted instances in the order of the map. */
-export function mountEncounters(encounters: Encounters, device: Device, life: Lifetime, palette: Omit<Palette, 'films' | 'mesh'>, pictures: Pick<Pictures, 'holds' | 'answered'>, cutouts: Cutouts, still: boolean) {
+export function mountEncounters(encounters: Encounters, device: Device, life: Lifetime, palette: Omit<Palette, 'films' | 'mesh'>, pictures: Pick<Pictures, 'pace'>, cutouts: Cutouts, still: boolean) {
   const films = createFilms(device, life);
   const kit = { ...palette, mesh: device.mesh, films, device, cutouts, still };
-  const there = entriesOf(encounters).flatMap(([id, encounter]) => still && !encounter.still ? [] : [{ id, painter: encounter.mount(kit), course: encounter.course }]);
-  const mounted: Mounted = Object.fromEntries(there.map(({ id, painter }) => [id, painter]));
-  const changing = there.filter(({ painter }) => painter.lies);
+  const there: Mounted[] = [];
+  for (const [id, encounter] of entriesOf(encounters)) {
+    if (!still || encounter.still) there.push({ id, painter: encounter.mount(kit), course: encounter.course, begun: false });
+  }
+  const mounted: { [Id in EncounterId]?: Mounted & { painter: ReturnType<Encounters[Id]['mount']> } } =
+    Object.fromEntries(there.map((entry) => [entry.id, entry]));
   const cut = there.filter(({ painter }) => painter.lay);
   const preparing = there.filter(({ painter, course }) => course ? !still : painter.needs);
-  /** What each that is awake took in the last frame, and those that have had all without which they cannot begin. */
-  const taken = new Map<EncounterId, Needs>();
-  const begun = new Set<EncounterId>();
+  const figures = there.filter(({ painter }) => painter.under);
+  const brushes = there.filter(({ painter }) => painter.brush);
+  const urgent: Picture[] = [];
+  const playing: Wanted[] = [];
   let [pointed, cameAt]: [string | null, number] = [null, 0];
-  const FLAT = { sleeper: [...BREATHES.untouched], breath: [0, 0, 0], ...swellsOf(undefined) } as const satisfies Moves;
+  const FLAT = { sleeper: BREATHES.untouched, breath: [0, 0, 0], ...swellsOf(undefined) } as const satisfies Moves;
 
   const asleepAt = (look: Look, changed: Changed): readonly Picture[] => there.flatMap(({ painter }) => painter.asleep?.(look, changed) ?? []);
   const asleepOn = onceForAll((changed) => latest((look: Look) => asleepAt(look, changed)));
   return {
     /** Figures answer in paint order, before the outlines on the ground. */
     under(spot: Point, room: number) {
-      for (const { id, painter } of there) {
+      for (const { id, painter } of figures) {
         const hit = painter.under?.(spot, room);
         if (hit) return { id, ...hit };
       }
     },
     approach: (spot: Point, clock: number) => there.some(({ painter }) => painter.approach?.(spot, clock)),
     brush(hand: Hand) {
-      for (const { id, painter } of there) {
+      for (const { id, painter } of brushes) {
         const hit = painter.brush?.(hand);
         if (hit) return { id, ...hit };
       }
@@ -60,50 +74,70 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
     lift() { for (const { painter } of there) painter.lift?.(); },
     drag(drag: Drag) { for (const { painter } of there) painter.drag?.(drag); },
     lay: (frame: Frame): readonly Laid[] => cut.flatMap(({ painter }) => painter.lay?.(frame) ?? []),
-    lightning(frame: Frame, strikes: Strike[]) { mounted.tenth?.lightning(frame, strikes); },
+    lightning(frame: Frame, strikes: Strike[]) { mounted.tenth?.painter.lightning(frame, strikes); },
     /** The pictures with which a view shows those that sleep, where these have changed their land: of the view that is painted, and of one that the camera is on its way to. */
     asleep: (look: Look, changed: Changed) => asleepOn(changed)(look), asleepAt,
     /** Keep the loading order of course assets, base tiles, then local details, independent of paint order. */
-    needs(frame: Frame, base: readonly Picture[] = []): readonly Picture[] {
+    needs(frame: Frame, wanted: Picture[] = []): readonly Picture[] {
       if (frame.pointed !== pointed) [pointed, cameAt] = [frame.pointed, frame.now];
-      const [wanted, local, playing]: [Picture[], Picture[], Wanted[]] = [[], [], []];
-      for (const { id, painter, course } of preparing) {
+      urgent.length = 0;
+      playing.length = 0;
+      for (const entry of preparing) {
+        const { id, painter, course } = entry;
         const stays = id === pointed && frame.now - cameAt >= STAYS_MS;
         const needs = painter.needs?.(frame, stays) ?? NOTHING;
         const active = frame.awake[id] !== undefined;
-        if (active) taken.set(id, needs);
-        else if (taken.delete(id)) begun.delete(id);
+        if (active) entry.taken = needs;
+        else if (entry.taken) {
+          entry.taken = undefined;
+          entry.begun = false;
+        }
         // The driver makes what is asked for, and that takes a moment as well.
         if (needs.prepare) device.ready(needs.prepare);
         if ((stays || active) && painter.draws) device.ready(...painter.draws);
-        (course ? wanted : local).push(...needs.pictures);
+        if (needs.pictures.length) (course ? urgent : wanted).push(...needs.pictures);
         if (needs.films) playing.push(...needs.films);
       }
       if (!still) films.play(playing, frame.now);
-      wanted.push(...base, ...local);
+      if (urgent.length) wanted.unshift(...urgent);
       return wanted;
     },
     /** Whether a reader can wake one here. Not every browser can decode a film. */
-    able: (id: EncounterId) => !still && (films.able !== false || !mounted[id]?.filmed),
-    open: (id: EncounterId) => mounted[id]?.open !== false,
+    able(id: EncounterId) {
+      const painter = mounted[id]?.painter;
+      return !still && painter?.open !== false && (films.able !== false || !painter?.filmed);
+    },
     /** Whether time goes on for one that is awake, by what the last frame took. It waits for its first frame. */
     pace(id: EncounterId): Pace {
-      const { pictures: wanted, films: shows = [], waits = false } = taken.get(id) ?? NOTHING;
-      const draws = mounted[id]?.draws;
-      if (!taken.has(id) || (draws && !device.ready(...draws))) return 'waits';
-      const paces = shows.map((each) => films.pace(each));
-      // Once it has begun it goes on without what cannot be had.
-      if (!begun.has(id)) {
-        if (paces[0] === 'ends' || wanted.some((picture) => pictures.answered(picture) && !pictures.holds(picture))) return 'ends';
-        if (waits && !wanted.every((picture) => pictures.holds(picture))) return 'waits';
+      // The last frame's resources cannot advance a shot between device loss and the next mount.
+      if (device.lost) return 'waits';
+      const entry = mounted[id];
+      if (still || !entry) return 'ends';
+      const { taken, painter } = entry;
+      if (!taken || (painter.draws && !device.ready(...painter.draws))) return 'waits';
+      let waiting = false;
+      if (taken.films) {
+        for (const film of taken.films) {
+          const pace = films.pace(film);
+          if (pace === 'ends' && !entry.begun && film === taken.films[0]) return 'ends';
+          if (pace === 'waits') waiting = true;
+        }
       }
-      if (paces.includes('waits')) return 'waits';
-      if (waits) begun.add(id);
+      // Once playback has begun it goes on without a sheet that the device had to evict.
+      if (!entry.begun) {
+        for (const picture of taken.pictures) {
+          const pace = pictures.pace(picture);
+          if (pace === 'ends') return 'ends';
+          if (pace === 'waits' && taken.waits) waiting = true;
+        }
+      }
+      if (waiting) return 'waits';
+      if (taken.waits) entry.begun = true;
       return 'goes';
     },
     /** Whose land has changed on the tiles that show. While some are up that change it, also all that a view may show in the meantime, `before` and `after`, and how far the haze goes by the maps of the land that each leaves behind. */
-    lands(frame: Frame): Readonly<{ changed: Changed; up?: Readonly<{ before: Changed; after: Changed; shares: Readonly<Partial<Record<EncounterId, number>>> }> }> {
-      const up = changing.flatMap(({ id, painter }) => { const lies = painter.lies?.(frame); return lies ? [{ id, ...lies }] : []; });
+    lands(frame: Frame): Readonly<{ changed: Changed; up?: Readonly<{ before: Changed; after: Changed; shares: LandShares }> }> {
+      const up = CHANGING.flatMap((id) => { const lies = mounted[id]?.painter.lies?.(frame); return lies ? [{ id, ...lies }] : []; });
       if (up.length === 0) return { changed: frame.changed };
       const others = [...frame.changed].filter((id) => !up.some((one) => one.id === id));
       return {
@@ -112,9 +146,9 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
       };
     },
     /** How dark it is around the deer, what the scene has to know of the land over that, and how hard the wind blows against the weather over the city. */
-    dusk: (frame: Frame) => mounted.deer?.dusk(frame) ?? 0,
-    moves: (frame: Frame) => mounted.deer?.moves(frame) ?? FLAT,
-    get headwind() { return mounted.city?.wind ?? 0; },
+    dusk: (frame: Frame) => mounted.deer?.painter.dusk(frame) ?? 0,
+    moves: (frame: Frame) => mounted.deer?.painter.moves(frame) ?? FLAT,
+    get headwind() { return mounted.city?.painter.wind ?? 0; },
     ground(draw: Draw, frame: Frame) { for (const { painter } of there) painter.ground?.(draw, frame); },
     paint(draw: Draw, frame: Frame, laid: readonly Laid[] = [], rush = 0) { for (const { painter } of there) painter.paint?.(draw, frame, laid, rush); },
     over(draw: Draw, frame: Frame) { for (const { painter } of there) painter.over?.(draw, frame); },
