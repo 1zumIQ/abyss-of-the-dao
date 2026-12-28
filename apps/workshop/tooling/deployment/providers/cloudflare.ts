@@ -151,6 +151,7 @@ const workshopWranglerConfigSchema = generatedWranglerConfigSchema.extend({
   }),
   queues: generatedQueuesSchema.optional(),
   containers: generatedContainersSchema.optional(),
+  worker_loaders: z.array(z.looseObject({ binding: z.string() })).optional(),
   flagship: z.array(z.looseObject({
     binding: z.string(),
     app_id: z.string().optional(),
@@ -704,6 +705,9 @@ async function readCloudflareArtifactConfig(
   const parsed = workshopWranglerConfigSchema.safeParse(decoded);
   if (!parsed.success) {
     throw new Error('Generated Cloudflare Workshop configuration is invalid');
+  }
+  if (!parsed.data.worker_loaders?.some(({ binding }) => binding === 'WORKSHOP_AGENT_LOADER')) {
+    throw new Error('Generated Cloudflare Workshop configuration lacks its Agent Worker Loader binding');
   }
   return parsed.data;
 }

@@ -9,6 +9,8 @@ import * as z from 'zod';
  * The probe seeds the prepared workspace and replaces the sandbox and the
  * upstream Chat Completions endpoint. Think owns the whole tool loop.
  */
+// A batch of these reads returns more than 16 KiB to the model.
+const instructions = 'Published instructions\n'.repeat(50);
 const WORKER = `
 import { ThinkWorkflow } from '@cloudflare/think/workflows';
 import { getAgentByName } from 'agents';
@@ -32,8 +34,22 @@ function probe(Base) {
       model: { agent: 'probe', keySecretPrefix: 'PROBE_', gatewayBinding: 'PROBE_GATEWAY' },
       telemetryId: 'probe',
       sdk: { definition: { contract: 1 } },
+      loader: (env) => env.WORKSHOP_AGENT_LOADER,
       sandboxes: () => ({ getByName: () => ({ runCommand: async () => ({ kind: 'exited' }) }) }),
     };
+
+    // A reader with turn-local state distinguishes reuse from rebuilding it for each call.
+    getTools() {
+      const tools = super.getTools();
+      let reads = 0;
+      return {
+        ...tools,
+        read: {
+          ...tools.read,
+          execute: async (...args) => ({ ...await tools.read.execute(...args), ordinal: ++reads }),
+        },
+      };
+    }
 
     async start(task) {
       const settings = {
@@ -46,7 +62,8 @@ function probe(Base) {
       await this.runAgentEffect(this.storeTurnSettings(settings));
       this.openConversationBudget(settings);
       this.ctx.storage.kv.put(this.storageKey('sdk-contract'), 1);
-      await this.writeWorkspaceFile('/workspace/trusted/AGENTS.md', 'Published instructions');
+      if (task === 'REVIEW') this.ctx.storage.kv.put(this.storageKey('classifies'), true);
+      await this.writeWorkspaceFile('/workspace/trusted/AGENTS.md', ${JSON.stringify(instructions)});
       return this.startAttemptWorkflow({
         workflowBinding: 'PROMPT', agentBinding: task, workflowRunId: task, params: { task }, metadata: {},
       });
@@ -102,12 +119,41 @@ const completion = z.object({
 const requests: z.infer<typeof completion>[] = [];
 const turnLogs: string[] = [];
 
+// The model gets one step for work, then must answer. Run real code inside
+// that step and inspect the result that reaches the next model request.
+// Embed 15,000 UTF-8 bytes in the command itself to catch input truncation.
+const command = `
+import * as tools from 'codemode:tools';
+import { readFile, writeFile } from 'node:fs/promises';
+
+export default async function () {
+  const path = '/workspace/trusted/AGENTS.md';
+  const [write, rawRead, network, invalidRead] = await Promise.allSettled([
+    writeFile('./scratch.txt', 'changed'),
+    readFile(path, 'utf8'),
+    fetch('https://model.test/forbidden'),
+    tools.read({ path, limit: -1 }),
+  ]);
+  const pages = await Promise.all(Array.from({ length: 20 }, () => tools.read({ path })));
+  return {
+    inputLength: '${'文'.repeat(5_000)}'.length,
+    tools: Object.keys(tools).sort(),
+    write: write.status,
+    rawRead: rawRead.status,
+    network: network.status,
+    invalidRead: invalidRead.status,
+    texts: pages.map(page => page.details.text),
+    lastRead: Math.max(...pages.map(page => page.details.ordinal)),
+  };
+}
+`;
+
 function reply(body: unknown) {
   const request = completion.parse(body);
   requests.push(request);
   const final = request.messages.some(({ role }) => role === 'tool');
-  const name = final ? 'think_final_answer' : 'read';
-  const input = final ? answers[request.model === 'openai/reviewer' ? 'REVIEW' : 'SUMMARY'] : { path: '/workspace/trusted/AGENTS.md' };
+  const name = final ? 'think_final_answer' : 'exec';
+  const input = final ? answers[request.model === 'openai/reviewer' ? 'REVIEW' : 'SUMMARY'] : { command };
   const call = { index: 0, id: name, type: 'function', function: { name, arguments: JSON.stringify(input) } };
   const chunk = {
     id: name, created: 1, model: 'upstream',
@@ -141,8 +187,9 @@ beforeAll(async () => {
     compatibilityDate: '2026-10-12', compatibilityFlags: ['nodejs_compat'],
     durableObjects: { REVIEW: { className: 'Review', useSQLite: true }, SUMMARY: { className: 'Summary', useSQLite: true } },
     workflows: { PROMPT: { name: 'probe-prompt', className: 'Prompt' } },
+    workerLoaders: { WORKSHOP_AGENT_LOADER: {} },
     bindings: { PROBE_KEY: 'local', PROBE_GATEWAY: 'review-gateway' },
-    outboundService: async (request) => reply(await request.json()),
+    outboundService: async (request) => request.method === 'GET' ? new Response('Network reached') : reply(await request.json()),
     handleStructuredLogs({ message }) {
       if (message.includes('"agent.turn"')) turnLogs.push(message);
     },
@@ -178,12 +225,21 @@ it.each(['REVIEW', 'SUMMARY'] as const)('completes a %s prompt through the prepa
   })));
   const calls = requests.filter(({ model }) => model === (task === 'REVIEW' ? 'openai/reviewer' : 'writer'));
   expect(calls).toHaveLength(2);
-  const taskTools = task === 'REVIEW' ? ['check_review_answer'] : ['check_summary', 'search_source_entries'];
+  const reads = ['read', 'ls', 'find', 'grep', 'search_sdk'];
+  if (task === 'SUMMARY') reads.push('search_source_entries');
+  const taskTools = task === 'REVIEW' ? ['check_review_answer', 'classify_risk'] : ['check_summary'];
   expect(calls[0]?.tools.map(({ function: tool }) => tool.name).sort()).toEqual([
-    'read', 'ls', 'find', 'grep', 'search_sdk', 'run_command', 'think_final_answer', ...taskTools,
+    ...reads, 'exec', 'run_command', 'think_final_answer', ...taskTools,
   ].sort());
+  const output = calls[1]?.messages.find(({ role }) => role === 'tool')?.content;
+  expect(JSON.parse(z.string().parse(output))).toMatchObject({
+    result: {
+      inputLength: 5_000, lastRead: 20,
+      tools: reads.sort(), texts: Array.from({ length: 20 }, () => instructions),
+      write: 'rejected', rawRead: 'rejected', network: 'rejected', invalidRead: 'rejected',
+    },
+  });
   expect(calls[1]).toMatchObject({
-    messages: expect.arrayContaining([{ role: 'tool', content: expect.stringContaining('Published instructions') }]),
     tools: [{ function: { name: 'think_final_answer' } }],
     tool_choice: 'required', reasoning_effort: 'high',
   });

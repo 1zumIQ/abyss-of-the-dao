@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
-import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
+import { agentsSdkAlias, defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
 // Group patterns are Node globs, which match a literal bracket by class.
 const locale = 'src/app/workshop/[[]locale]';
@@ -29,10 +29,7 @@ export default defineDaoyuanVitestConfig({
         find: /^cloudflare:workflows$/u,
         replacement: fileURLToPath(import.meta.resolve('@daoyuan/agent-runtime/testing/cloudflare-workflows')),
       },
-      {
-        find: /^(?:agents|@cloudflare\/think(?:\/workflows)?)$/u,
-        replacement: fileURLToPath(import.meta.resolve('@daoyuan/agent-runtime/testing/agents-sdk')),
-      },
+      agentsSdkAlias(import.meta.resolve('@daoyuan/agent-runtime/testing/agents-sdk')),
     ],
   },
   ssr: {

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { WorkspaceRuntimeLoader } from '@cloudflare/computer';
 import { tool } from 'ai';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
@@ -48,6 +49,7 @@ import { AGENT_SDK_ARCHIVE, AGENT_SDK_INSTRUCTIONS, type AgentSdkManifest } from
 import type { AgentSettings } from '@daoyuan/agent-runtime/settings';
 import { addAgentModelStep, agentTurnTotalsSchema, readAgentModelUsage, type AgentModelUsage } from '@daoyuan/agent-runtime/usage';
 import {
+  AGENT_EXEC_TOOL,
   AGENT_TRUSTED_ROOT,
   agentWorkspaceFileMissing,
   agentWorkspaceParent,
@@ -57,6 +59,7 @@ import {
 import { portStep, settledPortStep } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
+import { agentWorkspace, codeModeReaders } from './code-mode';
 import { agentDocumentTools } from './documents';
 
 /** Long enough for the release call to return to the Workflow before the Agent aborts. */
@@ -120,6 +123,8 @@ const FINAL_ANSWER_TOOL = 'think_final_answer';
 export type AttemptAgentTask = Readonly<{
   /** The prefix of the Agent's own storage keys, which a deployed attempt keeps reading. */
   storagePrefix: string;
+  /** Additional read-only source tools safe to compose in Code Mode. */
+  sourceReaders?: readonly string[];
   /** Names an unprepared Agent's work in errors. */
   work: string;
   /** What the step that must answer is told: why it cannot continue and what an incomplete answer reports. */
@@ -138,6 +143,8 @@ export type AttemptAgentDelivery<Env> = Readonly<{
   telemetryId: string;
   model: AgentModelAccess;
   sdk: PublishedAgentSdk;
+  /** Dynamic Workers for isolated JavaScript, separate from the command container. */
+  loader(env: Env): WorkspaceRuntimeLoader;
   /** The private bucket of the published SDK commits. */
   sdkBucket(env: Env): AgentSdkBucket;
   /** The namespace of the attempts' sandbox objects. */
@@ -175,6 +182,15 @@ export type AttemptAgentDelivery<Env> = Readonly<{
  * step budget still holds them.
  */
 export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> extends Think<Env> {
+  // The concrete Agent supplies delivery after the base class initializes.
+  override workspace = agentWorkspace(this.ctx.storage, {
+    load: code => this.delivery.loader(this.env).load(code),
+  }, {
+    readers: () => this.turnBudget?.codeMode?.readers ?? {},
+    offered: name => this.toolOffered(name),
+    sourceReaders: () => this.task.sourceReaders,
+  });
+
   // Session replay in the Agents dashboard. Traces then hold the attempt's material, as each task's retention records.
   override storeMessages = true;
   override storeTools = true;
@@ -192,7 +208,16 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   protected restoreStoppedCheckout?(settings: AgentSettings): Effect.Effect<void, unknown>;
 
   /** The running turn's step budget and when it must answer, fixed by `beforeTurn`. */
-  private turnBudget: Readonly<{ maxSteps: number; answerDueAt: number; submissionId?: string }> | undefined;
+  private turnBudget: Readonly<{
+    submissionId?: string;
+    codeMode?: {
+      readonly requestId: NonNullable<TurnContext['requestId']>;
+      readonly readers: TurnContext['tools'];
+      step?: PrepareStepContext['stepNumber'];
+    };
+    maxSteps: number;
+    answerDueAt: number;
+  }> | undefined;
 
   /** The same runner owns the synchronous Think hooks and the Agent's Promise boundaries. */
   protected readonly effectRunner: EffectRunner = liveRunner;
@@ -425,8 +450,14 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
       : 'unreadable' in conversation
         ? 1
         : Math.max(1, Math.min(settings.maxSteps, conversation.modelSteps - conversation.spentSteps));
+    // Only these tools are offered, whatever the material says. Think adds its final-answer tool.
+    const activeTools = Object.keys(turn.tools).filter((name) => this.toolOffered(name));
     this.turnBudget = {
       submissionId: submission?.submissionId,
+      codeMode: turn.requestId && activeTools.includes(AGENT_EXEC_TOOL) ? {
+        requestId: turn.requestId,
+        readers: codeModeReaders(turn.tools, activeTools, this.task.sourceReaders),
+      } : undefined,
       maxSteps,
       answerDueAt: (submission?.createdAt ?? (yield* Clock.currentTimeMillis)) + waitMs * (1 - ANSWER_RESERVE),
     };
@@ -434,8 +465,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
       model,
       // Published instructions, kept apart from the attempt's material and fixed for the attempt.
       system: this.systemPrompt(instructions),
-      // Only these tools are offered, whatever the material says; Think adds its final-answer tool.
-      activeTools: Object.keys(turn.tools).filter((name) => this.toolOffered(name)),
+      activeTools,
       maxSteps,
       // Retries beyond the first attempt. A reply lost mid-stream continues through chatRecovery.
       maxRetries: AGENT_MODEL_REQUEST_RETRY.maxAttempts - 1,
@@ -529,6 +559,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
       if (step.stepNumber >= budget.maxSteps - 1) reason = 'steps';
       else if ((yield* Clock.currentTimeMillis) >= budget.answerDueAt) reason = 'time';
     }
+    if (budget?.codeMode) budget.codeMode.step = reason === null ? step.stepNumber : undefined;
     if (reason === null) return undefined;
     if (budget?.submissionId) this.countForcedAnswer(budget.submissionId, reason);
     return {
@@ -616,7 +647,15 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
 
   /** A model can still emit a call to a tool it was not offered; that call never runs. */
   override beforeToolCall(call: ToolCallContext): ToolCallDecision | undefined {
-    if (this.toolOffered(call.toolName)) return undefined;
-    return { action: 'block', reason: this.toolRefusal(call.toolName) };
+    if (!this.toolOffered(call.toolName)) return { action: 'block', reason: this.toolRefusal(call.toolName) };
+    if (call.toolName !== AGENT_EXEC_TOOL) return undefined;
+
+    const budget = this.turnBudget;
+    if (!budget?.codeMode || call.requestId !== budget.codeMode.requestId || budget.codeMode.step === undefined
+      || call.stepNumber !== budget.codeMode.step || call.abortSignal?.aborted
+      || this.effectRunner.runSync(Clock.currentTimeMillis) >= budget.answerDueAt) {
+      return { action: 'block', reason: this.toolRefusal(call.toolName) };
+    }
+    return undefined;
   }
 }

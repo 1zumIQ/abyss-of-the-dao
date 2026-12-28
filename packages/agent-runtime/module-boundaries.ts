@@ -16,6 +16,7 @@ export default {
     grouping: 'file',
   },
   privateAreas: [
+    { id: 'agent-runtime.code-mode', sourceRoot: 'packages/agent-runtime/src/code-mode.ts', runtimeKind: 'server' },
     { id: 'agent-runtime.documents', sourceRoot: 'packages/agent-runtime/src/documents.ts', runtimeKind: 'server' },
   ],
   testSupportEntries: [
@@ -36,8 +37,10 @@ export default {
     },
   ],
   allowedEdges: {
+    'agent-runtime.code-mode': ['agent-runtime.sandbox', 'agent-runtime.workspace', 'effect-kit.ports', 'effect-kit.run'],
     'agent-runtime.documents': ['agent-runtime.sandbox', 'agent-runtime.workspace', 'effect-kit.ports', 'effect-kit.run'],
     'agent-runtime.attempt-agent': [
+      'agent-runtime.code-mode',
       'agent-runtime.conversation',
       'agent-runtime.documents',
       'agent-runtime.model',

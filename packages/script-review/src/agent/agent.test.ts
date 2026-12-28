@@ -38,6 +38,7 @@ const delivery: ScriptReviewAgentDelivery<TestEnv> = {
   workflowBinding: 'REVIEW_WORKFLOW',
   model: { agent: 'Script Review Agent', keySecretPrefix: 'SCRIPT_REVIEW_AGENT_KEY_', gatewayBinding: 'TEST_AI_GATEWAY_ID' },
   sdk: { name: 'review SDK', definition: scriptReviewSdk, prefix: (revision) => `review-sdk/${revision}/` },
+  loader: () => { throw new Error('Code Mode requires workerd'); },
   sdkBucket: (env) => env.REVIEW_SDK,
   sandboxes: (env) => env.SANDBOXES,
   classifier: (env) => createScriptReviewGatewayClassifier(
@@ -252,9 +253,9 @@ it('opens the review conversation\'s budget, which its corrections and restart s
 });
 
 /** Every tool the Think base offers a turn. */
-const offeredTools = Object.fromEntries(['read', 'ls', 'find', 'grep', 'write', 'edit', 'delete', 'activate_skill',
+const offeredTools = Object.fromEntries(['read', 'ls', 'find', 'grep', 'exec', 'write', 'edit', 'delete', 'activate_skill',
   'run_skill_script', 'set_context', 'check_review_answer', 'run_command', 'classify_risk'].map((name) => [name, {}]));
-const reviewTools = ['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command'];
+const reviewTools = ['read', 'ls', 'find', 'grep', 'exec', 'check_review_answer', 'run_command'];
 
 it('offers no turn and no classifier before a review is prepared', async () => {
   const { agent } = preparedAgent();
@@ -283,7 +284,7 @@ it('offers a review turn only its tools, with the prepared model, budget and ins
   expect(mocks.model).toHaveBeenCalledWith(expect.anything(), delivery.model, settings, { attemptId });
 });
 
-it.each(['write', 'edit', 'delete', 'exec', 'run_skill_script', 'fetch', 'classify_risk'])(
+it.each(['write', 'edit', 'delete', 'publish', 'run_skill_script', 'fetch', 'classify_risk'])(
   'blocks %s in a review that does not classify',
   async (toolName) => {
     const { agent } = preparedAgent();

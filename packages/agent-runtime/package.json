@@ -30,6 +30,7 @@
   "dependencies": {
     "@ai-sdk/anthropic": "catalog:",
     "@ai-sdk/openai": "catalog:",
+    "@cloudflare/computer": "catalog:",
     "@cloudflare/think": "catalog:",
     "@daoyuan/effect-kit": "workspace:*",
     "agents": "catalog:",

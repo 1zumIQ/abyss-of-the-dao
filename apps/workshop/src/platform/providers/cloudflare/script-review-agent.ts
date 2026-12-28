@@ -15,6 +15,7 @@ const SCRIPT_REVIEW_AGENT_DELIVERY: ScriptReviewAgentDelivery<CloudflareEnv> = O
   workflowBinding: 'WORKSHOP_SCRIPT_REVIEW_WORKFLOW',
   model: SCRIPT_REVIEW_AGENT_MODEL_ACCESS,
   sdk: WORKSHOP_SCRIPT_REVIEW_SDK,
+  loader: (env) => env.WORKSHOP_AGENT_LOADER,
   sdkBucket: (env) => env.WORKSHOP_PRIVATE_OBJECTS,
   sandboxes: (env) => env.WORKSHOP_SCRIPT_REVIEW_SANDBOX,
   classifier: createWorkshopScriptReviewClassifier,
