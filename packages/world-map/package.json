@@ -12,6 +12,7 @@
     "./ui/tooling": "./src/ui/tooling.ts"
   },
   "scripts": {
+    "preview": "vite testing/stage/preview --host 127.0.0.1 --port 4173",
     "generate:webgl-shaders": "vitest run --config vitest.config.ts src/ui/render/webgl/shaders.test.ts --update",
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src testing tooling vitest.config.ts --max-warnings=0",
@@ -41,6 +42,7 @@
     "naga-wasm": "catalog:",
     "react-dom": "catalog:",
     "sharp": "catalog:",
+    "smol-toml": "catalog:",
     "tsrs": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

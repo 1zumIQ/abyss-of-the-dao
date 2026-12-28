@@ -396,6 +396,9 @@ catalogs:
     shiki:
       specifier: ^4.6.1
       version: 4.6.1
+    smol-toml:
+      specifier: 1.9.1
+      version: 1.9.1
     swr:
       specifier: ^2.5.1
       version: 2.5.1
@@ -5399,6 +5402,9 @@ importers:
       sharp:
         specifier: 'catalog:'
         version: 0.35.6(@types/node@24.19.5)
+      smol-toml:
+        specifier: 'catalog:'
+        version: 1.9.1
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929

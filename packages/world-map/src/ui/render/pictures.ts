@@ -29,6 +29,8 @@ type Kept = Loaded & Readonly<{ width: number; bytes: number }> & { used: number
 const suffices = (kept: Kept | undefined, { width = 0 }: Picture) => kept !== undefined && kept.width >= width;
 
 export type Pictures = Readonly<{
+  /** A picture is being decoded or still has steps left to upload. */
+  pending: boolean;
   /** Asks for the pictures a frame needs, the most urgent first, and gives up on those it no longer does. */
   want(wanted: readonly Picture[], now: number): void;
   /** Takes those that have arrived to the graphics card, as far as so many steps go and none begins after a time of the page, and drops those that have not been shown for longest. Tells whether anything is left of both. */
@@ -59,6 +61,7 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
   }
 
   return {
+    get pending() { return loading.size > 0 || arrived.size > 0; },
     want(wanted, now) {
       if (loading.size + arrived.size > 0) {
         const keys = new Set(wanted.map(({ key }) => key));

@@ -53,6 +53,8 @@ const AROUND = 96;
 const seenOf = (shown: number, side: number) => Math.min(1, (shown + (shown < side ? AROUND : 0)) / side);
 
 export type Painting = Readonly<{
+  /** Whether a picture has yet to reach the graphics card. */
+  pending: boolean;
   /** Takes a new canvas, and how many of its pixels the painting on it is worked out with while it rests and while it moves. */
   resize(size: Size, shares: Shares): void;
   /** Loads what a view will need before the camera arrives there, on a canvas that may have another size by then. */
@@ -215,6 +217,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
   }
 
   return {
+    get pending() { return pictures.pending; },
     resize(next, by) {
       [size, shares] = [next, by];
       look = undefined;

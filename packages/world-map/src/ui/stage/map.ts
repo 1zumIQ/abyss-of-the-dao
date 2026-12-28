@@ -6,7 +6,7 @@ import { PAINTED, wandererAt } from '../art/sites';
 import { mix } from '../math';
 import type { Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
-import { groundOf, type View } from '../render/look';
+import { groundOf, type Moment, type View } from '../render/look';
 import { createPainting, type Painting } from '../render/painting';
 import { boundsOf, regionOf } from './bounds';
 import { createCamera, HEAVEN, REALM_BORDER, sameSize, WORLD, type Mount } from './camera';
@@ -66,7 +66,7 @@ function shareOf({ begun, milliseconds, shares }: Resize): number {
  * The map itself: one loop moves the camera, finds the names their places and paints all of it. It knows no page, but hears from one what
  * the reader does and tells it what comes of that. Without graphics it goes on telling where everything lies, so that the page can show the names by itself.
  */
-export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning, page: Reports, life: Lifetime): Orders {
+export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning, page: Reports, life: Lifetime, graphics = openGraphics): Orders & Pick<Moment, 'awake' | 'changed'> & { readonly view: View } {
   /** Whether nothing moves by itself: the reader asked for it, or there is no graphics card to paint that with. */
   let still = asked;
   const camera = createCamera(ratio, () => runtime.changed);
@@ -154,7 +154,7 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning
     point(id, bySign, target);
   };
 
-  openGraphics(canvas, life, (device, session) => {
+  graphics(canvas, life, (device, session) => {
     if (device?.software) still = true;
     if (device) page.onStill(still);
     else page.onBare(runtime.wokenForFallback());
@@ -266,6 +266,9 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken }: Beginning
     prepare();
   };
   return {
+    get view() { return camera.view; },
+    get awake() { return runtime.awake; },
+    get changed() { return runtime.changed; },
     arrange(next) {
       painting?.hands.lift();
       const { size, course } = next;

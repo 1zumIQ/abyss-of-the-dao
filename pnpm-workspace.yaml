@@ -149,6 +149,7 @@ catalog:
   semver: ^7.8.6
   # The `sentry` CLI that records releases and uploads source maps.
   sentry: 4.8.0
+  smol-toml: 1.9.1
   swr: ^2.5.1
   tailwind-merge: ^3.7.3
   tailwindcss: ^4.3.5

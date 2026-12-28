@@ -3,7 +3,7 @@ import type { WorkspaceKnipConfig } from '../../tooling/verification/code-health
 export default {
   // Programs that are started by hand, and the modules that they have at work in a browser.
   entry: [
-    'testing/stage/{page,stage}.ts', 'tooling/kit/{draw,facts}.ts', 'tooling/map/maps/{ghost-sheet,ghosts}.ts',
+    'testing/stage/{page,stage}.ts', 'testing/stage/preview/main.tsx', 'tooling/kit/{draw,facts}.ts', 'tooling/map/maps/{ghost-sheet,ghosts}.ts',
     'tooling/dragon/fire/{bake,solver}.ts', 'tooling/kit/clouds/{bake,clouds}.ts',
     'tooling/kun/water/{bake,studio}.ts', 'tooling/monk/{draw,ink,register}.ts', 'tooling/moons/paint.ts',
     'tooling/tenth/paint.ts', 'tooling/rabbit/{draw,ink}.ts', 'tooling/shed/paint.ts', 'tooling/falls/paint.ts',

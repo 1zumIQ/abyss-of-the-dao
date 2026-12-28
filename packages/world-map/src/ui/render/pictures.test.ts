@@ -137,6 +137,17 @@ describe('createPictures', () => {
     expect(held.size).toBe(4);
   });
 
+  it('keeps a scripted gesture waiting until the last upload step of a decoded picture', async () => {
+    const shelf = pictures();
+    steps = 2;
+    shelf.want([picture('wedding')], 0);
+    await vi.waitFor(() => { expect(arrived).toBe(1); });
+    shelf.take(size, moment(16), 1);
+    expect(shelf.pending).toBe(true);
+    shelf.take(size, moment(32), 1);
+    expect(shelf.pending).toBe(false);
+  });
+
   it('gives up on a picture that no view needs any more', async () => {
     let aborted = false;
     answers = (_, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }); });

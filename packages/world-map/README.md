@@ -5,7 +5,7 @@ without a break from the whole scroll to a single hall, and a location selector 
 The Wiki's version galleries filter characters with it, by land, sect or secret realm.
 It has no Workshop counterpart, because Workshop characters carry nothing that places them.
 
-[Find all 38 hidden scenes](#hidden-scenes) in the painting.
+[Preview the map locally](#local-preview) or [find all 38 hidden scenes](#hidden-scenes) in the painting.
 
 | Entry | Holds |
 | --- | --- |
@@ -133,6 +133,32 @@ exist where their level has paint of its own. They decide how far each spot can 
 
 [`tooling/map`](tooling/map/README.md) keeps the painting itself, without loss, and the programs that cut it into tiles and mend a
 spot of it. [`tooling/map/maps`](tooling/map/maps/README.md) makes the pictures and maps of what moves.
+
+## Local preview
+
+After [local setup](../../docs/development/local-development.md#1-install-dependencies), run this from the repository root.
+The preview needs the map's Git LFS artwork under `src/ui/art`. The original studies and the Wiki server are optional.
+
+```bash
+pnpm --filter @daoyuan/world-map preview
+```
+
+Open the loopback URL printed by Vite. The default is [the local stage](http://127.0.0.1:4173/?lang=zh&scene=veins).
+Search by scene, place or id. The URL follows the scene, mode and language, so a visit can be bookmarked.
+
+- **Playback** uses [the CLI's scripted gestures](testing/stage/sequence.ts) and the map's camera.
+  Click a diamond to jump to a selected moment, drag the timeline, or step through the drawing with the arrow keys.
+  Seeking backwards replays the preceding motion and video from the beginning. Switch to a fixed view to hold
+  the current camera, or click the coordinates below the picture to set a position and scale.
+- **Interact** opens [the map loop](src/ui/stage/map.ts) at the scene. Use the hint to trigger it yourself.
+  The outline button shows fixed targets. Recenter keeps progress, while Reset visit clears it.
+  The deer and the army can also start on the changed terrain. This stage omits the gallery and its filters.
+- **Capture** downloads the canvas alone. A screenshot is a PNG. Recording starts at the current frame,
+  runs in real time and saves when stopped or at the end of playback. The browser chooses MP4 or WebM.
+  For deterministic 60 fps exports, use [the command-line stage](tooling/README.md#running-them).
+
+The [preview](testing/stage/preview/main.tsx) is a development entry. It reads the [working views](tooling/studies/views.toml)
+and uses the same graphics devices and local artwork as the map. No app imports the preview.
 
 ## Hidden scenes
 
