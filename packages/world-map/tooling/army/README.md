@@ -21,6 +21,7 @@ whatever you change, change it in the ranks, and have the wall painted again.
 | | `land.py` | the painted wall on the map, as fine as the closest tiles |
 | | [`map/changed.py`](../map/changed.py), [`map/together.py`](../map/together.py) | the tiles of that land, and those on which another wonder has changed something as well |
 | | `maps.py`, `pictures.py` | how that land moves, what lies under the film, and what one sees through the ice |
+| | `spears.py` | the 1,184 blades that one sees in the wall, on which light plays once that lies bare |
 | `fall` | `slabs.py` | the outer ice in 28 slabs and these in 59 blocks, and 190 splinters |
 | | `fall.py`, `kit/physics.py` | how they come down |
 | | `frames.py`, `pops.py` | every frame of the film but for its snow, and what appears or vanishes in it from one to the next |
@@ -29,12 +30,12 @@ whatever you change, change it in the ranks, and have the wall painted again.
 
 With the name of a stage `make.sh` runs only that. A single step runs by itself as well, and each says at its head what it
 does. It always goes into the map's art. To look at something there first, run the step that makes it with a folder:
-`films.py`, `times.py`, `pictures.py`, `maps.py` and `map/changed.py` take one.
+`films.py`, `times.py`, `pictures.py`, `maps.py`, `spears.py` and `map/changed.py` take one.
 
-`traced.toml` holds what was laid down by hand: the outline of the wall and its broken faces, the ranks, the banners, the
-clefts along which the ice breaks, the lumps that go first and the ruins. `space.py` says where everything lies, on the map
-and in space. **When what happens, and what the film shows, stands in the map's own code** (`art/army.ts`,
-`life/army.ts`), and comes from there (`kit/facts.py`). `figures.py` cuts out the men and the banners, and `blocks.py`
+`traced.toml` holds what was laid down by hand: the broken faces beside the wall, the ranks, the banners, the clefts along
+which the ice breaks, the lumps that go first and the ruins. `space.py` says where everything lies, on the map and in
+space. **When what happens, what the film shows and the line around the gap (`GAP`) stand in the map's own code**
+(`art/army.ts`, `life/army.ts`), and come from there (`kit/facts.py`). `figures.py` cuts out the men and the banners, and `blocks.py`
 draws the ice at any moment.
 
 ## Changing how it falls
@@ -55,7 +56,7 @@ draws the ice at any moment.
 
    | What you change | What to make |
    | --- | --- |
-   | the ranks, the banners, or the wall in `traced.toml` | [`untouched`](untouched/README.md), for the streaks, then the wall itself, and all of it |
+   | the ranks, the banners or the wall in `traced.toml`, or `GAP` in the map's `art/army.ts` | [`untouched`](untouched/README.md), for the streaks, then the wall itself, and all of it |
    | `[slabs]` in `traced.toml`, `slabs.py`, `fall.py`, `blocks.py` | `fall` |
    | `snow.py` | the steps from `snow.py` on |
    | `FALL` or `FALL_FROM` in the map's `life/army.ts` | `fall` |
@@ -95,10 +96,21 @@ began with this piece of the map:
 uv run kit/chart.py -1240 1284 -340 1788 2.6666667 ../../../.daoyuan/world-map/army/site.webp
 ```
 
+What answers a touch once the ice has fallen needs none of these programs but `spears.py`: it is drawn as it is seen
+(`render/shaders/army.ts`). `hand=EAST,NORTH` says where the wall is touched:
+
+```bash
+pnpm exec tsx ../testing/stage/stage.ts look army changed at=-766,1545,2.2 hand=-850,1520 0.1 0.6 1.2 2.1
+```
+
 ## What was learnt
 
 - **A painter cannot count.** Asked for a host he paints a crowd. Laid out man by man as an under-drawing it became ranks,
   battalions and lanes, and he gave each of them armour.
+- He kept every man and every blade where they had been laid out, to the pixel. So light can be laid on each of 1,184
+  blades by itself, close up and from afar, and no picture had to be made for that.
+- **The light belongs behind the men.** Laid over the wall as a brighter ring it was the ping of a radar. Only where it
+  lifts the ice and leaves the men dark, and is let through sooner where that is clear, does one see how many they are.
 - The wall is painted from afar as well. As dark as close up it was a black hole in the snow, so it keeps only a part of
   its contrast on the coarse levels (`changed-kept`).
 - Farther banners sink into the ice as they should, until nobody finds them. `lifted` gives them back a little red.

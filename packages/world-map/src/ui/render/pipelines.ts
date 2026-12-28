@@ -61,6 +61,8 @@ export const ROWS = {
   star: [4],
   /** Where a place is in pixels, the size of its star and its breath, and its colour. */
   beacon: [4, 3],
+  /** A spot of the wall in the glacier, in 亿里, and how far within the gap it lies: 0 on the line around that, and 1 where that no longer matters. */
+  brink: [3],
   /** Four chance numbers from which the whole flight of a mote follows. */
   seed: [4],
   piece: [4, 4, 4, 4, 4, 4, 4],
@@ -232,8 +234,11 @@ const PAINTED = {
   bird: { ...LIVING, vertices: 'corner', instances: 'seed', numbers: { ...INK, around: 3, squash: 1, turn: 1, way: 1, size: 1 } },
 } as const satisfies Readonly<Record<string, Layout> & Record<Exclude<Patch['look'], 'twinkle'>, Layout>>;
 
-/** Snow that is driven over the wall of the glacier. `gust` is how hard, and `parted` how far around a spot the wind has let go of it, in 亿里. */
-const DRIVEN = { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { area: 4, amount: 1, gust: 1, parted: 1, from_: 2 } } as const;
+/** Snow that is driven over the wall of the glacier. `gust` is how hard, and `parted` holds two spots of the ground, in shares of that, and how far around each of them the wind has let go of it, in 亿里. */
+const DRIVEN = { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { area: 4, amount: 1, gust: 1, parted: { rows: 2 } } } as const;
+
+/** What answers in the wall of the glacier once that lies bare: `touched` is the spot from which light set out `since` seconds ago, below 0 while none is under way, and `held` where the pointer is and how much light has gathered there, from 0 to 1. */
+const ANSWERS = { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [], numbers: { touched: 2, since: 1, held: 3 } } as const;
 
 /** How the wonders are drawn, one after the other. */
 const WONDROUS = {
@@ -267,6 +272,11 @@ const WONDROUS = {
   clearing: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['picture', 'grainMap', 'scene'], numbers: { area: 4, opens: 1 } },
   drift: DRIVEN,
   flakes: { ...DRIVEN, instances: 'seed' },
+  /** Light in the ice and on the blades of the host, then loose snow that trickles down over them, and its coarser grains. */
+  gleam: { on: 'canvas', blend: 'over', vertices: 'brink', textures: ['scene', 'grainMap'], numbers: ANSWERS.numbers },
+  glints: ANSWERS,
+  trickle: { ...ANSWERS, textures: ['grainMap'] },
+  crumbs: ANSWERS,
   /** Land over the tiles. `by` picks the channel of `home` that says when each spot of it comes, and `since` is how far the scene has gone, from 0 to 1. */
   renewed: { ...RESTING, on: 'ground', blend: 'over', textures: ['picture', 'home'], numbers: { ...PICTURE.numbers, by: 3, since: 1 } },
   /** What was filmed of a wonder and has a cover. The deer as it stands, `loose` how far the wind may move its crown, `shade` how much of its shadow is its own. */

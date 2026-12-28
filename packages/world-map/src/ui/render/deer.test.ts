@@ -29,7 +29,7 @@ function begin() {
     films: { show: (playing) => { played.push(playing); return { picture: texture, next: texture, share: 0 }; } },
   });
   const at = (clock: number, { near = false, land = 'untouched', since, scale = 0.4, on = canvas }: { near?: boolean; land?: Land; since?: number; scale?: number; on?: typeof canvas } = {}): WonderFrame => (
-    { look: lookAt({ east: 4640, north: 1800, scale }, on), now: clock * 1000, clock, pointed: near ? 'deer' : null, changed: changedBy(land === 'changed' ? ['deer'] : []), awake: since === undefined ? {} : { deer: since } }
+    { look: lookAt({ east: 4640, north: 1800, scale }, on), now: clock * 1000, clock, pointed: near ? 'deer' : null, pointer: null, pressed: {}, changed: changedBy(land === 'changed' ? ['deer'] : []), awake: since === undefined ? {} : { deer: since } }
   );
   const drawnBy = (paint: WonderPainter['paint'], frame: WonderFrame) => {
     const drawn: { pipeline: Pipeline; numbers: unknown }[] = [];

@@ -3,9 +3,14 @@ import { overlap, type Land } from '../art/ground';
 import { WONDER_IDS, WONDERS, type WonderId } from '../art/wonders';
 import { COURSES, shotAt } from './wonders';
 
-const SHOWN = WONDER_IDS.filter((id) => COURSES[id].shot).flatMap((id) => (COURSES[id].changes ? ['untouched', 'changed'] as const : ['untouched'] as const).map((land): [WonderId, Land] => [id, land]));
+/** Every wonder on every land from which it wakes, where the camera goes with it. */
+const SHOWN = WONDER_IDS.flatMap((id) => (COURSES[id].changes ? ['untouched', 'changed'] as const : ['untouched'] as const).map((land): [WonderId, Land] => [id, land])).filter(([id, land]) => shotAt(COURSES[id], 0, land, 1.6));
 
 describe('what the camera shows of a wonder', () => {
+  it('is nothing where that stays with the reader: over the dragon, and over the host once that lies bare', () => {
+    expect(SHOWN.map(([id, land]) => `${id} ${land}`)).toEqual(['veins untouched', 'city untouched', 'kun untouched', 'deer untouched', 'deer changed', 'army untouched']);
+  });
+
   it.each(SHOWN)('begins and ends in the view of the reader for the %s from the %s land', (id, land) => {
     const course = COURSES[id];
     const [first, last] = [0, course.lasts(land)].map((since) => shotAt(course, since, land, 1.6)?.share);

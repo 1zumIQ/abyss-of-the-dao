@@ -31,6 +31,7 @@ from space import (
     TRACED,
     UP,
     VALLEY,
+    WALL,
     View,
     on_slope,
     through,
@@ -135,7 +136,7 @@ class Snow:
 
     def out_of_fissure(self) -> None:
         """It bursts out as the fissure runs along, and goes on trickling down over the ice."""
-        edge = through([tuple(spot) for spot in TRACED["wall"]["outline"][:20]])
+        edge = through([tuple(spot) for spot in WALL["outline"][:20]])
         for east in np.arange(-968, -536, 3.4):
             east = east + self.about(2)
             born, place = cracks_at(east), on_slope(east, float(edge(east)) - self.some(0, 5)) - OUT * 6
@@ -389,7 +390,7 @@ class Snow:
                 stretch=[1.35, 1.1, 0.70],
                 wet=self.some(0.2, 0.9),
             )
-        edge = through([tuple(spot) for spot in TRACED["wall"]["outline"][:20]])
+        edge = through([tuple(spot) for spot in WALL["outline"][:20]])
         # The last ones fill the wall up to the snowfield, from the middle outwards.
         for east, born, share in COVERS:
             foot, top = float(FOOT(east)), float(edge(np.clip(east, -957, -551)))

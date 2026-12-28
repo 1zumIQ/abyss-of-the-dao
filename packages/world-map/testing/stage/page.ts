@@ -1,5 +1,6 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner, runPromise } from '@daoyuan/effect-kit/run';
+import type { Point } from '@daoyuan/world-map/atlas';
 import { changedBy, landOf } from '../../src/ui/art/lands';
 import { WONDERS, type WonderId } from '../../src/ui/art/wonders';
 import { COURSES, shotAt } from '../../src/ui/life/wonders';
@@ -9,8 +10,8 @@ import { openWebgl } from '../../src/ui/render/webgl/device';
 import { openWebgpu } from '../../src/ui/render/webgpu/device';
 import { requestGpu } from '../../src/ui/render/webgpu/request';
 
-/** A stage and the wonder that is pressed on it, where others or itself may have changed their land. Without a view the camera goes with the wonder. */
-export type Setting = Readonly<{ wonder: WonderId; changed: readonly WonderId[]; width: number; height: number; ratio: number; webgl: boolean; view?: View }>;
+/** A stage and the wonder that is pressed on it, where others or itself may have changed their land. Without a view the camera goes with the wonder. `hand` is the spot on which the pointer rests and presses, if not in the middle of it. */
+export type Setting = Readonly<{ wonder: WonderId; changed: readonly WonderId[]; width: number; height: number; ratio: number; webgl: boolean; view?: View; hand?: Point }>;
 /** A frame that was played: when it was shown, and in milliseconds how long after the last one and how long it took. */
 export type Played = Readonly<{ since: number; after: number; took: number; waits: boolean }>;
 declare global {
@@ -75,8 +76,10 @@ function viewAt({ wonder, changed, width, height, view }: Setting): View {
 function paint(seconds: number, now: number) {
   if (!setting || !painting) throw new Error('Nothing is open yet');
   const { wonder, changed, width, height } = setting;
+  const [west, south, east, north] = WONDERS[wonder].bounds;
+  const hand = setting.hand ?? [(west + east) / 2, (south + north) / 2];
   return painting.draw(viewAt(setting), {
-    now, seconds, clock: PRESSED + since, pan: [0, 0], pointed: since < 0 ? wonder : null, awake: since < 0 ? {} : { [wonder]: since }, unnamed: false, changed: changedBy(changed), chosen: new Set(),
+    now, seconds, clock: PRESSED + since, pan: [0, 0], pointed: since < 0 ? wonder : null, pointer: since < 0 ? hand : null, awake: since < 0 ? {} : { [wonder]: since }, pressed: { [wonder]: hand }, unnamed: false, changed: changedBy(changed), chosen: new Set(),
     stage: { width, height }, moving: false, passing: false,
     signage: { signs: [], grown: -1, mini: false, small: false, told: null },
   } satisfies Moment);

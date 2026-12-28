@@ -89,7 +89,8 @@ def through(points):
     return lambda x: np.interp(x, xs, ys)
 
 
-WALL = TRACED["wall"]
+# The line around the gap in which it lies bare is the map's own.
+WALL = TRACED["wall"] | {"outline": TOLD["gap"]}
 # How far north the foremost rank and the valley floor lie at any distance to the east.
 FRONT, FOOT = through(WALL["front"]), through(WALL["foot"])
 

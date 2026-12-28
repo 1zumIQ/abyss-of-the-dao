@@ -22,7 +22,7 @@ for stage in "$@"; do
       steps land
       uv run map/changed.py army
       uv run map/together.py
-      steps maps pictures
+      steps maps pictures spears
       ;;
     # How the ice comes down over that.
     fall)

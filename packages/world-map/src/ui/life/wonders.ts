@@ -9,9 +9,12 @@ import { DRAGON_COURSE } from './dragon';
 import { KUN_COURSE } from './kun';
 import { VEINS_COURSE } from './veins';
 
-/** How the camera goes with a wonder: to the ground that `view` gives for so many seconds after the press, in the first of them (`enters`), and back to where the reader was in the last ones (`leaves`). */
+/**
+ * How the camera goes with a wonder: to the ground that `view` gives for so many seconds after the press, in the first of them (`enters`), and back to where the reader was in the last ones (`leaves`).
+ * Where that gives nothing for a land the camera stays with the reader.
+ */
 type Shot = Readonly<{
-  view(since: number, aspect: number, land: Land): Readonly<{ bounds: Extent; /** A location whose name and mark would lie over it. */ behind?: string }>;
+  view(since: number, aspect: number, land: Land): Readonly<{ bounds: Extent; /** A location whose name and mark would lie over it. */ behind?: string }> | undefined;
   enters: number;
   leaves: number;
 }>;
@@ -30,12 +33,14 @@ export const COURSES: Readonly<Record<WonderId, Course>> = { veins: VEINS_COURSE
 
 /** The wonders that are awake, each with how many seconds have gone by for it since the press. */
 export type WonderTimes = Readonly<Partial<Record<WonderId, number>>>;
+/** The spots of the ground on which they were pressed. */
+export type WonderSpots = Readonly<Partial<Record<WonderId, Point>>>;
 
 /** What the camera shows of a wonder at a moment, how far it has gone there, and what steps aside for it. It begins and ends in the reader's own view. */
 export function shotAt({ lasts, shot }: Course, since: number, land: Land, aspect: number) {
-  if (!shot) return undefined;
-  const { view, enters, leaves } = shot;
-  return { ...view(since, aspect, land), share: smooth(since / enters) * smooth((lasts(land) - since) / leaves) };
+  const shown = shot?.view(since, aspect, land);
+  if (!shot || !shown) return undefined;
+  return { ...shown, share: smooth(since / shot.enters) * smooth((lasts(land) - since) / shot.leaves) };
 }
 
 const AT_REST: Point = [0, 0];

@@ -556,6 +556,31 @@ describe('a wonder', () => {
       expect(heard.changed).toEqual([]);
     });
 
+    it('leaves the camera with the reader where it has nothing new to show, and answers from the spot that they pressed', () => {
+      const { map, at, atNow } = begin(FULL, false, ['army'], ICE, 6);
+      const [from, spot]: [View | undefined, Point] = [view, [-700, 1600]];
+      map.hover(at(spot));
+      play(3);
+      map.press(at(spot), false);
+      play(seconds(1));
+      expect(view).toEqual(from);
+      expect(moment).toMatchObject({ pointed: 'army', moving: false });
+      expect(moment?.awake.army).toBeGreaterThan(0.9);
+      for (const told of [moment?.pressed.army, moment?.pointer]) expect(told).toEqual(spot.map((value) => expect.closeTo(value, 3)));
+      // It goes on under a reader who moves the map, and lies where it was touched.
+      map.pan(120, 40);
+      play(1);
+      map.hover(atNow([-760, 1540]));
+      play(seconds(1));
+      expect(moment?.awake.army).toBeGreaterThan(1.8);
+      expect(moment?.pressed.army?.[0]).toBeCloseTo(spot[0], 3);
+      expect(moment?.pointer?.[0]).toBeCloseTo(-760, 3);
+      const moved = placed(view);
+      play(seconds(ARMY_COURSE.lasts('changed')));
+      expect([moment?.awake, placed(view)]).toEqual([{}, moved]);
+      expect(heard).toMatchObject({ changed: [], pressed: [] });
+    });
+
     it('is shown whole while it is up, and leaves the reader where they were', () => {
       const { map, at } = begin();
       const before = view;

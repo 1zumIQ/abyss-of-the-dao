@@ -2,7 +2,7 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { levelOf, scaleOf } from '../art/scroll';
 import type { Window } from '../art/ground';
 import type { Changed } from '../art/lands';
-import type { WonderTimes } from '../life/wonders';
+import type { WonderSpots, WonderTimes } from '../life/wonders';
 
 /** Where the reader looks: the middle of the stage in 亿里, and CSS pixels per 亿里. */
 export type View = Readonly<{ east: number; north: number; scale: number }>;
@@ -76,8 +76,11 @@ export type Moment = Readonly<{
   pan: readonly [x: number, y: number];
   /** What the reader points at in the picture: a place or an immortal domain that can be chosen, or a wonder. */
   pointed: string | null;
-  /** The wonders that are awake, and those that have changed their land for good. One that is about to counts only once it sleeps again. */
+  /** The spot on which the mouse rests while it does the pointing. */
+  pointer: Point | null;
+  /** The wonders that are awake, where each of them was pressed, and those that have changed their land for good. One that is about to counts only once it sleeps again. */
   awake: WonderTimes;
+  pressed: WonderSpots;
   changed: Changed;
   /** Whether what the reader watches has made it too dark for names and marks. */
   unnamed: boolean;

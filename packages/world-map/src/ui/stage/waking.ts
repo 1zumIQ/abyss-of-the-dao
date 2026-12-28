@@ -1,7 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { changedBy, landOf, type Changed } from '../art/lands';
 import { WONDER_IDS, type WonderId } from '../art/wonders';
-import { COURSES, joltOf, shotAt, type WonderTimes } from '../life/wonders';
+import { COURSES, joltOf, shotAt, type WonderSpots, type WonderTimes } from '../life/wonders';
 import type { Pace } from '../render/films';
 import type { Camera } from './camera';
 
@@ -15,6 +15,7 @@ const ANSWERS_AFTER = 0.5;
 export function createWaking(camera: Camera, left: Changed, onChanged: (id: WonderId) => void) {
   let changed = left;
   let awake: WonderTimes = {};
+  let pressed: WonderSpots = {};
   /** The one that the camera goes with, from where it set out, where it comes back to, and for how many seconds it has stood still. */
   let watched: (Readonly<{ id: WonderId }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
   /** What has not begun does not begin any more. */
@@ -22,6 +23,8 @@ export function createWaking(camera: Camera, left: Changed, onChanged: (id: Wond
 
   return {
     get awake() { return awake; },
+    /** Where each of them was pressed. */
+    get pressed() { return pressed; },
     /** The wonders that have changed their land. One that is about to counts only once it sleeps again. */
     get changed() { return changed; },
     /** Whether the camera goes with one of them. */
@@ -35,14 +38,14 @@ export function createWaking(camera: Camera, left: Changed, onChanged: (id: Wond
       const [aside, up] = joltOf(COURSES[id], awake[id], landOf(changed, id), at);
       return [east + aside, north + up];
     }, [0, 0]),
-    /** Wakes one. One that is awake goes on. Tells whether the camera goes with it. */
-    press(id: WonderId): boolean {
+    /** Wakes one at a spot. One that is awake goes on. Tells whether the camera goes with it. */
+    press(id: WonderId, at: Point): boolean {
       if (awake[id] !== undefined) return false;
-      if (COURSES[id].shot) {
+      if (shotAt(COURSES[id], 0, landOf(changed, id), camera.aspect)) {
         drop();
         watched = { id, ...camera.lend(), stood: 0 };
       }
-      awake = { ...awake, [id]: 0 };
+      [awake, pressed] = [{ ...awake, [id]: 0 }, { ...pressed, [id]: at }];
       return watched?.id === id;
     },
     /** The reader moves the camera. */

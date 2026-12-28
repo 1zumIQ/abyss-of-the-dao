@@ -1,11 +1,13 @@
+import type { Point } from '@daoyuan/world-map/atlas';
 import { describe, expect, it } from 'vitest';
+import { FIRST_BANNER, GAP } from '../art/army';
 import { FILMS, type Playing } from '../art/films';
-import type { Land } from '../art/ground';
+import { holds, type Land } from '../art/ground';
 import { changedBy } from '../art/lands';
 import { ARMY_PICTURES } from '../art/pictures';
-import { ARMY_COURSE, FALL, FALL_FROM } from '../life/army';
+import { ARMY_COURSE, FALL, FALL_FROM, LIGHT } from '../life/army';
 import { createArmy } from './army';
-import type { Mesh } from './device';
+import type { Mesh, Rows } from './device';
 import { lookAt } from './look';
 import type { WonderFrame, WonderPainter } from './painter';
 import type { Numbers, Pipeline } from './pipelines';
@@ -19,27 +21,31 @@ const changedTile = /changed\/army\/tiles/;
 /** The painter with all its pictures there, and moments at which it paints. */
 function begin() {
   const played: Playing[] = [];
+  const made: Rows[] = [];
   const army = createArmy({
-    mesh: () => mesh, quad: mesh, rectangle: mesh, blank: texture, show: () => ({ texture, since: -1000, clock: 0 }),
+    mesh: (...rows) => { made.push(...rows.filter((row) => row !== undefined)); return mesh; }, quad: mesh, rectangle: mesh, blank: texture, show: () => ({ texture, since: -1000, clock: 0 }),
     surroundings: { grainMap: texture, scene: texture, motion: texture, air: texture, things: texture, front: texture, haze: texture, heaves: texture },
     films: { show: (playing) => { played.push(playing); return { picture: texture, next: texture, share: 0 }; } },
   });
-  const at = (clock: number, { near = false, land = 'untouched', since, spot = [-770, 1550] }: { near?: boolean; land?: Land; since?: number; spot?: readonly [number, number] } = {}): WonderFrame => ({
-    look: lookAt({ east: spot[0], north: spot[1], scale: 2 }, { width: 1600, height: 1000, ratio: 1 }), now: clock * 1000, clock, pointed: near ? 'army' : null,
-    changed: changedBy(land === 'changed' ? ['army'] : []), awake: since === undefined ? {} : { army: since },
+  const at = (clock: number, { near = false, land = 'untouched', since, spot = [-770, 1550], hand = [-770, 1550] }: { near?: boolean; land?: Land; since?: number; spot?: Point; /** Where the pointer is, and was at the press. */ hand?: Point } = {}): WonderFrame => ({
+    look: lookAt({ east: spot[0], north: spot[1], scale: 2 }, { width: 1600, height: 1000, ratio: 1 }), now: clock * 1000, clock, pointed: near ? 'army' : null, pointer: near ? hand : null,
+    changed: changedBy(land === 'changed' ? ['army'] : []), awake: since === undefined ? {} : { army: since }, pressed: since === undefined ? {} : { army: hand },
   });
   const drawnBy = (paint: WonderPainter['paint'], frame: WonderFrame) => {
     const drawn = new Map<Pipeline, unknown>();
     paint?.((({ pipeline, numbers }) => { drawn.set(pipeline, numbers); }) as Draw, frame);
     return { has: (pipeline: Pipeline) => drawn.has(pipeline), of: <Name extends Pipeline>(pipeline: Name) => drawn.get(pipeline) as Numbers<Name> | undefined };
   };
-  return { army, at, played, painted: (frame: WonderFrame) => drawnBy(army.paint, frame), laid: (frame: WonderFrame) => drawnBy(army.ground, frame) };
+  return { army, at, made, played, painted: (frame: WonderFrame) => drawnBy(army.paint, frame), laid: (frame: WonderFrame) => drawnBy(army.ground, frame) };
 }
+
+/** How far the wind has let go of the wall around the first banner or the pointer, and around the spot that was touched. */
+const roomIn = (drift: Numbers<'drift'> | undefined) => [drift?.parted[2] ?? NaN, drift?.parted[6] ?? NaN] as const;
 
 describe('under the pointer', () => {
   it('lets one see into the ice after a while, with the snow gone before it, and closes again', () => {
     const { at, painted } = begin();
-    const see = (clock: number, near: boolean) => { const drawn = painted(at(clock, { near })); return [drawn.of('clearing')?.opens ?? 0, drawn.of('drift')?.parted ?? NaN]; };
+    const see = (clock: number, near: boolean) => { const drawn = painted(at(clock, { near })); return [drawn.of('clearing')?.opens ?? 0, roomIn(drawn.of('drift'))[0]]; };
     expect(see(10, false)).toEqual([0, 0]);
     see(11, true);
     const [half, open] = [see(12, true), see(15, true)];
@@ -64,20 +70,26 @@ describe('under the pointer', () => {
     }
   });
 
-  it.each(['untouched', 'changed'] as const)('lets a scene take over the wind in the middle of a gust, and give it back to whoever is still there, on the %s land', (land) => {
+  it.each([['untouched', 0.5], ['changed', 0]] as const)('lets a scene take over the wind while the pointer is there, and give it back to whoever still is, on the %s land', (land, blows) => {
     const { at, painted } = begin();
     /** The pointer comes one second before the press, and stays until three seconds after all is over. */
     const [frames, lasts] = [60, ARMY_COURSE.lasts(land)];
     const drifts = Array.from({ length: Math.ceil((1 + lasts + 3) * frames) }, (_, index) => {
       const since = index / frames - 1;
-      return painted(at(10 + since, { near: true, land, ...(since >= 0 && since < lasts && { since }) })).of('drift') ?? { amount: 0, gust: 0, parted: 0 };
+      return painted(at(10 + since, { near: true, land, ...(since >= 0 && since < lasts && { since }) })).of('drift');
     });
-    const furthest = (part: 'amount' | 'gust' | 'parted') => Math.max(...drifts.slice(1).map((drift, index) => Math.abs(drift[part] - drifts[index][part])));
-    expect(drifts[frames - 1].gust).toBeGreaterThan(0.5);
-    expect(furthest('amount')).toBeLessThan(0.06);
-    expect(furthest('gust')).toBeLessThan(0.06);
-    expect(furthest('parted')).toBeLessThan(6);
-    expect(drifts.at(-1)?.parted).toBeGreaterThan(100);
+    // On the bared wall light is the answer, and the wind keeps quiet.
+    expect(drifts[frames - 1]?.gust).toBeGreaterThanOrEqual(blows);
+    expect(drifts[frames - 1]?.gust).toBeLessThan(blows + 0.4);
+    // Nothing is seen of it while there is no snow for it to drive.
+    for (const [index, drift] of drifts.entries()) {
+      const before = index > 0 ? drifts[index - 1] : drift;
+      expect(Math.abs((drift?.amount ?? 0) - (before?.amount ?? 0))).toBeLessThan(0.06);
+      if (!drift || !before) continue;
+      expect(Math.abs(drift.gust - before.gust)).toBeLessThan(0.06);
+      for (const side of [0, 1]) expect(Math.abs(roomIn(drift)[side] - roomIn(before)[side]) * frames).toBeLessThan(600);
+    }
+    expect(roomIn(drifts.at(-1))[0]).toBeGreaterThan(100);
   });
 
   it('shows no such patch on the land that the ice has left, where all of them can be seen', () => {
@@ -85,8 +97,58 @@ describe('under the pointer', () => {
     painted(at(10, { near: true, land: 'changed' }));
     const drawn = painted(at(15, { near: true, land: 'changed' }));
     expect(drawn.has('clearing')).toBe(false);
-    expect(drawn.of('drift')?.parted).toBeGreaterThan(50);
+    expect(roomIn(drawn.of('drift'))[0]).toBeGreaterThan(50);
     expect(army.asleep?.(at(10).look, changedBy(['army']))).toEqual([]);
+  });
+});
+
+describe('the light in the bared wall', () => {
+  const [HERE, THERE]: readonly [Point, Point] = [[-850, 1520], [-690, 1600]];
+
+  it('gathers under the pointer, goes along with that, and goes out where it left', () => {
+    const { at, painted } = begin();
+    const held = (clock: number, hand?: Point) => painted(at(clock, { land: 'changed', near: hand !== undefined, hand })).of('gleam')?.held;
+    expect(held(10)).toBeUndefined();
+    expect(held(10.1, HERE)).toBeUndefined();
+    expect(held(11, HERE)).toEqual([...HERE, 1]);
+    const [east, north, strong] = held(11.05, THERE) ?? [];
+    expect([east > HERE[0] && east < THERE[0], north > HERE[1] && north < THERE[1], strong]).toEqual([true, true, 1]);
+    expect(held(13, THERE)?.[0]).toBeCloseTo(THERE[0], 1);
+    held(13.1);
+    expect(held(13.4)?.[2]).toBeLessThan(1);
+    expect(held(15)).toBeUndefined();
+  });
+
+  it('sets out from the spot that was touched, lets go of the pointer, and gathers there again once it has gone by', () => {
+    const { at, painted } = begin();
+    const touch = (since: number) => painted(at(20 + since, { land: 'changed', near: true, hand: HERE, since }));
+    painted(at(18, { land: 'changed', near: true, hand: HERE }));
+    expect(painted(at(19.9, { land: 'changed', near: true, hand: HERE })).has('trickle')).toBe(false);
+    const first = touch(0);
+    for (const pipeline of ['gleam', 'glints', 'trickle', 'crumbs'] as const) expect(first.of(pipeline)).toMatchObject({ touched: HERE, since: 0 });
+    touch(0.1);
+    expect(touch(1).of('gleam')?.held[2]).toBe(0);
+    touch(LIGHT.gathers + 0.1);
+    expect(touch(LIGHT.gathers + 1).of('gleam')?.held[2]).toBe(1);
+  });
+
+  it('is answered by no light in the ice that has not fallen yet', () => {
+    const { at, painted } = begin();
+    painted(at(10, { near: true }));
+    expect(painted(at(12, { near: true })).has('gleam')).toBe(false);
+    expect(painted(at(13, { near: true, since: 1 })).has('gleam')).toBe(false);
+  });
+
+  it('plays on blades that stand in the gap, each as long as one is and somewhere between hidden and clear', () => {
+    const [, blades] = begin().made.filter(({ row }) => row === 'seed').map(({ data }) => data ?? new Float32Array());
+    expect(blades.length / 4).toBeGreaterThan(1000);
+    for (let i = 0; i < blades.length; i += 4) {
+      const [east, north, long, clear] = blades.subarray(i, i + 4);
+      expect(holds(GAP.bounds, [east, north])).toBe(true);
+      expect(long > 1 && long < 6 && clear > 0 && clear <= 1).toBe(true);
+    }
+    // None of them is told where the first banner hangs before them.
+    expect(blades.filter((_, index) => index % 4 === 0 && Math.hypot(blades[index] - FIRST_BANNER[0], blades[index + 1] - FIRST_BANNER[1]) < 15)).toHaveLength(0);
   });
 });
 
@@ -106,11 +168,10 @@ describe('what the ice falls with', () => {
     expect(close.some((key) => /\/6-/.test(key))).toBe(true);
   });
 
-  it('is nothing but those tiles once it has fallen', () => {
+  it('is nothing at all once it has fallen, so nobody waits for the light', () => {
     const { army, at } = begin();
-    const { pictures = [], films } = army.needs?.(at(11, { since: 0, land: 'changed' }), false) ?? {};
-    expect(films).toBeUndefined();
-    expect(keysOf(pictures)).not.toContain(ARMY_PICTURES.bared.key);
+    expect(army.needs?.(at(11, { near: true, land: 'changed' }), true)).toBeUndefined();
+    expect(army.needs?.(at(11, { since: 0, land: 'changed' }), false)).toBeUndefined();
   });
 });
 
@@ -142,8 +203,5 @@ it('paints nothing where none of it can be seen', () => {
   const { at, painted } = begin();
   const far = painted(at(10, { spot: [3000, 0] }));
   expect((['drift', 'flakes', 'clearing', 'body'] as const).some((pipeline) => far.has(pipeline))).toBe(false);
-});
-
-it('lasts as long as the camera goes with it', () => {
-  expect(ARMY_COURSE.lasts('changed')).toBeLessThan(ARMY_COURSE.lasts('untouched'));
+  expect(painted(at(10, { spot: [3000, 0], land: 'changed', since: 1 })).has('gleam')).toBe(false);
 });

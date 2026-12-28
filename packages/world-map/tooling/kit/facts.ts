@@ -20,7 +20,7 @@ console.log(JSON.stringify({
   kun: { ...map.KUN, sheet: map.KUN_SHEET, deep: map.KUN_DEEP, crossings: { 'kun-breach': map.BREACH, 'kun-dive': map.SOUND }, tilt: map.TILT, rise: map.RISE },
   times: map.TIMES,
   army: {
-    ...map.WONDERS.army, falls: map.FALL, filmedFrom: map.FALL_FROM, film: map.FALLS_ON, filmScale: map.FALL_SCALE, bared: map.BARED, baredSize: map.BARED_SIZE, glimpsed: map.GLIMPSED, glimpsedSize: map.GLIMPSED_SIZE,
+    ...map.WONDERS.army, falls: map.FALL, filmedFrom: map.FALL_FROM, film: map.FALLS_ON, filmScale: map.FALL_SCALE, bared: map.BARED, baredSize: map.BARED_SIZE, gap: map.GAP.line, glimpsed: map.GLIMPSED, glimpsedSize: map.GLIMPSED_SIZE,
     windows: map.CHANGED_MOTION.army,
   },
   deer: {

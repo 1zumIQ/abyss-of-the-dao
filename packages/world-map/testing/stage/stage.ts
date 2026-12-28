@@ -7,8 +7,9 @@
  *
  * WONDER is a name in `WONDERS`, such as kun, and all seconds count from the press. More words change the stage: `1440x900x2`
  * for its size in CSS pixels and how many pixels of the screen make one, `webgl` for the other graphics API, `changed` for
- * the land as the wonder has left it, `at=EAST,NORTH,SCALE` for a camera that stands still, and for `play` also `safari` for
- * Safari's own engine. Everything goes to .daoyuan/world-map/stage.
+ * the land as the wonder has left it, `at=EAST,NORTH,SCALE` for a camera that stands still, `hand=EAST,NORTH` for where the
+ * pointer rests and presses, if not in its middle, and for `play` also `safari` for Safari's own engine. Everything goes to
+ * .daoyuan/world-map/stage.
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,18 +21,19 @@ import type { Played, Setting } from './page';
 import { inSafari } from './safari';
 
 const [task, wonder, ...words] = process.argv.slice(2);
-const [SECOND, SIZE, PLACE] = [/^(-?[\d.]+)$/, /^(\d+)x(\d+)x([\d.]+)$/, /^at=(-?[\d.]+),(-?[\d.]+),([\d.]+)$/];
+const [SECOND, SIZE, PLACE, HAND] = [/^(-?[\d.]+)$/, /^(\d+)x(\d+)x([\d.]+)$/, /^at=(-?[\d.]+),(-?[\d.]+),([\d.]+)$/, /^hand=(-?[\d.]+),(-?[\d.]+)$/];
 const numbersIn = (pattern: RegExp) => words.flatMap((word) => pattern.exec(word)?.slice(1).map(Number) ?? []);
 const seconds = numbersIn(SECOND);
 const [width = 1440, height = 900, ratio = 2] = numbersIn(SIZE);
 const [east, north, scale] = numbersIn(PLACE);
-const odd = words.find((word) => ![SECOND, SIZE, PLACE, /^(webgl|safari|changed)$/].some((pattern) => pattern.test(word)));
-if (odd !== undefined) throw new Error(`There is nothing like ${odd}: a size is written as 1440x900x2 and a place as at=846,-3470,2.4`);
+const hand = numbersIn(HAND);
+const odd = words.find((word) => ![SECOND, SIZE, PLACE, HAND, /^(webgl|safari|changed)$/].some((pattern) => pattern.test(word)));
+if (odd !== undefined) throw new Error(`There is nothing like ${odd}: a size is written as 1440x900x2, a place as at=846,-3470,2.4 and a hand as hand=846,-3470`);
 if (!['look', 'film', 'play'].includes(task) || !(wonder in WONDERS) || seconds.length < (task === 'look' ? 1 : 2)) {
   throw new Error(`It takes look, film or play, then ${Object.keys(WONDERS).join(' or ')}, then seconds after the press, two of them for a stretch`);
 }
 const setting = {
-  wonder, changed: words.includes('changed') ? [wonder] : [], width, height, ratio, webgl: words.includes('webgl'), ...(scale === undefined ? {} : { view: { east, north, scale } }),
+  wonder, changed: words.includes('changed') ? [wonder] : [], width, height, ratio, webgl: words.includes('webgl'), ...(scale === undefined ? {} : { view: { east, north, scale } }), ...(hand.length > 0 && { hand }),
 } as Setting;
 const PAGE = 'testing/stage/index.html';
 const folder = path.join(MADE, 'stage');

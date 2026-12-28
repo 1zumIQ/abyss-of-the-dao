@@ -83,6 +83,23 @@ def army(behind: bool = False) -> list[Soldier]:
     return sorted(out, key=lambda one: -one.rank)
 
 
+def blade_of(tip: np.ndarray, way: np.ndarray, size: float) -> tuple[np.ndarray, np.ndarray]:
+    """The leaf-shaped blade of a spear on a view, which points that way in the hand of a man of that size: all of it,
+    and the side of it that lies in the light."""
+    aside = np.array([-way[1], way[0]])
+    blade, neck = 0.20 * size, tip - way * 0.20 * size
+    wide, middle = 0.036 * size, neck + way * blade * 0.34
+    lit = middle - aside * wide
+    return np.array([neck, middle + aside * wide, tip, lit]), np.array([neck, lit, tip])
+
+
+def box_of(shape: np.ndarray) -> tuple[int, int, int, int]:
+    """The pixels that a shape may touch: how far from the left and from the top the first of them is, and how many."""
+    left, top = np.floor(shape.min(0)).astype(int) - 2
+    wide, high = np.ceil(shape.max(0)).astype(int) + 3 - [left, top]
+    return left, top, wide, high
+
+
 def lay(onto: np.ndarray, picture: np.ndarray, left: float, top: float) -> None:
     """Lays colours times cover over a view, with its corner at a spot of that."""
     x, y = round(left), round(top)
@@ -111,9 +128,9 @@ class Ice:
         self.deep = np.clip(clouds + 0.16 * self.high + 0.22 * edges, 0.03, 0.60).astype(np.float32)
 
 
-def draw(view: View) -> np.ndarray:
-    """The wall with all of them in it, blue, green and red from 0 to 1. Outside of the wall it goes on as it is
-    there."""
+def draw(view: View, lay=lay) -> np.ndarray:
+    """The wall with all of them in it, blue, green and red from 0 to 1. Outside of the wall it goes on as it is there.
+    `lay` is called for each piece of it, from the farthest to the nearest, and may be another that keeps books."""
     ice = Ice(view)
     out = ice.colour.copy()
     figures, scale = soldiers(), view.scale
@@ -135,8 +152,9 @@ def draw(view: View) -> np.ndarray:
         deep, colour = tint(*((hand + tip) / 2), more)
         way = (tip - hand) / np.linalg.norm(tip - hand)
         aside = np.array([-way[1], way[0]])
-        # A dark shaft with a line of light along it, and a leaf-shaped blade.
-        blade, neck = 0.20 * size, tip - way * 0.20 * size
+        # A dark shaft with a line of light along it, and a blade.
+        blade, lit = blade_of(tip, way, size)
+        neck = blade[0]
         shades = [
             np.float32(shade) * (1 - deep) + colour * deep
             for shade in ((0.10, 0.075, 0.055), (0.30, 0.235, 0.175), (0.47, 0.40, 0.33), (0.22, 0.175, 0.135))
@@ -144,8 +162,7 @@ def draw(view: View) -> np.ndarray:
         thick = max(0.030 * size, 1.0)
 
         def stroke(shape, shade) -> None:
-            left, top = np.floor(shape.min(0)).astype(int) - 2
-            wide, high = np.ceil(shape.max(0)).astype(int) + 3 - [left, top]
+            left, top, wide, high = box_of(shape)
             mask = np.zeros((high, wide), np.uint8)
             cv2.fillPoly(mask, [np.int32(np.round((shape - [left, top] - 0.5) * 256))], 255, cv2.LINE_AA, 8)
             cover = mask[..., None].astype(np.float32) / 255
@@ -165,10 +182,8 @@ def draw(view: View) -> np.ndarray:
         stroke(bar(hand, neck, thick), shades[0])
         if thick > 1.6:
             stroke(bar(hand, neck, thick * 0.34, -thick * 0.28), shades[1])
-        wide = 0.036 * size
-        middle = neck + way * blade * 0.34
-        stroke(np.array([neck, middle + aside * wide, tip, middle - aside * wide]), shades[3])
-        stroke(np.array([neck, middle - aside * wide, tip]), shades[2])
+        stroke(blade, shades[3])
+        stroke(lit, shades[2])
 
     def march(row: list[Soldier], more: float) -> None:
         for one in row:

@@ -144,11 +144,11 @@ and nothing on the page speaks of it.
 | `dragon` | the bones of a dragon across 南离火洲 | its eyes take fire | the fire runs through all of its bones and sinks back |
 | `kun` | a Kun under the sea off the north-eastern cape of 北冥雪原 | one amber eye opens | it leaps over the northern peaks and dives into the western sea |
 | `deer` | a beast of earth and rock under the north-east of 东极青木域 | the wind falls silent, and an eye opens under the lake | it rises, stands, and lies down as a mountain of bare rock, for good |
-| `army` | a host of demonic cultivators, frozen in the glacier under 北冥雪原 as they climbed to it (lore 41) | a patch of the ice gets clear before a torn banner | the outer ice breaks off and lays all of them bare, for good |
+| `army` | a host of demonic cultivators, frozen in the glacier under 北冥雪原 as they climbed to it (lore 41) | a patch of the ice gets clear before a torn banner, and later light gathers in it | the outer ice breaks off and lays all of them bare, for good. From then on light runs through the ice and over their spears |
 
 **What holds for all of them.** A wonder shows a hand under the pointer, wherever on it that is, and gives a sign that it is there. A press wakes it, and leaves what is
 chosen as it is. One that is awake goes on. A place in front of a wonder comes first, unless it is the place that wakes it, as 洛阳 does up close, and where a wonder is
-smaller than 110 pixels the press goes to its land. The camera goes to where all of it is seen and comes back to the reader's own view; whoever drags, zooms or goes elsewhere
+smaller than 110 pixels the press goes to its land. The camera goes to where all of it is seen and comes back to the reader's own view, but only where there is something new to see: it stays where it is over the dragon, and over the host once that lies bare. Whoever drags, zooms or goes elsewhere
 takes it back at once, and the scene goes on where it lies. What it does to the light and to the ground is felt around it and nowhere else, and names that stepped aside for a reader who
 watched come back. A phone that is turned in the middle of it changes nothing of that. A map that keeps still shows a wonder as it is painted, and no more.
 
@@ -326,7 +326,11 @@ middle first: pillar after pillar leans out and is lost in the snow that it thro
 Then the camera draws back, slowly, past the second banner and the third, until all of them are seen.
 
 **In all of this nothing of the host moves**, not a fold of a banner. What falls is the outer ice, and what holds them never breaks. So the land has a gap there from then on, with ruins of ice at its foot, and the wind drives snow
-over that as it did before. A press on it brings no ice down any more: the wind takes the snow over the wall, lets go of it from the first banner on, and the camera goes the same way.
+over that as it did before.
+
+**Later the cold in the ice answers, and the camera stays with the reader**, for by then they have seen all there is. Under the pointer the snow parts and a cold light gathers in the ice, and the blades near it catch that as iron does before a
+lamp. A press lets go of it: it runs out from there between the ranks, blade after blade flashes and is dark again, and the faces on the banners wake for a moment. Where it comes to the edge of the snowfield loose snow trickles down the
+wall. After five seconds the wind has closed over all of it. It is light and snow that move, and still not one of the host.
 
 **How it is moved.** The map paints the land as always, and lays over it what falls:
 
@@ -337,6 +341,10 @@ over that as it did before. A press on it brings no ice down any more: the wind 
   it, and then one sees what throws it.
 - The snow in the wind is no film: a thin veil and two thousand flakes, each of which follows from its number and the time (`DRIFT` and `FLAKES`). The quick ones
   among them only show in a gust. A scene takes the wind over from the one around the pointer and gives it back in the end, so nothing jumps for a reader who presses in the middle of a gust (`driftIn` in `render/army.ts`).
+- The light needs no picture and no film, so nobody waits for it. `GLEAM` lifts only what is painted there: the blue of the ice, but not the men before it, so that one sees every rank by its outline, the fine edges of armour, and the red
+  of the banners. `GLINTS` lays it on every single blade: `art/army-spears.ts` knows where all of them are, for the painter kept each where it had been laid out. A press starts it where the reader touched the wall (`pressed`), and
+  `LIGHT` in `life/army.ts` says how fast it goes.
+- The snow that comes loose (`LEDGES`) is no film either. Every bit of it keeps its place among the rest as it falls (`TRICKLE`), so what one sees somewhere follows from when it left the edge, and it never slides as a picture would.
 
 **When what happens stands in `life/army.ts` alone.** The film was made by these numbers, so whoever changes `FALL` or `FALL_FROM` has [the programs in `tooling/army`](tooling/army/README.md) make it anew.
 

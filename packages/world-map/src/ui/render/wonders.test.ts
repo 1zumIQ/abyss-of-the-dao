@@ -49,7 +49,7 @@ describe('the wonders', () => {
   /** A moment over a wonder: so many milliseconds on the page, pointed at or awake for so many seconds. */
   const over = (place: keyof typeof AT, { now = 0, near = false, since, scale = AT[place][2] }: { now?: number; near?: boolean; since?: number; scale?: number } = {}): WonderFrame => ({
     look: lookAt({ east: AT[place][0], north: AT[place][1], scale }, { width: 1200, height: 800, ratio: 1 }), now, clock: 100 + now / 1000,
-    pointed: near ? place : null, changed: untouched, awake: since === undefined ? {} : { [place]: since },
+    pointed: near ? place : null, pointer: null, pressed: {}, changed: untouched, awake: since === undefined ? {} : { [place]: since },
   });
   const goesTo = (state: string, wonders: ReturnType<typeof begin>, id: WonderId, since: number) => vi.waitFor(() => { wonders.needs(over(id, { since })); expect(wonders.pace(id)).toBe(state); });
 

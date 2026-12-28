@@ -230,7 +230,7 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
     const onSheet = viewOnSheet(sheet);
     const trembling = shaken(onSheet);
     const moving = now - movedAt < LINGERS || trembling !== onSheet;
-    const shown = painting === null || painting?.draw(trembling, { now, seconds, clock, pan, pointed, awake: waking.awake, unnamed: waking.unnamed, changed: waking.changed, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
+    const shown = painting === null || painting?.draw(trembling, { now, seconds, clock, pan, pointed, pointer: mouse && camera.groundAt(...mouse), awake: waking.awake, pressed: waking.pressed, unnamed: waking.unnamed, changed: waking.changed, chosen, moving, passing: camera.flying, stage: size, signage }) === true;
     report(now);
     if (shown && !ready) {
       ready = true;
@@ -311,7 +311,7 @@ export function runMap({ canvas, ratio, still: asked, changed }: Beginning, page
       if (!waking.answers && !bySign) return;
       // A wonder chooses nothing, and is no empty ground that lets go of what is chosen.
       if (wonder === null) page.onPress(id, bySign);
-      else if (waking.press(wonder)) {
+      else if (waking.press(wonder, camera.groundAt(...at))) {
         // The ground settles even if the mouse has not moved since the press.
         mouse = null;
         point(null);
