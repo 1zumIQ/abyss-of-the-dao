@@ -11,8 +11,8 @@ ART = TOOLING.parent / "src/ui/art"
 MADE = REPOSITORY / ".daoyuan/world-map"
 # What cannot be made again: paintings, and what was drawn by hand. It lies in Git LFS and is fetched only on request.
 ORIGINALS = TOOLING / "originals"
-# All that image models have painted, also what was not chosen: it was paid for, and none of it comes back. It stays on
-# the machine that asked for it. Only the army's lies in Git LFS as well.
+# All that image models have painted, also what was not chosen: it was paid for, and none of it comes back. Git ignores
+# it, so it stays on the machine that asked for it.
 TAKES = ORIGINALS / "takes"
 
 

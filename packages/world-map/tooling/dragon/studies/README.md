@@ -4,13 +4,17 @@ These are the first studies of the dragon of 南离火洲, including its model, 
 [ruin](../ruin/README.md) still paints the land, and the [fire](../README.md) has since been made anew. Run from
 `packages/world-map/tooling`.
 
+Their own originals, 0.6 GB, are [not in the repository](../../README.md#originals). On the machine that has them, link
+them in first:
+
 ```bash
+ln -s <where it is kept>/dragon/studies originals/dragon/studies
 kit/fetch.sh dragon
 kit/fetch.sh map
 dragon/studies/make.sh
 ```
 
-With the originals already present only the last command is needed. It uses no painter. The output goes to
+With all of them present only the last command is needed. It uses no painter. The output goes to
 `.daoyuan/world-map/dragon/studies` and `.daoyuan/world-map/dragon/ruin`. The four previews in `studies/levels` leave
 the sheets of the map untouched. The studies do not run in the ordinary art build.
 
@@ -26,8 +30,8 @@ the sheets of the map untouched. The studies do not run in the ordinary art buil
 ## The originals
 
 [paintings.toml](paintings.toml) and the [ruin's instructions](../ruin/paintings.toml) record the painters' words and
-guides. The same instructions sometimes gave several takes. [The variants](../../originals/dragon/studies/variants)
-include the earlier skull, rejected windows, other tails and other fires. A change to a guide needs a fresh take in
+guides. The same instructions sometimes gave several takes. The variants in
+`originals/dragon/studies/variants` include the earlier skull, rejected windows, other tails and other fires. A change to a guide needs a fresh take in
 every window that depends on it. The existing originals stay available for rebuilding without another take.
 
 - `land` was the first concept view. `ground` is the underpainting of the model. Its colours were rounded down,

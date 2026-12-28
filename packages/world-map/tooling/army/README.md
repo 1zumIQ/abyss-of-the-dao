@@ -106,8 +106,9 @@ pnpm exec tsx ../testing/stage/stage.ts look army changed at=-766,1545,2.2 hand=
 
 ## The takes
 
-`kit/fetch.sh takes/army` fetches all 61 pictures that were painted for the army and for the glacier before it, 610 MB.
-The name of each ends in the mark of what its painter was told and shown, and in its number. Here is what became of them:
+61 pictures were painted for the army and for the glacier before it. The chosen ones are among the originals, and the
+others are [not in the repository](../README.md#originals). The name of each ends in the mark of what its painter was told
+and shown, and in its number. Here is what became of them:
 
 | Takes | Chosen | What was wrong with the others |
 | --- | --- | --- |

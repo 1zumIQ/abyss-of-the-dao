@@ -1,8 +1,13 @@
 # The first repairs of the map
 
-The [painting](../map/README.md) holds the result of the repairs. Here are the places that were cut out, the hand
-drawings and the takes, including the ones that were turned down. Nothing here writes into the painting or asks a
-painter for another take. Run the commands from `packages/world-map/tooling`.
+The [painting](../map/README.md) holds the result of the repairs. Here are the places that were cut out and the
+programs that show them. What they show, 4 GB of old ground, hand drawings and takes, is
+[not in the repository](../README.md#originals). Nothing here writes into the painting or asks a painter for another
+take. Run the commands from `packages/world-map/tooling`, on the machine that has the drafts, and link them in first:
+
+```bash
+ln -s <where it is kept>/mends originals/mends
+```
 
 ## One window
 
@@ -10,14 +15,9 @@ The old names belong to the drawings. Find a place by its coordinates or the wor
 the bell tower, the roof over the pier and the corner tower at (62, -272).
 
 ```bash
-kit/fetch.sh mends/y-bell
 uv run mends/windows.py y-bell
 uv run mends/tracing.py y-bell
 ```
-
-`kit/fetch.sh mends/<name>` fetches just that window. In a checkout that already has the LFS objects locally,
-`git lfs checkout 'packages/world-map/tooling/originals/mends/y-bell/**'` from the repository root is enough.
-The whole set under `originals/mends` is about 4 GB and is separate from the ordinary map build.
 
 | In `.daoyuan/world-map/mends/windows` | What to look at |
 | --- | --- |
@@ -35,7 +35,7 @@ it for that take alone. Adding `change_<take>` in unsigned 16-bit arithmetic giv
 sketch use the same idea in bytes, over the reference and the cut respectively. `studies.npz` keeps the first eight
 fitted pictures and the special sources of the castle, the petal and the star lines at their own precision.
 
-To restore every window, fetch `mends` and run `uv run mends/windows.py --all`. This expands 331 takes, their guides
+To restore every window, run `uv run mends/windows.py --all`. This expands 331 takes, their guides
 and 348 pairs into about 11 GB. For the order in which the work went into the painting see [repairs.toml](repairs.toml).
 The list has 296 entries. It includes the second placement of `c-yt-s2` and twelve hand repairs. This set did not contain the
 untouched world or a separate input to every hand repair. The list records the work, while the sheets below recover
@@ -64,7 +64,6 @@ that comes out. A revised placement in `laid` can differ from the drawing the pa
 
 ```bash
 kit/fetch.sh map/painting
-kit/fetch.sh mends/levels
 uv run mends/levels.py before
 uv run mends/levels.py ruin
 ```
@@ -78,6 +77,6 @@ unchanged sheets with the map. Thirty earlier sheets and the original sea field 
 these versions later, use the painting and the list **from the same revision**. Editing a shared sheet changes what is
 read there. For the present ruin and the fire see [the dragon studies](../dragon/studies/README.md).
 
-The [plans](../originals/mends/plans) record the earlier world layout, the selection of views, the motion layers,
+The plans in `originals/mends/plans` record the earlier world layout, the selection of views, the motion layers,
 the cameras and 181 requests for the first painting, grouped by batch. Paths there are relative to that earlier
 studio. Many of its individual input and output images had already gone. The plans are historical references.

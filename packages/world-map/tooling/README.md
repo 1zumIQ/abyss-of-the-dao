@@ -7,7 +7,7 @@ alone**.
 | Folder | What it makes |
 | --- | --- |
 | [`map`](map/README.md) | the painting itself, cut into tiles, and the maps of what moves in it |
-| [`mends`](mends/README.md) | the first repairs, traced models and the painting before and after the dragon |
+| [`mends`](mends/README.md) | the first repairs and the painting before and after the dragon, whose drafts stay [out of the repository](#originals) |
 | [`market`](market/README.md) | the canopy, the hollow and its motion window, the four lamps and the traders on the steps |
 | [`wedding`](wedding/README.md) | the wedding chair, the travellers and the stone in front of them outside 神都洛阳 |
 | [`peak`](peak/README.md) | the pine peak east of 蜀山, the valley behind it, its feet and the mist they stir |
@@ -247,16 +247,13 @@ and so far only ever on Apple silicon.
 ## Originals
 
 A painter never paints the same picture twice, and a line drawn by hand is drawn once. So these files are kept, and what
-gets painted into the land without any loss. Together they take several gigabytes, and every download counts against the
-monthly quota of the repository. Therefore nothing fetches them by itself, neither `pnpm bootstrap` nor CI. Whoever needs
-them asks for them:
+gets painted into the land without any loss. Together they take 1.7 GB, and every download counts against the monthly
+quota of the repository. Therefore nothing fetches them by itself, neither `pnpm bootstrap` nor CI. Whoever needs them
+asks for them:
 
 ```bash
 kit/fetch.sh dragon
 ```
-
-For a single historical cut, fetch just its folder, for example `kit/fetch.sh mends/y-bell`. The [first repairs](mends/README.md)
-and [dragon studies](dragon/studies/README.md) have separate commands for inspection.
 
 The `before/` folders keep the views used to paint or trace a scene. A new frame from the same spot can already
 show a traveller, different mist or a repainted ledge. [The working views](studies/README.md) list these originals
@@ -265,7 +262,7 @@ accepted paintings never calls a painter.
 
 When saving a new transparent original, use lossless WebP with `-exact` in `cwebp` to keep colours under zero alpha.
 
-**Only what was chosen goes into the repository, and no finer than the art needs it.** `kit/paint.py` puts all takes into
+**Only what something is made from goes into the repository, and no finer than the art needs it.** `kit/paint.py` puts all takes into
 `originals/takes/<folder>`, which Git ignores, and `kit/choose.py` puts the chosen one among the originals:
 
 ```bash
@@ -277,21 +274,18 @@ pixels of its width are kept, as an AVIF. The 39 paintings of the [`chest`](ches
 with all their takes it was 1.4 GB. So give every new `paintings.toml` such a line, about four times as fine as the map.
 
 The other takes were paid for, and whoever comes back to a painting may find a better one among them than a new one would
-be. They stay on the machine that asked for them until somebody deletes them. The 610 MB of the army were committed before
-this rule and come only by their name. What is left of older ones lies in `mends` and beside the originals that they led to.
+be. They stay on the machine that asked for them until somebody deletes them. So do the drafts of the
+[first repairs](mends/README.md) and of the [early dragon](dragon/studies/README.md), from which nothing is made any more.
+Link such a folder into the checkout to look at it. Git ignores the link:
 
 ```bash
-kit/fetch.sh takes/army
-```
-
-```bash
-uv run kit/sheet.py originals/takes/army/untouched/foot-*.webp
+ln -s <where it is kept>/takes/chest originals/takes/chest
+uv run kit/sheet.py originals/takes/chest/lick-*.webp
 ```
 
 A take can be laid in as it is as long as its painter would still be told and shown the same: then `kit/paint.py` asked
 for as many takes of it says that they are there, and paints nothing. `kit/choose.py` puts it over the original that it is
-to replace.
-What a finished painting has under it now, or what was read from it by hand, has to follow.
+to replace. What a finished painting has under it now, or what was read from it by hand, has to follow.
 
 ## What follows from what
 
