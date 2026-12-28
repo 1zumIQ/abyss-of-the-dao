@@ -444,7 +444,8 @@ const ON_DEMAND = {
   /** `gone` is how far the reader has flown and `away` how far it is to the cloth, `day` how light it still is in there, and `pace` how fast it goes. */
   warp: { ...LOGIN, numbers: { gone: 1, away: 1, day: 1, pace: 1 } },
   sash: { ...LOGIN, instances: 'sash', numbers: { gone: 1, away: 1, day: 1, left: 1, since: 1 } },
-  cloth: { ...LOGIN, numbers: { away: 1, rest: 1, hem: 2 } },
+  /** How far it still is to the cloth and how far once the reader has come to it, half the height of the pass, and how far the weft has gone in. */
+  cloth: { ...LOGIN, numbers: { away: 1, rest: 1, hem: 1, weft: 1 } },
   /** The height of the thread, half its breadth and how far it trembles, then how far it has turned to light, and how far from the middle it comes out of the cloth. */
   cord: { ...LOGIN, numbers: { cord: 3, glow: 1, gap: 1 } },
   knot: { ...LOGIN, instances: 'knot', numbers: {} },
@@ -454,8 +455,8 @@ const ON_DEMAND = {
   legend: { ...LOGIN, textures: ['picture'], numbers: { area: 4, cell: 4, ink: 4, within: 1 } },
   /** Its middle, half its side and how much of it shows. */
   seal: { ...LOGIN, numbers: { seal: 4 } },
-  /** How far the weft has gone in, and how far the land has taken its ink. */
-  woven: { ...LOGIN, textures: ['scene', 'grainMap', 'sea'], numbers: { weft: 1, ink: 1 } },
+  /** How far the weft has gone in and the land has taken its ink, and how much light there is on fresh threads. */
+  woven: { ...LOGIN, textures: ['scene', 'grainMap', 'sea'], numbers: { weft: 1, ink: 1, lit: 1 } },
 } as const satisfies Readonly<Record<string, Layout>>;
 
 /** Every way of drawing. A device makes most of them at once. The rest it makes when they are first asked for, since many a reader never comes to a wonder. */

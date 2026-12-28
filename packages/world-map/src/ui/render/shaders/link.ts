@@ -147,7 +147,9 @@ ${WEAVE}
   let paint = textureSampleLevel(scene, clamped, in.at, 1.5 + 3. * (1. - left)).rgb;
   let calm = smoothstep(5., 46., size * short());
   let shade = mix(.985 + .015 * w.shade, .905 + .095 * w.shade, calm);
-  var c = SILK * vec3f(pow(shade, 1.25), pow(shade, 1.08), shade) * (1. - .05 * dot(p, p));
+  // Broad, shallow folds, hardly more than a breath.
+  let fold = noise(p * vec2f(.16, .42) + .6).b * .6 + noise(p * vec2f(.31, .11) + .2).g * .4;
+  var c = SILK * vec3f(pow(shade, 1.25), pow(shade, 1.08), shade) * (1. - .04 * dot(p, p)) * mix(vec3f(.972, .982, .990), vec3f(1.), smoothstep(.3, .62, fold));
   c = mix(c, mix(vec3f(dot(paint, vec3f(.299, .587, .114))), paint, .6) * .85, left * (.35 + .65 * step(w.thread, left * 1.4)));
   // The two threads beside the opening round off into its shadow.
   let gap = abs(p.y) - its.open;
@@ -234,7 +236,9 @@ fn pathOf(z: f32, path: vec4f, turns: vec4f, sways: vec4f) -> vec3f {
   let z = last * pow(tip / last, corner.y);
   let here = pathOf(z, path, turns, sways); let next = pathOf(z * 1.02 + .002, path, turns, sways);
   let angle = turns.x + turns.y * sin(log(z) * turns.z - its.since * 1.05 + sways.w);
-  let across = vec2f(cos(angle), sin(angle)) * path.z * .5 * (1. - .7 * pow(min(z / its.away, 1.), 2.));
+  // It comes out of the distance to a point, as a stroke of the brush begins.
+  let drawn = mix(1., smoothstep(0., .5, 1. - corner.y), smoothstep(.25, 1.4, tip));
+  let across = vec2f(cos(angle), sin(angle)) * path.z * .5 * (1. - .7 * pow(min(z / its.away, 1.), 2.)) * drawn;
   let side = corner.x * 2. - 1.;
   let half_ = max(FOCAL * length(across) / z * short(), .001);
   // Both hems lie a little beyond the silk, away from it as the screen shows it, so that they end softly wherever they fold.
@@ -255,8 +259,8 @@ ${DYED}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let soft = fwidth(in.aside);
   let cover = clamp(in.within + .75, 0., 1.) * min(1., in.broad * 1.3);
-  // Both ends are cut like the tail of a swallow.
-  let notch = 1. - abs(in.aside); let ends = min(in.along * 16. - notch, (1. - in.along) * 20. - notch); let nick = clamp(ends / max(fwidth(ends), 1e-4) + .5, 0., 1.);
+  // The end that comes past last is cut like the tail of a swallow.
+  let ends = in.along * 16. - 1. + abs(in.aside); let nick = clamp(ends / max(fwidth(ends), 1e-4) + .5, 0., 1.);
   let back = step(in.light.z, 0.);
   // Six stripes from deep to pale, then a fine line of gold and a dark hem.
   let across = (in.aside * mix(1., -1., back) * .5 + .5) * 7.; let stripe = floor(across); let f = fract(across); let fine = clamp(fwidth(across), .001, 1.);
@@ -275,12 +279,25 @@ ${DYED}
   return vec4f(c, 1.) * cover * nick;
 }`;
 
+/**
+ * How the weft goes in: row by row from the thread outwards, each shot from the other side than the last. Gives how far ahead of its shuttle a spot still is, in widths of the picture, below 0
+ * once that has gone by. The cloth gives way where a row lies, and what the row brings lies over that.
+ */
+const WEFT = `
+fn aheadOf(p: vec2f, weft: f32) -> f32 {
+  let half_ = .5 * frame.pixels / short(); let row = floor(p.y * short() / (3.2 * frame.ratio));
+  let from_ = select(-1., 1., wrapped(row, 2.) < 1.); let far = abs(p.y) / half_.y;
+  let shot = weft * 1.77 - far * 1.1 - .12 * own(row + 5.);
+  return (p.x * from_ / half_.x + 1.) * .5 - shot / .42;
+}`;
+
 /** The cloth on which the shed closes: night-blue silk with waves woven into its lower half and drifts of cloud into its upper one, tone on tone. Between the hems of the pass it is undyed. */
 export const CLOTH = `
 ${WHOLE}
 ${SPACE}
 ${NOISE}
 ${WEAVE}
+${WEFT}
 fn waves(q: vec2f) -> f32 {
   var best = 0.; let row = floor(q.y * 2.);
   for (var i = 1; i >= 0; i--) {
@@ -304,7 +321,7 @@ fn mists(q: vec2f) -> f32 {
   let p = spotOf(in.at);
   let edge = (FOCAL / its.away - abs(p.y)) * short();
   let cover = clamp(edge + .5, 0., 1.);
-  if (cover <= 0.) { return vec4f(0.); }
+  if (cover <= 0. || (its.weft > 0. && aheadOf(p, its.weft) <= 0.)) { return vec4f(0.); }
   // The cloth comes to rest so close that it fills the picture. All patterns on it are measured there.
   let nearer = its.away / its.rest; let c_ = p * nearer;
   let clear = smoothstep(5., 1.2, nearer);
@@ -317,8 +334,8 @@ fn mists(q: vec2f) -> f32 {
   c *= 1. + (w.shade - .8) * .22 * smoothstep(1.6, 1., nearer);
   // The light of the shed still lies along its rim.
   c += vec3f(.5, .62, .74) * exp(-edge / short() * 26.) * smoothstep(1.02, 1.6, nearer);
-  let inside = its.hem.x - abs(p.y);
-  if (its.hem.x > 0.) {
+  let inside = its.hem - abs(p.y);
+  if (its.hem > 0.) {
     let v = woven(p * short() / (3.4 * frame.ratio));
     let pale = SILK * (.965 + .03 * v.shade) * (1. - .07 * smoothstep(.05, .0, inside)) * (1. - .06 * p.x * p.x);
     c = mix(c * mix(.45, 1., smoothstep(0., .1, -inside)), pale, clamp(inside * short() + .5, 0., 1.));
@@ -488,15 +505,12 @@ ${GEOGRAPHY}
 ${SPACE}
 ${NOISE}
 ${WEAVE}
+${WEFT}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let p = spotOf(in.at); let half_ = .5 * frame.pixels / short();
-  let size = 3.2 * frame.ratio / short();
-  let row = floor(p.y / size); let from_ = select(-1., 1., wrapped(row, 2.) < 1.);
-  let far = abs(p.y) / half_.y;
-  // Each row is shot from the other side than the last.
-  let shot = its.weft * 1.55 - far * 1.1 - .12 * own(row + 5.);
-  let head = shot / .42; let along = (p.x * from_ / half_.x + 1.) * .5;
-  let ahead = along - head;
+  let p = spotOf(in.at); let size = 3.2 * frame.ratio / short();
+  let ahead = aheadOf(p, its.weft);
+  // The light of the thread that is just being laid.
+  if (ahead > 0.) { return vec4f(vec3f(.62, .74, .84), .6) * exp(-ahead * 26.) * step(ahead, .4) * its.lit; }
   let ground = frame.camera.xy + (in.at - .5) * frame.pixels * frame.camera.z;
   let sea_ = apart(sea, vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z, 0.).rg;
   // Out at sea and beyond the wall this grows with the way to the coast. Only land has none.
@@ -504,12 +518,7 @@ ${WEAVE}
   let world = all(ground > vec2f(WORLD.x, WORLD.y - WORLD.z)) && all(ground < vec2f(WORLD.x + WORLD.z, WORLD.y));
   let land = select(0., smoothstep(.034, .016, shore), world);
   let w = woven(p / size);
-  let night = NIGHT * (.62 + 1.15 * exp(-dot(p * vec2f(.75, 1.25), p * vec2f(.75, 1.25)) * 1.5));
-  if (ahead > 0.) {
-    let tip = exp(-ahead * 24.) * step(0., shot);
-    return vec4f(night + vec3f(.55, .66, .74) * tip * .5, 1.);
-  }
-  let fresh = exp(ahead * 7.) * .5;
+  let fresh = exp(ahead * 7.) * .5 * its.lit;
   let paint = textureSampleLevel(scene, clamped, in.at, 0.).rgb;
   let light = dot(paint, vec3f(.299, .587, .114)); let around = dot(textureSampleLevel(scene, clamped, in.at, 4.5).rgb, vec3f(.299, .587, .114));
   // Ink first where the brush was darkest against what lies around it.

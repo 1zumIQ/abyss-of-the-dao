@@ -17,6 +17,8 @@ export const SAID = Object.keys(SAYS) as readonly Said[];
 /** Whether the drawn letters can write it. All else is written by the page. */
 export const isDrawn = (text: string) => Array.from(text.toUpperCase()).every((sign) => sign === ' ' || CAPITALS.some((capital) => capital === sign));
 
+/** How high a line of the page's letters is on the sheet, in sizes of these. */
+export const CELL_HEIGHT = 1.16;
 /** Where a text lies on the sheet, in pixels from its north-west corner. */
 export type Cell = Readonly<{ x: number; y: number; width: number; height: number }>;
 /** All that the login says in one language: in drawn letters, or on a sheet whose red channel tells what the letters of the page cover. */

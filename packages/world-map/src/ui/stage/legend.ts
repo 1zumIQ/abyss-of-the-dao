@@ -1,12 +1,10 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
-import { isDrawn, SAID, SAYS, type Cell, type Legend, type Said } from '../art/legend';
+import { CELL_HEIGHT, isDrawn, SAID, SAYS, type Cell, type Legend, type Said } from '../art/legend';
 
 /** Pixels between two texts on the sheet, so that neither shines into the other. */
 const GAP = 6;
 const WEIGHT = 700;
-/** How high a cell is, in sizes of its letters. */
-export const CELL_HEIGHT = 1.16;
 export type Sayings = Readonly<Record<Said, string>>;
 
 /** Lays out what the drawn letters cannot say on a sheet, in the page's own font and as large as a canvas with so many pixels on its shorter side shows it. */

@@ -105,9 +105,9 @@ export function spokenAt(since: number): Readonly<{ sense: number; shown: number
 
 /** The knots on the hem: how far each is tied, and how tight. */
 export const knotsAt = (since: number) => KNOTS.map((_, seat) => ({
-  at: (seat - 2) * .128,
+  at: (seat - 2) * .132,
   tied: smooth(part(since, LINK_TIME.parts + .02 * Math.abs(seat - 2), LINK_TIME.parts + .3)),
-  radius: mix(.056, .0385, smooth(part(since, LINK_TIME.seals - .05, LINK_TIME.seals + .08))) * (1 - smooth(part(since, LINK_TIME.folds, LINK_TIME.folds + .14))),
+  radius: mix(.05, .0385, smooth(part(since, LINK_TIME.seals - .05, LINK_TIME.seals + .08))) * (1 - smooth(part(since, LINK_TIME.folds, LINK_TIME.folds + .14))),
 }));
 
 /** How far the two hems of the pass stand from the thread, in shares of the shorter side. They tremble when the seal comes down. */

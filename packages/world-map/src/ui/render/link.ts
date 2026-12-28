@@ -1,4 +1,4 @@
-import { SAYS, type Legend, type Said } from '../art/legend';
+import { CELL_HEIGHT, SAYS, type Legend, type Said } from '../art/legend';
 import { KNOTS, LINK, SENSES } from '../art/link';
 import { overlap } from '../art/ground';
 import { SEA_PICTURE } from '../art/index';
@@ -53,20 +53,20 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
     draw({ pipeline: 'capital', mesh: capitals, stream, numbers: { stands }, textures });
   }
   /** Says something in the reader's language, in the middle of a spot: in drawn letters where these can write it, and with the page's own otherwise. */
-  function say(draw: Draw, said: Said, [x, y]: readonly [number, number], ink: Ink, { opacity = 1, scale = 1, within = 9 } = {}) {
+  function say(draw: Draw, said: Said, [x, y]: readonly [number, number], ink: Ink, { opacity = 1, stands = 1, within = 9 } = {}) {
     if (opacity <= 0 || !login.legend) return;
     const { size, drawn } = SAYS[said];
     const line = login.legend.lines.get(said);
     if (line !== undefined) {
-      write(draw, line, [x, y - drawn * scale / 2, drawn * scale], [[...ink, opacity], [...ink, opacity * .55]]);
+      write(draw, line, [x, y - drawn * stands / 2, drawn], [[...ink, opacity], [...ink, opacity * .55]], stands);
       return;
     }
     const [cell, letters] = [login.legend.cells.get(said), lettersOf()];
     if (!cell || !letters) return;
-    const high = size * 1.16 * scale;
+    const high = size * CELL_HEIGHT;
     draw({
       pipeline: 'legend', mesh: quad, textures: { picture: letters.texture },
-      numbers: { area: [x, y, high * cell.width / cell.height, high], cell: [cell.x / letters.width, cell.y / letters.height, cell.width / letters.width, cell.height / letters.height], ink: [...ink, opacity], within },
+      numbers: { area: [x, y, high * cell.width / cell.height, high * stands], cell: [cell.x / letters.width, cell.y / letters.height, cell.width / letters.width, cell.height / letters.height], ink: [...ink, opacity], within },
     });
   }
   const thread = (draw: Draw, y: number, thick: number, { trembles = 0, glow = 0, gap = -1 } = {}) => { draw({ pipeline: 'cord', mesh: quad, numbers: { cord: [y, thick, trembles], glow, gap }, textures }); };
@@ -90,7 +90,8 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
     const high = Math.min(.86, wide * 1.76) / long;
     if (since < dives + .2) thread(draw, 0, .0036, { trembles: since > dives ? .012 * Math.sin((since - dives) * 60) * Math.exp((dives - since) * 14) : 0 });
     if (pulled < 1) write(draw, TITLE, [0, THICK * high * (1.3 - pulled), high * (1 + .16 * pulled)], [[...INK, 1], [...CINNABAR, 1]], 1 - pulled);
-    say(draw, 'motto', [0, -.052], INK, { opacity: 1 - smooth(part(since, .6, .7)) });
+    // What stands below the thread goes up into it.
+    if (pulled < 1) say(draw, 'motto', [0, -.054 * (1 - pulled)], INK, { stands: 1 - pulled });
   }
 
   /** Between floor and roof of the warp, until the cloth fills the picture. */
@@ -98,7 +99,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
     const day = 1 - smooth(part(since, .95, 1.75));
     const gone = travelled(since);
     draw({ pipeline: 'warp', mesh: whole, numbers: { gone, away, day, pace: paceAt(since) }, textures });
-    draw({ pipeline: 'cloth', mesh: whole, numbers: { away, rest, hem: [0, 0] }, textures });
+    draw({ pipeline: 'cloth', mesh: whole, numbers: { away, rest, hem: 0, weft: 0 }, textures });
     thread(draw, 0, mix(.0017, .0045, smooth(part(since, 2.2, ties))));
     if (since < ties + .14) draw({ pipeline: 'sash', mesh: silk, numbers: { gone, away, day, left: part(since, 2.38, ties + .12), since }, textures });
   }
@@ -107,8 +108,8 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
   function pass(draw: Draw, since: number, rest: number) {
     const { high, trembles } = hemAt(since);
     const glow = smooth(part(since, folds + .06, weaves));
-    draw({ pipeline: 'cloth', mesh: whole, numbers: { away: rest, rest, hem: [high, 0] }, textures });
-    if (high === 0) {
+    draw({ pipeline: 'cloth', mesh: whole, numbers: { away: rest, rest, hem: high, weft: 0 }, textures });
+    if (since < parts) {
       const spoken = spokenAt(since);
       thread(draw, 0, .0045, { gap: .092 * smooth(part(since, ties, ties + .1)) * (1 - smooth(part(since, parts - .1, parts))) });
       if (spoken) say(draw, SENSES[spoken.sense].id, [0, 0], PALE, { opacity: spoken.shown });
@@ -155,9 +156,14 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
   }
 
   /** The world is woven from the white horizon outwards. */
-  function arrival(draw: Draw, since: number, now: number) {
-    const weft = part(since, weaves, 6.62);
-    draw({ pipeline: 'woven', mesh: whole, numbers: { weft: smooth(weft) * .4 + weft * .6, ink: part(since, inks, end) }, textures: { ...textures, scene, sea: show(SEA_PICTURE, now)?.texture ?? blank } });
+  function arrival(draw: Draw, since: number, rest: number, now: number) {
+    const gone = part(since, weaves, 6.62);
+    const weft = smooth(gone) * .4 + gone * .6;
+    if (weft < 1) draw({ pipeline: 'cloth', mesh: whole, numbers: { away: rest, rest, hem: 0, weft: Math.max(weft, 1e-4) }, textures });
+    draw({
+      pipeline: 'woven', mesh: whole, textures: { ...textures, scene, sea: show(SEA_PICTURE, now)?.texture ?? blank },
+      numbers: { weft, ink: part(since, inks, end), lit: 1 - smooth(part(since, 6.5, 6.86)) },
+    });
     const fades = 1 - smooth(part(since, weaves, weaves + .3));
     if (fades > 0) thread(draw, 0, .003 * fades, { glow: fades });
   }
@@ -176,7 +182,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
       return made < PIPELINES.length ? { pictures: [], prepare: PIPELINES[made] } : undefined;
     },
     paint(draw, { look, seconds, pointer, awake: { link: since } }) {
-      if (since !== undefined && since > bare) return;
+      if (since !== undefined && since > bare && since < weaves) return;
       const nearest = pointer ? Math.hypot(pointer[0] - LINK.rift[0], pointer[1] - LINK.rift[1]) : Infinity;
       const goes = 1 - Math.exp(-seconds * 5);
       gaze += (smooth(1 - (nearest - 40) / 170) - gaze) * goes;
@@ -199,7 +205,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
       const away = clothAway(since, rest);
       if (since > dives && since < ties + .16) dive(draw, since, away, rest);
       if (since < dives + .5) entrance(draw, since, look, halves);
-      else if (since >= weaves) arrival(draw, since, now);
+      else if (since >= weaves) arrival(draw, since, rest, now);
       else if (since >= ties) pass(draw, since, rest);
     },
   };
