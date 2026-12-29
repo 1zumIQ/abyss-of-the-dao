@@ -256,7 +256,6 @@ function ledgerPersistence(task: PublicationAssetTask, options: Readonly<{
     listAssetTasks,
     recordPublishedObject,
     readFinalization: unsupported,
-    lockCurrentEligibility: unsupported,
     lockFinalization: unsupported,
     relockFinalization: unsupported,
     finalizeReleasePostCas: unsupported,
@@ -422,15 +421,31 @@ describe('publication asset work', () => {
     const ledger = ledgerPersistence(task, { reusable: false });
     // An earlier run stored the bytes but never verified a ledger row for them.
     const blobs = blobPlatform(sharedDestinationPathname);
-    const { service } = stepService(ledger.persistence, blobs);
+    const decoder = imageDecoder();
+    const { service } = stepService(ledger.persistence, blobs, decoder.verifyImage);
 
     await expect(service.publishAsset(fence, objectId)).resolves.toEqual({ verifiedCount: 1 });
 
+    expect(blobs.privateGet).not.toHaveBeenCalled();
+    expect(decoder.decoded).toEqual([Uint8Array.from(bytes)]);
     expect(blobs.publicPut).not.toHaveBeenCalled();
     expect(blobs.publicGet).toHaveBeenCalledOnce();
     expect(ledger.recordPublishedObject).toHaveBeenCalledWith(transaction, expect.objectContaining({
       destination: expect.objectContaining({ etag: 'stored-etag' }),
     }));
+  });
+
+  it('refuses an existing image if its frozen source version has changed', async () => {
+    const task = assetTask(sharedDestinationPathname);
+    const ledger = ledgerPersistence(task, { reusable: false });
+    const blobs = blobPlatform(sharedDestinationPathname);
+    blobs.privateHead.mockResolvedValue(metadata('private', sourcePathname, 'changed-etag'));
+    const { service } = stepService(ledger.persistence, blobs);
+
+    await expect(service.publishAsset(fence, objectId)).rejects.toMatchObject({
+      code: 'OBJECT_IDENTITY_CONFLICT', reason: 'etag-mismatch',
+    });
+    expect(ledger.recordPublishedObject).not.toHaveBeenCalled();
   });
 
   it('records no published object when the destination reads back different bytes', async () => {

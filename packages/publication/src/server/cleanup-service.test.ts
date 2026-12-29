@@ -595,7 +595,22 @@ describe('Workshop publication cleanup service', () => {
     expect(db.freezeItemDestination).toHaveBeenCalledWith(transaction, expect.objectContaining({
       destination: privateArtifactDestination,
     }));
+    expect(blobs.get).toHaveBeenCalledOnce();
     expect(blobs.deleteObject).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a replacement that appears while the recovered destination is committed', async () => {
+    const db = persistence([cleanupClaim([pendingPrivateArtifactItem(null)])]);
+    const blobs = privateBlobPlatform();
+    const original = await blobs.head();
+    if (!original) throw new Error('Missing artifact fixture');
+    vi.mocked(db.freezeItemDestination).mockImplementationOnce(async (_transaction, input) => {
+      blobs.head.mockResolvedValue({ ...original, etag: 'replacement' });
+      return input.destination;
+    });
+
+    await expect(service(db, blobs.platform).runCleanup()).resolves.toEqual({ status: 'terminal' });
+    expect(blobs.deleteObject).not.toHaveBeenCalled();
   });
 
   it.each([

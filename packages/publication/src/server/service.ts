@@ -43,7 +43,7 @@ import {
 import {
   putImmutablePrivatePublicationObject,
   putImmutablePublicationObject,
-  readVerifiedPublicationSource,
+  readPublicationImage,
 } from './object-storage';
 import {
   completePublicationObjectInventory,
@@ -170,37 +170,25 @@ export function createWorkshopPublicationStepService<Transaction>(
         retryable: false,
       });
     }
-    const sourceStore = task.source.access === 'private'
-      ? blobPlatform.privateStore
-      : blobPlatform.publicStore;
-    const source = yield* readVerifiedPublicationSource(sourceStore, {
-      pathname: task.source.pathname,
-      etag: task.source.etag,
-      sha256: task.source.metadata.sha256,
-      byteLength: task.source.metadata.byteLength,
-      contentType: task.source.metadata.mimeType,
-    });
-    // The one full decode of these bytes. Planning proved the sealed ledger
-    // object equals this source metadata field by field, and the destination
-    // readback below must match these bytes' exact length and SHA-256.
-    yield* awaitPort(verifyImage(source.bytes, task.source.metadata));
-    yield* assertCurrentAttempt(fence);
-
     const url = publicationObjectUrl(task.ledger.publicOrigin, task.ledger.pathname);
-    const verified = yield* putImmutablePublicationObject({
+    const identity = {
+      pathname: asServerOwnedPathname(task.ledger.pathname),
+      sha256: task.ledger.object.sha256,
+      byteLength: task.ledger.object.byteLength,
+      contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+      url,
+      downloadUrl: workshopPublicDownloadUrl(url),
+    };
+    const { bytes, found } = yield* readPublicationImage(blobPlatform, task.source, identity);
+    yield* awaitPort(verifyImage(bytes, task.source.metadata));
+    yield* assertCurrentAttempt(fence);
+    const verified = found ?? (yield* putImmutablePublicationObject({
       store: blobPlatform.publicStore,
-      identity: {
-        // The ledger codec derived the pathname from this image's own identity.
-        pathname: asServerOwnedPathname(task.ledger.pathname),
-        sha256: task.ledger.object.sha256,
-        byteLength: task.ledger.object.byteLength,
-        contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-        url,
-        downloadUrl: workshopPublicDownloadUrl(url),
-      },
-      body: source.bytes,
+      identity,
+      body: bytes,
+      head: found,
       cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
-    });
+    }));
     const destination = {
       store: 'public',
       url: verified.url,

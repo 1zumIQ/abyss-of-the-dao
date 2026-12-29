@@ -33,7 +33,7 @@ import { classifyPublicationFailure } from './errors';
 import {
   deleteVerifiedPublicationObject,
   PublicationObjectStorageError,
-  readVerifiedPublicationSource,
+  verifyStoredPublicationObject,
   storedObjectMismatch,
 } from './object-storage';
 
@@ -264,6 +264,7 @@ export function createWorkshopPublicationCleanupService<Transaction>(
         ? options.blobPlatform.publicStore
         : options.blobPlatform.privateStore;
       let destination = item.destination;
+      let verifiedEtag: string | undefined;
       if (destination === null) {
         const metadata = yield* portStep<WorkshopBlobMetadata | null>(() => store.head(pathname, { signal }));
         if (metadata === null) {
@@ -284,7 +285,8 @@ export function createWorkshopPublicationCleanupService<Transaction>(
           etag: metadata.etag,
           contentType: metadata.contentType,
         });
-        yield* readVerifiedPublicationSource(store, { ...planned, etag: recovered.etag }, signal);
+        const verified = yield* verifyStoredPublicationObject(store, { ...planned, etag: recovered.etag }, signal);
+        verifiedEtag = verified.etag;
         signal.throwIfAborted();
         const frozen = yield* settle(transaction => options.persistence.freezeItemDestination(
           transaction, { cleanupBatchId, cleanupItemId: item.cleanupItemId, destination: recovered, now: now() },
@@ -302,6 +304,7 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       const stored = { pathname, ...identity, etag: destination.etag };
       yield* deleteVerifiedPublicationObject({
         store,
+        verifiedEtag,
         identity: destination.store === 'public'
           ? { ...stored, url: destination.url, downloadUrl: destination.downloadUrl }
           : stored,
