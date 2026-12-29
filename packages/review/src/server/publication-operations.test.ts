@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as Effect from 'effect/Effect';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 
 const mocks = vi.hoisted(() => ({
@@ -8,12 +10,15 @@ const mocks = vi.hoisted(() => ({
   readPublicationApprovals: vi.fn(),
 }));
 
-import { createWorkshopPublicationReviewReads } from './publication-read-operations';
+vi.mock('@daoyuan/publication/server/administration-read', () => ({
+  readPublicationStatus: mocks.readPublicationStatus,
+  listPublicationOperations: mocks.listPublicationOperations,
+}));
+vi.mock('./drizzle-read-persistence', () => ({ readReviewPublicationApprovals: mocks.readPublicationApprovals }));
 
-const {
-  listWorkshopPublicationOperations,
-  readWorkshopPublicationStatus,
-} = createWorkshopPublicationReviewReads(mocks);
+import { listWorkshopPublicationOperations, readWorkshopPublicationStatus } from './publication-read-operations';
+
+const transaction = {} as WorkshopDatabaseTransaction;
 
 const ids = {
   publication: '01890d57-02d8-7cc1-98a1-123456789a01',
@@ -61,15 +66,15 @@ function status(
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.readPublicationStatus.mockResolvedValue(status());
-  mocks.listPublicationOperations.mockResolvedValue({ items: [], nextCursor: null });
+  mocks.readPublicationStatus.mockReturnValue(Effect.succeed(status()));
+  mocks.listPublicationOperations.mockReturnValue(Effect.succeed({ items: [], nextCursor: null }));
   mocks.readPublicationApprovals.mockResolvedValue([]);
 });
 
 describe('Workshop publication review operations', () => {
   it('projects only reviewer-visible status', async () => {
     const reviewer = actor(['moderator']);
-    const result = await readWorkshopPublicationStatus(reviewer, ids.publication);
+    const result = await readWorkshopPublicationStatus(reviewer, transaction, ids.publication);
 
     expect(result).toMatchObject({
       releasePublicationId: ids.publication,
@@ -80,7 +85,7 @@ describe('Workshop publication review operations', () => {
   });
 
   it('rejects an ordinary publisher before reading reviewer-only state', async () => {
-    await expect(readWorkshopPublicationStatus(actor([]), ids.publication))
+    await expect(readWorkshopPublicationStatus(actor([]), transaction, ids.publication))
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(mocks.readPublicationStatus).not.toHaveBeenCalled();
   });
@@ -92,27 +97,29 @@ describe('Workshop publication request behavior', () => {
     { role: 'admin', allowedPackageTypes: ['mod', 'dlc'] },
   ] as const)('limits $role listings to permitted package types', async ({ role, allowedPackageTypes }) => {
     const query = { packageType: 'all', cursor: null, limit: 20 } as const;
-    await listWorkshopPublicationOperations(actor([role]), query);
+    await listWorkshopPublicationOperations(actor([role]), transaction, query);
 
-    expect(mocks.listPublicationOperations).toHaveBeenCalledWith({ allowedPackageTypes, query });
+    expect(mocks.listPublicationOperations).toHaveBeenCalledWith(transaction, { allowedPackageTypes, query });
   });
 
   it('keeps DLC status admin-only', async () => {
-    mocks.readPublicationStatus.mockResolvedValue(status('dlc:daoyuan.example'));
+    mocks.readPublicationStatus.mockReturnValue(Effect.succeed(status('dlc:daoyuan.example')));
 
     await expect(readWorkshopPublicationStatus(
       actor(['moderator']),
+      transaction,
       ids.publication,
     )).rejects.toMatchObject({ code: 'PUBLICATION_NOT_FOUND' });
     await expect(readWorkshopPublicationStatus(
       actor(['admin']),
+      transaction,
       ids.publication,
     )).resolves.toMatchObject({ packageId: 'dlc:daoyuan.example' });
   });
 
   it('projects retry eligibility and failures', async () => {
     const pending = status();
-    mocks.readPublicationStatus.mockResolvedValue({
+    mocks.readPublicationStatus.mockReturnValue(Effect.succeed({
       ...pending,
       status: 'running',
       activeAttemptId: ids.attempt,
@@ -121,9 +128,10 @@ describe('Workshop publication request behavior', () => {
         status: 'running',
         startedAt: '2026-07-19T01:00:01.000Z',
       }],
-    });
+    }));
     await expect(readWorkshopPublicationStatus(
       actor(['moderator']),
+      transaction,
       ids.publication,
     )).resolves.toMatchObject({
       status: 'running',
@@ -136,7 +144,7 @@ describe('Workshop publication request behavior', () => {
       retryable: false,
       safeMessage: 'Publication workflow could not start',
     };
-    mocks.readPublicationStatus.mockResolvedValue({
+    mocks.readPublicationStatus.mockReturnValue(Effect.succeed({
       ...pending,
       status: 'failed',
       canRetry: false,
@@ -147,9 +155,10 @@ describe('Workshop publication request behavior', () => {
         finishedAt: '2026-07-19T01:00:01.000Z',
         failure: { schemaVersion: 1, data: failure },
       }],
-    });
+    }));
     const failed = await readWorkshopPublicationStatus(
       actor(['moderator']),
+      transaction,
       ids.publication,
     );
     expect(failed).toMatchObject({
@@ -184,10 +193,10 @@ describe('Workshop publication desk tasks', () => {
   }
 
   it('names each task by its work and the approval that started it', async () => {
-    mocks.listPublicationOperations.mockResolvedValue({
+    mocks.listPublicationOperations.mockReturnValue(Effect.succeed({
       items: [operation(ids.publication), operation(otherPublication)],
       nextCursor: null,
-    });
+    }));
     mocks.readPublicationApprovals.mockResolvedValue([{
       releasePublicationId: ids.publication,
       submissionId: submission,
@@ -197,12 +206,12 @@ describe('Workshop publication desk tasks', () => {
       reviewer,
     }]);
 
-    const tasks = await listWorkshopPublicationOperations(actor(['moderator']), {
+    const tasks = await listWorkshopPublicationOperations(actor(['moderator']), transaction, {
       packageType: 'all', cursor: null, limit: 20,
     });
 
-    expect(mocks.readPublicationApprovals).toHaveBeenCalledWith([ids.publication, otherPublication]);
-    // The second publication's package was deleted between the reads, so it leaves the page.
+    expect(mocks.readPublicationApprovals).toHaveBeenCalledWith(transaction, [ids.publication, otherPublication]);
+    // Only the first publication has an approval in the snapshot.
     expect(tasks.items).toEqual([{
       operation: operation(ids.publication),
       approval: {
@@ -216,10 +225,10 @@ describe('Workshop publication desk tasks', () => {
   });
 
   it('fails closed when an approval names a publisher for official DLC', async () => {
-    mocks.listPublicationOperations.mockResolvedValue({
+    mocks.listPublicationOperations.mockReturnValue(Effect.succeed({
       items: [{ ...operation(ids.publication), packageId: 'dlc:daoyuan.example', packageType: 'dlc' }],
       nextCursor: null,
-    });
+    }));
     mocks.readPublicationApprovals.mockResolvedValue([{
       releasePublicationId: ids.publication,
       submissionId: submission,
@@ -229,7 +238,7 @@ describe('Workshop publication desk tasks', () => {
       reviewer,
     }]);
 
-    await expect(listWorkshopPublicationOperations(actor(['admin']), {
+    await expect(listWorkshopPublicationOperations(actor(['admin']), transaction, {
       packageType: 'all', cursor: null, limit: 20,
     })).rejects.toMatchObject({ code: 'PUBLICATION_INPUT_INVALID' });
   });

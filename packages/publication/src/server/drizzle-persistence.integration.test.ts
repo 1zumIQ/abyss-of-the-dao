@@ -61,7 +61,7 @@ import {
   projectWorkshopPublicationError,
   unwrapPublicationPersistenceResult,
 } from '@daoyuan/publication/server/publication-error';
-import { createPublicationAdministrationReads } from '@daoyuan/publication/server/administration-read';
+import { readPublicationStatus as readAdministrationStatus } from '@daoyuan/publication/server/administration-read';
 import { registerWorkshopPublicationManualRetry } from '@daoyuan/publication/server/manual-retry';
 import { PublicationObjectStorageError } from '@daoyuan/publication/server/object-storage';
 import {
@@ -959,9 +959,9 @@ describe('Drizzle Publication persistence', () => {
   });
 
   it('reads coherent publication state through pending, running and succeeded transitions', async () => {
-    const readStatusSnapshot = (releasePublicationId: string) => createPublicationAdministrationReads(
-      testDatabase.execute,
-    ).readPublicationStatus(releasePublicationId, { environment: {} });
+    const readStatusSnapshot = (releasePublicationId: string) => inTransaction(
+      (transaction) => runPromise(readAdministrationStatus(transaction, releasePublicationId)),
+    );
     const service = createStepService(registryWithoutHandoff);
     expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'pending', attempts: [{ status: 'pending' }],
@@ -1015,9 +1015,9 @@ describe('Drizzle Publication persistence', () => {
       ok: false, code: 'data_integrity', cause: expect.any(TypeError),
     });
 
-    const error = await createPublicationAdministrationReads(
-      testDatabase.execute,
-    ).readPublicationStatus(ids.publication, { environment: {} }).catch((cause: unknown) => cause);
+    const error = await inTransaction(
+      (transaction) => runPromise(readAdministrationStatus(transaction, ids.publication)),
+    ).catch((cause: unknown) => cause);
     expect(error).toMatchObject({ cause: expect.any(TypeError) });
     expect(projectWorkshopPublicationError(error)).toEqual({
       kind: 'WorkshopPublicationError', code: 'PUBLICATION_INPUT_INVALID',

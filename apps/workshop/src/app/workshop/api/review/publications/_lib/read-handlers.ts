@@ -1,24 +1,17 @@
 import 'server-only';
 
-import { rejectMissingWorkshopActor } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import {
-  workshopReadOnlyRequestIdentity,
-} from '@/app/workshop/_lib/read-only-request-identity';
-import {
-  workshopPublicationStatusResponseSchemaV1,
-  WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-} from '@daoyuan/publication/domain/browser-transport';
-import { reviewPublicationTasksResponseSchemaV1 } from '@daoyuan/review/domain';
+import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from '@daoyuan/publication/domain/browser-transport';
 import {
   listWorkshopPublicationOperations,
   readWorkshopPublicationStatus,
-} from '@/platform/review/publication-reads';
+} from '@daoyuan/review/server/publication-read-operations';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 
+import { readAsActor } from '../../_lib/read-route';
 import { parseWorkshopPublicationOperationsQuery } from './query';
 import {
   projectWorkshopPublicationHttpError,
@@ -34,14 +27,6 @@ import { hasNoQueryParameters, hasNoRequestBody } from '@daoyuan/http/request-bo
 import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 
 type DynamicParameters = Readonly<Record<string, string>>;
-
-/** The actor a publication read needs; a request without one is refused as the identity owner decides. */
-const readPublicationActor = Effect.fn('workshop.api.read-publication-actor')(function* (request: Request) {
-  const actor = yield* portStep(() => workshopReadOnlyRequestIdentity.readActor(request, process.env));
-  return actor ?? (yield* portStep(() => (
-    rejectMissingWorkshopActor(request, publicationActorDenials, process.env)
-  )));
-});
 
 function disabled(): Response | null {
   return isWorkshopZoneEnabled(process.env)
@@ -66,12 +51,10 @@ export function getWorkshopPublicationStatusHttpHandler(
       return workshopPublicationHttpError('INVALID_REQUEST');
     }
     return yield* portStep(() => respondWorkshopRoute('publication', Effect.gen(function* () {
-      const actor = yield* readPublicationActor(request);
-      const status = yield* portStep(() => readWorkshopPublicationStatus(
-        actor,
-        parameters.releasePublicationId,
-      ));
-      return workshopBrowserJsonResponse(workshopPublicationStatusResponseSchemaV1, {
+      const status = yield* portStep(() => readAsActor(request, (actor, transaction) => (
+        readWorkshopPublicationStatus(actor, transaction, parameters.releasePublicationId)
+      ), publicationActorDenials));
+      return workshopValidatedBrowserJsonResponse({
         schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
         data: status,
       }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
@@ -98,9 +81,10 @@ export function listWorkshopPublicationOperationsHttpHandler(
       return workshopPublicationHttpError('INVALID_REQUEST');
     }
     return yield* portStep(() => respondWorkshopRoute('publication', Effect.gen(function* () {
-      const actor = yield* readPublicationActor(request);
-      const operations = yield* portStep(() => listWorkshopPublicationOperations(actor, query));
-      return workshopBrowserJsonResponse(reviewPublicationTasksResponseSchemaV1, {
+      const operations = yield* portStep(() => readAsActor(request, (actor, transaction) => (
+        listWorkshopPublicationOperations(actor, transaction, query)
+      ), publicationActorDenials));
+      return workshopValidatedBrowserJsonResponse({
         schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
         data: operations,
       }, { headers: WORKSHOP_API_NO_STORE_HEADERS });

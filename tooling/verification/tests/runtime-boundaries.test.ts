@@ -59,7 +59,6 @@ type CapabilityBoundaryCase = Readonly<{
 }>;
 
 const publicationExecutionFiles = [
-  'apps/workshop/src/platform/publication/administration-runtime.ts',
   'apps/workshop/src/platform/publication/cleanup-runtime.ts',
   'apps/workshop/src/platform/publication/registry-publication-',
   'apps/workshop/src/platform/publication/runtime',
