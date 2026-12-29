@@ -7,7 +7,7 @@ import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { translate } from '@daoyuan/i18n/core';
 import { useLocale } from '@daoyuan/i18n/react';
 import { SharingClientProvider, type SharingClientDependencies } from '@daoyuan/sharing/client';
-import { writesWorkshopShares, type CreateShare } from '@daoyuan/sharing/domain';
+import type { CreateShare } from '@daoyuan/sharing/domain';
 import { useToast } from '@daoyuan/ui/toast';
 import { sendWorkshopMutation } from '@daoyuan/workshop-client/shell/client-http';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
@@ -39,7 +39,7 @@ export function WorkshopSharingProvider({ children }: Readonly<{ children: React
   const signedIn = useWorkshopBrowserAuth().snapshot.status === 'authenticated';
   const dependencies = useMemo<SharingClientDependencies>(() => ({
     createShare,
-    writesWorkshopShares: signedIn && writesWorkshopShares(process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_ENVIRONMENT),
+    workshopShareEligible: signedIn,
     reportFailure: (error) => { reportUnfiledWorkshopClientFailure(error, REPORT); },
     formatLinkTitle: (title) => translate(messages, locale, 'metadata.titleTemplate').replace('%s', () => title),
     showToast,

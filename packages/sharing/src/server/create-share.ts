@@ -1,5 +1,6 @@
 import 'server-only';
 
+import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -23,12 +24,14 @@ import {
  */
 export type ShareSubjectResolver = (share: Share) => Promise<Share | null>;
 
+export class WorkshopSharesDisabled extends Data.TaggedError('WorkshopSharesDisabled') {}
+
 type CreateShareLinkOptions = {
   origin: string;
   /** The sharer's interface language, which the record keeps. */
   locale: Locale;
   store: Pick<ShareStore, 'create'>;
-  writesWorkshopShares: boolean;
+  workshopSharesEnabled(): Promise<boolean>;
   resolveSubject: ShareSubjectResolver;
   /** The App's landing page of a share, in the sharer's language. */
   landingPath(shareId: string): string;
@@ -42,7 +45,7 @@ export function createShareLink(
     origin,
     locale,
     store,
-    writesWorkshopShares,
+    workshopSharesEnabled,
     resolveSubject,
     landingPath,
     createId = createShareId,
@@ -51,8 +54,8 @@ export function createShareLink(
 ): Promise<CreateShareResult> {
   return runPromise(Effect.gen(function* () {
     const requested = normalizeShareRequest(request);
-    if (requested && requested.kind !== 'character' && !writesWorkshopShares) {
-      return yield* Effect.fail(new Error('This deployment does not write Workshop shares'));
+    if (requested && requested.kind !== 'character' && !(yield* portStep(workshopSharesEnabled))) {
+      return yield* Effect.fail(new WorkshopSharesDisabled());
     }
     const share = requested && (yield* portStep(() => resolveSubject(requested)));
     if (!share) return yield* Effect.fail(new Error('Share subject not found'));

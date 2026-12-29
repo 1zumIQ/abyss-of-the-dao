@@ -102,12 +102,13 @@ function LoreModalShellContent({
   const sourceLabel = useLoreSourceLabel(source);
   const entry = useMemo(() => loreEntryView(source), [source]);
   const excludeLoreTerms = useMemo(() => loreTerms(entry), [entry]);
-  const { writesWorkshopShares } = useSharingClient();
-  const [selectedFragment, setSelectedFragment] = useState<string | null>(null);
+  const [selection, setSelectedFragment] = useState<string | null>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const shareLanding = useModalInteractionSelector(selectShareLanding);
   // The Wiki shares Workshop Lore only, from the release its address opens.
   const sharedEntry = source.kind === 'workshop' && showsNewestRelease(workshopRelease) ? source.workshop : null;
+  const { writesWorkshopShares } = useSharingClient(sharedEntry !== null);
+  const selectedFragment = writesWorkshopShares ? selection : null;
   const activeShareLanding = shareLanding?.kind === 'wiki-entry' && shareLanding.entryId === sharedEntry?.document.id
     ? shareLanding
     : undefined;

@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { workshopEntryUuid } from '@/shared/testing/workshop-datasets';
-import { resolveWikiShareSubject } from './share-links';
+import { createShareLinkForRequest, resolveWikiShareSubject } from './share-links';
 
 const shown = vi.hoisted(() => vi.fn());
+const flag = vi.hoisted(() => vi.fn());
+const create = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('cloudflare:workers', async (original) => {
+  const { env } = await original<{ env: object }>();
+  return { env: { ...env, WIKI_FLAGS: { getBooleanValue: flag } } };
+});
+vi.mock('./share-store', () => ({ defaultShareStore: { create } }));
 vi.mock('./workshop-entry', () => ({ findShownWorkshopSubject: shown }));
 
 const character = { kind: 'character', name: '林若悠', version: 'v51', rev: 1 } as const;
@@ -21,4 +28,23 @@ describe('resolveWikiShareSubject', () => {
     await expect(resolveWikiShareSubject(entry)).resolves.toBeNull();
     await expect(resolveWikiShareSubject({ kind: 'package', packageId: 'dlc:daoyuan.snow' })).resolves.toBeNull();
   });
+});
+
+it('checks the switch again before storing a Wiki excerpt', async () => {
+  const headers = new Headers({ host: 'wiki.example' });
+  const entry = { kind: 'wiki-entry', entryKind: 'lore', entryId: `workshop:${workshopEntryUuid(1)}`, fragment: 'Snow' } as const;
+  shown.mockResolvedValue({});
+  flag.mockImplementation(async (key: string) => key === 'workshop-personalized-shares');
+  await createShareLinkForRequest(entry, headers);
+  expect(create).toHaveBeenCalledWith(expect.any(String), expect.objectContaining(entry), expect.any(Number));
+
+  flag.mockResolvedValue(false);
+  await expect(createShareLinkForRequest(entry, headers)).rejects.toMatchObject({ _tag: 'WorkshopSharesDisabled' });
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
+it('shares builtin characters without a Flagship read', async () => {
+  flag.mockClear();
+  await createShareLinkForRequest(character, new Headers({ host: 'wiki.example' }));
+  expect(flag).not.toHaveBeenCalled();
 });

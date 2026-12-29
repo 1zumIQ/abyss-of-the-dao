@@ -13,7 +13,8 @@ import { wikiSubjectReads } from './subject-reads';
 const harness = vi.hoisted(() => ({ store: null as MemoryWikiDatasetStore | null, browsing: true }));
 vi.mock('cloudflare:workers', async (importOriginal) => {
   const { env } = await importOriginal<{ env: object }>();
-  return { env: { ...env, WIKI_FLAGS: { getBooleanValue: async () => harness.browsing } } };
+  const flags = { getBooleanValue: async (key: string) => key === 'workshop-wiki-browsing' && harness.browsing };
+  return { env: { ...env, WIKI_FLAGS: flags } };
 });
 
 const lin = workshopCharacter({
@@ -76,7 +77,7 @@ describe('a Workshop entry off its own page', () => {
     expect(store.reads).not.toContain(key);
   });
 
-  it('shows neither its image nor its shares while Workshop browsing is off', async () => {
+  it('keeps existing links and images when sharing is off until browsing closes', async () => {
     const { wikiSubjectReads: reads } = await import('./subject-reads');
     const { resolveCachedShortShareLanding: resolve } = await import('./landing');
     await expect(resolve('entry12345')).resolves.toMatchObject({ kind: 'entry', entry: { document: { title: 'Lin' } } });

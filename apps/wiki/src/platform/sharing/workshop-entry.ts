@@ -7,7 +7,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { wikiWorkshopDatasets } from '@/platform/catalog';
-import { workshopBrowsingEnabled } from '#wiki/provider/workshop-wiki-browsing';
+import { WORKSHOP_BROWSING_FLAG_KEY, requestWikiFlag } from '#wiki/provider/wiki-flags';
 
 /**
  * A Workshop entry as its own page shows it now; null once its Dataset no
@@ -15,7 +15,7 @@ import { workshopBrowsingEnabled } from '#wiki/provider/workshop-wiki-browsing';
  * for `/vws` addresses only.
  */
 function whenShown<Value>(read: (segment: string, kind: WikiEntryKind) => Promise<Value | null>) {
-  return (kind: WikiEntryKind, entryId: string) => runPromise(Effect.flatMap(workshopBrowsingEnabled(), (enabled) => (enabled
+  return (kind: WikiEntryKind, entryId: string) => runPromise(Effect.flatMap(requestWikiFlag(WORKSHOP_BROWSING_FLAG_KEY), (enabled) => (enabled
     ? portStep(() => read(entryId.slice(entryId.indexOf(':') + 1), kind))
     : Effect.succeed(null))));
 }

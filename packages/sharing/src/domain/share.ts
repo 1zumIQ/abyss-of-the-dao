@@ -74,14 +74,9 @@ export type ShareTarget =
 /** A share as its author's page asks for it; the app that owns the subject confirms the rest. */
 export type ShareRequest = ShareTarget & Readonly<{ message?: string }>;
 
-/**
- * Whether a deployment writes shares of Workshop subjects. Production only
- * reads them until every deployed reader, a rollback build included, decodes
- * v3; its Workshop links stay canonical. Removing this gate activates them.
- */
-export function writesWorkshopShares(environment: string | undefined): boolean {
-  return environment !== 'production';
-}
+/** One environment-wide switch for new Workshop links, independent of reading stored shares. */
+export const WORKSHOP_SHARES_FLAG_KEY = 'workshop-personalized-shares';
+export const WORKSHOP_SHARES_VISIBILITY_PATH = '/api/v1/workshop-shares/visibility';
 
 export type CreateShareResult = { url: string };
 

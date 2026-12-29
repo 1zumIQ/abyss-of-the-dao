@@ -281,8 +281,8 @@ function CharacterModalShellContent({
   const [sharedMessageDismissSignal, setSharedMessageDismissSignal] = useState(0);
   const [mediaPreviewCloseSignal, setMediaPreviewCloseSignal] = useState(0);
   const { routeAdapter, policy: surfacePolicy } = modalSurface;
-  const { writesWorkshopShares } = useSharingClient();
   const canShare = showsNewestRelease(workshopRelease);
+  const { writesWorkshopShares } = useSharingClient(canShare && entry.kind === 'workshop');
   const canShareFragment = canShare && (character !== undefined || writesWorkshopShares);
   // The swipe's exit slide runs before the route changes; the card's reset slide before it settles.
   const routeNavigationTimer = useTimerSlot();
@@ -685,9 +685,9 @@ function CharacterModalShellContent({
   }, [characterFrameStateKey]);
 
   const desktopNavigationHidden = isMobileViewport;
-  const isFragmentShare = selectedShareFragment !== null;
+  const isFragmentShare = canShareFragment && selectedShareFragment !== null;
   const shareButton = canShare ? {
-    ...characterEntryShare(entry, { portrait: sharePortraitVariant, fragment: selectedShareFragment ?? undefined }),
+    ...characterEntryShare(entry, { portrait: sharePortraitVariant, fragment: isFragmentShare ? selectedShareFragment : undefined }),
     triggerLabel: isFragmentShare ? t('shareSelectedLore') : t('share'),
     dialogTitle: isFragmentShare ? t('shareCharacterLore', { p0: view.name }) : undefined,
     preserveSelection: isFragmentShare,

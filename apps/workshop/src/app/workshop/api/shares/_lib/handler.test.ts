@@ -16,12 +16,17 @@ import { handleCreateWorkshopShare } from './handler';
 
 const ports = vi.hoisted(() => ({
   admit: vi.fn(),
+  flag: vi.fn(),
   createShare: vi.fn(),
   loadPackage: vi.fn(),
   loadRelease: vi.fn(),
   readSession: vi.fn(),
 }));
 
+vi.mock('cloudflare:workers', async (original) => ({
+  ...await original<typeof import('cloudflare:workers')>(),
+  env: { WORKSHOP_ACCESS_FLAGS: { getBooleanDetails: ports.flag } },
+}));
 vi.mock('@daoyuan/auth/server/principal', () => ({ readVerifiedAuthSession: ports.readSession }));
 vi.mock('@/app/workshop/api/_lib/site-rate-limit', () => ({ admitWorkshopApiIdentity: ports.admit }));
 vi.mock('@/app/workshop/_lib/share-store', () => ({ workshopShareStore: () => ({ create: ports.createShare }) }));
@@ -41,12 +46,13 @@ function create(data: unknown, headers: MutationHeaders = {}) {
 beforeEach(() => {
   for (const port of Object.values(ports)) port.mockReset();
   ports.admit.mockResolvedValue(undefined);
+  ports.flag.mockImplementation(async (key: string) => ({ value: key === 'workshop-personalized-shares' }));
   ports.createShare.mockResolvedValue(true);
   ports.loadPackage.mockResolvedValue({});
   ports.loadRelease.mockResolvedValue({});
   ports.readSession.mockResolvedValue({ principal: { provider: 'discord', subject: '42' } });
   for (const [name, value] of Object.entries(enabledWorkshopEnvironment)) vi.stubEnv(name, value);
-  vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
+  vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
   return () => { vi.unstubAllEnvs(); };
 });
 
@@ -99,10 +105,12 @@ describe('creating a Workshop share', () => {
     expect(ports.readSession).not.toHaveBeenCalled();
   });
 
-  it('writes nothing in Production, whose readers come first', async () => {
-    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
+  it('refuses a stale client before reading the Registry when the switch closes', async () => {
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
+    ports.flag.mockResolvedValue({ value: false });
 
-    expect((await create({ kind: 'package', packageId }).response).ok).toBe(false);
+    await expectErrorEnvelope(await create({ kind: 'package', packageId }).response, 403, 'FORBIDDEN');
+    expect(ports.loadPackage).not.toHaveBeenCalled();
     expect(ports.createShare).not.toHaveBeenCalled();
   });
 });

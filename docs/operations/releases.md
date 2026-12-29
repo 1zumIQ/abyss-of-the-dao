@@ -65,7 +65,10 @@ pnpm -s daoyuan deploy check --target <preview|production> --worker <worker>
 | OG images | `daoyuan deploy check --worker og` | `pnpm deploy:og:preview` | `pnpm deploy:og:production` |
 
 The OG Worker's [first deployment](../architecture/og-image-worker.md#deployment-order)
-to Production follows Wiki's; its build may need one retry.
+to Production follows Wiki's and its build may need one retry. Leave
+`workshop-personalized-shares` off in Production until the
+[three readers and rollback builds](../architecture/og-image-worker.md#deployment-order)
+are ready. The operator opens it in Flagship without another release.
 
 **Verify active traffic** even after a successful build. Use `status` to see
 version UUIDs, traffic shares and the build behind each version. Use `wait` to

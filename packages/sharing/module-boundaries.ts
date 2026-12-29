@@ -59,7 +59,7 @@ export default {
       'content.zones',
       'i18n.core',
     ],
-    'sharing.client': ['sharing.domain', 'effect-kit.defect', 'effect-kit.run'],
+    'sharing.client': ['content.wiki-dataset.visibility', 'sharing.domain', 'effect-kit.defect', 'effect-kit.run'],
   },
   entryFamilies: {
     'ui-entry-family': ['sharing.domain'],
