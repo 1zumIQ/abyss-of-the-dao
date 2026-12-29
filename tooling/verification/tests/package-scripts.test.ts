@@ -368,7 +368,10 @@ describe('monorepo operational safety', () => {
     ['Workshop route the DPoP fixture serves', 'apps/workshop/src/platform/registry/artifact-consumer.ts', ['dpop', 'crossZone', 'cloudflarePreview']],
     ['Workshop database schema', 'packages/database/src/workshop/schema/index.ts', ['crossZone', 'cloudflarePreview']],
     ['authoring UI', 'packages/editor/src/authoring/ui/api/request.ts', ['crossZone', 'cloudflarePreview']],
-    ['Workshop stylesheet', 'apps/workshop/src/app/globals.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
+    ['Workshop globals stylesheet', 'apps/workshop/src/app/globals.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
+    ['Workshop document stylesheet', 'apps/workshop/src/app/document.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
+    ['Workshop site stylesheet', 'apps/workshop/src/app/site.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
+    ['Workshop entry stylesheet', 'apps/workshop/src/app/entry.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
     // The Auth fixtures bundle only the stylesheets their modules import (#1190).
     ['shared stylesheet', 'packages/ui/src/styles/tokens.css', everySuite.filter((suite) => suite !== 'cookie' && suite !== 'dpop')],
     ['UI stylesheet the DPoP fixture bundles', 'packages/ui/src/components/template-markdown.module.css', everySuite.filter((suite) => suite !== 'cookie')],

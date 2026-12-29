@@ -165,10 +165,10 @@ function createReviewApi(...details: ReviewSubmissionDetailTransport[]) {
   };
 }
 
-function createWrapper(cache: Cache) {
+function createWrapper(cache: Cache, errorRetryInterval?: number) {
   return function Wrapper({ children }: Readonly<{ children: ReactNode }>) {
     return (
-      <SWRConfig value={{ dedupingInterval: 1, provider: () => cache }}>
+      <SWRConfig value={{ dedupingInterval: 1, provider: () => cache, ...(errorRetryInterval === undefined ? {} : { errorRetryInterval }) }}>
         {children}
       </SWRConfig>
     );
@@ -316,6 +316,15 @@ describe('frozen submission entries and diffs', () => {
     await entryModal(wrapper).open();
     expect(api.readsOf(entryPath)).toBe(2);
     expect(source.result.current).toBeUndefined();
+  });
+
+  it('retries for a modal opened while the report is still reading', async () => {
+    const api = createReviewApi(detail());
+    api.failNextRead();
+    const wrapper = createWrapper(new Map(), 1);
+    renderHook(() => useReviewSubmissionEntry(submissionId, entryId, 'analysis'), { wrapper });
+    await entryModal(wrapper).open();
+    expect(api.readsOf(entryPath)).toBe(2);
   });
 
   it.each(['source first', 'modal first', 'together'])('shares an entry across comments and modal (%s)', async (order) => {

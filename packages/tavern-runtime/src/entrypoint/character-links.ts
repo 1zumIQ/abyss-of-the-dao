@@ -40,11 +40,6 @@ const characterLinksRequestSchema = z.object({
 
 type CardRow = { displayName: string | null; primary: string | null | undefined; regexes?: readonly CharacterRegexSwitch[] };
 
-/** Only a full /characters/all row can stand in for an addressed card read. */
-export function isCompleteRosterCard(row: Readonly<Record<string, unknown>>): boolean {
-  return row.shallow !== true && isRecord(row.data);
-}
-
 /**
  * Every card's Workshop links: additional links from persisted settings and
  * primary links from the characters, which also name the cards. Lists

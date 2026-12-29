@@ -21,7 +21,10 @@ import {
   MobileShell,
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
-import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import type {
+  useWorkshopPreviewDockMemory,
+  WorkshopPreviewContextValue,
+} from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import {
   createEmptyLocalPreviewProjectionV1,
   type LocalPreviewProjectionV1,
@@ -57,6 +60,7 @@ const close = translate(uiMessages, 'en', 'close');
 const testState = vi.hoisted(() => ({
   embedMode: 'embed' as 'embed' | 'independent',
   preview: null as WorkshopPreviewContextValue | null,
+  dockMemory: null as ReturnType<typeof useWorkshopPreviewDockMemory>,
 }));
 
 vi.mock('@daoyuan/workshop-client/shell/use-embed-mode', () => ({
@@ -70,6 +74,7 @@ vi.mock('@daoyuan/previewer/workshop/session/WorkshopPreviewSession', async (imp
     if (!testState.preview) throw new Error('Missing preview fixture');
     return testState.preview;
   },
+  useWorkshopPreviewDockMemory: () => testState.dockMemory,
 }));
 
 /** The panel as the Workshop shell mounts it; it reads `testState.preview` as the session's context. */
@@ -395,6 +400,19 @@ describe('PreviewPanel', () => {
       rendered.rerender(<Panel />);
       expect(collapseToggle()).toHaveAttribute('aria-expanded', 'true');
     });
+  });
+
+  it.each([true, false])('keeps its open state (%s) across a route without the dock', async (open) => {
+    testState.preview = createPreview('pending-card-context', 'install');
+    testState.dockMemory = { last: null };
+    const shell = (dock: boolean) => <>{dock ? <Panel /> : null}</>;
+    const rendered = renderWithNotices(shell(true));
+    await findMap();
+    if (!open) fireEvent.click(collapseToggle());
+    rendered.rerender(shell(false));
+    rendered.rerender(shell(true));
+    expect(open ? collapseToggle() : expandToggle()).toHaveAttribute('aria-expanded', String(open));
+    testState.dockMemory = null;
   });
 
   describe('dismissal', () => {

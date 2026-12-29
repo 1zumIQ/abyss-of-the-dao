@@ -160,7 +160,11 @@ function usePinnedConsumerProjection<Kind extends ConsumerPageKind>(
   // including an authoritative absence. Failed reads still retry against that client.
   useScopedEffect(() => {
     const existing = readPinnedRoute(pinnedSession.getSnapshot(), routeKey, query.kind);
-    if (existing?.status === 'ready' || existing?.status === 'not-found') return undefined;
+    if (existing?.status === 'ready' || existing?.status === 'not-found') {
+      // With an Index pinned this only checks its expiry, which a timer paused by sleep can miss.
+      void retryRegistry();
+      return undefined;
+    }
     return portStep(() => consumerRegistry.query(query)).pipe(
       Effect.flatMap((result) => Effect.try({
         try: () => {
@@ -177,7 +181,7 @@ function usePinnedConsumerProjection<Kind extends ConsumerPageKind>(
         setFailed({ routeKey, failure: workshopClientFailureDetails(error, context) });
       })),
     );
-  }, [consumerRegistry, kind, pinnedSession, query, requestRevision, routeKey]);
+  }, [consumerRegistry, kind, pinnedSession, query, requestRevision, retryRegistry, routeKey]);
 
   if (cached !== null) {
     const projection = cached.result === null ? null : pageOf(cached.result, kind);

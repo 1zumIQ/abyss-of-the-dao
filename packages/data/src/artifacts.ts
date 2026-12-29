@@ -80,7 +80,8 @@ export const datasetIndexCodec = createCurrentVersionedEnvelopeCodec({
   dataSchema: datasetIndexDataSchema,
 });
 
-const avatar = characterRecordSchema.shape.images.element.pick({ url: true, width: true, height: true });
+// The Wiki and these bytes deploy separately, so a reader ignores fields added later.
+const avatar = characterRecordSchema.shape.images.element.pick({ url: true, width: true, height: true }).strip();
 const portrait = avatar.extend({ blurDataURL: characterRecordSchema.shape.images.element.shape.blurDataURL });
 const galleryCharacter = characterRecordSchema.pick({
   id: true, name: true, aliases: true, affiliation: true, affiliations: true,
@@ -91,7 +92,7 @@ const galleryCharacter = characterRecordSchema.pick({
   femalePortrait: avatar.optional(),
   specialPortrait: avatar.optional(),
   weeklyPortraits: z.record(z.string().startsWith('WIKI-'), portrait).optional(),
-});
+}).strip();
 export type DatasetGalleryCharacter = z.infer<typeof galleryCharacter>;
 
 export const datasetGalleryCodec = createSingleVersionEnvelopeCodec({

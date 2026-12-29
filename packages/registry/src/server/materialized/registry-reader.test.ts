@@ -238,8 +238,8 @@ describe('materialized Registry SSR reader', () => {
       await until(() => fetchImmutableBytes.mock.calls.length === 1);
       const waiting = load();
       await waitingForLease();
-      // Well past any lease: the first request's I/O is treated as stranded.
-      await clock.advance(60_000);
+      // Past the longest hold, but before the first request's own timeout.
+      await clock.advance(11_000);
       await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledTimes(2));
       // Both bytes then arrive before either read has verified them.
       for (const fetch of fetches) fetch.resolve(chain.indexBytes);

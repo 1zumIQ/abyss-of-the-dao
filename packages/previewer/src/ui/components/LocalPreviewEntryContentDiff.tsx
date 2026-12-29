@@ -58,6 +58,8 @@ interface LocalPreviewEntryContentDiffProps {
   /** Human-readable entry title; the raw entryId is not a display title. */
   title: string;
   onClose(): void;
+  /** While the preview is checking, a pending read waits and starts again afterwards. */
+  checking: boolean;
 }
 
 export const contentFieldLabelKeys = {
@@ -157,6 +159,7 @@ export function LocalPreviewEntryContentDiff({
   reportFailure,
   title,
   onClose,
+  checking,
 }: LocalPreviewEntryContentDiffProps) {
   const t = useTranslations(localPreviewExplorerMessages);
   const headingId = useId();
@@ -171,8 +174,11 @@ export function LocalPreviewEntryContentDiff({
     ? state
     : { requestKey, status: 'loading', detail: null };
 
+  if (checking && visibleState.status === 'failed') setState({ requestKey, status: 'loading', detail: null });
+  const loaded = visibleState.status === 'ready';
+
   // Unmounting or another entry interrupts the load and aborts its request.
-  useScopedEffect(() => Effect.tryPromise({
+  useScopedEffect(() => (checking || loaded ? undefined : Effect.tryPromise({
     try: (signal) => loadDetail({ packageId, version, entryId }, { signal }),
     catch: (cause) => cause,
   }).pipe(Effect.match({
@@ -189,7 +195,7 @@ export function LocalPreviewEntryContentDiff({
         setState({ requestKey, status: 'failed', detail: null, report });
       });
     },
-  })), [entryId, loadDetail, packageId, reportFailure, requestKey, version]);
+  }))), [checking, entryId, loadDetail, loaded, packageId, reportFailure, requestKey, version]);
 
   return (
     <section

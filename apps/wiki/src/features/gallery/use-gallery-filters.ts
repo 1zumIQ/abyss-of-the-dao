@@ -259,6 +259,7 @@ export function useGalleryFilters({
     setSearchMode,
     filterGroups,
     locationIds,
+    placeLinked: Boolean(placeSelection?.length),
     setLocation,
     mappedCharacters,
     favoritesOnly: effectiveFavoritesOnly,

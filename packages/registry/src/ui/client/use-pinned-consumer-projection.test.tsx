@@ -236,6 +236,8 @@ describe('pinned consumer projection after a Registry Index is pinned', () => {
 
     expect(result.current).toMatchObject({ status: 'ready', source: 'registry', interactive: true });
     expect(registry.pendingQueries).toBe(0);
+    // The session still checks whether its Index expired, as after sleep.
+    expect(registry.retries).toBe(1);
     expect(shownName(result.current.projection)).toBe('Registry Beta');
   });
 

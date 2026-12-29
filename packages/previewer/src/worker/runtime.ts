@@ -197,6 +197,8 @@ export class WorkshopPreviewWorkerRuntime {
   #replacements: WorkshopPreviewReplacementSession = EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION;
   /** Derived from the committed state after each action; never edited on its own. */
   #replacementView: WorkshopPreviewReplacementView | null = null;
+  /** False from the start of an action until its view is derived, so a superseded one is noticed. */
+  #replacementViewCurrent = false;
   #readOnly = false;
   readonly #projections = new WorkshopPreviewProjectionMemo();
   #lastSentProjection: WorkshopPreviewWorkerViewState['projection'] | undefined;
@@ -329,12 +331,19 @@ export class WorkshopPreviewWorkerRuntime {
         state: createWorkshopPreviewViewStateHeader(this.#viewSource()),
       });
       const actionEpoch = this.#sessionEpoch;
+      const viewWasCurrent = this.#replacementViewCurrent;
+      this.#replacementViewCurrent = false;
       const outcome = await this.#execute(request, actionEpoch, diagnosticContext);
       if (!this.#isCurrent(request)) return true;
-      if (outcome.kind === 'state' && !outcome.unchanged) {
-        const view = await this.#deriveReplacementView(this.#checkpoint, outcome.analysis);
-        if (!this.#isCurrent(request)) return true;
-        this.#replacementView = view;
+      if (outcome.kind === 'state') {
+        if (!outcome.unchanged || !viewWasCurrent) {
+          const view = await this.#deriveReplacementView(viewWasCurrent ? this.#checkpoint : null, outcome.analysis);
+          if (!this.#isCurrent(request)) return true;
+          this.#replacementView = view;
+        }
+        this.#replacementViewCurrent = true;
+      } else {
+        this.#replacementViewCurrent = viewWasCurrent;
       }
       if (actionEpoch !== this.#sessionEpoch && this.#readOnly) return true;
       if (outcome.kind === 'release-document-fetch-plan') {
@@ -839,13 +848,13 @@ export class WorkshopPreviewWorkerRuntime {
 
   /** Derives the replacement preview and expected-content hashes of the committed state. */
   #deriveReplacementView(
-    previous: WorkshopPreviewWorkerActionCheckpoint,
+    previous: WorkshopPreviewWorkerActionCheckpoint | null,
     proposed?: LocalPreviewReplacementAnalysis,
   ): Promise<WorkshopPreviewReplacementView> {
     return refreshWorkshopPreviewReplacementView({
       // Only an edit on this card can reuse its view. A pending digest on
       // a new card must not keep the old undo and release evidence alive.
-      previous: previous.snapshot === this.#snapshot ? previous : undefined,
+      previous: previous?.snapshot === this.#snapshot ? previous : undefined,
       snapshot: this.#snapshot,
       binding: this.#binding,
       proposal: this.#proposalState,

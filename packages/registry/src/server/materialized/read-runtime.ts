@@ -39,10 +39,10 @@ import {
   type MaterializedReleaseDocumentEvidence,
 } from './registry-reader';
 
-import { REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS } from './cold-read-lease';
 import type { MaterializedOpeningDirectoryByteFetcher } from './opening-directory';
 
 const REGISTRY_CURRENT_BODY_TIMEOUT_MILLISECONDS = 30_000;
+const REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS = 30_000;
 
 export type WorkshopMaterializedRegistryFetch = (
   input: string,

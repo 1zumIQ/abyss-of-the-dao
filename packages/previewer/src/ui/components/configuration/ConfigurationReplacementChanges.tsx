@@ -33,6 +33,7 @@ export function ConfigurationReplacementChanges({
   loadDetail,
   reportFailure,
   onClose,
+  checking,
 }: Readonly<{
   target: LocalPreviewReplacementBody['target'];
   /** "Changes to Core 5.5.0". */
@@ -44,6 +45,8 @@ export function ConfigurationReplacementChanges({
   loadDetail: LoadDetail<Pick<LocalPreviewReplacementBody, 'target'>, LocalPreviewReplacementBody | LocalPreviewRestoreChanges>;
   reportFailure: LocalPreviewEntryContentLoaders['reportFailure'];
   onClose(): void;
+  /** While the preview is checking, a pending read waits and starts again afterwards. */
+  checking: boolean;
 }>) {
   const t = useTranslations(configurationWorkbenchMessages);
   const explorerT = useTranslations(localPreviewExplorerMessages);
@@ -52,8 +55,11 @@ export function ConfigurationReplacementChanges({
   const [state, setState] = useState<ChangesState>({ key, status: 'loading' });
   const visible: ChangesState = state.key === key ? state : { key, status: 'loading' };
 
+  if (checking && visible.status === 'failed') setState({ key, status: 'loading' });
+  const loaded = visible.status === 'ready';
+
   // Closing the panel or another entry interrupts the read and aborts its request.
-  useScopedEffect(() => Effect.tryPromise({
+  useScopedEffect(() => (checking || loaded ? undefined : Effect.tryPromise({
     try: (signal) => loadDetail({ target: { packageId: target.packageId, entryId: target.entryId } }, { signal }),
     catch: (cause) => cause,
   }).pipe(Effect.match({
@@ -61,7 +67,7 @@ export function ConfigurationReplacementChanges({
       setState({ key, status: 'ready', detail });
     },
     onFailure: (error) => { setState({ key, status: 'failed', report: reportFailure(error) }); },
-  })), [key, loadDetail, reportFailure, target.entryId, target.packageId]);
+  }))), [checking, key, loadDetail, loaded, reportFailure, target.entryId, target.packageId]);
 
   const sections = visible.status !== 'ready' ? null : 'changes' in visible.detail
     ? visible.detail.changes.map(({ fieldId, before, after }) => ({

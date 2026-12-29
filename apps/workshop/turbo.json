@@ -236,7 +236,7 @@
         "tooling/testing/browser-fixtures/{preview-panel,workshop-layout}/**",
         "package.json",
         "tsconfig.json",
-        "src/app/globals.css",
+        "src/app/*.css",
         "$TURBO_ROOT$/packages/editor/package.json",
         "$TURBO_ROOT$/packages/editor/src/authoring/ui/editor/release/release.css",
         "!**/.claude/**",

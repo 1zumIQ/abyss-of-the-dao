@@ -14,12 +14,30 @@ type GalleryResultsStateProps =
       onReload: () => void;
     }
   | {
+      state: 'place-unavailable';
+      onReload: () => void;
+    }
+  | {
       state: 'empty';
       onResetFilters?: () => void;
     };
 
 export function GalleryResultsState(props: GalleryResultsStateProps) {
   const t = useTranslations(messages);
+  if (props.state === 'place-unavailable') {
+    return (
+      <CatalogResultsState
+        as="section"
+        className="c-catalog-results-state--panel"
+        role="alert"
+        titleId="gallery-place-unavailable-title"
+        title={t('placeFilterUnavailable')}
+        description={t('placeFilterUnavailableHint')}
+        icon={<CircleAlert />}
+        action={<Button type="button" variant="outline" size="sm" onClick={props.onReload}>{t('refreshPage')}</Button>}
+      />
+    );
+  }
   const isError = props.state === 'error';
   const titleId = isError
     ? 'gallery-search-error-title'

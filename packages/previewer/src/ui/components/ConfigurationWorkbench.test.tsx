@@ -983,6 +983,29 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         expect(restoreReplacementTargets.mock.calls).toEqual([[[target]], [[target]]]);
       });
 
+      it('reads an interrupted diff again after a check that changes nothing', async () => {
+        const target = { packageId: 'dlc:daoyuan.taohuazhuozhuo', entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc' };
+        const entry = detailEntry('daoyuan.character.桃幽', '桃幽', true, {
+          kind: 'character', replacement: { ...coreDetail().entries[0]!.replacement!, target },
+        });
+        const loadReplacementBody = vi.fn(async () => ({ target, original: 'Original', body: 'Edited' }));
+        loadReplacementBody.mockRejectedValueOnce(new Error('superseded'));
+        const { props, rerender } = renderWorkbench({
+          initialSelectedNodeId: ids.core,
+          loadNodeDetail: async () => coreDetail({ entries: [entry], entryGroups: [] }),
+          entryContent: { ...entryContent, loadReplacementBody },
+        });
+        const row = (await screen.findByText('桃幽')).closest('li')!;
+        await act(async () => { fireEvent.click(within(row).getByRole('button', { name: t('replacement.showChanges') })); });
+        expect(screen.queryByRole('group', { name: 'Line changes' })).not.toBeInTheDocument();
+        rerender(<ConfigurationWorkbench {...props} checking />);
+        rerender(<ConfigurationWorkbench {...props} />);
+        await screen.findByRole('group', { name: 'Line changes' });
+        rerender(<ConfigurationWorkbench {...props} checking />);
+        rerender(<ConfigurationWorkbench {...props} />);
+        expect(loadReplacementBody).toHaveBeenCalledTimes(2);
+      });
+
       it('restores an edited entry no patch touches, then shows what that changes', async () => {
         const target = { packageId: 'daoyuan.core', entryId: CONTROLLER };
         const restoreReplacementTargets = vi.fn(async () => true);
