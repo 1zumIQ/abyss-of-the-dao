@@ -608,7 +608,9 @@ const publicReleaseOverviewSchema = z.object({
   tags: workshopPackageTagsSchema,
   /** The release's cover. A v4 response written before the field has none to state. */
   thumbnail: publicThumbnailSchemaV1.nullable().default(null),
-  contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  // The OG Worker can read a v4 overview from either Workshop deployment.
+  // EC 5 added mvuScope to entry bodies, leaving the EC 4 counts unchanged.
+  contentVersion: z.literal([4, CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION]),
   contentCounts: publicReleaseContentCountsSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   relationCounts: publicReleaseRelationCountsSchema,
   ineligibleComponentIds: publicReleaseIneligibleComponentIdsSchema,
@@ -623,7 +625,7 @@ const publicReleaseOverviewSchema = z.object({
 /** @alias An exact release detail shares the release overview shape. */
 export const publicExactReleaseDetailSchema = publicReleaseOverviewSchema;
 
-export const exactReleaseDetailResponseCodec = createCurrentVersionedEnvelopeCodec({
+export const exactReleaseDetailResponseCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WorkshopRegistryExactReleaseResponseSchemaVersion,
   dataSchema: publicExactReleaseDetailSchema,
 });
@@ -808,7 +810,7 @@ export const publicPackageDetailSchema = z.object({
   }
 });
 
-export const packageDetailResponseCodec = createCurrentVersionedEnvelopeCodec({
+export const packageDetailResponseCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WorkshopRegistryPackageDetailResponseSchemaVersion,
   dataSchema: publicPackageDetailSchema,
 });

@@ -3,8 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { wikiEntryDocumentCodec, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
 import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { translate } from '@daoyuan/i18n/core';
 import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
@@ -26,8 +24,9 @@ const releaseImage = ogImagePath({ kind: 'release', packageId, version: '1.2.0' 
 const entryId = 'workshop:0198c0de-0000-7000-8000-000000000001';
 const loreImage = ogImagePath({ kind: 'wiki-entry', entryKind: 'lore', entryId });
 
-const release: PublicExactReleaseDetail = {
-  contentVersion: dymodTestContentVersion,
+// The shipped Workshop v4 overview predates covers and carries EC 4.
+const ec4Release = {
+  contentVersion: 4,
   packageId,
   type: 'dlc',
   version: '1.2.0',
@@ -35,7 +34,6 @@ const release: PublicExactReleaseDetail = {
   displayName: 'Winter',
   summary: 'Official winter content',
   tags: ['story'],
-  thumbnail: { url: 'https://assets.example/cover.webp', width: 1_200, height: 675, blurDataURL: 'data:image/webp;base64,AAAA' },
   contentCounts: { openingPresets: 0, worldbook: 1, character: 0, regex: 0, script: 0, assets: 0 },
   relationCounts: { dependencies: 0, conflicts: 0 },
   ineligibleComponentIds: [],
@@ -43,10 +41,15 @@ const release: PublicExactReleaseDetail = {
   artifact: {
     sha256: 'c'.repeat(64),
     byteLength: 4_096,
-    contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-    downloadUrl: registryArtifactDownloadApiPath(packageId, '1.2.0'),
+    contentType: 'application/octet-stream',
+    downloadUrl: '/workshop/api/registry/packages/dlc%3Adaoyuan.winter/releases/1.2.0/artifact',
   },
   publishedAt: '2026-07-19T02:00:00.000Z',
+} satisfies Omit<PublicExactReleaseDetail, 'thumbnail'>;
+const release: PublicExactReleaseDetail = {
+  ...ec4Release,
+  contentVersion: dymodTestContentVersion,
+  thumbnail: { url: 'https://assets.example/cover.webp', width: 1_200, height: 675, blurDataURL: 'data:image/webp;base64,AAAA' },
 };
 const packageBody = (latestRelease: PublicExactReleaseDetail | null = release) => (
   packageDetailResponseCodec.encode({ packageId, type: 'dlc', publisher: null, latestRelease })
@@ -136,6 +139,16 @@ describe('admission', () => {
 });
 
 describe('subject reads', () => {
+  it.each([
+    [packageImage, { packageId, type: 'dlc', publisher: null, latestRelease: ec4Release }],
+    [releaseImage, ec4Release],
+  ])('draws %s without a cover from a shipped EC 4 overview', async (path, data) => {
+    const { ask, drawn } = createWorker({ workshop: answering({ schemaVersion: 4, data }) });
+
+    expect((await ask(path)).status).toBe(200);
+    expect(drawn).toMatchObject([{ title: 'Winter', facts: ['v1.2.0'], picture: null }]);
+  });
+
   it('asks the Workshop once, anonymously and without the image request\'s own headers or query', async () => {
     const { ask, drawn, fetchWorkshop } = createWorker({ workshop: answering(packageBody()) });
     const response = await ask(`${packageImage}?lang=zh`, { headers: { Cookie: 'session=secret', 'If-None-Match': '"other"' } });
@@ -196,6 +209,9 @@ describe('subject reads', () => {
       workshop: answering(packageDetailResponseCodec.encode({ packageId: 'dlc:daoyuan.summer', type: 'dlc', publisher: null, latestRelease: null })),
     }],
     ['the Workshop answers no package at all', packageImage, { workshop: answering({ schemaVersion: 0 }) }],
+    ['the Workshop answers an unknown content version', releaseImage, {
+      workshop: answering({ schemaVersion: 4, data: { ...ec4Release, contentVersion: 999 } }),
+    }],
     ['the Wiki read rejects', loreImage, { readEntry: () => Promise.reject(new Error('catalog unavailable')) }],
     ['the renderer throws', packageImage, { workshop: answering(packageBody()), render: () => Effect.die(new Error('no font')) }],
   ])('fails uncached with a reference when %s', async (_case, path, options) => {
