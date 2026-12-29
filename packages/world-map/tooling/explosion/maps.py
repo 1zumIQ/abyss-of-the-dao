@@ -52,7 +52,7 @@ def beside(mist: np.ndarray, new: np.ndarray, unit: float) -> np.ndarray:
 if __name__ == "__main__":
     maps = {}
     new = np.float32(LAND.pictures["changed-mask"]) / 255
-    cooling = cv2.imread(str(made(MADE / "explosion/crater.png", "explosion/make.sh land")))
+    cooling = cv2.imread(str(made(MADE / "explosion/crater.png", "explosion/make.sh")))
     seen = Seen([LAND.west, LAND.south, LAND.east, LAND.north], 2.0)
     for name, window in EXPLOSION["windows"].items():
         flow, air, leaves = before(name)

@@ -1,6 +1,6 @@
 """Lifts the painted drawings of the pilgrim off their sheets and packs them for the map.
 
-    uv run --env-file ../../../.env python -m suns.cels
+    uv run python -m suns.cels [FOLDER]
 
 The painter keeps to the layout (`guides.py`) to within a few pixels, so every drawing is moved by one shift until
 it lies on its layout again, and never turned or stretched. In the rounds in which he stands or sits absolutely
@@ -16,8 +16,9 @@ import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
+from kit.cels import ground_of, keep_boxes, magenta, tight, uncovered
 from kit.facts import facts
-from kit.paths import MADE, original
+from kit.paths import MADE, art_folder, original
 from kit.pictures import blur, bytes_of, disc, eased, read
 from suns.clay import Seen, seen
 from suns.guides import SHEETS, STANDS, TALL, cells_of
@@ -25,7 +26,10 @@ from suns.perform import played
 
 SUNS = facts()["suns"]
 SHEET = SUNS["sheet"]
-(WIDE, HIGH), FOOT, GRID = SHEET["cell"], SHEET["foot"], SHEET["grid"]
+(WIDE, HIGH), FOOT = SHEET["cell"], SHEET["foot"]
+# How wide the map's sheet is, and how much of it stays empty around each drawing. His shadow and the light on his edges
+# are looked up in levels up to sixteen times as coarse.
+WIDTH, RIM = 3712, 16
 # Pixels of the map's sheet to his height.
 UNIT = SUNS["height"] * SHEET["scale"]
 STILL = "praise", "praise-aside", "sulk", "gaze"
@@ -38,11 +42,8 @@ ASTRAY = 0.03
 def lifted(sheet: np.ndarray) -> np.ndarray:
     """A sheet as light times cover, and its cover, without the magenta on which it was painted."""
     picture = np.float32(sheet) / 255
-    ground = np.median(np.concatenate([picture[:20].reshape(-1, 3), picture[-20:].reshape(-1, 3)]), axis=0)
-    # Nothing on him has more red and more blue than green, so the ground can be told from him in the edge of a brush
-    # mark too.
-    magenta = (np.minimum(picture[..., 0], picture[..., 2]) - picture[..., 1]) / (min(ground[0], ground[2]) - ground[1])
-    cover = 1 - eased(magenta, 0.10, 0.92)
+    ground = ground_of(picture)
+    cover = 1 - eased(magenta(picture, ground), 0.10, 0.92)
     paint = np.clip(picture - (1 - cover[..., None]) * ground, 0, 1)
     # What is left of it in his own colours.
     spill = np.maximum(np.minimum(paint[..., 0], paint[..., 2]) - paint[..., 1], 0)
@@ -184,15 +185,6 @@ def drawn(run: str) -> list[np.ndarray]:
     return cells
 
 
-def packed(cells: list[np.ndarray], grid: list[int]) -> np.ndarray:
-    sheet = np.zeros((grid[1] * HIGH, grid[0] * WIDE, 4), np.float32)
-    for at, cell in enumerate(cells):
-        row, column = divmod(at, grid[0])
-        sheet[row * HIGH : (row + 1) * HIGH, column * WIDE : (column + 1) * WIDE] = cell
-    # A picture file has the colours without their cover.
-    return np.dstack([sheet[..., :3] / np.maximum(sheet[..., 3:], 1e-3), sheet[..., 3]])
-
-
 if __name__ == "__main__":
     order = names()
     with ProcessPoolExecutor(6) as pool:
@@ -208,10 +200,10 @@ if __name__ == "__main__":
     ]
     if cut:
         print("do not fit into their cells:", ", ".join(cut))
-    for name, some, grid in (
-        ("pilgrim", [cell for run in cells.values() for cell in run], GRID),
-        ("stone", [drawing("stone", 0, 0)], SHEET["stone"]),
-    ):
-        sheet = packed(some, grid)
-        cv2.imwrite(str(MADE / "suns" / f"{name}.png"), bytes_of(sheet))
-        print(name, len(some), "drawings,", f"{sheet.shape[1]} x {sheet.shape[0]}")
+    sheet, boxes = tight([cell for run in cells.values() for cell in run], WIDTH, RIM, RIM)
+    cv2.imwrite(str(MADE / "suns/pilgrim.png"), bytes_of(uncovered(sheet)))
+    cv2.imwrite(str(MADE / "suns/stone.png"), bytes_of(uncovered(drawing("stone", 0, 0))))
+    print("pilgrim", len(boxes), "drawings,", f"{sheet.shape[1]} x {sheet.shape[0]}")
+    keep_boxes(
+        art_folder() / "suns-cels.ts", "tooling/suns/cels.py", {"PILGRIM_CELS": ("The pilgrim.", sheet, RIM, boxes)}
+    )

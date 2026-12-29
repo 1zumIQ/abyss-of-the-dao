@@ -1,6 +1,6 @@
 """Packs the drawings of the beast and of the tamer's sleeve for the map.
 
-    uv run --env-file ../../../.env python -m gourd.sheet
+    uv run python -m gourd.sheet [FOLDER]
 
 `GOURD_SHEET` in `src/ui/art/gourd.ts` says how the drawings follow each other on the map's two sheets, and
 `gourd/sheets.ts` on which of the painter's each of them is. Both go to `.daoyuan/world-map/gourd`.
@@ -12,11 +12,15 @@ import cv2
 import numpy as np
 
 from gourd.cels import FOLDER, ROOM, Cel, cels, plan
+from kit.cels import in_grid, keep_boxes, tight
 from kit.facts import facts
+from kit.paths import art_folder
 from kit.pictures import LUMA, bytes_of, disc, eased
 
 SHEET = facts()["gourd"]["sheet"]
 FINE, CELL, FOOT = SHEET["scale"], SHEET["cell"], SHEET["foot"]
+# How wide the sheet of the scene is, and how much of it stays empty around each drawing.
+WIDTH, RIM = 2176, 8
 
 
 def found() -> dict[tuple[str, int], tuple[str, int]]:
@@ -103,15 +107,6 @@ def aired(cell: np.ndarray, coat: np.ndarray | None) -> np.ndarray:
     return np.dstack([colour * (1 - veil) + np.float32([0.55, 0.46, 0.44]) * veil, cell[..., 3]])
 
 
-def packed(cells: list[np.ndarray], grid: list[int]) -> np.ndarray:
-    high, wide = cells[0].shape[:2]
-    sheet = np.zeros((grid[1] * high, grid[0] * wide, 4), np.float32)
-    for at, cell in enumerate(cells):
-        row, column = divmod(at, grid[0])
-        sheet[row * high : (row + 1) * high, column * wide : (column + 1) * wide] = cell
-    return sheet
-
-
 if __name__ == "__main__":
     where = found()
     wanted = {
@@ -138,6 +133,11 @@ if __name__ == "__main__":
             if rim > 0.2:
                 print(f"{run} {number} is cut off at the border of its cell")
         lit = [aired(cell, coats[where[drawing][0]]) for drawing, cell in zip(one, cells, strict=True)]
-        sheet = packed(lit, SHEET[name]["grid"])
+        if name == "play":
+            sheet, boxes = tight(lit, WIDTH, RIM, RIM)
+            told = {"PLAY_CELS": ("The scene, from its first drawing to its last.", sheet, RIM, boxes)}
+            keep_boxes(art_folder() / "gourd-cels.ts", "tooling/gourd/sheet.py", told)
+        else:
+            sheet = in_grid(lit, SHEET[name]["grid"])
         cv2.imwrite(str(FOLDER / f"{name}.png"), bytes_of(sheet))
         print(name, len(cells), "drawings,", f"{sheet.shape[1]} x {sheet.shape[0]}")

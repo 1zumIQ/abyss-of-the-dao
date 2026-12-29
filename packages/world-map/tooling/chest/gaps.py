@@ -1,6 +1,6 @@
 """Lays finished drawings out on a sheet with empty cells between them, for Nano Banana to paint what comes between.
 
-    uv run --env-file ../../../.env python -m chest.gaps [NAME ...]
+    uv run python -m chest.gaps [NAME ...]
 
 `between.toml` says which drawings stand where. The sheets go to `.daoyuan/world-map/chest/<name>-gaps.webp`, where
 `kit/paint.py` finds them as `made/<name>-gaps`. Every drawing keeps the place that it had in its own cell, so that the

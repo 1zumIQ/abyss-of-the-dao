@@ -1,6 +1,6 @@
 """Lifts the drawings off the sheets that the painter has finished, and lays each back over its rough.
 
-    uv run --env-file ../../../.env python -m gourd.cels SHEET ...
+    uv run python -m gourd.cels SHEET ...
 
 The sheets stand on plain green: nothing in the cast has more green than both red and blue, which makes the ground easy
 to take out again, also where it shines through the edge of a brush mark. The painter keeps the drawings in their places
@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 from scipy.optimize import minimize
 
+from kit.cels import ground_of
 from kit.paths import MADE, made, original
 from kit.pictures import blur, eased, read
 
@@ -48,8 +49,7 @@ def plan() -> dict:
 def lifted(sheet: np.ndarray) -> np.ndarray:
     """The sheet as light times cover from 0 to 1, with the cover, and the ground gone."""
     picture = np.float32(sheet[..., :3]) / 255
-    # The painter's green is never quite the one that was asked for.
-    ground = np.median(np.concatenate([picture[:12].reshape(-1, 3), picture[-12:].reshape(-1, 3)]), axis=0)
+    ground = ground_of(picture, 12)
     green = picture[..., 1] - np.maximum(picture[..., 0], picture[..., 2])
     cover = 1 - eased(green / (ground[1] - max(ground[0], ground[2])), CLEAR, GROUND)
     paint = (picture - (1 - cover[..., None]) * ground) / np.maximum(cover[..., None], 0.05)

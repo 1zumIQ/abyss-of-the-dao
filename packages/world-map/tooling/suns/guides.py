@@ -1,7 +1,7 @@
 """What the painter of the pilgrim paints over: sheets of his drawings in flat colours with their outlines, on
 magenta.
 
-    uv run --env-file ../../../.env python -m suns.guides [SHEET or SAMPLE ...]
+    uv run python -m suns.guides [SHEET or SAMPLE ...]
 
 The clay figure only says where everything is and how large. Whoever is shown a figure with light and shade on it
 paints a figure of clay, so the painter gets neither. `sheets.toml` says which drawings stand on which sheet. They

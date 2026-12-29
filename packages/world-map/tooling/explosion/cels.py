@@ -12,8 +12,8 @@ from typing import NamedTuple
 import cv2
 import numpy as np
 
-from chest.cels import lifted
 from explosion.poses import UNIT, WIDE, Pose, plan
+from kit.cels import bounds, lifted
 from kit.paths import original
 from kit.pictures import eased, read
 
@@ -89,13 +89,13 @@ def cels(name: str) -> list[Cel]:
         inside = [row * down < top + middles[one, 1] < (row + 1) * down for one in range(count)]
         keep = [one for one in range(1, count) if inside[one] and facts[one, cv2.CC_STAT_AREA] > across * down / 400]
         cell[..., 3] *= np.isin(names, keep)
-        ups, sides = np.flatnonzero(cell[..., 3].max(1) > 0.02), np.flatnonzero(cell[..., 3].max(0) > 0.02)
-        box = np.s_[ups[0] : ups[-1] + 1, sides[0] : sides[-1] + 1]
+        up, west, bottom, east = bounds(cell[..., 3])
+        box = np.s_[up:bottom, west:east]
         zero = x * share - left, y * share - top
         own = painted[round(row * down) : round((row + 1) * down), left : left + cell.shape[1]]
         stood = upright(own) if pose.rod and pose.long > 0 else None
         dot = green_dot(painted[top : top + cell.shape[0], left : left + cell.shape[1]], fine)
         knot = ((dot[0] - zero[0]) / unit, (zero[1] - dot[1]) / unit) if dot else None
         rod = (stood - zero[0]) / unit if stood else None
-        drawings.append(Cel(cell[box], unit, (zero[0] - sides[0], zero[1] - ups[0]), pose, knot, rod))
+        drawings.append(Cel(cell[box], unit, (zero[0] - west, zero[1] - up), pose, knot, rod))
     return drawings

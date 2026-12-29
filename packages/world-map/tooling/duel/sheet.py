@@ -12,10 +12,11 @@ from functools import cache
 import cv2
 import numpy as np
 
-from chest.cels import lifted as keyed
 from duel.arms import FINE, HIGH, SHEET, Arm, lifted
 from duel.forge import forged
 from duel.guides import LARGE, PLACES
+from kit.cels import covering
+from kit.cels import lifted as keyed
 from kit.paths import MADE, original
 from kit.pictures import LUMA, blur, bytes_of, eased, read
 
@@ -31,7 +32,7 @@ def painted(kind: str, name: str) -> np.ndarray:
     left, top = PLACES[kind][name]
     wide, high = SHEET["cells"][name][2:]
     piece = painting(kind)[top : top + round(high * LARGE / FINE), left : left + round(wide * LARGE / FINE)]
-    piece = np.dstack([piece[..., :3] * piece[..., 3:], piece[..., 3]])
+    piece = covering(piece)
     # The painter leaves a breath of light in the magenta around small things.
     piece *= eased(piece[..., 3:], 0.25, 0.6)
     return cv2.resize(piece, (wide, high), interpolation=cv2.INTER_AREA)

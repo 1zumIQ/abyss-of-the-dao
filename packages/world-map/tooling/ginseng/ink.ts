@@ -1,5 +1,4 @@
 /** Works on a page: the rough root in all its poses. */
-import { ROOT_SHEET } from '@daoyuan/world-map/ui/tooling';
 import { give, giveDrawing, openGpu } from '../kit/gpu';
 import { LATER, RUNS, type RunName } from './acts';
 import { drawFlesh } from './flesh';
@@ -24,22 +23,6 @@ export async function study(from: number, count: number, large = 1) {
   brush.font = '13px sans-serif';
   some.forEach(({ name }, i) => { brush.fillText(name, at(i)[0] + 5, at(i)[1] + 14); });
   await giveDrawing(canvas, `study-${from}`);
-}
-
-/** What other drawings hold on to in every drawing of the root, one after the other as they lie on its two sheets. */
-export async function holds() {
-  const { grid: [columns, rows], runs } = ROOT_SHEET;
-  const all: number[][] = Array.from({ length: columns * rows * 2 }, () => [0, 0, 0, 0, 0, 0, 0]);
-  for (const [name, { from, count }] of Object.entries(runs)) {
-    if (!(name in RUNS)) continue;
-    const poses = RUNS[name as RunName];
-    if (poses.length !== count) throw new Error(`${name} has ${poses.length} drawings and not ${count}`);
-    poses.forEach((pose, i) => {
-      const { crown, lean, palm, hand } = bodyOf(pose, LATER[name as RunName]?.[i]);
-      all[from + i] = [...crown, lean, ...palm, ...hand].map((value) => Math.round(value * 100));
-    });
-  }
-  await give(new TextEncoder().encode(JSON.stringify(all)), 'holds');
 }
 
 /** Hands in what a painter is to see, in the form in which `kit/paint.py` looks for it. At full quality a browser loses nothing. */

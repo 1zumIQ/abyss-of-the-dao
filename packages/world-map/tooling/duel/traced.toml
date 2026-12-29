@@ -52,7 +52,8 @@ shoulder = [
   [[-1522.4, 31.8], [-1519.2, 31], [-1521.6, 24], [-1522.8, 20], [-1525, 20]],
 ]
 
-# Where the light comes from, low in the mist behind the heap.
+# Where the light comes from, low in the mist behind the heap. The shader has its glow two units lower (`SUN` in `shaders/duel.ts`). With
+# the light down there too, a shaft over the eastern rim falls elsewhere.
 light = [-1526, 74]
 
 # The canyon as far as the dusk goes, along its rims, and over how many map units it thins out within them.

@@ -1,6 +1,6 @@
 """Packs the drawings of 苏灿灿 for the map, and writes down what the map has to know of each.
 
-    uv run --env-file ../../../.env python -m explosion.sheet [FOLDER]
+    uv run python -m explosion.sheet [FOLDER]
 
 The drawings of a quiet map go to one sheet and all others to a second, both into `.daoyuan/world-map/explosion`, from
 where `make.sh` packs them. `explosion-cels.ts` goes into the package's own art, or into the folder given to look at it
@@ -19,6 +19,7 @@ import numpy as np
 from explosion.arms import mended
 from explosion.cels import Cel
 from explosion.poses import LISTED, joints
+from kit.cels import bounds, covering, packed, uncovered
 from kit.paths import MADE, art_folder
 from kit.pictures import LUMA, bytes_of, eased
 
@@ -52,18 +53,14 @@ def aired(paint: np.ndarray) -> np.ndarray:
 def smaller(cel: Cel) -> tuple[np.ndarray, tuple[float, float]]:
     """A drawing in the size of the map's sheets, its colours as they are where it covers, and where her feet are."""
     share = FINE / cel.unit
-    paint = np.dstack([aired(cel.paint)[..., :3] * cel.paint[..., 3:], cel.paint[..., 3]])
+    paint = covering(aired(cel.paint))
     rim = 12
     paint = cv2.GaussianBlur(cv2.copyMakeBorder(paint, *[rim] * 4, cv2.BORDER_CONSTANT), (0, 0), 0.36 / share)
     size = round(paint.shape[1] * share), round(paint.shape[0] * share)
     paint = cv2.resize(paint, size, interpolation=cv2.INTER_AREA)
-    ups, sides = np.flatnonzero(paint[..., 3].max(1) > 0.01), np.flatnonzero(paint[..., 3].max(0) > 0.01)
-    paint = paint[ups[0] : ups[-1] + 1, sides[0] : sides[-1] + 1]
-    colours = paint[..., :3] / np.maximum(paint[..., 3:], 1e-3)
-    return np.dstack([colours, paint[..., 3]]), (
-        (cel.foot[0] + rim) * share - sides[0],
-        (cel.foot[1] + rim) * share - ups[0],
-    )
+    top, left, bottom, right = bounds(paint[..., 3], 0.01)
+    foot = (cel.foot[0] + rim) * share - left, (cel.foot[1] + rim) * share - top
+    return uncovered(paint[top:bottom, left:right]), foot
 
 
 def told(cel: Cel) -> list[float]:
@@ -96,20 +93,6 @@ def drawings(name: str) -> list[tuple[np.ndarray, tuple[float, float], list[floa
     return [(*smaller(cel), told(cel)) for cel in mended(name)]
 
 
-def packed(paints: list[np.ndarray], wide: int) -> tuple[np.ndarray, list[tuple[int, int]]]:
-    """All of them on one sheet, the tallest first, row after row."""
-    spots, x, y, tall = [(0, 0)] * len(paints), APART, APART, 0
-    for index in sorted(range(len(paints)), key=lambda one: -paints[one].shape[0]):
-        high, across = paints[index].shape[:2]
-        if x + across + APART > wide:
-            x, y, tall = APART, y + tall + APART, 0
-        spots[index], x, tall = (x, y), x + across + APART, max(tall, high)
-    sheet = np.zeros(((y + tall + APART + 3) // 4 * 4, wide, 4), np.float32)
-    for paint, (left, top) in zip(paints, spots, strict=True):
-        sheet[top : top + paint.shape[0], left : left + paint.shape[1]] = paint
-    return sheet, spots
-
-
 if __name__ == "__main__":
     names = [QUIET, *(name for name in LISTED["sheet"] if name != QUIET)]
     with ProcessPoolExecutor(5) as hands:
@@ -118,7 +101,7 @@ if __name__ == "__main__":
     sheets = ", ".join(f"{name}: {begin}" for name, begin in zip(names, begins, strict=False))
     sizes, rows = {}, []
     for name, part in (("rest", found[0]), ("acts", list(chain(*found[1:])))):
-        sheet, spots = packed([paint for paint, _, _ in part], WIDE[name])
+        sheet, spots = packed([paint for paint, _, _ in part], WIDE[name], APART)
         sizes[name] = [sheet.shape[1], sheet.shape[0]]
         path = MADE / "explosion" / f"girl-{name}.png"
         path.parent.mkdir(parents=True, exist_ok=True)

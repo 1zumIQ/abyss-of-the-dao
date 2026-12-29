@@ -14,8 +14,9 @@ from typing import NamedTuple
 import cv2
 import numpy as np
 
-from chest.cels import Cel, apart, lifted
+from chest.cels import Cel, apart
 from chest.gaps import SHEET, layout, planned
+from kit.cels import lifted
 from kit.facts import facts
 from kit.paths import TOOLING, original
 from kit.pictures import read

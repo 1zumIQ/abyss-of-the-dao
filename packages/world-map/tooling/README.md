@@ -243,6 +243,7 @@ and so far only ever on Apple silicon.
 | `piece.py` | the piece of the painting that a wonder changes: the land there as it was before, and what is new on every level. **As a program it keeps that land, once, before anything new gets into the painting** |
 | `joining.py` | how a painted window is laid over the land and joined to it, so that nobody sees where |
 | `pictures.py` | how pictures are read and kept, and what is done to them everywhere: how bright they look, how a mask grows, how paint goes on into a hole |
+| `cels.py` | how drawings come off the plain ground on which a painter put them, and how they get onto the sheets of the map: in a grid, or cut close and side by side |
 | `twins.py` | finds what a painter has painted twice, for he copies what he is shown. **Run it over whatever has been painted anew**: over a take before it is chosen, and over the map after that |
 | `films.py`, `pops.py` | packs the sheets of a film into the files that the map plays, and compares these with what was packed; and finds what appears or vanishes in a film from one frame to the next |
 | `recording.py` | looks through a film of the stage: how much moves in it from second to second, and where it jumps |

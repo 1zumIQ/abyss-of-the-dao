@@ -23,7 +23,8 @@ from kit.pictures import blur, bytes_of, eased
 FORM = tomllib.loads((TOOLING / "explosion/crater.toml").read_text())
 EXPLOSION, KUN = facts()["explosion"], facts()["kun"]
 EAST, NORTH = EXPLOSION["impact"]
-RADIUS, DEPTH, LIP, FLOOR, SEED = EXPLOSION["crater"], *(FORM[name] for name in ("depth", "lip", "floor", "seed"))
+RADIUS, DEPTH, FLOOR = (EXPLOSION[name] for name in ("crater", "depth", "floor"))
+LIP, SEED = FORM["lip"], FORM["seed"]
 SLIDES = FORM["slides"]
 # How much of a way to the north and of a way up goes up the picture.
 TILT, RISE = KUN["tilt"], KUN["rise"]

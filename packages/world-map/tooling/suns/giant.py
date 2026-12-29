@@ -1,7 +1,7 @@
 """The golden figure with three heads and six arms: its layout for the painter, and from the paintings what the map
 gets.
 
-    uv run --env-file ../../../.env python -m suns.giant [whole] [arms]
+    uv run python -m suns.giant [whole | arms [FOLDER]]
 
 It is the pilgrim himself, as large as a mountain: the same body in clay, with two more heads that look to the other
 suns, an arm more on each side for each of them, and a cloak that falls like the flank of a hill. The painter gets
@@ -22,9 +22,10 @@ import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
+from kit.cels import keep_boxes, tight, uncovered
 from kit.chart import chart
 from kit.facts import facts
-from kit.paths import MADE, ORIGINALS, original
+from kit.paths import MADE, ORIGINALS, art_folder, original
 from kit.pictures import LUMA, blur, bytes_of, eased, keep, read
 from suns.cels import brushed, lifted, shift_between
 from suns.clay import (
@@ -85,6 +86,8 @@ SINKS = 13.9, 14.8, 15.7
 # What of it these show, in map units from its foot, and how they stand on their sheet.
 CHEST = 100
 ACROSS, DOWN = 4, 4
+# How wide the map's sheet of its arms is, and how much of that stays empty around each drawing.
+WIDTH, RIM = 3584, 16
 
 
 # All of it is one stone, a little lighter or darker from part to part, with gold leaf on the rims.
@@ -364,19 +367,10 @@ def risen(sheet: np.ndarray) -> list[np.ndarray]:
     return shown
 
 
-def sheeted(cells: list[np.ndarray]) -> np.ndarray:
-    (columns, rows), (wide, high) = FIGURE["arms"]["grid"], FIGURE["arms"]["cell"]
-    sheet = np.zeros((rows * high, columns * wide, 4), np.float32)
-    for at, cell in enumerate(cells):
-        row, column = divmod(at, columns)
-        sheet[row * high : (row + 1) * high, column * wide : (column + 1) * wide] = cell
-    return sheet
-
-
 def kept(picture: np.ndarray, name: str) -> None:
     """A picture file has the colours without their cover."""
     if picture.shape[2] == 4:
-        picture = np.dstack([picture[..., :3] / np.maximum(picture[..., 3:], 1e-3), picture[..., 3]])
+        picture = uncovered(picture)
     cv2.imwrite(str(MADE / "suns" / f"{name}.png"), bytes_of(picture))
     print(name, *picture.shape[1::-1])
 
@@ -400,11 +394,15 @@ def arms() -> None:
     cells = risen(stony(painted("arms", guide)))
     if len(cells) != FIGURE["arms"]["drawings"]:
         raise SystemExit(f"`AVATAR.arms` has {FIGURE['arms']['drawings']} drawings, and here are {len(cells)}")
-    kept(sheeted(cells), "arms")
+    sheet, boxes = tight(cells, WIDTH, RIM, RIM)
+    kept(sheet, "arms")
+    what = "The arms at our left of the golden figure on their way up."
+    path = art_folder(word=2) / "suns-arms-cels.ts"
+    keep_boxes(path, "tooling/suns/giant.py", {"ARMS_CELS": (what, sheet, RIM, boxes)})
 
 
 PARTS = {"whole": whole, "arms": arms}
 
 if __name__ == "__main__":
-    for part in sys.argv[1:] or PARTS:
+    for part in sys.argv[1:2] or PARTS:
         PARTS[part]()

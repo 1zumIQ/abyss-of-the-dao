@@ -15,6 +15,6 @@ pack() { avifenc -s 4 -j 4 -y "$1" -q "$2" --qalpha "$3" --creation-time 1 --mod
 numbers() { avifenc -s 4 -j 4 --cicp 1/13/0 -y 444 -q 70 --creation-time 1 --modification-time 1 "$made/$1.png" "$folder/$2.avif" > /dev/null; }
 
 together "pnpm exec tsx ginseng/draw.ts" "pnpm exec tsx ginseng/draw.ts guides" "uv run python -m ginseng.ground"
-uv run python -m ginseng.cels
+uv run python -m ginseng.cels "$@"
 together "pack 420 66 90 bank ginseng-bank" "pack 420 56 90 land ginseng-land" "pack 420 60 90 far ginseng-far" "numbers lie ginseng-lie" "pack 444 66 78 rest ginseng-rest" \
-  "pack 444 58 74 root-0 ginseng" "pack 444 58 74 root-1 ginseng-later" "pack 444 62 76 props ginseng-props" "pack 444 60 70 dust ginseng-dust"
+  "pack 444 60 74 root-0 ginseng" "pack 444 60 74 root-1 ginseng-later" "pack 444 62 76 props ginseng-props" "pack 444 60 70 dust ginseng-dust"

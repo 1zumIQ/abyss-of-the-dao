@@ -12,6 +12,7 @@ import numpy as np
 
 from explosion.cels import Cel, cels
 from explosion.poses import LISTED
+from kit.cels import bounds, covering, uncovered
 from kit.pictures import blur
 
 # In 亿里: how much room a new arm may need around a drawing, how soft the edge of what is laid over it is, and how far
@@ -28,11 +29,6 @@ def onto(good: Cel, wrong: Cel, zero: tuple[float, float]) -> np.ndarray:
     x, y = good.foot[0] + good.pose.hip[0] * good.unit, good.foot[1] - good.pose.hip[1] * good.unit
     u, v = zero[0] + wrong.pose.hip[0] * wrong.unit, zero[1] - wrong.pose.hip[1] * wrong.unit
     return np.float32([[a, -b, u - a * x + b * y], [b, a, v - b * x - a * y]])
-
-
-def covering(paint: np.ndarray) -> np.ndarray:
-    """Colours as far as they cover, for that is how they are moved and mixed."""
-    return np.dstack([paint[..., :3] * paint[..., 3:], paint[..., 3]])
 
 
 def with_arm(wrong: Cel, good: Cel, outline: np.ndarray, moved: tuple[float, float]) -> Cel:
@@ -62,10 +58,9 @@ def with_arm(wrong: Cel, good: Cel, outline: np.ndarray, moved: tuple[float, flo
     )
     new, mask = (cv2.warpAffine(one, np.float32([[1, 0, right], [0, 1, down]]), size) for one in (new, mask))
     whole = np.clip(new * mask[..., None] + old * (1 - mask[..., None]), 0, 1)
-    whole[..., :3] /= np.maximum(whole[..., 3:], 1e-3)
-    ups, sides = (np.flatnonzero(whole[..., 3].max(axis) > 0.02) for axis in (1, 0))
-    cut = whole[ups[0] : ups[-1] + 1, sides[0] : sides[-1] + 1]
-    return wrong._replace(paint=cut, foot=(zero[0] - sides[0], zero[1] - ups[0]))
+    top, left, bottom, right = bounds(whole[..., 3])
+    cut = uncovered(whole)[top:bottom, left:right]
+    return wrong._replace(paint=cut, foot=(zero[0] - left, zero[1] - top))
 
 
 def mended(name: str) -> list[Cel]:

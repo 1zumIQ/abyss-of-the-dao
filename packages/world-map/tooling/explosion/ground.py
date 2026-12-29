@@ -7,13 +7,12 @@ It writes `ridge.png` and `ledge.png`, which the map lays over its own ground, t
 `stage-before.webp`, over which the painter painted the second of them. Everything keeps the tone of the map.
 """
 
-import subprocess
-
 import cv2
 import numpy as np
 
 from kit.facts import facts
-from kit.paths import MADE, ORIGINALS, TOOLING, original
+from kit.paint import picture_of
+from kit.paths import MADE, ORIGINALS, original
 from kit.pictures import blur, bytes_of, keep, read
 
 EXPLOSION = facts()["explosion"]
@@ -35,9 +34,7 @@ def light(name: str) -> np.ndarray:
 
 def cover(size: tuple[int, int]) -> np.ndarray:
     """How much of the ridge is laid in anew, from 0 to 1."""
-    command = ["pnpm", "exec", "tsx", "kit/draw.ts", "explosion/guides/cover.svg"]
-    drawn = subprocess.run(command, cwd=TOOLING, stdout=subprocess.PIPE, check=True).stdout
-    shape = np.float32(cv2.imdecode(np.frombuffer(drawn, np.uint8), cv2.IMREAD_UNCHANGED)[..., 3]) / 255
+    shape = np.float32(picture_of("explosion", "guides/cover.svg")[..., 3]) / 255
     return blur(cv2.resize(shape, size, interpolation=cv2.INTER_LINEAR), size[0] / 380)
 
 

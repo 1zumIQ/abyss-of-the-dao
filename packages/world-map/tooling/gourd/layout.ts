@@ -10,7 +10,7 @@
  *     pnpm exec tsx gourd/layout.ts worn
  *
  * tells for the drawings in which the beast wears hat and gourd where its crown and the middle of its mane are and how far it leans.
- * `HOLDS` and `MANES` in `life/gourd-things.ts` are made from that.
+ * `HOLDS` in `life/gourd-things.ts` is made from that.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';

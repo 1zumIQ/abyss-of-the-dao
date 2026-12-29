@@ -1,7 +1,7 @@
 """Lifts the painted root and all that is drawn apart from it off their sheets, and sets each back onto the rough one
 over which it was painted.
 
-    uv run python -m ginseng.cels
+    uv run python -m ginseng.cels [FOLDER]
 
 The leaves, the pot and the berry are held where the rough drawing says (`art/ginseng-holds.ts`). A painter keeps a
 figure in its place only to a few pixels, so each is moved by one shift and one scale until it covers the rough one
@@ -15,10 +15,10 @@ from concurrent.futures import ProcessPoolExecutor
 import cv2
 import numpy as np
 
-from chest.cels import lifted
+from kit.cels import covering, keep_boxes, lifted, tight, uncovered
 from kit.facts import facts
-from kit.paths import MADE, ORIGINALS, TOOLING, made, original
-from kit.pictures import blur, bytes_of, eased, read
+from kit.paths import MADE, ORIGINALS, TOOLING, art_folder, made, original
+from kit.pictures import LUMA, blur, bytes_of, eased, read
 
 FOLDER = MADE / "ginseng"
 # How far a drawing may have moved, as a share of its cell, and how much it may have grown or shrunk.
@@ -45,7 +45,7 @@ def placed(paint: np.ndarray, share: float, x: float, y: float, size: tuple[int,
     middle = paint.shape[1] / 2, paint.shape[0] / 2
     way = np.float32([[share, 0, size[0] / 2 + x - share * middle[0]], [0, share, size[1] / 2 + y - share * middle[1]]])
     # Colours count by how much they cover, or the black under the ground would creep in.
-    light = np.dstack([paint[..., :3] * paint[..., 3:], paint[..., 3]])
+    light = covering(paint)
     if share < 0.8:
         light = cv2.GaussianBlur(light, (0, 0), 0.36 / share)
     out = cv2.warpAffine(light, way, size, flags=cv2.INTER_CUBIC)
@@ -110,7 +110,7 @@ def clean(cel: np.ndarray, *, berry: bool = False) -> np.ndarray:
 def swelling(cel: np.ndarray) -> np.ndarray:
     """A bump is no berry: it has the skin of the root and is only flushed towards its tip, and nothing on it shines."""
     solid = cel[..., 3] > 0.5
-    light = cel[..., :3] @ np.float32([0.114, 0.587, 0.299])
+    light = cel[..., :3] @ LUMA
     shade = np.clip(light / np.quantile(light[solid], 0.6), 0.7, 1.05)
     rows = np.flatnonzero(solid.any(axis=1))
     high = 1 - (np.arange(cel.shape[0]) - rows[0]) / (rows[-1] - rows[0])
@@ -233,7 +233,7 @@ def armed(name: str, plan: dict, before: list[np.ndarray]) -> list[tuple[np.ndar
         # Behind what it holds nothing may be left of the arms that it had before. Right at the edge that does no harm.
         gone = own * eased(blur(blue, 0.05 * unit), 0.75, 0.98)
         own *= 1 - blue
-        light = [np.dstack([one[..., :3] * one[..., 3:], one[..., 3]]) for one in (old, new)]
+        light = [covering(one) for one in (old, new)]
         both = (light[0] * (1 - own[..., None]) + light[1] * own[..., None]) * (1 - gone[..., None])
         hands = new[..., 3] * arms
         shade = np.roll(blur(hands, 0.04 * unit), (round(0.05 * unit), round(0.03 * unit)), (0, 1)) * blue * 0.5
@@ -247,7 +247,7 @@ def armed(name: str, plan: dict, before: list[np.ndarray]) -> list[tuple[np.ndar
         (_, _, across, down), (_, middle) = cell["at"], cell["held"]
         lift = middle - down / 2 - (foot[1] - side / 2 - limb["palm"][1] * unit) * own
         lone = placed(np.dstack([lone, cover]), own, 0, lift, (across, down))
-        out.append((np.dstack([both[..., :3] / np.maximum(both[..., 3:], 1e-3), both[..., 3]]), lone))
+        out.append((uncovered(both), lone))
         scales.append(share)
         tones.append(tone)
     print(f"{name}: {min(scales):.3f} to {max(scales):.3f} times as large", end=", ")
@@ -264,7 +264,7 @@ def pack_root() -> dict[tuple[str, int], np.ndarray]:
     runs = {name: run for name, run in sheet["runs"].items() if name != "spare"}
     names = [(name, i) for name, run in runs.items() for i in range(run["count"])]
     again = [(name, i) for name, (first, last) in plan["again"].items() for i in range(first, last + 1)]
-    pages = [np.zeros((rows * high, columns * wide, 4), np.float32) for _ in range(2)]
+    pages: list[dict[int, np.ndarray]] = [{}, {}]
     many = plan["columns"] * plan["rows"]
     sheets = [f"root-{1 + first // many}" for first in range(0, len(names), many)] + ["again"]
     drawn = [names[first : first + many] for first in range(0, len(names), many)] + [again]
@@ -285,10 +285,16 @@ def pack_root() -> dict[tuple[str, int], np.ndarray]:
         off = x - wide / 2 - (plan["foot"][0] - 0.5) * side * own
         down = y - high / 2 - (plan["foot"][1] - 0.5) * side * own
         page, spot = divmod(place, columns * rows)
-        top, left = spot // columns * high, spot % columns * wide
-        pages[page][top : top + high, left : left + wide] = placed(paint, own, off, down, (wide, high))
-    for page, picture in enumerate(pages):
-        keep_cels(picture, f"root-{page}")
+        pages[page][spot] = placed(paint, own, off, down, (wide, high))
+    told = {}
+    for page, name, width, what in (
+        (0, "FIRST_CELS", 2816, "first visit"),
+        (1, "LATER_CELS", 1536, "three after that"),
+    ):
+        sheet, boxes = tight([pages[page][spot] for spot in sorted(pages[page])], width, 4, 8)
+        keep_cels(sheet, f"root-{page}")
+        told[name] = (f"The root in the {what}.", sheet, 8, boxes)
+    keep_boxes(art_folder() / "ginseng-cels.ts", "tooling/ginseng/cels.py", told)
     return hands
 
 
@@ -358,9 +364,9 @@ def pack_dust() -> None:
     known = eased(blur(thick, 24), 0.002, 0.02)[..., None]
     plain = np.float32([0.60, 0.71, 0.78])
     paint += (broad * known + plain * (1 - known) - paint) * (1 - eased(cover, 0.3, 0.75))[..., None]
-    light = np.dstack([np.clip(paint, 0, 1) * cover[..., None], cover])
+    light = covering(np.dstack([np.clip(paint, 0, 1), cover]))
     light = cv2.resize(light, size, interpolation=cv2.INTER_AREA)
-    keep_cels(np.dstack([light[..., :3] / np.maximum(light[..., 3:], 1e-3), light[..., 3]]), "dust")
+    keep_cels(uncovered(light), "dust")
 
 
 def keep_cels(picture: np.ndarray, name: str) -> None:

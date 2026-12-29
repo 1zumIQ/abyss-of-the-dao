@@ -10,10 +10,10 @@ uv run python -m suns.saddle &
 saddle=$!
 uv run python -m suns.giant whole &
 giant=$!
-uv run python -m suns.giant arms &
+uv run python -m suns.giant arms "$@" &
 arms=$!
 uv run python -m suns.guides
-uv run python -m suns.cels
+uv run python -m suns.cels "$@"
 wait "$saddle"
 wait "$giant"
 wait "$arms"

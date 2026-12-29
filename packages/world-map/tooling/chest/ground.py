@@ -1,30 +1,22 @@
 """The ground under the chest: the published view restored finer, with the lair in it, in the tone of the map.
 
-    uv run --env-file ../../../.env python -m chest.ground
+    uv run python -m chest.ground
 
 It writes `bed.png`, which the map lays over its own ground, and `fringe.png`: how much of a figure the grass in front
 of it hides, in a cell of the coffer. Both go to `.daoyuan/world-map/chest`.
 """
 
-import subprocess
-
 import cv2
 import numpy as np
 
 from kit.facts import facts
-from kit.paths import MADE, TOOLING, original
+from kit.paint import picture_of
+from kit.paths import MADE, original
 from kit.pictures import blur, bytes_of, eased, read
 
 # Pixels to a map unit of the views in `originals/chest/before`, and of what the map gets. A graphics card packs blocks
 # of four by four, so both sides of that have to be divisible by four.
 VIEW, BED = 48, 36
-
-
-def outline(name: str) -> np.ndarray:
-    """How much a hand-drawn shape covers, from 0 to 1."""
-    command = ["pnpm", "exec", "tsx", "kit/draw.ts", f"chest/guides/{name}.svg"]
-    drawn = subprocess.run(command, cwd=TOOLING, stdout=subprocess.PIPE, check=True).stdout
-    return np.float32(cv2.imdecode(np.frombuffer(drawn, np.uint8), cv2.IMREAD_UNCHANGED)[..., 3]) / 255
 
 
 def ground() -> np.ndarray:
@@ -33,7 +25,7 @@ def ground() -> np.ndarray:
     # The painter makes the whole a little darker each time. Only what is broader than a rib counts for that.
     bed += blur(published, 40) - blur(bed, 40)
     lair += blur(bed, 40) - blur(lair, 40)
-    cover = blur(outline("cover"), 5)[..., None]
+    cover = blur(np.float32(picture_of("chest", "guides/cover.svg")[..., 3]) / 255, 5)[..., None]
     return bed * (1 - cover) + lair * cover
 
 

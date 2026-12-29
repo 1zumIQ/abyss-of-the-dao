@@ -6,19 +6,20 @@ gives way to the wind or lies in mist.
 import cv2
 import numpy as np
 
-from ginseng.collage import AROUND, BANK, MEND, SPOT
+from ginseng.collage import AROUND, BANK, GINSENG, MEND, SPOT, STONE
 from kit.chart import chart
 from kit.paint import picture_of
 from kit.paths import MADE, original
 from kit.pictures import blur, eased, read
 
 # Pixels to a map unit: of the land around, of its middle, of that from afar, and in the matching of the colours.
-WIDE, FINE, FAR, COARSE = 10.5, 26, 5, 4
+WIDE, FINE, FAR, COARSE = GINSENG["scales"]["land"], GINSENG["fine"], GINSENG["scales"]["far"], 4
 # In the drawing of the water and in the map that is made of it, and up to how many units away that tells how far the
 # waterline is.
-DRAWN, KEPT, REACH = 16, 8, 4
-# What was painted anew and has no likeness in the tiles: middle, half width and half height in map units.
-NEW = (3036, -284, 27, 14)
+DRAWN, KEPT, REACH = 16, GINSENG["scales"]["lie"], GINSENG["reach"]
+# What was painted anew and has no likeness in the tiles: middle, to the whole map unit, half width and half height.
+RIGHT, UP, *HALF = GINSENG["anew"]
+NEW = (round(STONE[0] + RIGHT), round(STONE[1] + UP), *HALF)
 
 
 def sized(picture: np.ndarray, borders: tuple, scale: float) -> np.ndarray:

@@ -1,6 +1,6 @@
 """The ground under the scene: the published slope restored finer, with the clearing in it, in the tone of the map.
 
-    uv run --env-file ../../../.env python -m gourd.ground [shown]
+    uv run python -m gourd.ground [shown]
 
 With `shown` it only cuts out what the painter of the clearing is to see. Else it writes the two beds that the map lays
 over its own ground, the wide one and the fine one in its middle, and the sleeping dragon behind that. All of it goes to

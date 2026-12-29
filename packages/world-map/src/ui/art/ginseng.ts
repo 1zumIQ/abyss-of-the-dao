@@ -11,6 +11,8 @@ export const GINSENG = {
   meantFrom: 20, stone: STONE,
   /** The shore that was painted over the tiles, how many pixels a map unit has in it, and the land around it that was painted finer as well. */
   bank: [2988, -316, 3084, -252] as Extent, fine: 26, land: [2940, -348, 3132, -220] as Extent,
+  /** Pixels to a map unit of the bank from afar, of the land, and of the map of what in that is water, mist and leaves. The first two are packed in blocks of four, so each has to stay whole when it is halved. */
+  scales: { far: 5, land: 10.5, lie: 8 },
   /** What is new there and has no likeness in the tiles: its middle, to the right and up from the stone, and half its width and height. */
   anew: [0, 3.4, 27, 14],
   /** Where a reader comes as close as the bank was painted. From elsewhere the falls would be seen larger than they can bear. */
@@ -32,6 +34,10 @@ export const GINSENG = {
 
 /** How many things may throw a shadow on the shore: the stone, the root, the pot, two berries and three loose pebbles. And how many rings the pool may have at once. */
 export const [CASTS, RINGS] = [8, 2] as const;
+/** How wide and how high the light of the charm is drawn, in map units. */
+export const FLARE = [26, 16] as const;
+/** Half the width of a berry in map units, and how many times as large a square it is drawn in, which leaves room for its soft edge. */
+export const BERRY = { half: .27, room: 1.25 } as const;
 /** How far from the waterline the map of the shore still tells how far that is, in map units. */
 export const SHORE_REACH = 4;
 

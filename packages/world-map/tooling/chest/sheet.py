@@ -1,6 +1,6 @@
 """Cuts the drawings of the chest out of their sheets, lays them on one spot and packs them for the map.
 
-    uv run --env-file ../../../.env python -m chest.sheet
+    uv run python -m chest.sheet
 
 `runs.toml` says which drawings follow each other, `CHEST_SHEET` in `src/ui/art/chest.ts` how they lie on the map's
 sheets. The three sheets go to `.daoyuan/world-map/chest`, from where `make.sh` packs them.
@@ -15,6 +15,7 @@ import numpy as np
 
 from chest.build import built, told
 from chest.stand import Standing, coffers, people
+from kit.cels import covering, in_grid, uncovered
 from kit.facts import facts
 from kit.paths import MADE, TOOLING, made
 from kit.pictures import LUMA, bytes_of, eased
@@ -45,7 +46,7 @@ def runs(kind: str) -> dict[str, list[tuple[str, int]]]:
 def laid(standing: Standing, kind: str) -> np.ndarray:
     """A drawing in its cell on the map, as light times cover, and the cover."""
     foot, share = SHEET[kind]["foot"], FINE / standing.unit
-    paint = np.dstack([standing.cel.paint[..., :3] * standing.cel.paint[..., 3:], standing.cel.paint[..., 3]])
+    paint = covering(standing.cel.paint)
     # Fine strokes would come and go between the pixels of the map if they were not spread over them first.
     edge = 40
     paint = cv2.GaussianBlur(cv2.copyMakeBorder(paint, *[edge] * 4, cv2.BORDER_CONSTANT), (0, 0), 0.42 / share)
@@ -118,16 +119,6 @@ def aired(sheet: np.ndarray) -> np.ndarray:
     return np.dstack([muted * (1 - veil) + air * veil, sheet[..., 3]])
 
 
-def packed(cells: list[np.ndarray], grid: list[int]) -> np.ndarray:
-    high, wide = cells[0].shape[:2]
-    sheet = np.zeros((grid[1] * high, grid[0] * wide, 4), np.float32)
-    for at, cell in enumerate(cells):
-        row, column = divmod(at, grid[0])
-        sheet[row * high : (row + 1) * high, column * wide : (column + 1) * wide] = cell
-    # A picture file has the colours without their cover.
-    return aired(np.dstack([sheet[..., :3] / np.maximum(sheet[..., 3:], 1e-3), sheet[..., 3]]))
-
-
 def moved(cell: np.ndarray, kind: str) -> np.ndarray:
     """A drawing of the sisters in a cell of the coffer."""
     (x, y), (east, down), size = SHEET[kind]["foot"], SHEET["coffer"]["foot"], SHEET["coffer"]["cell"]
@@ -164,6 +155,6 @@ if __name__ == "__main__":
     ]
     sheets = {kind: [cell for run in cells[kind].values() for cell in run] for kind in KINDS} | {"quiet": quiet}
     for name, one in sheets.items():
-        sheet = packed(one, SHEET[name]["grid"])
+        sheet = aired(uncovered(in_grid(one, SHEET[name]["grid"])))
         cv2.imwrite(str(folder / f"{name}.png"), bytes_of(sheet))
         print(name, len(one), "drawings,", f"{sheet.shape[1]} x {sheet.shape[0]}")

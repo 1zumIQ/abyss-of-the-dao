@@ -1,13 +1,13 @@
 """The saddle on which he stands, under the mist of the valley: its layout for the painter, and from the painting what
 the map gets.
 
-    uv run --env-file ../../../.env python -m suns.saddle
+    uv run python -m suns.saddle
 
 The flanks of the two hills that meet there are drawn out over the gap, and that is `saddle-guide.webp`, which the
 painter paints over. What came back is laid over the land again and gets its colours. `saddle.png` is that. `form.png`
 tells how much of it is out of the mist, how late the mist leaves it, and where melt runs in the end. `light.png` tells
-which slopes face each sun, by the rule by which the map finds that for all hills around (`DAYLIGHT` in
-`shaders/suns.ts`). All of it goes to `.daoyuan/world-map/suns`.
+which slopes face each sun, by the rule by which the map finds that for all hills around (`SUNS.slopes` in
+`art/suns.ts`). All of it goes to `.daoyuan/world-map/suns`.
 """
 
 import tomllib
@@ -22,7 +22,7 @@ from kit.paths import MADE, ORIGINALS, TOOLING, original
 from kit.pictures import blur, bytes_of, disc, eased, grey, keep, read
 
 SUNS = facts()["suns"]
-FOOT = SUNS["foot"]
+FOOT, SLOPES = SUNS["foot"], SUNS["slopes"]
 SHAPES = tomllib.loads((TOOLING / "suns/saddle.toml").read_text())
 # The ground that the painter sees, three to two, and how many pixels a map unit has there.
 WEST, SOUTH, EAST, NORTH = FOOT[0] - 104, FOOT[1] - 98, FOOT[0] + 112, FOOT[1] + 46
@@ -154,15 +154,14 @@ def melting() -> np.ndarray:
 
 
 def facing(picture: np.ndarray) -> np.ndarray:
-    """Which slopes face the right sun, the middle one and the left one. The ridges of this land are painted in light
-    from the west, so what is bright beside a ridge faces that way and what is dark there faces east."""
+    """Which slopes face the right sun, the middle one and the left one."""
     light = grey(picture)
-    near, around, wide = (blur(light, size * FINE / 2.4) for size in (3, 15, 60))
-    above = np.roll(blur(light, 7 * FINE / 2.4), round(11 * FINE), 0)
-    west = eased(near - around, 0.012, 0.15) + 0.5 * eased(around - wide, 0.01, 0.10)
-    east = eased(around - near, 0.010, 0.12) + 0.5 * eased(wide - around, 0.01, 0.10)
-    north = eased(near - above, 0.02, 0.16) * 0.9 + 0.22
-    return np.float32(np.dstack([east, north, west]) / 1.5)
+    near, around, wide = (blur(light, SLOPES[size] * FINE / 2.4) for size in ("near", "around", "wide"))
+    above = np.roll(blur(light, SLOPES["above"]["wide"] * FINE / 2.4), round(SLOPES["above"]["up"] * FINE), 0)
+    west = eased(near - around, *SLOPES["west"]) + SLOPES["half"] * eased(around - wide, *SLOPES["broad"])
+    east = eased(around - near, *SLOPES["east"]) + SLOPES["half"] * eased(wide - around, *SLOPES["broad"])
+    north = eased(near - above, *SLOPES["north"]["from"]) * SLOPES["north"]["most"] + SLOPES["north"]["least"]
+    return np.float32(np.dstack([east, north, west]) / SLOPES["whole"])
 
 
 if __name__ == "__main__":

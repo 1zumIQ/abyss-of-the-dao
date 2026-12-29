@@ -6,21 +6,24 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
+from kit.cels import covering
 from kit.chart import chart
+from kit.facts import facts
 from kit.paint import picture_of
 from kit.paths import MADE, original
 from kit.pictures import keep, read
 
+GINSENG = facts()["ginseng"]
 # West, south, east and north of the close view and of the land around it, and pixels to a map unit in each. The tiles
 # have so many of their own, and are no finer than that however large they are drawn.
-SPOT, AROUND = (2988, -316, 3084, -252, 16), (2940, -348, 3132, -220, 8)
+SPOT, AROUND = (*GINSENG["bank"], 16), (*GINSENG["land"], 8)
 TILES = 2.56
 # How fine the land around and the bank were painted.
 PAINTED, BANK = 26, 39
 # The piece of the bank in which something was painted once more (`guides/mend.svg`), and the stone from which its
 # spots are measured. One clump of reeds had come out as reeds are: its outline, its foot, and where softer copies of it
 # show how the other two are to stand, how much broader and higher, and how far they lean.
-MEND, STONE = (3012, -297, 3060, -265), (3035.95, -287.4)
+MEND, STONE = (3012, -297, 3060, -265), GINSENG["stone"]
 CLUMP = (
     (10.9, -3.4),
     (11.4, 1.2),
@@ -80,7 +83,7 @@ def mend() -> np.ndarray:
     cover = np.zeros(bank.shape[:2], np.float32)
     cv2.fillPoly(cover, [outline], 1)
     clump = np.dstack([bank.astype(np.float32), cv2.GaussianBlur(cover, (0, 0), 9)])
-    clump = cv2.GaussianBlur(np.dstack([clump[..., :3] * clump[..., 3:], clump[..., 3]]), (0, 0), 5)
+    clump = cv2.GaussianBlur(covering(clump), (0, 0), 5)
     x, y = at(FOOT, (SPOT[0], SPOT[3]))
     for foot, broad, high, leans in COPIES:
         u, v = at(foot, (west, north))

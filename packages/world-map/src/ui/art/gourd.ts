@@ -44,10 +44,12 @@ export const GOURD_SHEET = {
   /** What a quiet map shows, and what answers a pointer. */
   quiet: { grid: [5, 3], runs: following({ idle: 12, heed: 3 }) },
   play: {
-    grid: [11, 11],
     runs: following({
       reach: 5, freeze: 3, curious: 1, caught: 5, tumble: 8, thud: 2, dizzy: 3, regard: 5, idea: 3, leap: 6, pin: 3, swing: 5, aim: 4, fire: 4, plop: 2, back: 5,
       watch: 10, joy: 5, doff: 4, sling: 4, don: 4, stroll: 6, held: 3, compose: 3, fling: 8, drag: 10,
     }),
   },
 } as const;
+
+/** The strands into which the light draws a drawing out: how many there are, how long each is and how wide all of them together, in 亿里, and how far a strip reaches beyond its strand, for they have wavy edges. */
+export const STRANDS = { count: 30, long: 3.7, across: 3.4, room: .22 } as const;
