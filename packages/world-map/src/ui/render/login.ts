@@ -8,7 +8,7 @@ import type { Look } from './look';
 import { QUAD, WHOLE } from './meshes';
 import type { Draw } from './recorder';
 
-const { dives, senses, language, folds, ends } = LOGIN_TIME;
+const { senses, language, folds, ends } = LOGIN_TIME;
 /** In the order in which they are found. */
 const SENSES = ['touch', 'sight', 'hearing', 'taste', 'smell'] as const satisfies readonly Said[];
 const TITLE = 'Link Start';
@@ -32,10 +32,14 @@ const SIGN = 1.4 * CELL_HEIGHT;
 const OPEN = [0, 9] as const;
 /** How much of a line lies west of the place where it is written. */
 const SHIFT = { left: 0, middle: .5, right: 1 } as const;
+/** How long each kind of thing that comes later is tried out, and a place that lies beyond the corners of every screen. */
+const [TRIED, BEYOND] = [.05, 9] as const;
 
-/** What the first frame of it is drawn with, and then the rest. */
+/** What the first frames of it are drawn with, and then the rest. */
 export const LOGIN_FIRST = ['loginVoid', 'loginLetters'] as const;
 export const LOGIN_PIPELINES = ['loginBars', 'loginDiscs', 'loginPlates', 'legend'] as const;
+/** From this second on it needs all of them. Until then the first ones will do, and the white can stand a little longer. */
+export const LOGIN_READY_BY = .4;
 
 /**
  * Draws the login over the whole canvas, from the title on the first frame until all of it has folded into one level line. Nothing of it was ever painted: bars, rings, plates and letters are worked out for every
@@ -182,6 +186,17 @@ export function createLoginPicture({ mesh, quad, surroundings, device }: Pick<Pa
     }
   }
 
+  /**
+   * Draws one thing of each kind out of sight while the title stands still, on frames of their own. Some drivers make a pipeline only as it first draws, and the page's letters go to the graphics card as they are first
+   * needed. Either can take longer than a frame, and would hold up the rings.
+   */
+  function tryOut(scene: Scene) {
+    const turn = Math.floor((scene.since - LOGIN_READY_BY) / TRIED);
+    if (turn === 1) round(scene, { x: BEYOND, y: 0, radius: .01, turned: 0, seed: 1, green: 0, open: 0, struck: 0, hollow: 0, heart: 0, flat: 0 });
+    if (turn === 2) plate(scene, [BEYOND, 0, .01, .01], PLATE.panel, 0);
+    if (turn === 3) say(scene, 'destination', [BEYOND, 0, .01], WHITE);
+  }
+
   return {
     /** Lets what lies under the white show for as long as the light has not washed that away. */
     paint(draw: Draw, since: number, { width, height }: Look, legend: Legend | undefined) {
@@ -195,7 +210,9 @@ export function createLoginPicture({ mesh, quad, surroundings, device }: Pick<Pa
       const tall = Math.min(.17, wide * .262);
       const aside = GAP * tall * title.aside;
       draw({ pipeline: 'loginVoid', mesh: whole, textures: { grainMap }, numbers: { gone, pace: .25 + .75 * pace, line, opacity: smooth((since - .34) / .26), aside } });
-      if (since > dives - .1 && since < senses) draw({ pipeline: 'loginBars', mesh: bars, numbers: { since, gone, cleared: clearedAt(since), aside }, textures: {} });
+      tryOut(scene);
+      // The bars are tried out first: none of them is born before the dive.
+      if (since >= LOGIN_READY_BY && since < senses) draw({ pipeline: 'loginBars', mesh: bars, numbers: { since, gone, cleared: clearedAt(since), aside }, textures: {} });
       // It grows about its gap, so that both words make room to their side.
       if (title.shown) write(scene, TITLE, [GAP * tall * (1 - title.scale), 0, tall * title.scale], [mix(NAVY[0], WIRE[0], title.thin), mix(NAVY[1], WIRE[1], title.thin), mix(NAVY[2], WIRE[2], title.thin)], { weight: .066 * title.breadth, air: AIR, words: WORDS });
       if (since >= language && since < ends) panel(scene);

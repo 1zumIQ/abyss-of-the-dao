@@ -5,7 +5,7 @@ import { BECKONS, lightAt, lineAt, LINK_TIME, weavingAt, type Login } from '../l
 import { smooth } from '../math';
 import type { Device } from './device';
 import type { Encounter, Drawing } from './encounter';
-import { createLoginPicture, LOGIN_FIRST, LOGIN_PIPELINES } from './login';
+import { createLoginPicture, LOGIN_FIRST, LOGIN_PIPELINES, LOGIN_READY_BY } from './login';
 import { areaOf, type Look } from './look';
 import { gridOf, WHOLE } from './meshes';
 import type { Draw } from './recorder';
@@ -13,8 +13,6 @@ import type { Draw } from './recorder';
 /** What the first frames of the login are drawn with, and then all of it. */
 const FIRST = ['bleach', ...LOGIN_FIRST] as const;
 const PIPELINES = [...FIRST, ...LOGIN_PIPELINES, 'woven'] as const;
-/** From this second on the login needs all of them. Until then the first ones will do, and the white can stand a little longer. */
-const READY_BY = .4;
 
 /** Whether the rift is in sight and near enough to be told from the wall. */
 const isNear = (look: Look) => LINK.reach * 2 * look.view.scale > LINK.meantFrom * .7 && overlap(look.ground, LINK.body);
@@ -67,7 +65,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
   let played = 0;
 
   return {
-    get draws() { return played < READY_BY ? FIRST : PIPELINES; },
+    get draws() { return played < LOGIN_READY_BY ? FIRST : PIPELINES; },
     needs({ look, awake: { link: since } }) {
       played = since ?? 0;
       if (made === PIPELINES.length) return undefined;
