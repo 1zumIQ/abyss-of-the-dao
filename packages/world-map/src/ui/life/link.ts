@@ -80,5 +80,5 @@ const SOAKS: Keys = [[LINK_TIME.colours, -.05], [LINK_TIME.colours + .18, .32], 
 /** The world as it is woven: how far the weft has gone in, how far the land has taken its colours, and how fresh the threads still are. */
 export function weavingAt(since: number) {
   const gone = (since - LINK_TIME.weaves) / (LINK_TIME.woven - LINK_TIME.weaves);
-  return { weft: smooth(gone) * .4 + gone * .6, soaks: along(SOAKS, since), lit: 1 - smooth(part(since, LINK_TIME.woven - .12, LINK_TIME.woven + .24)) };
+  return { weft: smooth(gone) * .4 + gone * .6, ink: along(SOAKS, since), lit: 1 - smooth(part(since, LINK_TIME.woven - .12, LINK_TIME.woven + .24)) };
 }

@@ -216,7 +216,7 @@ fn lightOf(at: vec2f, level: f32) -> f32 { return dot(textureSampleLevel(scene, 
   let tip = exp(-into * 13.) * its.lit; let round_ = sqrt(max(0., 1. - aside * aside * 3.4)); let fresh = its.lit * exp(-into * 4.);
   var over_ = vec4f(AZURE, 1.) * tip * .85 + vec4f(0., .01, .03, 1.) * (1. - round_) * fresh * .8 * (1. - tip);
 
-  if (land > 0. && its.soaks < 1.2) {
+  if (land > 0. && its.ink < 1.2) {
     // Strokes are what is darker than all around it. They follow a little behind the threads.
     let around = lightOf(in.at, 3.4);
     let darker = around - lightOf(in.at, .6);
@@ -226,7 +226,7 @@ fn lightOf(at: vec2f, level: f32) -> f32 { return dot(textureSampleLevel(scene, 
     c = mix(c, vec3f(.10, .15, .25), max(stroke * .8, coast * .5));
     // The colours soak in from the north, and stand darker for a moment where the silk is just taking them up.
     let field = .5 * (.5 - .5 * p.y / half_.y) + .36 * clamp((noise(p * .55 + .2).r - .3) * 2.5, 0., 1.) + .1 * noise(p * 2.6).g + .04 * noise(p * 9.).b;
-    let behind = its.soaks - field; let soaked = smoothstep(0., .03, behind); let wet = exp(-pow((behind - .022) / .022, 2.));
+    let behind = its.ink - field; let soaked = smoothstep(0., .03, behind); let wet = exp(-pow((behind - .022) / .022, 2.));
     c = mix(c, textureSampleLevel(scene, clamped, in.at, 0.).rgb, soaked) * (1. - .24 * wet);
     let kept = land * (1. - smoothstep(.09, .2, behind));
     over_ = over_ * (1. - kept) + vec4f(mix(c, AZURE, tip * .5), 1.) * kept;
