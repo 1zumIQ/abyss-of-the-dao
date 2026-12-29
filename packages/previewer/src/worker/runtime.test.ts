@@ -1421,7 +1421,11 @@ describe('Workshop preview Worker runtime', () => {
         })),
       },
     }) });
-    return { harness, snapshotId, card, pool, ids, native, checked: finalState(await harness.send({ kind: 'repair' })) };
+    /** Add a MOD that has nothing to do with injection. */
+    const addMod = async () => (await commitProposalReleaseDocuments(harness, await harness.send({
+      kind: 'set-package-intent', packageId: fixturePackageId(0), intent: { operation: 'add-unlocked' },
+    }), plan => fixtureDocumentsForPlan(fixture, plan))).state;
+    return { harness, snapshotId, card, pool, ids, native, addMod, checked: finalState(await harness.send({ kind: 'repair' })) };
   }
 
   it.each(installedInjectionEdits)('blocks $name in Preview on the same installation as Tavern', async edit => {
@@ -1463,20 +1467,40 @@ describe('Workshop preview Worker runtime', () => {
   });
 
   it.each(['no-book', 'none', 'one-controller-missing'] as const)('plans the recovery of leftover reads on first open with %s', async records => {
-    const { harness, snapshotId, pool, checked } = await importInstalledInjection({}, undefined, { records });
+    const { harness, snapshotId, pool, addMod, checked } = await importInstalledInjection({}, undefined, { records });
     const live = { reason: records === 'no-book' ? 'managed-worldbook-missing' : 'injection-unrecorded', recovery: 'record' };
+    // An installed injection only gets its missing record back; the others are a suggestion to decline.
+    const suggested = records !== 'one-controller-missing';
     expect(checked.card?.injection).toEqual({ live, pending: [{ kind: 'record' }], resets: [] });
+    expect(checked.poolPlan).toBe(suggested ? 'suggested' : undefined);
     expect(checked.projection.graph.verdict.diagnosticCodes).not.toContain('MODIFIED_LOCAL_CONTENT');
-    const [prepared] = await harness.createTavernApplyPlan(snapshotId);
-    if (prepared?.type !== 'apply-plan') throw new Error('Expected an apply plan');
-    expect(prepared.plan.target.replacements.map(({ target, write }) => [target.entryId, write]).sort())
-      .toEqual(pool.entries.map(({ target }) => [target.entryId, 'reconcile']).sort());
+    const targets = async () => {
+      const [prepared] = await harness.createTavernApplyPlan(snapshotId);
+      if (prepared?.type !== 'apply-plan') throw new Error('Expected an apply plan');
+      return prepared.plan.target;
+    };
+    const recovery = pool.entries.map(({ target }) => [target.entryId, 'reconcile', 1]).sort();
+    const writes = ({ replacements }: Awaited<ReturnType<typeof targets>>) =>
+      replacements.map(({ target, write, declarations }) => [target.entryId, write, declarations.length]).sort();
+    expect(writes(await targets())).toEqual(recovery);
 
-    const declined = finalState(await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'remove' } }));
-    expect(declined.card?.injection?.pending).toEqual([]);
-    expect(declined.card?.injection?.live).toEqual(live);
-    const accepted = finalState(await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'add-unlocked' } }));
-    expect(accepted.card?.injection).toEqual({ live, pending: [{ kind: 'record' }], resets: [] });
+    if (suggested) {
+      const declined = finalState(await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'remove' } }));
+      expect(declined.poolPlan).toBe('static');
+      expect(declined.projection.diff.summary.hasChanges).toBe(false);
+    }
+    // Saving an unrelated MOD keeps every record there is, and after a refusal claims none and writes no slot or controller.
+    const withMod = await addMod();
+    expect(withMod.card?.injection).toEqual({ live, pending: suggested ? [] : [{ kind: 'record' }], resets: [] });
+    const target = await targets();
+    expect(target.packages.map(({ release }) => release.packageId)).toEqual([fixturePackageId(0)]);
+    expect(target.installedBuiltinDlcs?.includes(pool.packageId)).toBe(!suggested);
+    expect(writes(target)).toEqual(suggested ? [] : recovery);
+    if (suggested) {
+      const accepted = finalState(await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'add-unlocked' } }));
+      expect(accepted.card?.injection).toEqual({ live, pending: [{ kind: 'record' }], resets: [] });
+      expect(writes(await targets())).toEqual(recovery);
+    }
     harness.runtime.dispose();
   });
 

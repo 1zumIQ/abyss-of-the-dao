@@ -311,6 +311,21 @@ describe('Workshop Injection directories in chat', () => {
     });
   }
 
+  /** What Local Preview plans for an unrelated MOD: beside the recovery, or alone once the player declined it. */
+  async function modPlan({ harness, card }: Awaited<ReturnType<typeof cardHarness>>, recovery: 'accepted' | 'declined') {
+    const accepted = recovery === 'accepted';
+    const snapshot = await capture(harness);
+    const install = plan(snapshot.snapshotId);
+    return currentPlan({
+      ...install, source: { ...install.source, ...recordedMembership(snapshot), replacements: capturedSourceReplacements(snapshot) },
+      target: {
+        ...install.target, coreVersion: card.version,
+        installedBuiltinDlcs: [...bundleIds(card.version), ...accepted ? [injectionId] : []].sort(),
+        replacements: accepted ? await injectionReplacements(card) : [],
+      },
+    });
+  }
+
   async function installedHarness(version: string) {
     const fixture = await cardHarness(version);
     await apply(fixture.harness, await injectionPlan(fixture), 'install_injection');
@@ -435,6 +450,40 @@ describe('Workshop Injection directories in chat', () => {
     expect(adapter.state.regexes).toEqual(regexes);
     expect(adapter.state.worldbooks[0]).toEqual(worldbooks[0]);
     if (characterId === 'character-other.png') expect(adapter.state.worldbooks).toEqual(expect.arrayContaining([...worldbooks]));
+  });
+
+  it('leaves the shared primary book to the other character when a MOD is saved without the declined recovery', async () => {
+    const fixture = await installedHarness('5.7.1');
+    const { adapter, managedName } = fixture;
+    const installed = adapter.state;
+    adapter.state = { ...installed, characterId: 'character-other.png', bindings: { ...installed.bindings, additional: [] } };
+    const harness = fixture.open();
+
+    await apply(harness, await modPlan({ ...fixture, harness }, 'declined'), 'mod_without_recovery');
+
+    expect((await capture(harness)).installation).toMatchObject({ packages: [{ packageId }], replacements: [] });
+    expect(adapter.state.regexes).toEqual(installed.regexes);
+    expect(adapter.state.worldbooks[0]).toEqual(installed.worldbooks[0]);
+    expect(await read(adapter)).toMatchObject({ reason: 'injection-unrecorded', recovery: 'record' });
+    adapter.state = { ...adapter.state, characterId: installed.characterId, bindings: { ...installed.bindings, additional: [managedName] } };
+    expect(filtered((await read(adapter))!)).toEqual(['factions', 'characters', 'immortalCharacters']);
+  });
+
+  it.each([93, 155])('keeps both controllers when a MOD save completes the missing record of UID %s', async (uid) => {
+    const fixture = await installedHarness('5.7.0');
+    const { adapter, card } = fixture;
+    const missing = card.card.entries.find(({ sourceBinding }) => sourceBinding.sourceId === uid)!.entryId;
+    recordReplacements(adapter, entryId => entryId !== missing);
+    const { regexes, worldbooks } = adapter.state;
+    const harness = fixture.open();
+
+    await apply(harness, await modPlan({ ...fixture, harness }, 'accepted'), 'mod_with_missing_record');
+
+    expect(managedLedger(adapter)).toMatchObject({ packages: [{ packageId }] });
+    expect(managedLedger(adapter).replacements).toHaveLength(10);
+    expect(adapter.state.regexes).toEqual(regexes);
+    expect(adapter.state.worldbooks[0]).toEqual(worldbooks[0]);
+    expect(filtered((await read(adapter))!)).toEqual(['factions', 'characters', 'immortalCharacters']);
   });
 
   it('still explains the directories after a recovery save fails, until a later save completes it', async () => {

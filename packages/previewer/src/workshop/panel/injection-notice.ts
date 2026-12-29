@@ -7,7 +7,10 @@ import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/se
 export function useInjectionNotice({ card, poolPlan }: WorkshopPreviewContextValue['state']): Readonly<{
   live: string | null;
   plan: readonly string[];
-  /** The other answer to what the plan includes: decline the injection, or accept a recovery declined before. */
+  /**
+   * The other answer to a suggested injection: decline it, or accept a recovery declined before. An installed
+   * or chosen injection has none, because leaving it out would uninstall it.
+   */
   answer: 'remove' | 'add-unlocked' | null;
 }> {
   const t = useTranslations(configurationWorkbenchMessages);
@@ -28,10 +31,12 @@ export function useInjectionNotice({ card, poolPlan }: WorkshopPreviewContextVal
       : card.bundleControls.directoryChanged ? `injection.${poolPlan}` : `injection.rosters.${poolPlan}`));
   }
   const unfiltered = live ? describeDirectoryInjection(live, locale, { besidePlan: true }) : null;
+  // Scripts before the shared assessment refuse another card version's records, and the page can't tell which are loaded.
+  const filtered = pending.some(({ kind }) => kind === 'sync') ? 'injection.live.sync' : 'injection.live';
   return {
-    live: unfiltered ?? (live && pending.length > 0 ? t('injection.live') : null),
+    live: unfiltered ?? (live && pending.length > 0 ? t(filtered) : null),
     plan,
-    answer: recovering || poolPlan === 'suggested' ? 'remove'
+    answer: poolPlan === 'suggested' ? 'remove'
       : poolPlan === 'static' && live?.recovery === 'record' ? 'add-unlocked' : null,
   };
 }

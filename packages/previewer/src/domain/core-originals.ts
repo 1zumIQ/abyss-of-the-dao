@@ -50,7 +50,9 @@ function poolTemplateBodies(
  * while the captured Regex differs from the card. Runtimes before the Ledger
  * recorded pool patches wrote injection's template in place, so only the
  * verified original can tell that effect from an edit. These are the only
- * slots whose original is needed for it.
+ * slots whose original is needed for it. Directory reads left without their
+ * records are no installation to keep or remove: they are recorded again as
+ * a suggestion that covers the slots too, and declining it changes neither.
  */
 export function historicalInjectionCandidates(
   binding: LocalCardManifestBindingV1 | null,
@@ -59,7 +61,8 @@ export function historicalInjectionCandidates(
   if (binding?.status !== 'exact' || !snapshot || !injectionForCard(binding.coreVersion)) return [];
   const installation = snapshot.tavern?.installation;
   if (installation?.installedBuiltinDlcs !== undefined
-    || installation?.packages.some(({ packageId }) => packageId === injectionId)) return [];
+    || installation?.packages.some(({ packageId }) => packageId === injectionId)
+    || capturedDirectoryInjection(binding, snapshot)?.recovery === 'record') return [];
   const recorded = new Set((installation?.replacements ?? []).map(({ target }) => workshopEntryPatchTargetKey(target)));
   return binding.entries.flatMap(({ entryId, kind, status }) => (
     kind === 'regex' && status === 'modified' && poolSlots.has(entryId)

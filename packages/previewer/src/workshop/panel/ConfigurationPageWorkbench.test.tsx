@@ -435,7 +435,10 @@ describe('Workshop Injection on the configuration page', () => {
   const statuses = () => screen.queryAllByRole('status').map(({ textContent }) => textContent);
 
   it.each([
-    ['a sync while chat still filters', { pending: [sync] }, [t('injection.live'), t('injection.pending.sync', { from: '5.7.0', to: '5.7.1' })]],
+    ['a sync that older scripts may not filter before', { pending: [sync] },
+      [t('injection.live.sync'), t('injection.pending.sync', { from: '5.7.0', to: '5.7.1' })]],
+    ['a reset draw list while chat still filters', { pending: [{ kind: 'restore', entries: 1 }] },
+      [t('injection.live'), t('injection.pending.restore', { count: 1 })]],
     ['a sync after the new card reset the controllers', { live: reset, pending: [sync] },
       [why(reset), t('injection.pending.sync', { from: '5.7.0', to: '5.7.1' })]],
     ['a planned recovery', { live: unrecorded, pending: [{ kind: 'record' }] }, [why(unrecorded), t('injection.pending.record')]],
@@ -458,6 +461,12 @@ describe('Workshop Injection on the configuration page', () => {
     expect(screen.queryByText(t('pool.suggested'))).not.toBeInTheDocument();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('pool.decline') })); });
     expect(preview.actions.setPackageIntent).toHaveBeenCalledExactlyOnceWith(injection, { operation: 'remove' });
+  });
+
+  it('offers no way to decline completing the records of an installed injection', () => {
+    renderInjection({ live: { reason: 'injection-unrecorded', recovery: 'record' }, pending: [{ kind: 'record' }] });
+    expect(statuses()).toContain(t('injection.pending.record'));
+    expect(screen.queryByRole('button', { name: t('pool.decline') })).not.toBeInTheDocument();
   });
 
   it('keeps a declined recovery on offer', async () => {
