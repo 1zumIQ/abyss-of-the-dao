@@ -39,7 +39,7 @@ const lettering = z.object({
   sheet: bitmap,
   ratio: number, cells: z.readonly(z.map(id, z.object({ ...position, room: number }))),
 });
-/** What the login says: in the letters drawn for it, or as cells of a sheet that the page has written. */
+/** What the login says: the texts, and the cells of a sheet on which the page has written them. */
 const legend = z.object({ sheet: z.nullable(bitmap), lines: z.readonly(z.map(id, id)), cells: z.readonly(z.map(id, box)) });
 const spot = z.object({ ...position, offset: number, named: flag, present: flag });
 export type Layout = Readonly<z.output<typeof layout>>;

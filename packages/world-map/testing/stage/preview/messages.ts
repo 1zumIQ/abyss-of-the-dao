@@ -75,7 +75,7 @@ export const descriptions = {
   gourd: scene(['Caught!', 'Lingxu Sect', 'Tap the berry or the little beast on the grass below the stone bridge.'], ['收服成功', '灵墟宗', '轻点石桥下草坡上的浆果或小兽。']),
   suns: scene(['Praise the Sun', 'Flame Realm', 'Tap the three suns in any order and watch the pilgrim on the ledge south of the gate.'], ['赞美太阳', '炎极仙域', '依次轻点三轮太阳，留意宫门南侧岩台上的朝圣者。']),
   duel: scene(['Swords Against Gold', 'Sword Mound', 'Tap the glint on the great blade that leans against the cliff west of the heap.'], ['剑丘对王财', '庚金剑冢', '轻点剑丘西侧，斜倚崖壁的巨剑上那道寒光。']),
-  link: scene(['Thread In', 'The Northwest Wall', 'Tap the hairline in the blue wall northwest of the snowfield. In the gallery the map then stays open until you have found it a second time.'], ['一线入界', '玄天界 · 界壁', '轻点雪原西北界壁上的那道细隙。在图鉴里，要再寻到它一次，才能收起舆图。']),
+  link: scene(['Logged In', 'The Northwest Wall', 'Tap the hairline in the blue wall northwest of the snowfield. In the gallery the map then stays open until you have found it a second time.'], ['界壁裂隙', '玄天界 · 界壁', '轻点雪原西北界壁上的那道细隙。在图鉴里，要再寻到它一次，才能收起舆图。']),
   market: scene(['The Night Market', 'World Tree', 'Hover over the four lanterns in the hollow, then move away.'], ['树下夜市', '建木', '靠近树洞里的四盏灯，稍作停留后移开。']),
   skiff: scene(['The Sand Skiff', 'Western Desert', 'Approach the boat as it passes the notch below the stupa.'], ['沙海行舟', '西漠佛国', '等小舟驶过白塔下的缺口，再靠近船身。']),
   wedding: scene(['The Wedding Chair', 'Luoyang', 'Tap the red sedan chair as it crosses the bridge.'], ['桥上花轿', '神都洛阳', '等迎亲队伍走上拱桥，轻点红色花轿。']),

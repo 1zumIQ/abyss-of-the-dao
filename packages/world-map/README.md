@@ -38,7 +38,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. The worker decodes the canvas and orders. The page decodes reports, including the ids of started encounters handed back if the worker loses graphics and how the reader stands with the login, which goes to the map that takes over. What the login says comes from the page, as letters or a sheet of them. No call survives the map instance. |
+| Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. The worker decodes the canvas and orders. The page decodes reports, including the ids of started encounters handed back if the worker loses graphics and how the reader stands with the login, which goes to the map that takes over. What the login says comes from the page, with a sheet on which it is written. No call survives the map instance. |
 | Picture requests, cancellations and bitmap replies | Same build | `render/decoding.ts` loads its dedicated decoder by a bundler-generated URL. Each receiver checks its messages with `render/bitmap.ts`. No message survives the session. |
 
 ## Where positions come from
@@ -711,18 +711,15 @@ it is a hairline between the strands of the wall, and what shows in it runs agai
 reader in. Seven seconds later it shows its ordinary view of 玄天界 again, with a seal on the close button. The only way
 out is the way in: find the rift a second time.
 
-One level thread runs through the whole login. Light washes the painting off the silk behind the title. The thread is drawn
-tight and the silk opens along it. Five brocade sashes stream past between two sheets of warp threads, up to a cloth of
-night-blue silk. There a ring is tied for each of the five senses, in the dye that tradition gives it. The thread parts into
-the hems of a pass to 玄天界, which is sealed and folded away. From the line that is left the world is woven again: sea and
+Light washes the painting off the silk, from the rift outwards and from the middle of the picture. What the reader logs in
+with then has the white to itself, and leaves a level line of light on it. From that line the world is woven again: sea and
 sky first, then bare land that takes its ink, then the names.
 
-- All of it is worked out as it is drawn, without a picture, a film or a key frame. [`life/link.ts`](src/ui/life/link.ts) has
-  every time by name. [`render/link.ts`](src/ui/render/link.ts) draws one act after the other in lengths of the shorter side,
-  so that a phone shows the same composition. The [letters](src/ui/art/thread-type.ts) are strokes and arcs. What they cannot
-  write the page writes with its own serif on [a sheet](src/ui/stage/legend.ts) as soon as the reader comes near the rift.
-- **The rings stay once they are tied.** If they took turns in one spot, that would flash up to seven times a second. Run
-  `tooling/kit/flashes.py` over a film of the login after every change, in landscape and portrait.
+- [`life/link.ts`](src/ui/life/link.ts) has every time by name, and [`render/link.ts`](src/ui/render/link.ts) draws in lengths of
+  the shorter side, so that a phone shows the same composition. What the login says the page writes in its own faces on
+  [a sheet](src/ui/stage/legend.ts) as soon as the reader comes near the rift.
+- White covers the whole screen twice. Run `tooling/kit/flashes.py` over a film of the login after every change, in landscape and
+  portrait.
 - [`life/stay.ts`](src/ui/life/stay.ts) says how the reader stands with the login: free, entering, held or leaving. The encounter
   owns that for as long as the map is open and tells the page every change. The page then shuts every way out: the close button,
   Escape, the minimap and the button that shows the characters. It leaves the browser's own navigation alone. A try to leave

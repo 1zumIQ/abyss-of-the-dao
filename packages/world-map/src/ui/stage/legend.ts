@@ -1,55 +1,56 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
-import { CELL_HEIGHT, isDrawn, SAID, SAYS, type Cell, type Legend, type Said } from '../art/legend';
+import { CELL_HEIGHT, SAID, SAYS, type Cell, type Legend, type Said } from '../art/legend';
 
 /** Pixels between two texts on the sheet, so that neither shines into the other. */
 const GAP = 6;
-const WEIGHT = 700;
+/** The page's own faces, as style sheets name them. */
+export type Faces = Readonly<Record<typeof SAYS[Said]['face'], string>>;
+const WEIGHTS = { plain: 500, serif: 700 } as const satisfies Readonly<Record<keyof Faces, number>>;
 export type Sayings = Readonly<Record<Said, string>>;
 
-/** Lays out what the drawn letters cannot say on a sheet, in the page's own font and as large as a canvas with so many pixels on its shorter side shows it. */
-export function drawLegend(sayings: Sayings, family: string, short: number): Omit<Legend, 'sheet'> & Readonly<{ sheet: HTMLCanvasElement | null }> {
-  const lines = new Map<string, string>();
-  const written: { said: Said; text: string; size: number; cell: Cell }[] = [];
+const fontOf = (face: keyof Faces, size: number, faces: Faces) => `${WEIGHTS[face]} ${size}px ${faces[face]}`;
+
+/** Writes all of it on a sheet, in the page's own faces and as large as a canvas with so many pixels on its shorter side shows it. */
+export function drawLegend(sayings: Sayings, faces: Faces, short: number): Omit<Legend, 'sheet'> & Readonly<{ sheet: HTMLCanvasElement | null }> {
+  const lines = new Map<string, string>(SAID.map((said) => [said, sayings[said]]));
   const context = document.createElement('canvas').getContext('2d');
+  if (!context) return { sheet: null, lines, cells: new Map() };
   let [x, y, row, widest] = [0, 0, 0, 0];
   const most = Math.max(1024, Math.ceil(short * 0.9));
-  for (const said of SAID) {
-    const text = sayings[said];
-    if (isDrawn(text) || !context) {
-      lines.set(said, text.toUpperCase());
-      continue;
-    }
-    const size = Math.round(SAYS[said].size * short);
-    const apart = SAYS[said].spread * size;
-    context.font = `${WEIGHT} ${size}px ${family}`;
-    const width = Math.ceil(Array.from(text).reduce((sum, sign) => sum + context.measureText(sign).width + apart, -apart));
+  const written = SAID.map((said) => {
+    const { face, size: share, spread } = SAYS[said];
+    const size = Math.round(share * short);
+    const [font, apart, signs] = [fontOf(face, size, faces), spread * size, Array.from(sayings[said])];
+    context.font = font;
+    const width = Math.ceil(signs.reduce((sum, sign) => sum + context.measureText(sign).width + apart, -apart));
     const height = Math.ceil(size * CELL_HEIGHT);
     if (x + width > most && x > 0) [x, y, row] = [0, y + row + GAP, 0];
-    written.push({ said, text, size, cell: { x, y, width, height } });
+    const cell: Cell = { x, y, width, height };
     [x, row, widest] = [x + width + GAP, Math.max(row, height), Math.max(widest, x + width)];
-  }
-  const cells = new Map(written.map(({ said, cell }) => [said as string, cell]));
-  if (!context || written.length === 0) return { sheet: null, lines, cells };
+    return { said, signs, font, apart, cell };
+  });
   const { canvas } = context;
   [canvas.width, canvas.height] = [widest, y + row];
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = '#fff';
-  for (const { said, text, size, cell } of written) {
-    context.font = `${WEIGHT} ${size}px ${family}`;
+  for (const { signs, font, apart, cell } of written) {
+    context.font = font;
+    // A line stands in the middle of its cell by what is seen of it. Fonts differ in where they put their baseline.
+    const { actualBoundingBoxAscent: above, actualBoundingBoxDescent: below } = context.measureText(signs.join(''));
     let at = cell.x;
-    for (const sign of text) {
-      const { width, actualBoundingBoxAscent: above, actualBoundingBoxDescent: below } = context.measureText(sign);
-      // A sign stands in the middle of its line by what is seen of it. Fonts differ in where they put their baseline.
+    for (const sign of signs) {
       context.fillText(sign, at, cell.y + (cell.height + above - below) / 2);
-      at += width + SAYS[said].spread * size;
+      at += context.measureText(sign).width + apart;
     }
   }
-  return { sheet: canvas, lines, cells };
+  return { sheet: canvas, lines, cells: new Map(written.map(({ said, cell }) => [said as string, cell])) };
 }
 
-/** Fetches the letters that a legend takes from a font. */
-export const lettersFor = (sayings: Sayings, family: string) => document.fonts.load(`${WEIGHT} 100px ${family}`, SAID.map((said) => sayings[said]).filter((text) => !isDrawn(text)).join(''));
+/** Fetches the letters that a legend takes from the page's fonts. Those that cannot be had are replaced by the system's, as everywhere on the page. */
+export const lettersFor = (sayings: Sayings, faces: Faces) => Promise.allSettled((['plain', 'serif'] as const).map((face) => (
+  document.fonts.load(fontOf(face, 100, faces), SAID.filter((said) => SAYS[said].face === face).map((said) => sayings[said]).join(''))
+)));
 
 /** Writes what the login says, once for each language and size of the screen. `onWritten` gets it once the letters are there. */
 export function createLegend(life: Lifetime, onWritten: (legend: Legend) => void) {
@@ -58,15 +59,14 @@ export function createLegend(life: Lifetime, onWritten: (legend: Legend) => void
   return {
     /** Has it written again for a map that begins anew. */
     forget() { written = ''; },
-    write(sayings: Sayings, family: string, short: number) {
-      const key = JSON.stringify([sayings, family, short]);
+    write(sayings: Sayings, faces: Faces, short: number) {
+      const key = JSON.stringify([sayings, faces, short]);
       if (key === written) return;
       written = key;
       writing.close();
       writing = life.child();
-      // Letters that cannot be loaded are replaced by those of the system, as everywhere on the page.
-      writing.await(Effect.promise(() => Promise.allSettled([lettersFor(sayings, family)])), () => {
-        const { sheet, ...rest } = drawLegend(sayings, family, short);
+      writing.await(Effect.promise(() => lettersFor(sayings, faces)), () => {
+        const { sheet, ...rest } = drawLegend(sayings, faces, short);
         if (!sheet) onWritten({ ...rest, sheet });
         else writing.await(Effect.promise(() => createImageBitmap(sheet)), (outcome) => { if (outcome.kind === 'succeeded') onWritten({ ...rest, sheet: outcome.value }); });
       });

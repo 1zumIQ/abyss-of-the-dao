@@ -24,12 +24,11 @@ import { CUB, FOX, PETALS } from './fox';
 import { HUNDRED } from './hundred';
 import { DROPLETS, FLECKS, KUN, RUNOFF, SHEEN, SKIN, TIDE, WATER } from './kun';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GHOSTS, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SHROUD, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
-import { BLEACH, CAPITAL, CAPITALS, CLOTH, CORD, CORDS, GUIDE, GUIDES, HAIRLINE, KNOT, KNOTS, LEGEND, LEGENDS, SASH, SASHES, SEAL, SEALS, WARP, WOVEN } from './link';
+import { BLEACH, GUIDE, GUIDES, HAIRLINE, LEGEND, LEGENDS, WOVEN } from './link';
 import { MARKET, STALLS } from './market';
 import { DRIFT, DRIFTS, GATE, LEAF, LEAVES } from './monk';
 import { BEADS as DROPS, CARP, EDDY, MOON, MOONLIGHT, SCALES, SILK as MOON_TRAIL, SPLASH, SPRAY, THREAD } from './moons';
 import { BIRD, BIRDS, SHEET, SHEETS, SPARK, SPARKS } from './motes';
-import { OVER } from './numbers';
 import { PEACHES, PEACH_MIST } from './peaches';
 import { INK } from './practice';
 import { MISTS, SCENE, WHOLE } from './scene';
@@ -94,8 +93,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   clearing: [RECTANGLE, CLEARING], drift: [RECTANGLE, SNOWDRIFT], flakes: [FLAKES, FLAKE], gleam: [WALL, GLEAM], glints: [GLINTS, GLINT], trickle: [LEDGES, TRICKLE], crumbs: [CRUMBS, FLAKE],
   renewed: [THROUGH, RENEWED], body: [RECTANGLE, BODY], standing: [RECTANGLE, STANDING], gaze: [LID, GAZE], flock: [FLOCK, BIRD], pollen: [SEEDS, SEED],
   drizzle: [RECTANGLE, DRIZZLE], silk: [STRANDS, SILK], dew: [BEADS, DEW],
-  hairline: [RECTANGLE, HAIRLINE], guide: [GUIDES, GUIDE],
-  bleach: ['', BLEACH], warp: ['', WARP], sash: [SASHES, SASH], cloth: ['', CLOTH], cord: [CORDS, CORD], knot: [KNOTS, `${OVER}\n${KNOT}`], capital: [CAPITALS, CAPITAL], legend: [LEGENDS, LEGEND], seal: [SEALS, SEAL], woven: ['', WOVEN],
+  hairline: [RECTANGLE, HAIRLINE], guide: [GUIDES, GUIDE], bleach: ['', BLEACH], legend: [LEGENDS, LEGEND], woven: ['', WOVEN],
 };
 
 const structOf = (name: string, sizes: Sizes) => `struct ${name} {\n${Object.entries(sizes).map(([number, size]) => (

@@ -81,7 +81,9 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onS
   let [stay, near]: [Stay, boolean] = ['free', false];
   /** The login fills the screen, whatever the stage has now. */
   const inscribe = () => {
-    if (near && sayings) legend.write(sayings, getComputedStyle(buttons[0]?.label ?? stage).fontFamily, Math.round(Math.min(window.innerWidth, window.innerHeight) * ratio));
+    if (!near || !sayings) return;
+    const faces = { plain: getComputedStyle(stage).getPropertyValue('--font-sans') || 'sans-serif', serif: getComputedStyle(buttons[0]?.label ?? stage).fontFamily };
+    legend.write(sayings, faces, Math.round(Math.min(window.innerWidth, window.innerHeight) * ratio));
   };
 
   const arrange = () => {
