@@ -6,8 +6,23 @@ import { fork, runPromise } from '@daoyuan/effect-kit/run';
 import { useCallback, useMemo, useState } from 'react';
 import useSWR from 'swr';
 
+import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
+import { useCatalogSearchSession } from '@/shared/search/CatalogSearchSessionProvider';
 import { WORKSHOP_LORE_DIRECTORY_PATH } from '@/shared/workshop/lore-directory';
-import type { WorkshopLoreDirectory } from './lore-source';
+import type { WorkshopLoreDirectory, WorkshopLoreList } from './lore-source';
+
+const directoryOptions = { revalidateOnFocus: false, dedupingInterval: 60_000 };
+
+/** Supply the list's original, unfiltered directory to the first entry in the same
+ * SWR window. A restored list must not overwrite a directory an entry already loaded. */
+export function useSeedWorkshopLoreDirectory({ source, groups }: WorkshopLoreList) {
+  const searchSession = useCatalogSearchSession(WORKSHOP_SEARCH_SOURCE);
+  useSWR<WorkshopLoreDirectory>(
+    WORKSHOP_LORE_DIRECTORY_PATH,
+    () => ({ source, groups, searchSession }),
+    { ...directoryOptions, revalidateIfStale: false, revalidateOnReconnect: false },
+  );
+}
 
 function fetchDirectory(path: string): Promise<WorkshopLoreDirectory> {
   return runPromise(Effect.gen(function* () {
@@ -40,7 +55,7 @@ export function useWorkshopLoreDirectory(): Readonly<{
   const { data, error, mutate } = useSWR<WorkshopLoreDirectory, unknown>(
     WORKSHOP_LORE_DIRECTORY_PATH,
     fetchDirectory,
-    { revalidateOnFocus: false, dedupingInterval: 60_000 },
+    directoryOptions,
   );
   const [refreshes, setRefreshes] = useState(0);
   const refresh = useCallback(() => {

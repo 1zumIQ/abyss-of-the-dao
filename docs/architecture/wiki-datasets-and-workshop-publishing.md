@@ -627,7 +627,9 @@ A Workshop Lore entry page renders only what its entry, its Dataset and its
 neighbours say: the document, its package's title and other entries (which
 its body links), its citations, its release list and the previous and next
 entries of its category in the Lore index. Its directory, package choice and
-search load from the Lore directory route after the stored page, so an
+search share one browser cache entry for a minute. The Workshop Lore list
+supplies the initial value when available. Otherwise the browser reads the
+Lore directory route alongside the stored page, so an
 unrelated publication changes that one response and not every entry page
 ([#1249](https://github.com/1zumIQ/abyss-of-the-dao/issues/1249)). An entry
 page therefore still refreshes when its own Dataset changes, when a neighbour
