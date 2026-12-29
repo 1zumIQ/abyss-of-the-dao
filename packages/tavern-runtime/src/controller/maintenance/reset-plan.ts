@@ -11,6 +11,7 @@ import {
   omitTavernHelperScriptRuntimeStateV1,
   type WorkshopTavernObservedScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
+import { indexWorldbookEntries } from '@daoyuan/domain/tavern/worldbook';
 import * as Effect from 'effect/Effect';
 
 import type { WorkshopTavernWorldbookEnabledChange, WorkshopTavernWorldbookProjection } from '../../adapters';
@@ -18,7 +19,7 @@ import type { WorkshopTavernHostWorldbookEntry } from '../../domain';
 import { isHostRecord as isRecord } from '../../host-operations/values';
 import { thrownAsFailure } from '../../shared/host-effect';
 import { locateBuiltinRecord, type WorkshopTavernPinnedCard } from '../bundle-bindings';
-import { indexPrimaryEntries, indexScripts } from '../inventory';
+import { indexScripts } from '../inventory';
 import { publishedOriginal, writtenCoreRecord } from '../kinds';
 import { domainHash, sha256Hex } from '../support';
 import {
@@ -172,7 +173,7 @@ export const planCurrentCharacterReset = Effect.fn('tavern.maintenance.plan-rese
 
   const { primary } = read;
   const restoresPrimary = primary !== undefined && rewritesWorldbookEntries && !released.has(primary.name);
-  const primaryEntries = primary && indexPrimaryEntries(primary);
+  const primaryEntries = primary && indexWorldbookEntries(primary);
   const scripts = read.scripts && indexScripts({
     scriptIds: collectTavernHelperScriptIdsV1(read.scripts.rawTrees), scriptTrees: read.scripts.trees,
   }, null);

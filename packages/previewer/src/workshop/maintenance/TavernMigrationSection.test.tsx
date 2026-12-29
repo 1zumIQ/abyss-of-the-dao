@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { describeDirectoryInjection } from '@daoyuan/card-data/directory-injection/messages';
 import type {
   WorkshopTavernInstallationInspectionV1,
   WorkshopTavernInstallationRecordV1,
@@ -17,6 +18,7 @@ import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
 import { forgetRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 
+import { publishCapturedDirectoryInjection } from '@daoyuan/previewer/workshop/client/directory-injection-status';
 import {
   takeWorkshopMigrationHandoff,
 } from '@daoyuan/previewer/workshop/client/migration-handoff';
@@ -529,6 +531,19 @@ describe('Settings › Migration section', () => {
     it('finds no issues in a worldbook nothing binds', async () => {
       await renderDetached();
       expect(screen.getByText(t('doctor.healthyTitle'))).toBeInTheDocument();
+    });
+
+    it.each([
+      { reason: 'managed-worldbook-missing', recovery: 'record' },
+      { reason: 'managed-worldbook-unbound', recovery: 'relink' },
+    ] as const)('repeats why chat cannot filter the directories beside healthy bindings: $reason', async (status) => {
+      publishCapturedDirectoryInjection(status);
+      onTestFinished(() => publishCapturedDirectoryInjection(null));
+      await renderDetached();
+      expect(screen.getByText(t('doctor.healthyTitle'))).toBeInTheDocument();
+      expect(screen.getByText(describeDirectoryInjection(status, 'en')!)).toBeInTheDocument();
+      act(() => publishCapturedDirectoryInjection({ reason: null, recovery: null }));
+      expect(screen.queryByText(describeDirectoryInjection(status, 'en')!)).not.toBeInTheDocument();
     });
 
     it('confirms a deletion as irreversible and cancels without writing', async () => {

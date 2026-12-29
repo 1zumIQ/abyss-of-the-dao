@@ -46,6 +46,7 @@ import {
 } from '@daoyuan/embed/host/regional-availability';
 import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
+import { getHostLocale } from '@daoyuan/i18n/browser';
 import { projectWorkshopTavernRuntimeContent } from '../controller/inventory';
 import {
   WorkshopTavernController,
@@ -57,6 +58,7 @@ import {
   type WorkshopTavernRuntimeContent,
 } from '../controller';
 import { createWorkshopCardOriginalsReader } from '@daoyuan/card-data/card-originals';
+import { describeDirectoryInjection } from '@daoyuan/card-data/directory-injection/messages';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
 import { createPublishedWorkshopTavernCoreCardSource } from './core-card-source';
@@ -1160,9 +1162,10 @@ function activateBridge(state: HostState, bridge: unknown): void {
         const candidates = directoryScanRows(lore);
         if (!candidates.length) return;
         return runPromise(Effect.map(awaitCurrentContentRuntimeResult(state), result => {
-          if (result.status !== 'available' || result.directories?.status !== 'injected' || !result.primary || bridge !== state.bridge) return;
+          if (result.status !== 'available' || !result.primary || bridge !== state.bridge) return;
           // Disable scan-local copies. The native cache and getwi still see the original records.
-          for (const { entries, index, entry } of candidates) {
+          for (const { kind, entries, index, entry } of candidates) {
+            if (!readsRuntime(result.directories, kind)) continue;
             if (entry.world === result.primary && entries[index] === entry) entries[index] = { ...entry, disable: true };
           }
         }), { runner: state.runner });
@@ -1250,6 +1253,7 @@ const refreshContentRuntime = Effect.fn('tavern.runtime.refresh-content')(functi
       Object.freeze({ status: invalid ? 'invalid' : 'read-failed', error }),
     );
     // The same installation stays invalid on every refresh until the user repairs it.
+    if (invalid) noteDirectories(state, { builtins: new Map(), directories: error.directories });
     if (invalid && !state.notices.changed('content', { reason: error.reason, ...error.ownership })) operation.end();
     else operation.fail(error);
     return;
@@ -1261,7 +1265,7 @@ const directoryKinds = Object.keys(directoryUids) as WorkshopDirectory[];
 
 // Ordinary cards and the stock disabled directories never need to wait for a runtime read.
 function directoryScanRows(lore: unknown) {
-  const rows: { entries: unknown[]; index: number; entry: Record<string, unknown> }[] = [];
+  const rows: { kind: WorkshopDirectory; entries: unknown[]; index: number; entry: Record<string, unknown> }[] = [];
   if (!isHostRecord(lore)) return rows;
   for (const key of ['characterLore', 'globalLore', 'chatLore', 'personaLore']) {
     const entries = lore[key];
@@ -1270,11 +1274,16 @@ function directoryScanRows(lore: unknown) {
       if (!isHostRecord(entry) || entry.disable || typeof entry.comment !== 'string') continue;
       const kind = directoryKinds.find(key => entry.uid === directoryUids[key]);
       if (kind && workshopWorldbookTitle(entry.comment) === workshopDirectoryController.names[kind]) {
-        rows.push({ entries, index, entry });
+        rows.push({ kind, entries, index, entry });
       }
     }
   }
   return rows;
+}
+
+/** A directory whose controller reads this runtime must leave the scan; any other is shown by the card itself. */
+function readsRuntime(directories: WorkshopDirectories | undefined, kind: WorkshopDirectory): boolean {
+  return directories !== undefined && directories.resolutions[kind].status !== 'not-injected';
 }
 
 /**
@@ -1282,18 +1291,23 @@ function directoryScanRows(lore: unknown) {
  * without the World Info hook cannot isolate the original directories; a
  * changed installation or directory entry cannot be filtered.
  */
-function noteDirectories(state: HostState, { builtins, directories }: WorkshopTavernRuntimeContent): void {
-  const isolated = directories?.status !== 'injected'
-    || lifecycleBridge(state.bridge).onWorldInfoEntriesLoaded !== undefined
-    || !Object.values(directoryUids).some((uid) => builtins.has(uid));
-  for (const [facts, message] of [
-    [isolated ? null : { reason: 'isolation-hook-missing' }, 'The original directories cannot be isolated.'],
-    [unfilteredDirectories(directories), "The card's directories cannot be filtered."],
+function noteDirectories(
+  state: HostState,
+  { builtins, directories }: Pick<WorkshopTavernRuntimeContent, 'builtins' | 'directories'>,
+): void {
+  const isolated = lifecycleBridge(state.bridge).onWorldInfoEntriesLoaded !== undefined
+    || !directoryKinds.some(kind => readsRuntime(directories, kind) && builtins.has(directoryUids[kind]));
+  for (const [message, notice] of [
+    ['The original directories cannot be isolated.', isolated ? null : {
+      facts: { reason: 'isolation-hook-missing' },
+      text: tavernText('The original directories cannot be isolated.'),
+    }],
+    ["The card's directories cannot be filtered.", unfilteredDirectories(directories)],
   ] as const) {
-    if (!state.notices.changed(message, facts)) continue;
-    console.warn(`[DaoYuan Workshop] ${message}`, facts);
+    if (!state.notices.changed(message, notice?.facts ?? null) || !notice) continue;
+    console.warn(`[DaoYuan Workshop] ${message}`, notice.facts);
     try {
-      connectTavernFrame(window).toast('warning', tavernText(message), tavernText('DaoYuan Workshop'), { preventDuplicates: true });
+      connectTavernFrame(window).toast('warning', notice.text, tavernText('DaoYuan Workshop'), { preventDuplicates: true });
       // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Toastr is a host plugin that may be absent or broken; the Console line above says the same.
     } catch {
       // A page without toasts still has the Console line.
@@ -1302,14 +1316,15 @@ function noteDirectories(state: HostState, { builtins, directories }: WorkshopTa
 }
 
 function unfilteredDirectories(directories: WorkshopDirectories | undefined) {
-  if (directories === undefined) return null;
-  if (directories.status === 'not-injected') return { reason: directories.reason };
-  const unfiltered = Object.entries(directories.resolutions).flatMap(([directory, resolution]) => {
+  const text = directories && describeDirectoryInjection(directories, getHostLocale());
+  if (!directories?.reason || !text) return null;
+  const { reason, resolutions } = directories;
+  const unfiltered = Object.entries(resolutions).flatMap(([directory, resolution]) => {
     if (resolution.status === 'filtered') return [];
     const { status: _status, ...facts } = resolution;
     return [{ directory, ...facts }];
   });
-  return unfiltered.length === 0 ? null : { reason: 'directory-unfiltered', directories: unfiltered };
+  return { facts: { reason, directories: unfiltered }, text };
 }
 
 function publishContentRuntime(
@@ -2438,9 +2453,8 @@ function createRuntime(
   // Signed templates read the original directory for null, so why it is null stays on this side.
   const directory = (kind: WorkshopDirectory) =>
     run(Effect.map(awaitCurrentContentRuntimeResult(state), (result) => {
-      if (result.status !== 'available' || result.directories?.status !== 'injected') return null;
-      const resolution = result.directories.resolutions[kind];
-      return resolution.status === 'filtered' ? resolution.text : null;
+      const resolution = result.status === 'available' ? result.directories?.resolutions[kind] : undefined;
+      return resolution?.status === 'filtered' ? resolution.text : null;
     }));
   const characters: WorkshopCharacters = Object.freeze({
     rand: (seed) => run(selectCharacters(state, () => contentRuntime.characters.rand(seed))),

@@ -19,6 +19,17 @@ export function workshopWorldbookTitle(name: string): string {
   return name.split(/\r?\n/u, 1)[0]!;
 }
 
+/** A book's entries by UID: null for a UID that repeats or that an unusable stored entry also holds. */
+export function indexWorldbookEntries<Entry extends Readonly<{ uid: number }>>(book: Readonly<{
+  entries: readonly Entry[];
+  unusableItems: readonly Readonly<{ id: unknown }>[];
+}>): ReadonlyMap<number, Entry | null> {
+  const byUid = new Map<number, Entry | null>();
+  for (const entry of book.entries) byUid.set(entry.uid, byUid.has(entry.uid) ? null : entry);
+  for (const { id } of book.unusableItems) if (typeof id === 'number') byUid.set(id, null);
+  return byUid;
+}
+
 // Host-ABI Worldbook entry schemas, composed by the snapshot, observable and
 // installation lineages in contracts.ts. Worldbook and Character entries both
 // install as one Worldbook entry.

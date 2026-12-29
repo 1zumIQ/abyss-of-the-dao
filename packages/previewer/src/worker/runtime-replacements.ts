@@ -1,5 +1,5 @@
 import { replacementOwnerChanged, retainedBuiltinReplacement } from '@daoyuan/domain/tavern/installation';
-import { injectionId, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { declaresInjection, isCardOwner } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -179,8 +179,8 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
  * How each proposed target's captured content compares with what the current
  * installation expects of it, on controlled content only. `modified` is a
  * local edit that changing its patches or a restore discards; a target the
- * proposal newly patches still holds its expected original, so it never
- * reads as edited. A package-owned target is read through its package body
+ * proposal newly patches still holds its expected original or already holds
+ * the patched content, so it never reads as edited. A package-owned target is read through its package body
  * workspace, which judges observed content against the installed expected
  * content. A recorded target whose owner version changes (the card was
  * replaced or its owner package changes version) is `owner-changed`: the
@@ -206,7 +206,10 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
     } else if (physicalId && input.core && input.installed) {
       const comparison = !before ? input.core.observe(physicalId)
         : before.content === null ? null : input.core.observe(physicalId, before);
-      observation = comparison ?? 'unverified';
+      // An unrecorded target that already holds the planned content loses nothing when it is recorded.
+      const planned = !before && comparison === 'modified' && target.content !== null
+        && input.core.compare(physicalId, target.content) === 'exact';
+      observation = planned ? 'exact' : comparison ?? 'unverified';
     } else if (installation?.packages.get(target.target.packageId)?.installed.version === target.ownerVersion) {
       const content = input.packageContent.get(localPreviewPackageContentKeyV1(
         target.target.packageId,
@@ -241,6 +244,24 @@ function restorableOriginals(
     }
   }
   return restorable;
+}
+
+/**
+ * The recorded injection targets that hold the card's verified original
+ * again, as a reimport of the same version leaves them. An ordinary save
+ * keeps that content like any local edit, so only a restore patches it again.
+ */
+function resetInjectionTargets(
+  core: WorkshopPreviewReplacementSession['core'],
+  comparisons: LocalPreviewReplacementPreview['comparisons'],
+  observed: LocalPreviewReplacementPreview['observed'],
+): ReadonlyMap<string, WorkshopEntryPatchTarget> {
+  return new Map([...comparisons].flatMap(([key, { before, after }]) => {
+    if (!core || !before || !after || observed.get(key) !== 'modified'
+      || !declaresInjection(before.declarations) || !declaresInjection(after.declarations)) return [];
+    const original = core.original(after.target.entryId);
+    return original !== null && core.compare(after.target.entryId, original) === 'exact' ? [[key, after.target] as const] : [];
+  }));
 }
 
 type HashedReplacement = Pick<LocalPreviewReplacementTarget, 'target' | 'kind' | 'declarations'>
@@ -283,9 +304,7 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
   }
   // A historical injection effect has no recorded provider to remove. When
   // the target no longer selects injection, restore each affected slot once.
-  const injectionSelected = analysis.targets.some(({ declarations }) => (
-    declarations.some(({ packageId }) => packageId === injectionId)
-  ));
+  const injectionSelected = analysis.targets.some(({ declarations }) => declaresInjection(declarations));
   const historical = injectionSelected ? [] : input.core?.historicalInjections?.() ?? [];
   const originals = [
     ...historical.map(entryId => ({ packageId: DAOYUAN_CORE_ID, entryId })),
@@ -327,7 +346,11 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
   return deepFreezeLocalPreviewValue({ status: 'planned' as const, replacements });
 }
 
-export type WorkshopPreviewReplacementView = LocalPreviewReplacementPreview & Readonly<{ plan: ReplacementPlan }>;
+export type WorkshopPreviewReplacementView = LocalPreviewReplacementPreview & Readonly<{
+  plan: ReplacementPlan;
+  /** Injection targets a reimport reset, whether or not the player asked to restore them. */
+  resets: ReturnType<typeof resetInjectionTargets>;
+}>;
 
 type ReplacementInputs = Readonly<{
   snapshot: LocalSnapshotV1 | null;
@@ -404,5 +427,8 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
         restored: [...originals].flatMap(([key, target]) => restores.has(key) ? [target] : []),
       })
     : emptyPlan;
-  return { proposed, comparisons, observed, restorable, restores: effectiveRestores({ observed, restorable }, plan), plan };
+  return {
+    proposed, comparisons, observed, restorable, restores: effectiveRestores({ observed, restorable }, plan), plan,
+    resets: resetInjectionTargets(core, comparisons, observed),
+  };
 }

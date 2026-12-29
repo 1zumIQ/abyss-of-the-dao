@@ -1,4 +1,4 @@
-import { hasFullBuiltinDlcs, injectionForCard } from '@daoyuan/content/workshop-identity';
+import { declaresInjection, hasFullBuiltinDlcs, injectionForCard, injectionId } from '@daoyuan/content/workshop-identity';
 import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { cardBundles, directoryChanged, directoryUids } from '@daoyuan/card-data/bundles';
 import {
@@ -6,6 +6,7 @@ import {
   type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
+import { capturedDirectoryInjection } from '@daoyuan/previewer/domain/directory-injection';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import {
   createLocalPreviewInteractionReader,
@@ -199,6 +200,34 @@ function bundleControls({ binding, proposalState, replacements }: WorkshopPrevie
   };
 }
 
+type WorkerInjection = NonNullable<NonNullable<WorkshopPreviewWorkerViewState['card']>['injection']>;
+
+/** What chat does with the captured books now, beside what saving the current plan changes about them. */
+function injectionState(
+  { binding, snapshot, proposalState, replacements }: WorkshopPreviewProjectionState,
+  savable: boolean,
+): WorkerInjection | undefined {
+  const live = capturedDirectoryInjection(binding, snapshot);
+  const resets = [...replacements?.resets ?? []];
+  const pending: WorkerInjection['pending'] = [];
+  if (savable && binding?.status === 'exact' && proposalState?.core?.installedBuiltinDlcs?.includes(injectionId)) {
+    const recorded = snapshot?.tavern?.installation?.replacements.find(({ declarations }) => declaresInjection(declarations));
+    if (recorded && recorded.ownerVersion !== binding.coreVersion) {
+      pending.push({ kind: 'sync', from: recorded.ownerVersion, to: binding.coreVersion });
+    } else if (live?.recovery === 'record') pending.push({ kind: 'record' });
+    const entries = resets.filter(([key]) => replacements!.restores.has(key)).length;
+    if (entries) pending.push({ kind: 'restore', entries });
+  }
+  if (!live && !pending.length && !resets.length) return undefined;
+  const titles = new Map(binding?.status === 'exact'
+    ? binding.manifest.entries.map(({ entryId, sourceBinding }) => [entryId, sourceBinding.sourceName] as const) : []);
+  return {
+    live, pending,
+    resets: resets.flatMap(([key, target]) => replacements!.restores.has(key) ? []
+      : [{ target, title: titles.get(target.entryId) ?? target.entryId }]),
+  };
+}
+
 type WorkshopPreviewViewSource = WorkshopPreviewProjectionState & Readonly<{
   registryAttempted: boolean;
   baseline: number;
@@ -223,6 +252,7 @@ export function createWorkshopPreviewViewStateHeader(
       : {
         status: state.binding.status,
         coreVersion: state.binding.coreVersion,
+        injection: injectionState(state, projection?.capabilities.tavernApply?.mode === 'source-target'),
         bundleControls: bundleControls(state),
         originalsUnavailable: state.originalsUnavailable,
       };

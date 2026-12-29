@@ -1,6 +1,7 @@
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { CardOriginalsLoadError, type CardOriginalsLoad, type VerifiedCardOriginals } from '@daoyuan/card-data/card-originals';
 import { createVirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
+import { directoryInjectionVectors } from '@daoyuan/card-data/directory-injection/testing/vectors';
 import { installedInjectionEdits } from '@daoyuan/rules/tavern-apply/vectors';
 import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import type { WorkshopEntryPatchTarget, WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
@@ -1360,12 +1361,15 @@ describe('Workshop preview Worker runtime', () => {
     };
   }
 
-  /** A 5.7.0 card with injection installed and local edits, as Tavern captures it. */
+  /** A card with injection installed and local edits, as Tavern captures it. */
   async function importInstalledInjection(
-    edit: typeof installedInjectionEdits[number] | Readonly<{ bodies: Readonly<Record<number, (body: string) => string>> }>,
+    edit: typeof installedInjectionEdits[number] | Readonly<{ bodies?: typeof directoryInjectionVectors[number]['bodies'] }>,
     available: (entryId: string) => boolean = () => true,
+    /** `recorded` is the card version its Workshop book was last saved on. */
+    { version = '5.7.0', recorded = version, records = 'all' }: Readonly<{
+      version?: string; recorded?: string; records?: typeof directoryInjectionVectors[number]['records'];
+    }> = {},
   ) {
-    const version = '5.7.0';
     const { card } = await loadVerifiedCardCoreSnapshot(version);
     const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(
       version, await readRegisteredCardSourceFile(version))).json);
@@ -1402,22 +1406,26 @@ describe('Workshop preview Worker runtime', () => {
         const { uid } = row.entry;
         const controller = workshopDirectoryController.controllers.find(item => ids.get(item.entryId) === uid);
         const content = controller?.reads.reduce((text, read) => text.replace(read.before, read.after), row.entry.content);
-        const body = 'bodies' in edit ? edit.bodies[uid] : undefined;
-        const change = body ? { content: body(row.entry.content) } : 'uid' in edit && uid === edit.uid ? edit.entry : {};
+        const body = 'bodies' in edit ? edit.bodies?.[uid] : undefined;
+        const change = body ? { content: body(content ?? row.entry.content) } : 'uid' in edit && uid === edit.uid ? edit.entry : {};
         return { ...row, entry: { ...row.entry, ...(content && { content }), ...change } };
       }),
-      installation: {
+      installation: records === 'no-book' ? null : {
         installationId: '01890d57-02d8-4cc1-98a1-123456789777', revision: 2,
         registry: { trustDomain: 'preview', generation: '1', indexSha256: fixture.descriptor.indexSha256 },
-        planHash: '6'.repeat(64), packages: [], coreVersion: version,
-        installedBuiltinDlcs: [...cardBundles(version).map(bundle => bundle.packageId), pool.packageId].sort(),
-        replacements: pool.entries.map(({ target, type }) => ({
-          target, kind: type, ownerVersion: version,
-          declarations: [{ packageId: pool.packageId, version, entryId: target.entryId }],
+        planHash: '6'.repeat(64), packages: [], coreVersion: recorded,
+        installedBuiltinDlcs: [...cardBundles(recorded).map(bundle => bundle.packageId), ...records === 'none' ? [] : [pool.packageId]].sort(),
+        replacements: pool.entries.slice(0, { all: undefined, 'one-controller-missing': -1, none: 0 }[records]).map(({ target, type }) => ({
+          target, kind: type, ownerVersion: recorded,
+          declarations: [{ packageId: pool.packageId, version: recorded, entryId: target.entryId }],
         })),
       },
     }) });
-    return { harness, snapshotId, card, pool, ids, native, checked: finalState(await harness.send({ kind: 'repair' })) };
+    /** Add a MOD that has nothing to do with injection. */
+    const addMod = async () => (await commitProposalReleaseDocuments(harness, await harness.send({
+      kind: 'set-package-intent', packageId: fixturePackageId(0), intent: { operation: 'add-unlocked' },
+    }), plan => fixtureDocumentsForPlan(fixture, plan))).state;
+    return { harness, snapshotId, card, pool, ids, native, addMod, checked: finalState(await harness.send({ kind: 'repair' })) };
   }
 
   it.each(installedInjectionEdits)('blocks $name in Preview on the same installation as Tavern', async edit => {
@@ -1449,6 +1457,87 @@ describe('Workshop preview Worker runtime', () => {
       }]);
       expect(finalState(await harness.send({ kind: 'undo' })).projection.capabilities.tavernApply).toBeNull();
     }
+    harness.runtime.dispose();
+  });
+
+  it.each(directoryInjectionVectors)('reports $name as chat does', async ({ records, bodies, expected }) => {
+    const { harness, checked } = await importInstalledInjection({ bodies }, undefined, { version: '5.7.1', records });
+    expect(checked.card?.injection?.live ?? null).toEqual(expected && { reason: expected.reason, recovery: expected.recovery });
+    harness.runtime.dispose();
+  });
+
+  it.each(['no-book', 'none', 'one-controller-missing'] as const)('plans the recovery of leftover reads on first open with %s', async records => {
+    const { harness, snapshotId, pool, addMod, checked } = await importInstalledInjection({}, undefined, { records });
+    const live = { reason: records === 'no-book' ? 'managed-worldbook-missing' : 'injection-unrecorded', recovery: 'record' };
+    // An installed injection only gets its missing record back; the others are a suggestion to decline.
+    const suggested = records !== 'one-controller-missing';
+    expect(checked.card?.injection).toEqual({ live, pending: [{ kind: 'record' }], resets: [] });
+    expect(checked.poolPlan).toBe(suggested ? 'suggested' : undefined);
+    expect(checked.projection.graph.verdict.diagnosticCodes).not.toContain('MODIFIED_LOCAL_CONTENT');
+    const targets = async () => {
+      const [prepared] = await harness.createTavernApplyPlan(snapshotId);
+      if (prepared?.type !== 'apply-plan') throw new Error('Expected an apply plan');
+      return prepared.plan.target;
+    };
+    const recovery = pool.entries.map(({ target }) => [target.entryId, 'reconcile', 1]).sort();
+    const writes = ({ replacements }: Awaited<ReturnType<typeof targets>>) =>
+      replacements.map(({ target, write, declarations }) => [target.entryId, write, declarations.length]).sort();
+    expect(writes(await targets())).toEqual(recovery);
+
+    if (suggested) {
+      const declined = finalState(await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'remove' } }));
+      expect(declined.poolPlan).toBe('static');
+      expect(declined.projection.diff.summary.hasChanges).toBe(false);
+    }
+    // Saving an unrelated MOD keeps every record there is, and after a refusal claims none and writes no slot or controller.
+    const withMod = await addMod();
+    expect(withMod.card?.injection).toEqual({ live, pending: suggested ? [] : [{ kind: 'record' }], resets: [] });
+    const target = await targets();
+    expect(target.packages.map(({ release }) => release.packageId)).toEqual([fixturePackageId(0)]);
+    expect(target.installedBuiltinDlcs?.includes(pool.packageId)).toBe(!suggested);
+    expect(writes(target)).toEqual(suggested ? [] : recovery);
+    if (suggested) {
+      const accepted = finalState(await harness.send({ kind: 'set-package-intent', packageId: pool.packageId, intent: { operation: 'add-unlocked' } }));
+      expect(accepted.card?.injection).toEqual({ live, pending: [{ kind: 'record' }], resets: [] });
+      expect(writes(await targets())).toEqual(recovery);
+    }
+    harness.runtime.dispose();
+  });
+
+  it.each([
+    ['still works', {}, null],
+    ['was replaced with its originals', directoryInjectionVectors.find(({ name }) => name === 'both controllers back to the original')!.bodies, 'controller-original'],
+  ] as const)('plans a version sync when injection in chat %s', async (_, bodies, reason) => {
+    const { harness, checked } = await importInstalledInjection({ bodies }, undefined, { version: '5.7.1', recorded: '5.7.0' });
+    expect(checked.card?.injection).toMatchObject({ live: { reason }, pending: [{ kind: 'sync', from: '5.7.0', to: '5.7.1' }], resets: [] });
+    expect(checked.projection.capabilities.tavernApply).toEqual({ mode: 'source-target' });
+    harness.runtime.dispose();
+  });
+
+  it('offers only the entries a reimport reset, plans their restore and takes it back', async () => {
+    const { bodies } = directoryInjectionVectors.find(({ name }) => name === 'both controllers back to the original')!;
+    const { harness, snapshotId, pool, ids, checked } = await importInstalledInjection({ bodies });
+    const targets = pool.entries.flatMap(({ target }) => [93, 155].includes(ids.get(target.entryId) as number) ? [target] : []);
+    const offered = checked.card!.injection!;
+    expect(offered).toMatchObject({ live: { reason: 'controller-original', recovery: 'restore' }, pending: [] });
+    expect(offered.resets.map(({ target }) => target)).toEqual(expect.arrayContaining(targets));
+    expect(offered.resets).toHaveLength(2);
+    expect(checked.projection.capabilities.tavernApply).toBeNull();
+
+    const restored = finalState(await harness.send({ kind: 'restore-replacement-targets', targets: offered.resets.map(({ target }) => target) }));
+    expect(restored.card?.injection).toMatchObject({ pending: [{ kind: 'restore', entries: 2 }], resets: [] });
+    const [prepared] = await harness.createTavernApplyPlan(snapshotId);
+    if (prepared?.type !== 'apply-plan') throw new Error('Expected an apply plan');
+    expect(prepared.plan.target.replacements.filter(({ write }) => write === 'restore').map(({ target }) => target))
+      .toEqual(expect.arrayContaining(targets));
+
+    expect(finalState(await harness.send({ kind: 'undo' })).card?.injection).toEqual(offered);
+    harness.runtime.dispose();
+  });
+
+  it('never offers a reset for an edited controller', async () => {
+    const { harness, checked } = await importInstalledInjection({ bodies: { 93: () => 'Local' } });
+    expect(checked.card?.injection).toEqual({ live: { reason: 'controller-changed', recovery: null }, pending: [], resets: [] });
     harness.runtime.dispose();
   });
 

@@ -1,0 +1,78 @@
+import type { DirectoryInjectionStatus } from '@daoyuan/card-data/directory-injection/contract';
+import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
+
+const reads = workshopDirectoryController.controllers.flatMap(controller => controller.reads);
+const original = (body: string) => reads.reduce((text, { before, after }) => text.replace(after, () => before), body);
+const repeated = (body: string) => reads.reduce((text, { after }) => text.replace(after, () => `${after}\n${after}`), body);
+const noted = (body: string) => `${body}\nLocal note`;
+const rewritten = () => 'Local';
+
+/**
+ * Shared states of a card whose official injection patches are installed. The
+ * assessment's own test runs every vector; chat and the Preview Worker each
+ * run them end to end, so both surfaces give one answer.
+ */
+export const directoryInjectionVectors: readonly Readonly<{
+  name: string;
+  /** What the character's Workshop book records for the injection's targets. */
+  records: 'all' | 'one-controller-missing' | 'none' | 'no-book';
+  /** Edits to the injected primary book, by UID. */
+  bodies?: Readonly<Record<number, (body: string) => string>>;
+  /** Null for a card that reads its own directories. */
+  expected: Readonly<DirectoryInjectionStatus & { filtered: readonly WorkshopDirectory[] }> | null;
+}>[] = [
+  { name: 'an original card', records: 'no-book', bodies: { 93: original, 155: original }, expected: null },
+  { name: 'an original card with other packages', records: 'none', bodies: { 93: original, 155: original }, expected: null },
+  {
+    name: 'complete records', records: 'all',
+    expected: { reason: null, recovery: null, filtered: ['factions', 'characters', 'immortalCharacters'] },
+  },
+  {
+    name: 'local notes that keep every read', records: 'all', bodies: { 93: noted, 155: noted },
+    expected: { reason: null, recovery: null, filtered: ['factions', 'characters', 'immortalCharacters'] },
+  },
+  {
+    name: 'no Workshop worldbook', records: 'no-book',
+    expected: { reason: 'managed-worldbook-missing', recovery: 'record', filtered: [] },
+  },
+  {
+    name: 'no injection records', records: 'none',
+    expected: { reason: 'injection-unrecorded', recovery: 'record', filtered: [] },
+  },
+  {
+    name: 'one controller without a record', records: 'one-controller-missing',
+    expected: { reason: 'injection-unrecorded', recovery: 'record', filtered: [] },
+  },
+  {
+    name: 'no Workshop worldbook and one original controller', records: 'no-book', bodies: { 93: original },
+    expected: { reason: 'managed-worldbook-missing', recovery: 'record', filtered: [] },
+  },
+  {
+    name: 'no Workshop worldbook and an edited controller', records: 'no-book', bodies: { 155: noted },
+    expected: { reason: 'managed-worldbook-missing', recovery: null, filtered: [] },
+  },
+  {
+    name: 'a read outside the controllers', records: 'no-book', bodies: { 93: original, 155: original, 36: body => `${body}\n${reads[0]!.after}` },
+    expected: { reason: 'managed-worldbook-missing', recovery: null, filtered: [] },
+  },
+  {
+    name: 'one controller back to the original', records: 'all', bodies: { 93: original },
+    expected: { reason: 'controller-original', recovery: 'restore', filtered: ['immortalCharacters'] },
+  },
+  {
+    name: 'both controllers back to the original', records: 'all', bodies: { 93: original, 155: original },
+    expected: { reason: 'controller-original', recovery: 'restore', filtered: [] },
+  },
+  {
+    name: 'a repeated read', records: 'all', bodies: { 93: repeated },
+    expected: { reason: 'controller-incomplete', recovery: null, filtered: ['immortalCharacters'] },
+  },
+  {
+    name: 'a rewritten controller', records: 'all', bodies: { 155: rewritten },
+    expected: { reason: 'controller-changed', recovery: null, filtered: ['factions', 'characters'] },
+  },
+  {
+    name: 'a rewritten directory', records: 'all', bodies: { 5: rewritten },
+    expected: { reason: 'rows-invalid', recovery: null, filtered: ['factions', 'characters'] },
+  },
+];

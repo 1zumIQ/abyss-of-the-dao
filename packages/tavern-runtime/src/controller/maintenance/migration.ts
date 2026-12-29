@@ -1,12 +1,13 @@
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { cardBuiltinRegexes } from '@daoyuan/content/workshop-identity';
 import { migrationTitlesByCoreVersion } from '@daoyuan/card-data/bundles';
-import { workshopWorldbookTitle, type WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
+import { indexWorldbookEntries, workshopWorldbookTitle } from '@daoyuan/domain/tavern/worldbook';
 import * as Effect from 'effect/Effect';
 
 import type { WorkshopTavernAdapter, WorkshopTavernWorldbookProjection } from '../../adapters';
 import { readHostFailureReason } from '../../host-operations/report';
-import { indexPrimaryEntries, readCharacterWorldbook } from '../inventory';
+import { readCharacterWorldbook } from '../inventory';
 import type { InstallationMaintenanceView } from './classify';
 
 type SwitchSource = NonNullable<WorkshopTavernInstallationInspectionV1['switchSources']>[number];
@@ -18,7 +19,7 @@ type MigrationCard = NonNullable<InstallationMaintenanceView['observation']['lin
  * title, and its built-in DLC Regexes by both ID and script name.
  */
 function sourceSwitches(book: WorkshopTavernWorldbookProjection | null, { coreVersion, regexes }: MigrationCard) {
-  const entries = book ? indexPrimaryEntries(book) : new Map<number, never>();
+  const entries = book ? indexWorldbookEntries(book) : new Map<number, never>();
   const switches: SwitchSource['switches'] = [];
   for (const [uid, { entryId, title }] of migrationTitlesByCoreVersion.get(coreVersion) ?? []) {
     const entry = entries.get(uid);

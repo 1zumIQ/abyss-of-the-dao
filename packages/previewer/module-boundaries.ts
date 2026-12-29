@@ -53,6 +53,7 @@ export default {
   allowedEdges: {
     'previewer.domain': [
       'card-data.character-pool-dlc',
+      'card-data.directory-injection',
       'card-data.bundles',
       'card-data.card-originals',
       'card-data.character-pools',
@@ -125,6 +126,7 @@ export default {
     ],
     'previewer.worker': [
       'card-data.character-pool-dlc',
+      'card-data.directory-injection-contract',
       'card-data.bundles',
       'card-data.card-originals',
       'content.workshop-identity',
@@ -162,6 +164,7 @@ export default {
     ],
     // Settings › Migration: the light section hook and its lazily loaded content.
     'previewer.workshop.maintenance': [
+      'card-data.directory-injection-messages',
       'domain.tavern',
       'i18n.core',
       'i18n.react',
@@ -181,6 +184,7 @@ export default {
       'effect-kit.run',
     ],
     'previewer.workshop.panel': [
+      'card-data.directory-injection-messages',
       'domain.tavern',
       'effect-kit.ports',
       'effect-kit.react',

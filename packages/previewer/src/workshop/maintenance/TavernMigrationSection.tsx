@@ -1,5 +1,6 @@
 'use client';
 
+import { describeDirectoryInjection } from '@daoyuan/card-data/directory-injection/messages';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import {
   workshopTavernOwnerConcernsCurrentCard,
@@ -23,6 +24,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 
+import {
+  getCapturedDirectoryInjection,
+  subscribeCapturedDirectoryInjection,
+} from '@daoyuan/previewer/workshop/client/directory-injection-status';
 import { publishWorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import { presentWorkshopTavernActionError } from '@daoyuan/previewer/workshop/client/tavern-action-error';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
@@ -413,6 +418,8 @@ function DoctorView({
   t: Translate;
 }>) {
   const { locale } = useLocale();
+  const captured = useSyncExternalStore(subscribeCapturedDirectoryInjection, getCapturedDirectoryInjection, () => null);
+  const unfiltered = captured && describeDirectoryInjection(captured, locale);
   const cardName = inspection.currentCard.displayName;
   const name = useId();
   const keepOptions = doctor.options.filter(({ kind }) => kind === 'keep');
@@ -433,6 +440,7 @@ function DoctorView({
       {doctor.healthy ? (
         <EmptyState description={t('doctor.healthy')} icon={<ShieldCheck />} title={t('doctor.healthyTitle')} />
       ) : null}
+      {unfiltered ? <Notice tone="warning">{unfiltered}</Notice> : null}
       {doctor.unchecked.length > 0 ? (
         <Group
           description={t('doctor.uncheckedDescription', { count: doctor.unchecked.length })}

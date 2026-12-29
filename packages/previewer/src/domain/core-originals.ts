@@ -1,4 +1,4 @@
-import { injectionForCard, injectionId } from '@daoyuan/content/workshop-identity';
+import { declaresInjection, injectionForCard, injectionId } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_ID, matchesBuiltinBinding, type CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT, workshopCharacterPoolLegacyReplaceStrings,
@@ -8,6 +8,7 @@ import { workshopEntryPatchTargetKey, type WorkshopEntryPatchJson } from '@daoyu
 
 import type { CardOriginalsLoadFailureReason } from '@daoyuan/card-data/card-originals';
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
+import { capturedDirectoryInjection } from './directory-injection';
 import type { InstalledContentComparison } from './installed-content';
 import { previewerEntryKind } from './kinds';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -49,7 +50,9 @@ function poolTemplateBodies(
  * while the captured Regex differs from the card. Runtimes before the Ledger
  * recorded pool patches wrote injection's template in place, so only the
  * verified original can tell that effect from an edit. These are the only
- * slots whose original is needed for it.
+ * slots whose original is needed for it. Directory reads left without their
+ * records are no installation to keep or remove: they are recorded again as
+ * a suggestion that covers the slots too, and declining it changes neither.
  */
 export function historicalInjectionCandidates(
   binding: LocalCardManifestBindingV1 | null,
@@ -58,7 +61,8 @@ export function historicalInjectionCandidates(
   if (binding?.status !== 'exact' || !snapshot || !injectionForCard(binding.coreVersion)) return [];
   const installation = snapshot.tavern?.installation;
   if (installation?.installedBuiltinDlcs !== undefined
-    || installation?.packages.some(({ packageId }) => packageId === injectionId)) return [];
+    || installation?.packages.some(({ packageId }) => packageId === injectionId)
+    || capturedDirectoryInjection(binding, snapshot)?.recovery === 'record') return [];
   const recorded = new Set((installation?.replacements ?? []).map(({ target }) => workshopEntryPatchTargetKey(target)));
   return binding.entries.flatMap(({ entryId, kind, status }) => (
     kind === 'regex' && status === 'modified' && poolSlots.has(entryId)
@@ -166,7 +170,7 @@ export function createLocalPreviewCoreReplacementSource(
     const comparison = expected === null ? null : compare(entryId, expected);
     if (comparison !== 'modified') return comparison;
     const explained = recorded
-      ? recorded.declarations.some(({ packageId }) => packageId === injectionId)
+      ? declaresInjection(recorded.declarations)
         && holdsPoolTemplate(entryId, recorded.ownerVersion, recorded.content)
       : historicalInjections().includes(entryId);
     return explained ? 'exact' : comparison;
@@ -197,6 +201,7 @@ export function createLocalPreviewCoreReplacementSource(
     compare,
     original,
     historicalInjections,
+    directoryInjection: () => capturedDirectoryInjection(binding, snapshot),
     observe,
     /**
      * The entries whose captured content differs from the original while UID,

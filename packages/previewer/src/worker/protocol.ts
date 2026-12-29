@@ -55,6 +55,7 @@ import {
 } from '@daoyuan/previewer/domain/verdict';
 
 import type { CardOriginalsLoadFailureReason } from '@daoyuan/card-data/card-originals';
+import { directoryInjectionReasons, directoryInjectionRecoveries } from '@daoyuan/card-data/directory-injection/contract';
 import { workshopWorkerExceptionSchema } from './worker-exception';
 
 // Listed here because the owner's module loads the verifier, which the page does not need.
@@ -240,9 +241,27 @@ const workerSkippedIntentSchema = z.object({
   reason: z.enum(packageSelectionFailureReasons),
 });
 
+/** Workshop Injection of the captured character. What works in chat now and what a save changes are separate facts. */
+const workerInjectionSchema = z.object({
+  // The assessment chat uses; null when the card reads its own directories.
+  live: z.object({
+    reason: z.enum(directoryInjectionReasons).nullable(),
+    recovery: z.enum(directoryInjectionRecoveries).nullable(),
+  }).nullable(),
+  // What saving the current plan does; empty while the plan cannot be saved.
+  pending: z.array(z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('record') }),
+    z.object({ kind: z.literal('sync'), from: z.string(), to: z.string() }),
+    z.object({ kind: z.literal('restore'), entries: z.number().int().positive() }),
+  ])),
+  // Entries a reimport reset that the plan does not restore yet.
+  resets: z.array(z.object({ target: replacementTargetSchema, title: z.string() })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+});
+
 const workerCardSummarySchema = z.object({
   status: z.enum(['generic', 'exact', 'unsupported-card']),
   coreVersion: z.string().nullable(),
+  injection: workerInjectionSchema.optional(),
   // The card's published originals could not be read, so an entry reported as
   // changed or without an original may be neither. The ID is the Worker record's.
   originalsUnavailable: z.object({

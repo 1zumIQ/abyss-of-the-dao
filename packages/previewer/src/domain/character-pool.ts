@@ -41,7 +41,9 @@ export function planCharacterPool(
   }
   const installed = new Set(snapshot.core.installedBuiltinDlcs);
   const changed = analysis.directoryEdit || directoryChanged(core.version, installed, enabled)
-    || rosterChanged(snapshot.core.entries, snapshot.packages, core, closure, analysis);
+    || rosterChanged(snapshot.core.entries, snapshot.packages, core, closure, analysis)
+    // Leftover reads need their records even when the plan itself changes no directory or draw.
+    || core.directoryInjection()?.recovery === 'record';
   if (!changed) {
     const direct = snapshot.poolPlan ? { ...snapshot, poolPlan: undefined } : snapshot;
     return selected ? {

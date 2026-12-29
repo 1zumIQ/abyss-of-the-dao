@@ -59,6 +59,11 @@ export const builtinDlcs = cardBundles(BUNDLE_CORE_VERSION);
 
 export { injectionId };
 
+/** Whether Workshop Injection is one of the packages a replacement declares. */
+export function declaresInjection(declarations: readonly Readonly<{ packageId: string }>[]): boolean {
+  return declarations.some(({ packageId }) => packageId === injectionId);
+}
+
 export function injectionForCard(version: string) {
   return isWorkshopCharacterPoolCoreVersion(version)
     ? { packageId: injectionId, displayName: '创意工坊注入', version }
