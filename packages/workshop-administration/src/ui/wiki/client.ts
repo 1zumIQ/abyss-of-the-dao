@@ -1,5 +1,6 @@
 'use client';
 import useSWR from 'swr';
+import useSWRImmutable from 'swr/immutable';
 import { wikiQueueParameters, wikiRunsParameters, withSearch } from '@daoyuan/workshop-administration/routes';
 
 import {
@@ -170,15 +171,17 @@ export function useWikiEntryEditor(entryId: string) {
   );
 }
 
-export function getWikiEntryRevision(
-  entryId: string,
-  revisionId: string,
-): Promise<WikiEntryRevisionContentView> {
-  return envelopeData(requestWorkshopData(
-    `${API_ROOT}/entries/${entryId}/revisions/${revisionId}`,
-    wikiEntryRevisionResponseSchema,
-    { subsystem: 'administration', operation: 'get_wiki_entry_revision' },
-  ));
+/** A revision's content never changes. The editor already has the current head. */
+export function useWikiEntryRevision(entryId: string, revisionId: string | null) {
+  return useSWRImmutable<WikiEntryRevisionContentView, WorkshopDataError>(
+    revisionId === null ? null : ['workshop-data', 'administration', 'wiki-entry-revision', entryId, revisionId],
+    () => envelopeData(requestWorkshopData(
+      `${API_ROOT}/entries/${entryId}/revisions/${revisionId}`,
+      wikiEntryRevisionResponseSchema,
+      { subsystem: 'administration', operation: 'get_wiki_entry_revision' },
+    )),
+    { shouldRetryOnError: false },
+  );
 }
 
 export const WIKI_ENTRY_REVISION_REPORT: WorkshopRequestReport = { subsystem: 'administration', operation: 'select_wiki_entry_revision' };
