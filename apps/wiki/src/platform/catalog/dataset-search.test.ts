@@ -160,6 +160,22 @@ describe('Dataset search resources', () => {
     expect(response.status).toBe(200);
   });
 
+  it('serves a digest from the hinted Dataset after the pointer moves and rejects a different artifact before validation', async () => {
+    const { manifest } = await generatedCatalogSearchAssets.loadManifest('v53');
+    const { lore, characters } = manifest.data.scopes;
+    const locate = createDatasetSearchResourceLocator(createWikiDatasetReader({ store: memory }));
+    memory.publish([]);
+    const read = (hash: string) => getCatalogSearchResourceResponse(locate, 'v53', `lore.orama.${hash}.json`, new Request(
+      'https://wiki.test/search',
+      { headers: { 'X-Wiki-Search-Dataset': manifestOf('v53'), 'If-None-Match': '*' } },
+    ));
+    expect((await read(lore.artifacts.orama.sha256)).status).toBe(304);
+    const stale = await read(characters.artifacts.orama.sha256);
+    expect(stale.status).toBe(410);
+    expect(stale.headers.get('Cache-Control')).toBe('no-store');
+    expect(memory.pointerReads).toBe(0);
+  });
+
   it('fails a missing or unusable published artifact with the retryable error', async () => {
     const manifest = wikiDatasetManifestCodec.decodeJson(memory.values.get(wikiDatasetKeys.dataset(manifestOf('v53')))!).data;
     const lore = manifest.search.find(({ scope, kind }) => scope === 'lore' && kind === 'orama')!;

@@ -318,15 +318,22 @@ const currentBuiltinDataset = Effect.fn('wiki.catalog-search.current-builtin-dat
 });
 
 /**
- * Search resources named by a Dataset manifest revision. The revision may be
- * past retention (`410`) or name another Dataset (`404`); otherwise every
- * resource comes from that manifest, whatever the pointer names now.
+ * A Dataset revision pins a retained search, whatever the pointer names now.
+ * A standalone digest URL can also resolve against the current Dataset.
  */
 export function createDatasetSearchResourceLocator(reader: WikiDatasetReader): CatalogSearchResourceLocator {
-  return (version, token) => runPromise(Effect.gen(function* () {
-    const dataset = yield* portStep(() => reader.datasetAt(token));
+  return (version, token, target) => runPromise(Effect.gen(function* () {
+    const dataset = yield* portStep(() => token === undefined
+      ? reader.dataset(builtinWikiDatasetId(version))
+      : reader.datasetAt(token));
     if (dataset === null) return 410 as const;
     if (dataset.datasetId !== builtinWikiDatasetId(version)) return 404 as const;
+    // Reject a stale digest before starting the two parallel KV reads. The
+    // verified manifest still binds the bytes that actually reach the client.
+    if (target) {
+      const revision = dataset.searchArtifactRevision(target.scope, WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT[target.artifact]);
+      if (revision !== null && target.token !== `sha256:${revision}`) return 410 as const;
+    }
     return publishedSearchResources(builtinDatasetSearch(dataset));
   }));
 }

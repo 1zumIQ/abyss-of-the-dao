@@ -12,6 +12,7 @@ import {
   validateSearchDocumentClosure,
   searchShardPrefixes,
   searchShardName,
+  type CatalogSearchArtifactIdentity,
   type CatalogSearchManifest,
   type CatalogSearchOutcome,
 } from '@daoyuan/search/contracts';
@@ -59,7 +60,7 @@ type VerifiedSearchArtifacts = Readonly<{
 export function decodeSearchArtifactResources(
   identity: SearchArtifactIdentity,
   policy: SearchArtifactPolicy,
-  readBytes: (kind: 'manifest' | CatalogSearchArtifactKind, scope: string) => Promise<unknown>,
+  readBytes: (kind: 'manifest' | CatalogSearchArtifactKind, scope: string, artifact?: CatalogSearchArtifactIdentity) => Promise<unknown>,
 ): VerifiedSearchArtifacts {
   return {
     loadManifest: () => runPromise(Effect.gen(function* () {
@@ -67,7 +68,7 @@ export function decodeSearchArtifactResources(
       return (yield* decodeCatalogSearchManifestResource(identity.sourceVersion, null, bytes, policy)).manifest;
     })),
     loadArtifact: (kind, manifest, scope) => runPromise(Effect.gen(function* () {
-      const bytes = yield* portStep(() => readBytes(kind, scope));
+      const bytes = yield* portStep(() => readBytes(kind, scope, manifest.data.scopes[scope]!.artifacts[kind]));
       return yield* decodeCatalogSearchArtifactResource(identity.sourceVersion, scope, kind, bytes, manifest, policy);
     })),
   };

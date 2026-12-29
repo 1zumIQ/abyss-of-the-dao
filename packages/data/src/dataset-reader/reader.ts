@@ -172,6 +172,8 @@ export type PinnedWikiDataset = Readonly<{
    * bytes are unusable.
    */
   decodedResource<T>(name: string, decode: (text: string) => T): Promise<T | null>;
+  /** The artifact the Dataset lists, available before loading either the search manifest or the artifact. */
+  searchArtifactRevision(scope: string, kind: WikiDatasetSearchReference['kind']): WikiResourceRevision | null;
   /** A search artifact's stored text, or null when the manifest has none for that scope and kind. */
   search(scope: string, kind: WikiDatasetSearchReference['kind']): Promise<string | null>;
 }>;
@@ -385,13 +387,15 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
   }
 
   /** Reads the search artifacts these references name, by scope and kind. */
-  function searchArtifacts(references: readonly WikiDatasetSearchReference[]) {
-    const byScopeAndKind = new Map(references.map((reference) => [`${reference.scope}:${reference.kind}`, reference]));
-    return (scope: string, kind: WikiDatasetSearchReference['kind']): Promise<string | null> => {
-      const reference = byScopeAndKind.get(`${scope}:${kind}`);
-      return reference === undefined
-        ? Promise.resolve(null)
-        : runPromise(readImmutable(wikiDatasetKeys.search(reference.resource, reference.scope)));
+  function searchArtifacts(references: readonly WikiDatasetSearchReference[]): Pick<PinnedWikiDataset, 'search' | 'searchArtifactRevision'> {
+    const byScopeAndKind = new Map(references.map(({ scope, kind, resource }) => [`${scope}:${kind}`, resource]));
+    const searchArtifactRevision: PinnedWikiDataset['searchArtifactRevision'] = (scope, kind) => byScopeAndKind.get(`${scope}:${kind}`) ?? null;
+    return {
+      searchArtifactRevision,
+      search(scope, kind) {
+        const revision = searchArtifactRevision(scope, kind);
+        return revision === null ? Promise.resolve(null) : runPromise(readImmutable(wikiDatasetKeys.search(revision, scope)));
+      },
     };
   }
 
@@ -490,7 +494,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
           return (cached.decode === decodeText ? cached : yield* decodeResource()).value as T;
         }));
       },
-      search: searchArtifacts(manifest.search),
+      ...searchArtifacts(manifest.search),
     });
   }
 

@@ -5,13 +5,13 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { SearchResourceUnavailableError } from '@daoyuan/search/provider';
+import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
 import {
   decodeSearchArtifactResources,
   getArtifactSearchProvider,
   resetArtifactSearchProvider,
   type ArtifactSearchProvider,
 } from '@daoyuan/search/artifacts-provider';
-import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
 export type { ArtifactSearchProvider as WikiCatalogSearchProvider } from '@daoyuan/search/artifacts-provider';
 
 import { identifyResponse, reportWikiCatalogReadFailure, WikiCatalogDataError } from '@/shared/catalog/http';
@@ -19,6 +19,7 @@ import type { CatalogSearchSession } from './search-session';
 import {
   catalogSearchPolicyOf,
   catalogSearchResourcePath,
+  SEARCH_DATASET_HEADER,
   type CatalogSearchIdentity,
 } from './search-source';
 
@@ -29,11 +30,15 @@ type SearchResourceSession = Pick<CatalogSearchSession, 'searchRevision' | 'toke
 function createBrowserResourceReader(
   identity: CatalogSearchIdentity,
   token: string,
-) {
-  return (kind: 'manifest' | CatalogSearchArtifactKind, scope: string): Promise<Uint8Array<ArrayBuffer>> => runPromise(Effect.gen(function* () {
+): Parameters<typeof decodeSearchArtifactResources>[2] {
+  return (kind, scope, artifact) => runPromise(Effect.gen(function* () {
     const resource = kind === 'manifest' ? kind : `${scope}.${kind}` as const;
+    const digest = identity.sourceVersion === WORKSHOP_SEARCH_SOURCE ? undefined : artifact?.sha256;
     const response = yield* Effect.mapError(
-      portStep(() => fetch(catalogSearchResourcePath(identity.sourceVersion, resource, token), { credentials: 'omit' })),
+      portStep(() => fetch(catalogSearchResourcePath(identity.sourceVersion, resource, digest ?? token), {
+        credentials: 'omit',
+        ...(digest && { headers: { [SEARCH_DATASET_HEADER]: token } }),
+      })),
       (cause) => new WikiCatalogDataError('request-failed', 'Catalog search resource request failed', null, { cause }),
     );
     if (response.status === 410) {
