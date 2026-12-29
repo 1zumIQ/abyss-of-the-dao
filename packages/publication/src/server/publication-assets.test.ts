@@ -274,8 +274,8 @@ function ledgerPersistence(task: PublicationAssetTask, options: Readonly<{
 /** Records every full image decode the service asks the platform for. */
 function imageDecoder(verdict: () => Promise<void> = async () => undefined) {
   const decoded: Uint8Array[] = [];
-  const verifyImage: PublicationImageVerifier = async (input) => {
-    decoded.push(Uint8Array.from(input));
+  const verifyImage: PublicationImageVerifier = async (image) => {
+    decoded.push(Uint8Array.from(image.bytes));
     return verdict();
   };
   return { verifyImage, decoded };

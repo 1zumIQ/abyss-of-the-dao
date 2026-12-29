@@ -149,7 +149,7 @@ describe('publication object storage', () => {
       { ...identity(), etag: 'etag-v1' },
     ));
 
-    expect(verified.bytes).toEqual(bytes);
+    expect(verified).toEqual({ bytes, sha256 });
     expect(fixture.head).not.toHaveBeenCalled();
     expect(fixture.get).toHaveBeenCalledTimes(1);
   });

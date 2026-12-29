@@ -44,6 +44,7 @@ import {
   putImmutablePrivatePublicationObject,
   putImmutablePublicationObject,
   readPublicationImage,
+  type VerifiedPublicationBlob,
 } from './object-storage';
 import {
   completePublicationObjectInventory,
@@ -76,9 +77,9 @@ type PublicationCryptoPort = Readonly<{
   resolve(buildPlan: FrozenPublicationPlan): PublicationCryptoMaterial;
 }>;
 
-/** Verifies normalized image bytes against their frozen metadata; the platform binds it. */
+/** Decodes a digest-verified storage read against its frozen image metadata. */
 export type PublicationImageVerifier = (
-  bytes: Uint8Array,
+  image: VerifiedPublicationBlob,
   expected: NormalizedPrivateImageMetadataV1,
 ) => Promise<void>;
 
@@ -179,13 +180,13 @@ export function createWorkshopPublicationStepService<Transaction>(
       url,
       downloadUrl: workshopPublicDownloadUrl(url),
     };
-    const { bytes, found } = yield* readPublicationImage(blobPlatform, task.source, identity);
-    yield* awaitPort(verifyImage(bytes, task.source.metadata));
+    const { image, found } = yield* readPublicationImage(blobPlatform, task.source, identity);
+    yield* awaitPort(verifyImage(image, task.source.metadata));
     yield* assertCurrentAttempt(fence);
     const verified = found ?? (yield* putImmutablePublicationObject({
       store: blobPlatform.publicStore,
       identity,
-      body: bytes,
+      body: image.bytes,
       head: found,
       cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
     }));

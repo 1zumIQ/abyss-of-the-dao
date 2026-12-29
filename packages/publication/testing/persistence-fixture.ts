@@ -1650,7 +1650,7 @@ function createObservableStepService(options: StepServiceOptions) {
       return { manifestSigner, signatureVerifier };
     } },
     // The Worker also decodes the image through the Images binding, with its own tests in apps/workshop.
-    verifyImage: async (bytes, metadata) => {
+    verifyImage: async ({ bytes }, metadata) => {
       const { byteLength, sha256 } = normalizedPrivateImageMetadataSchemaV1.parse(metadata);
       if (bytes.byteLength !== byteLength || createHash('sha256').update(bytes).digest('hex') !== sha256) {
         throw new PublicationImageVerificationError('digest_mismatch');

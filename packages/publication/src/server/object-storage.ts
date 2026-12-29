@@ -47,9 +47,10 @@ type PublicationBlobIdentity<Access extends WorkshopBlobAccess = WorkshopBlobAcc
   Access extends 'public' ? PublicationPublicBlobIdentity
     : PublicationBlobContentIdentity & Readonly<{ url?: undefined; downloadUrl?: undefined }>;
 
-type VerifiedPublicationBlob = Readonly<{
+/** The bytes read from storage and the content digest verified against them. */
+export type VerifiedPublicationBlob = Readonly<{
   bytes: Buffer;
-  metadata: WorkshopBlobMetadata;
+  sha256: string;
 }>;
 
 type PublicationObjectStorageErrorCode =
@@ -190,7 +191,7 @@ export const readVerifiedPublicationSource = Effect.fn('publication.read-verifie
   }
   const bytes = yield* readVerifiedWorkshopBlob(object, identity);
   if (bytes === null) return yield* Effect.fail(identityConflict('digest-mismatch'));
-  return Object.freeze({ bytes, metadata: object.metadata });
+  return Object.freeze({ bytes, sha256: identity.sha256 });
 });
 
 /**
@@ -213,8 +214,8 @@ export const readPublicationImage = Effect.fn('publication.read-image')(function
   };
   const found = yield* awaitPort(platform.publicStore.head(destination.pathname));
   if (!found) {
-    const { bytes } = yield* readVerifiedPublicationSource(store, frozen);
-    return { bytes, found };
+    const image = yield* readVerifiedPublicationSource(store, frozen);
+    return { image, found };
   }
   const mismatch = storedObjectMismatch(found, destination);
   if (mismatch) return yield* Effect.fail(identityConflict(mismatch));
@@ -224,8 +225,8 @@ export const readPublicationImage = Effect.fn('publication.read-image')(function
   if (!original) return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_NOT_FOUND'));
   const drift = metadataMismatch(original, frozen);
   if (drift) return yield* Effect.fail(identityConflict(drift));
-  const { bytes } = yield* readVerifiedPublicationSource(platform.publicStore, { ...destination, etag: found.etag });
-  return { bytes, found };
+  const image = yield* readVerifiedPublicationSource(platform.publicStore, { ...destination, etag: found.etag });
+  return { image, found };
 });
 
 /** Check a stored version without allocating a second buffer for the body. */
