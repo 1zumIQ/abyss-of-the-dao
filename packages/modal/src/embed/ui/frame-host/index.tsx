@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { ModalFrameEnvelope, useModalSurface } from '@daoyuan/modal/frame';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { EMBED_FRAME_PERMISSIONS, EMBED_FRAME_SANDBOX } from '@daoyuan/embed/host/iframe-permissions';
 import { resolveHostTheme } from '@daoyuan/embed/protocol/host-theme';
@@ -33,6 +34,8 @@ export type EmbedFrameHostProps = Readonly<{
   src: string;
   /** The frame's accessible name. */
   title: string;
+  /** Shown in the host backdrop until the framed page announces readiness. */
+  loading?: ReactNode;
   onClose(): void;
   /** The embed cannot show its content; the caller shows its own view instead and decides what to report. */
   onUnavailable(reason: EmbedUnavailableReason): void;
@@ -44,18 +47,35 @@ export type EmbedFrameHostProps = Readonly<{
  * only from that frame, closes on the page's request or Escape, and reports
  * an embed that cannot show its content.
  */
-export function EmbedFrameHost({ src, title, onClose, onUnavailable }: EmbedFrameHostProps) {
+export function EmbedFrameHost({ src, title, loading, onClose, onUnavailable }: EmbedFrameHostProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const frameSrc = useMemo(() => withEmbedThemeQuery(src, resolveHostTheme()), [src]);
+  const [readySrc, setReadySrc] = useState<string>();
+  const pending = loading !== undefined && readySrc !== frameSrc;
+  useModalSurface(onClose);
   const close = useEffectEvent(onClose);
   const unavailable = useEffectEvent(onUnavailable);
   const readyDeadline = useTimerSlot();
 
+  // The child can focus its own close button before announcing readiness.
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    frameRef.current?.focus({ preventScroll: true });
     return () => opener?.focus({ preventScroll: true });
   }, []);
+
+  useEffect(() => {
+    if (!pending) frameRef.current?.focus({ preventScroll: true });
+  }, [pending]);
+
+  // The focus request must reach a visible, interactive document. The ready
+  // message itself can arrive before React has removed inert from the frame.
+  useEffect(() => {
+    if (readySrc !== frameSrc) return;
+    frameRef.current?.contentWindow?.postMessage(
+      encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),
+      window.location.origin,
+    );
+  }, [frameSrc, readySrc]);
 
   useEffect(() => {
     readyDeadline.arm(EMBED_READY_TIMEOUT_MS, () => { unavailable('ready-timeout'); });
@@ -68,10 +88,7 @@ export function EmbedFrameHost({ src, title, onClose, onUnavailable }: EmbedFram
       switch (message.type) {
         case 'ready':
           readyDeadline.clear();
-          frameWindow.postMessage(
-            encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()),
-            window.location.origin,
-          );
+          setReadySrc(frameSrc);
           return;
         case 'route-change': {
           const reason = EMBED_UNAVAILABLE_PATHS.get(message.payload.path);
@@ -89,30 +106,30 @@ export function EmbedFrameHost({ src, title, onClose, onUnavailable }: EmbedFram
       }
     }
 
-    function handleKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      event.preventDefault();
-      close();
-    }
-
     window.addEventListener('message', handleMessage);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       readyDeadline.clear();
       window.removeEventListener('message', handleMessage);
-      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [frameSrc, readyDeadline]);
 
   return (
-    <iframe
-      ref={frameRef}
-      className="c-embed-frame-host"
-      src={frameSrc}
-      title={title}
-      allow={EMBED_FRAME_ALLOW}
-      referrerPolicy="no-referrer"
-      sandbox={EMBED_FRAME_SANDBOX}
-    />
+    <>
+      {pending ? (
+        <ModalFrameEnvelope backdropClassName="c-embed-frame-loading" onDismiss={onClose}>
+          {loading}
+        </ModalFrameEnvelope>
+      ) : null}
+      <iframe
+        ref={frameRef}
+        className="c-embed-frame-host"
+        src={frameSrc}
+        title={title}
+        inert={pending}
+        allow={EMBED_FRAME_ALLOW}
+        referrerPolicy="no-referrer"
+        sandbox={EMBED_FRAME_SANDBOX}
+      />
+    </>
   );
 }

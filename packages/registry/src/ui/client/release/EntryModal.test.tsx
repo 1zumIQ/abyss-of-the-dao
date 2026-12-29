@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
@@ -12,6 +12,7 @@ import {
   workshopDymodWorldbookEntitySchemaV1,
 } from '@daoyuan/domain/dymod/contracts';
 
+import { ReleaseImagesByUrl } from '@daoyuan/registry/domain/modal-entry-presentation';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
 import {
@@ -36,11 +37,6 @@ const modalT = (key: keyof typeof modalMessages.en, parameters?: MessageParamete
 const scriptKindLabel = entryKindLabelForLocale('script', 'en');
 const userInputPlacement = regexPlacementLabelsForLocale('en')[1]!;
 const NEXT_SECTION = translate(workshopShellMessages, 'en', 'pagerlabels.nextSection');
-
-beforeAll(async () => {
-  // Compile the real Markdown renderer before DOM wait timers start.
-  await import('@daoyuan/release-presentation/ui/SafeMarkdown');
-});
 
 afterEach(() => { act(() => setClientLocale('en')); });
 
@@ -131,7 +127,7 @@ function modalDetail(
     packageId,
     version,
     entryId,
-    allowedImageUrls: [bodyImageUrl],
+    imagesByUrl: new ReleaseImagesByUrl([{ url: bodyImageUrl, width: 150, height: 200 }]),
     asset: workshopModalAssetCodecV4.encode({
       type: 'workshop',
       packageId,

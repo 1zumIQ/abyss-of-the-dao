@@ -353,7 +353,6 @@
 
 .c-pub-entry__trigger[aria-disabled="true"] {
   cursor: default;
-  opacity: 0.65;
 }
 
 .c-pub-entry__trigger:focus-visible {

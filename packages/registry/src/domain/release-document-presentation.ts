@@ -21,7 +21,7 @@ import {
   boundedReleaseRelationsSchemaV1,
   projectBoundedReleaseRelations,
 } from './bounded-release-relations';
-import { projectWorkshopModalAsset, type ReleaseImagesByUrl } from './modal-entry-presentation';
+import { projectWorkshopModalAsset, ReleaseImagesByUrl } from './modal-entry-presentation';
 import {
   CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
@@ -393,7 +393,7 @@ const consumerReleaseEntryDetailCommonShapeV1 = {
 const consumerReleaseEntryModalPageSchemaV1 = z.object({
   ...consumerReleaseEntryDetailCommonShapeV1,
   presentation: z.literal('modal'),
-  allowedImageUrls: publicReleaseReadmeSchemaV1.shape.allowedImageUrls,
+  imagesByUrl: z.instanceof(ReleaseImagesByUrl),
   asset: workshopModalAssetCodecV4.currentSchema,
 }).superRefine((detail, context) => {
   const asset = detail.asset.data;
@@ -763,7 +763,7 @@ export function projectConsumerReleaseEntryDetailPage(
       packageId,
       version,
       entryId,
-      allowedImageUrls: Array.from(imagesByUrl.keys()),
+      imagesByUrl,
       asset: projectWorkshopModalAsset(imagesByUrl, packageId, version, entry, entryId),
     });
   }

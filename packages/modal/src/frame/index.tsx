@@ -6,6 +6,7 @@ import { modalMessages } from '@daoyuan/modal/messages';
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -25,6 +26,7 @@ import {
 import {
   deferModalCleanup,
   lockModalPageScrollWithReplayGuard,
+  useModalPageScrollLock,
   type DeferredModalCleanup,
 } from './page-scroll-lock';
 
@@ -169,6 +171,21 @@ export function ModalFrame({
       </ModalFrameEnvelope>
     </ModalFrameOverlayContext.Provider>
   );
+}
+
+/** A loading surface or embed holds the page in place but manages focus outside ModalFrame. */
+export function useModalSurface(onClose: () => void): void {
+  useModalPageScrollLock();
+  const close = useEffectEvent(onClose);
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent): void {
+      if (event.key !== 'Escape' || shouldDeferModalEscapeToOverlay(event)) return;
+      event.preventDefault();
+      close();
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 }
 
 export type ModalFrameEnvelopeProps = {

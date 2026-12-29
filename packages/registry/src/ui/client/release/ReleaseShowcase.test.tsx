@@ -15,6 +15,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import {
   createEmbedCloseMessage,
   createEmbedErrorMessage,
+  createEmbedReadyMessage,
   encodeDaoyuanEmbedMessage,
   type DaoyuanEmbedMessage,
 } from '@daoyuan/embed/protocol/messages';
@@ -512,7 +513,7 @@ describe('ReleaseShowcase entries', () => {
     expect(entries).toHaveTextContent(t('showing_through_value_value', { value1: 81, value2: 81 }));
   });
 
-  it('marks entry triggers busy while a preview loads, keeping focus on the trigger', async () => {
+  it('keeps focus on the trigger and lets Escape cancel a loading preview', async () => {
     content.hold('entry-detail');
     renderShowcase();
     const trigger = await entryTrigger(0);
@@ -524,6 +525,14 @@ describe('ReleaseShowcase entries', () => {
     expect(trigger).toBeEnabled();
     expect(trigger).toHaveFocus();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const loading = screen.getByRole('status', { name: t('loading_preview') });
+
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+
+    expect(content.heldView('entry-detail')!.signal?.aborted).toBe(true);
+    expect(loading).not.toBeInTheDocument();
+    expect(trigger).not.toHaveAttribute('aria-disabled');
+    expect(trigger).toHaveFocus();
   });
 
   it('returns focus to the entry after its preview closes', async () => {
@@ -874,7 +883,11 @@ describe('ReleaseShowcase Wiki embeds', () => {
       fireEvent.click(await entryTrigger(ordinal));
 
       const frame = screen.getByTitle<HTMLIFrameElement>(`Entry ${ordinal}`);
+      const loading = screen.getByRole('status', { name: t('loading_preview') });
       expect(new URL(frame.src).pathname).toBe(embedPath(packageId, version, entryId(ordinal)));
+      postFromFrame(frame, createEmbedReadyMessage());
+      expect(loading).not.toBeInTheDocument();
+      expect(frame).toHaveFocus();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     },
   );
@@ -919,14 +932,19 @@ describe('ReleaseShowcase Wiki embeds', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('falls back to the raw preview when the embed cannot show the entry', async () => {
+  it('keeps loading through a failed embed until the local preview is ready', async () => {
+    content.hold('entry-detail');
     renderWithEmbeds();
     fireEvent.click(await entryTrigger(0));
 
     postFromFrame(screen.getByTitle('Entry 0'), createEmbedErrorMessage('Wiki embed failed', '/embed/error'));
 
-    expect(await screen.findByRole('dialog', { name: 'Entry 0' })).toBeInTheDocument();
+    const loading = screen.getByRole('status', { name: t('loading_preview') });
     expect(screen.queryByTitle('Entry 0')).not.toBeInTheDocument();
+    await act(async () => content.heldView('entry-detail')!.resolve());
+
+    expect(await screen.findByRole('dialog', { name: 'Entry 0' })).toBeInTheDocument();
+    expect(loading).not.toBeInTheDocument();
   });
 
   it('keeps the raw preview for an entry whose embed failed when it is opened again', async () => {

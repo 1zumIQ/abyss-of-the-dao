@@ -14,7 +14,7 @@ export default {
   ],
   allowedEdges: {
     'modal.cover-motion': ['effect-kit.ports'],
-    'modal.embed.ui.frame-host': ['effect-kit.react', 'embed.host', 'embed.protocol'],
+    'modal.embed.ui.frame-host': ['effect-kit.react', 'embed.host', 'embed.protocol', 'modal.frame'],
     'modal.embed.ui.modal-bridge': ['embed.protocol'],
     'modal.embed.ui.status': ['modal.embed.ui.modal-bridge', 'modal.frame', 'ui.state-panel'],
     'modal.embed.ui.theme-bootstrap': ['embed.protocol'],

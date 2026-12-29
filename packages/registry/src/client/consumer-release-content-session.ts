@@ -29,7 +29,7 @@ import {
   type ConsumerReleaseTextSource,
   type ConsumerReleaseTextSourceReader,
 } from '@daoyuan/registry/domain/release-document-presentation';
-import { indexReleaseImages, type ReleaseImagesByUrl } from '@daoyuan/registry/domain/modal-entry-presentation';
+import { ReleaseImagesByUrl } from '@daoyuan/registry/domain/modal-entry-presentation';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
@@ -353,7 +353,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
           const entry = Object.freeze({
             document: verified.wire,
             assets,
-            imagesByUrl: indexReleaseImages(assets),
+            imagesByUrl: new ReleaseImagesByUrl(assets),
             overview,
             byteLength: verified.identity.byteLength,
           });

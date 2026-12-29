@@ -27,14 +27,17 @@ import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability
 import type { OpeningDirectoryErrorCode } from '@daoyuan/domain/opening/bridge';
 import { workshopEntryPreviewApiPath, type WorkshopModalEntryRouteParams } from '@daoyuan/registry/domain/preview-route';
 import { fetchOpeningDirectory, installOpeningDirectoryBridge, OpeningDirectoryBridgeError } from './opening-directory-bridge';
-import { WorkshopModalContent } from './WorkshopModalContent';
+import { releaseDialog } from './release-dialog';
+
+// The opening directory shares this host and never needs the entry renderer.
+const entryDialog = releaseDialog('read_entry_preview', () => import('./WorkshopModalContent'));
 
 type PreviewFailureKind = 'login' | 'denied' | 'missing' | 'error';
 type PreviewContent =
   | Readonly<{ kind: 'loading' }>
   | Readonly<{ kind: 'directory' }>
   | Readonly<{ kind: PreviewFailureKind; failure: WorkshopFailureDetailsData }>
-  | Readonly<{ kind: 'entry'; asset: WorkshopModalAssetEnvelopeV4 }>;
+  | Readonly<{ kind: 'entry'; asset: WorkshopModalAssetEnvelopeV4; Dialog: Effect.Success<typeof entryDialog>['WorkshopModalContent'] }>;
 type PreviewState = PreviewContent & Readonly<{ revision: string; retry: number }>;
 
 type PreviewProps = Readonly<{ entry?: WorkshopModalEntryRouteParams; publicPreview?: boolean }>;
@@ -95,9 +98,9 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
 
   useScopedEffect(() => {
     if (!entry) return undefined;
-    return readEntryPreview(request, entry).pipe(
+    return Effect.all([readEntryPreview(request, entry), entryDialog], { concurrency: 'unbounded' }).pipe(
       Effect.match({
-        onSuccess: (asset): PreviewContent => ({ kind: 'entry', asset }),
+        onSuccess: ([asset, { WorkshopModalContent }]): PreviewContent => ({ kind: 'entry', asset, Dialog: WorkshopModalContent }),
         onFailure: previewFailure,
       }),
       Effect.flatMap((content) => Effect.sync(() => setState({ ...content, revision, retry }))),
@@ -107,7 +110,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
   const current = state.revision === revision && state.retry === retry ? state : { kind: 'loading' as const };
   if (current.kind === 'entry') return (
     <EmbedModalBridge canonicalPath={canonicalPath}>
-      <WorkshopModalContent asset={current.asset} detailHref={workshopExactReleasePagePath(current.asset.data.packageId, current.asset.data.version)} />
+      <current.Dialog asset={current.asset} detailHref={workshopExactReleasePagePath(current.asset.data.packageId, current.asset.data.version)} />
     </EmbedModalBridge>
   );
   if (current.kind === 'directory') return null;
