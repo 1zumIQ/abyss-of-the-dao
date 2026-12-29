@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { presentWorkshopTavernActionError } from '@daoyuan/previewer/workshop/client/tavern-action-error';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
-import { injectionNotice } from './configuration-session';
+import { useInjectionNotice } from './injection-notice';
 import { tavernSnapshotMessages } from './tavern-snapshot-messages';
 
 import { useEffect, useState } from 'react';
@@ -25,10 +25,10 @@ export function TavernApplyFeedback({ preview }: Readonly<{
 }>) {
   const t = useTranslations(tavernSnapshotMessages);
   const workbench = useTranslations(configurationWorkbenchMessages);
-  const notice = injectionNotice(preview.state);
+  const { plan } = useInjectionNotice(preview.state);
   const { locale } = useLocale();
   const pool = [
-    notice && workbench(notice),
+    ...plan,
     preview.state.card?.bundleControls?.directDirectory && workbench('bundle.direct'),
   ].filter(Boolean).join(locale === 'zh' ? '' : ' ');
   const { showToast, closeToast } = useToast();

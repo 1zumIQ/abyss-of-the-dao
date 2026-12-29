@@ -26,6 +26,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import { samePackageIntent, type PackageIntentCommand } from '@daoyuan/previewer/domain/package-intent';
+import { publishCapturedDirectoryInjection } from '@daoyuan/previewer/workshop/client/directory-injection-status';
 import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import type {
   WorkshopPreviewLifecycleTarget,
@@ -990,6 +991,12 @@ export function WorkshopPreviewSessionBoundary({
   const [dock] = useState<WorkshopPreviewDockMemory>(() => ({ last: null }));
 
   useEffect(() => store.connect(), [store]);
+
+  const captured = snapshot.tavern.snapshotAvailable ? snapshot.state.card?.injection?.live ?? null : null;
+  useEffect(() => {
+    publishCapturedDirectoryInjection(captured);
+    return () => publishCapturedDirectoryInjection(null);
+  }, [captured]);
 
   const presentMessage = useCallback<WorkshopPreviewContextValue['presentMessage']>(
     (message, locale) => presentWorkshopPreviewUiMessage(message, locale, presentRegistryFailure),

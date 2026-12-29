@@ -1,4 +1,4 @@
-import { injectionForCard, injectionId } from '@daoyuan/content/workshop-identity';
+import { declaresInjection, injectionForCard, injectionId } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_ID, matchesBuiltinBinding, type CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT, workshopCharacterPoolLegacyReplaceStrings,
@@ -8,6 +8,7 @@ import { workshopEntryPatchTargetKey, type WorkshopEntryPatchJson } from '@daoyu
 
 import type { CardOriginalsLoadFailureReason } from '@daoyuan/card-data/card-originals';
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
+import { capturedDirectoryInjection } from './directory-injection';
 import type { InstalledContentComparison } from './installed-content';
 import { previewerEntryKind } from './kinds';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -166,7 +167,7 @@ export function createLocalPreviewCoreReplacementSource(
     const comparison = expected === null ? null : compare(entryId, expected);
     if (comparison !== 'modified') return comparison;
     const explained = recorded
-      ? recorded.declarations.some(({ packageId }) => packageId === injectionId)
+      ? declaresInjection(recorded.declarations)
         && holdsPoolTemplate(entryId, recorded.ownerVersion, recorded.content)
       : historicalInjections().includes(entryId);
     return explained ? 'exact' : comparison;
@@ -197,6 +198,7 @@ export function createLocalPreviewCoreReplacementSource(
     compare,
     original,
     historicalInjections,
+    directoryInjection: () => capturedDirectoryInjection(binding, snapshot),
     observe,
     /**
      * The entries whose captured content differs from the original while UID,

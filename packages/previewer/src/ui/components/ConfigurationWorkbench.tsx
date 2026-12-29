@@ -78,6 +78,7 @@ import {
   ConfigurationDetails,
   ConfigurationInspector,
   configurationItemSheetIdentity,
+  type ConfigurationInspectorProps,
   type ConfigurationInspectorSelection,
   type ConfigurationInspectorTab,
 } from './configuration/ConfigurationInspector';
@@ -279,6 +280,8 @@ const publisherLabelCollator = new Intl.Collator();
 export interface ConfigurationWorkbenchProps extends ConfigurationDetailActions {
   bundles?: readonly LocalPreviewBundle[];
   poolNotice?: ReactNode;
+  /** What a reimport reset for Workshop Injection, offered beside the check that it blocks. */
+  injectionReset?: ConfigurationInspectorProps['injectionReset'];
   /** The session's own word on the check: a recheck keeps the graph's last verdict and findings. */
   analysis: LocalPreviewAnalysis;
   graph: LocalPreviewGraphViewModelV1;
@@ -899,6 +902,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 analysis={props.analysis}
                 dependentsOf={dependentsOf}
                 graph={graph}
+                injectionReset={props.injectionReset}
                 labelOf={labelOf}
                 onSelectItem={selectItem}
                 overlay={overlay}
@@ -1042,6 +1046,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           graph={graph}
           groupOf={groupOf}
           hasCard={hasCard}
+          injectionReset={props.injectionReset}
           isCore={isCore}
           labelOf={labelOf}
           entryContent={props.entryContent}

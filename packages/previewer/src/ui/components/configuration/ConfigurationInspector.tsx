@@ -97,6 +97,8 @@ export interface ConfigurationInspectorProps extends ConfigurationDetailControls
   drawnGroupId?: string | null;
   onToggleGroupMembers?(group: ConfigurationOverviewGroupNodeV1): void;
   runConflictAction(action: LocalPreviewConflictNodeAction): Promise<boolean>;
+  /** The entries a reimport reset for Workshop Injection, and the action that plans to restore them. */
+  injectionReset?: Readonly<{ text: string; action: ReactNode }>;
   /** The declared range on the line from a dependent to what it builds on, or between two conflicting items. */
   rangeOf?(sourceId: string, targetId: string): string | null;
   /** The overview group an item folds into, when it is not drawn on its own. */
@@ -527,10 +529,11 @@ export function ConfigurationChecksPane({
   dependentsOf,
   onSelectItem,
   runConflictAction,
+  injectionReset,
   variant = 'inspector',
   summaryAction,
 }: Readonly<Pick<ConfigurationInspectorProps,
-  'analysis' | 'graph' | 'overlay' | 'statuses' | 'labelOf' | 'dependentsOf' | 'onSelectItem' | 'runConflictAction'
+  'analysis' | 'graph' | 'overlay' | 'statuses' | 'labelOf' | 'dependentsOf' | 'onSelectItem' | 'runConflictAction' | 'injectionReset'
 > & {
   variant?: 'inspector' | 'sheet';
   /** Auto-resolve, in the inspector's summary note. */
@@ -744,6 +747,7 @@ export function ConfigurationChecksPane({
             const copy = localPreviewDiagnosticFindingCopy(finding, graph, locale, graphT);
             const impact = impactOf(finding.nodeIds);
             const conflict = conflictCopy(finding);
+            const reset = finding.code === 'CHARACTER_POOL_SLOT_INVALID' ? injectionReset : undefined;
             return card(finding.code, 'blocked', copy.category, finding.nodeIds[0], conflict ? (
               <>
                 <h5><FindingText links={links} text={conflict.title} /></h5>
@@ -751,8 +755,11 @@ export function ConfigurationChecksPane({
                 {impact}
               </>
             ) : (
-              <FindingBody affected={affectedItems(copy.affected)} copy={copy} impact={impact} links={links} />
-            ), fixes(finding.code, finding.nodeIds), openEntry(finding));
+              <>
+                <FindingBody affected={affectedItems(copy.affected)} copy={copy} impact={impact} links={links} />
+                {reset ? <FindingGuidance>{reset.text}</FindingGuidance> : null}
+              </>
+            ), [...(reset ? [reset.action] : []), ...fixes(finding.code, finding.nodeIds)], openEntry(finding));
           })}
           {unnamed.map((node) => {
             const code = node.diagnosticCodes[0];
@@ -1044,6 +1051,7 @@ export function ConfigurationInspector(props: ConfigurationInspectorProps) {
           analysis={props.analysis}
           dependentsOf={dependentsOf}
           graph={graph}
+          injectionReset={props.injectionReset}
           labelOf={labelOf}
           onSelectItem={onSelectItem}
           overlay={overlay}

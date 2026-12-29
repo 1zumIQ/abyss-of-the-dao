@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
 import { presentTestPreviewMessage } from '../../../testing/registry-presentation';
@@ -278,6 +279,16 @@ describe('TavernSnapshotPicker save', () => {
     expect(desktop().getByRole('button', { name: t('confirm_apply_to_sillytavern') })).toBeEnabled();
     expect(preview.actions.captureTavernSnapshot).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog')).toHaveTextContent(t('diff.summary.counts', { adjustments: 2, entries: 2 }));
+  });
+
+  it('repeats in the confirmation what saving does about Workshop Injection', () => {
+    const preview = prepared();
+    renderPicker({ ...preview, state: { ...preview.state, card: {
+      status: 'exact', coreVersion: '5.7.1',
+      injection: { live: { reason: null, recovery: null }, pending: [{ kind: 'sync', from: '5.7.0', to: '5.7.1' }], resets: [] },
+    } } });
+    expect(screen.getByRole('dialog'))
+      .toHaveTextContent(translate(configurationWorkbenchMessages, 'en', 'injection.pending.sync', { from: '5.7.0', to: '5.7.1' }));
   });
 
   it('keeps a prepared save when its notice is closed', () => {

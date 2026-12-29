@@ -187,6 +187,7 @@ import {
 } from './WorkshopPreviewSession';
 import { WorkshopMigrationHandoffConsumer } from './WorkshopMigrationHandoffConsumer';
 import { WorkshopPreviewFailureNotices } from './WorkshopPreviewFailureNotices';
+import { getCapturedDirectoryInjection } from '@daoyuan/previewer/workshop/client/directory-injection-status';
 import { publishWorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 
 const installText = (key: keyof typeof packageInstallMessages.en, parameters?: MessageParameters) => (
@@ -2064,6 +2065,28 @@ describe('Workshop installation maintenance in the Preview session', () => {
 
     act(() => tavernBridge.emitMutationTerminal({ kind: 'maintenance', outcome: 'result' }));
     expect(preview().tavern.snapshotAvailable).toBe(false);
+  });
+
+  it('tells Settings what the current capture says about the directories until Tavern changes', async () => {
+    const live = { reason: 'managed-worldbook-unbound' as const, recovery: 'relink' as const };
+    const state = previewViewStateSchema.parse({
+      ...READY_STATE,
+      card: { status: 'exact', coreVersion: '5.7.1', injection: { live, pending: [], resets: [] } },
+    });
+    const view = renderTavernPreview({ getSnapshot: () => state });
+    run((actions) => actions.start());
+    await waitFor(() => expect(preview().state.card?.injection?.live).toEqual(live));
+    expect(getCapturedDirectoryInjection()).toBeNull();
+
+    run((actions) => actions.captureTavernSnapshot());
+    await waitFor(() => expect(getCapturedDirectoryInjection()).toEqual(live));
+    act(() => tavernBridge.emitMutationTerminal({ kind: 'maintenance', outcome: 'result' }));
+    expect(getCapturedDirectoryInjection()).toBeNull();
+
+    run((actions) => actions.captureTavernSnapshot());
+    await waitFor(() => expect(getCapturedDirectoryInjection()).toEqual(live));
+    view.unmount();
+    expect(getCapturedDirectoryInjection()).toBeNull();
   });
 
   it('clears a prepared apply after a repair without cancelling on the host', async () => {
