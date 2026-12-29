@@ -666,6 +666,7 @@ describe('Drizzle Workshop validation persistence', () => {
       value: { validationRunId: validationTestIds.validationRunId, revision: 7 },
     });
     expectValidationSnapshotEnvelopesAreProjected(runQueries);
+    expect(runQueries.filter(({ query }) => /^select\b/iu.test(query)).length).toBeLessThanOrEqual(2);
 
     // Reuse scans up to the retained-snapshot limit before it answers, so its
     // catalog comparison must read one scalar per candidate, not one envelope.
@@ -1015,14 +1016,14 @@ describe('Drizzle Workshop validation persistence', () => {
 
     const { report, candidate } = await executePassingExecution(execution);
 
-    const finalized = await inTransaction((transaction) => persistence.finalizeRun(
-      transaction,
-      {
-        execution,
-        report,
-      },
+    const queries: QueryLogEntry[] = [];
+    const finalized = await inLoggedTransaction(testDatabase.database, queries, transaction => (
+      persistence.finalizeRun(transaction, { execution, report })
     ));
     expect(finalized.ok && finalized.value?.status).toBe('completed');
+    // Finalization fences the run and its snapshot, then returns the committed result directly.
+    expect(queries.filter(({ query }) => /^select\b/iu.test(query)).length).toBeLessThanOrEqual(2);
+    expect(queries.some(({ query }) => /returning .*"report_envelope"/isu.test(query))).toBe(false);
 
     const submitted = await promoteOwnerRun(7);
     expect(submitted).toMatchObject({

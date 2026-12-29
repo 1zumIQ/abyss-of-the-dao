@@ -127,6 +127,9 @@ export type PersistedValidationRunRead = PersistedValidationRunState & Readonly<
   draftFrozen: boolean;
 }>;
 
+/** Execution does not consume the current Draft or the run's presentation metadata. */
+export type ValidationExecutionRead = Pick<PersistedValidationRunRead, 'validationRunId' | 'status'>;
+
 export type ReadValidationRunRecord = Readonly<{
   actor: WorkshopActor;
   validationRunId: string;
@@ -224,7 +227,7 @@ export interface WorkshopValidationPersistence<Transaction> {
   finalizeRun(
     transaction: Transaction,
     record: FinalizeValidationRunRecord,
-  ): Promise<ValidationPersistenceResult<PersistedValidationRunRead | null>>;
+  ): Promise<ValidationPersistenceResult<ValidationExecutionRead | null>>;
   readRun(
     transaction: Transaction,
     record: ReadValidationRunRecord,
