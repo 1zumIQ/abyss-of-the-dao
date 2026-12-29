@@ -280,19 +280,17 @@ export function AssetStylesWorkspace({
     if (images.length === 0 || pendingAction) return;
     const total = images.length;
     return runUpload(Effect.gen(function* () {
-      for (const [index, file] of images.entries()) {
+      let paths: string[] | undefined;
+      yield* awaitPort(assetController.attachImages(images, (file, index) => {
         setUploadProgress({ index, total, percent: 0 });
-        const target = uploadTarget(
-          file.name,
-          folder,
-          assetController.readSnapshot().value.map((asset) => asset.path),
-        );
-        yield* awaitPort(assetController.attachImage({
-          file,
-          operation: { kind: 'create', label: target.label, path: target.path },
+        paths ??= assetController.readSnapshot().value.map((asset) => asset.path);
+        const target = uploadTarget(file.name, folder, paths);
+        paths.push(target.path);
+        return {
+          operation: { kind: 'create', ...target },
           onProgress: (percent) => setUploadProgress({ index, total, percent }),
-        }));
-      }
+        };
+      }));
     }), total === 1 ? "assetstylesworkspace.imageUploaded" : "assetstylesworkspace.imagesUploaded");
   }
 
@@ -356,17 +354,18 @@ export function AssetStylesWorkspace({
       setAssetDialogError(null);
       yield* Effect.gen(function* () {
         yield* awaitPort(flushLoadedStyle());
-        for (const [index, target] of targets.entries()) {
-          yield* awaitPort(assetController.changeImage(
-            'delete_draft_asset',
-            (expectedRevision) => deleteAsset({
+        yield* awaitPort(assetController.changeImage(
+          'delete_draft_asset',
+          targets.map((target, index) => (expectedRevision: number) => runPromise(Effect.gen(function* () {
+            const deleted = yield* awaitPort(deleteAsset({
               draftId: assets.draftId,
               assetId: target.assetId,
               expectedRevision,
-            }),
-          ));
-          setDeleteTargets(targets.slice(index + 1));
-        }
+            }));
+            setDeleteTargets(targets.slice(index + 1));
+            return deleted;
+          }))),
+        ));
       }).pipe(
         settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {

@@ -46,10 +46,11 @@ import {
   DraftMutationCoordinator,
   type DraftCommittedOutcomeMatcher,
   type DraftCoordinatorSnapshot,
+  type DraftReloadSections,
   type DraftSectionAdapter,
   type DraftSectionRead,
   type DraftSectionSnapshot,
-  type DraftStructuralMutationResult,
+  type DraftStructuralMutation,
   type DraftStructuralOperation,
 } from './draft-mutation-coordinator';
 import { settleBackgroundSave } from './background-save';
@@ -806,8 +807,8 @@ export type DraftSectionController<Value> = Readonly<{
   flush: () => Promise<void>;
   structural: (
     operation: DraftStructuralOperation,
-    mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
-    reloadSectionIds?: readonly string[],
+    mutate: DraftStructuralMutation,
+    reloadSectionIds?: DraftReloadSections,
     /** Confirms a committed command from the read after its response was lost. */
     matchCommitted?: DraftCommittedOutcomeMatcher<Value>,
   ) => Promise<void>;
@@ -871,18 +872,10 @@ export function useDraftSection<Value>(
     () => coordinator.flush(sectionId),
     [coordinator, sectionId],
   );
-  const structural = useCallback((
-    operation: DraftStructuralOperation,
-    mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
-    reloadSectionIds?: readonly string[],
-    matchCommitted?: DraftCommittedOutcomeMatcher<Value>,
-  ) => coordinator.structural(
-      sectionId,
-      operation,
-      mutate,
-      reloadSectionIds,
-      matchCommitted,
-    ), [coordinator, sectionId]);
+  const structural = useCallback<DraftSectionController<Value>['structural']>(
+    (...args) => coordinator.structural(sectionId, ...args),
+    [coordinator, sectionId],
+  );
 
   return useMemo(() => Object.freeze({
     snapshot,

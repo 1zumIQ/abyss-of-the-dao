@@ -647,6 +647,69 @@ describe('DraftMutationCoordinator', () => {
     expect(draftNavigationBlockReason(coordinator.getSnapshot())).toBeNull();
   });
 
+  it('stops the rest of an upload if a stale section mounts during a write', async () => {
+    const adapter = {
+      load: async () => ({ revision: 4, value: { title: 'Updated' } }),
+      save: async (_value: SectionValue, revision: number) => ({ revision, changed: false }),
+    };
+    const coordinator = coordinatorWith(adapter);
+    const next = vi.fn(async (revision: number) => ({ revision: revision + 1 }));
+
+    await expect(coordinator.structural('basic', 'attach_image', [
+      async () => {
+        coordinator.register('style:assets/a.css', { revision: 2, value: { title: 'Stale' } }, adapter);
+        return { revision: 4 };
+      },
+      next,
+    ])).rejects.toBeInstanceOf(DraftRevisionConflictError);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(coordinator.getSnapshot()).toMatchObject({ blocked: true, revision: 4 });
+  });
+
+  it('rebases a late-mounted style on the confirmed deletions when the last response was lost', async () => {
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 4, value: { title: 'First deletion applied' } }),
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+    const style = 'style:assets/a.css';
+    const loadStyle = vi.fn(async () => ({ revision: 4, value: 'a {}' }));
+    const lost = new DraftMutationRequestError('Lost response', true);
+
+    await expect(coordinator.structural('basic', 'delete_draft_asset', [
+      async () => {
+        coordinator.register(style, { revision: 3, value: 'a {}' }, {
+          load: loadStyle,
+          save: async (_value, revision) => ({ revision, changed: false }),
+        });
+        return { revision: 4 };
+      },
+      async () => {
+        coordinator.update(style, 'a { color: red }');
+        throw lost;
+      },
+    ], ({ sections }) => Object.keys(sections))).rejects.toBe(lost);
+
+    expect(coordinator.getSnapshot()).toMatchObject({ blocked: false, revision: 4 });
+    expect(coordinator.read('basic')).toMatchObject({ state: 'error', value: { title: 'First deletion applied' } });
+    expect(loadStyle).toHaveBeenCalledOnce();
+    expect(coordinator.read(style)).toMatchObject({ state: 'dirty', value: 'a { color: red }' });
+  });
+
+  it('blocks when an uncertain write advances beyond the last confirmed revision in a batch', async () => {
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 5, value: { title: 'Another change' } }),
+      save: async (_value, revision) => ({ revision, changed: false }),
+    });
+    const lost = new DraftMutationRequestError('Lost response', true);
+
+    await expect(coordinator.structural('basic', 'attach_image', [
+      async () => ({ revision: 4 }),
+      async () => { throw lost; },
+    ])).rejects.toMatchObject({ code: 'DRAFT_REVISION_CONFLICT', cause: lost });
+    expect(coordinator.getSnapshot().blocked).toBe(true);
+  });
+
   it('stops the global queue on revision conflict while retaining local input', async () => {
     const coordinator = coordinatorWith({
       load: async () => ({ revision: 4, value: { title: '其它页面' } }),

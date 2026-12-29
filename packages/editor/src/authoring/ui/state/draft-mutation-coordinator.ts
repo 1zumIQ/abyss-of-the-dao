@@ -61,6 +61,12 @@ export type DraftStructuralMutationResult = Readonly<{
   revision: number;
 }>;
 
+type DraftStructuralWrite<Result extends DraftStructuralMutationResult = DraftStructuralMutationResult> =
+  (expectedRevision: number) => Promise<Result>;
+
+/** One queue position and refresh for a sequence of separately committed writes. */
+export type DraftStructuralMutation = DraftStructuralWrite | readonly DraftStructuralWrite[];
+
 /**
  * Recognizes, in a fresh read of the mutating section taken after a lost
  * response, the committed outcome of exactly this command. Returns the result
@@ -134,7 +140,7 @@ export type DraftAgentStructuralInput<Result extends DraftStructuralMutationResu
   sectionId: string;
   operation: DraftStructuralOperation;
   expectedRevision: number;
-  mutate: (expectedRevision: number) => Promise<Result>;
+  mutate: DraftStructuralWrite<Result>;
   reloadSectionIds: readonly string[];
 }>;
 
@@ -150,6 +156,9 @@ export type DraftCoordinatorSnapshot = Readonly<{
   activeSection: string | null;
   sections: Readonly<Record<string, DraftSectionSnapshot>>;
 }>;
+
+/** A structural write can affect references in sections opened while it was in flight. */
+export type DraftReloadSections = readonly string[] | ((snapshot: DraftCoordinatorSnapshot) => readonly string[]);
 
 type MutableSection = { -readonly [Field in keyof DraftSectionSnapshot]: DraftSectionSnapshot[Field] } & {
   adapter: DraftSectionAdapter<unknown>;
@@ -420,20 +429,23 @@ export class DraftMutationCoordinator {
   structural<Value = unknown>(
     sectionId: string,
     operation: DraftStructuralOperation,
-    mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
-    reloadSectionIds: readonly string[] = [sectionId],
+    mutate: DraftStructuralMutation,
+    reloadSectionIds: DraftReloadSections = [sectionId],
     matchCommitted?: DraftCommittedOutcomeMatcher<Value>,
   ): Promise<void> {
+    const [first, ...rest] = typeof mutate === 'function' ? [mutate] : mutate;
+    if (!first) return this.#run(Effect.void);
     const flushing = this.#pendingFlush(sectionId);
     return this.#run(Effect.gen({ self: this }, function* () {
       yield* Fiber.join(flushing);
       // Queued once the section is saved, as a command that follows the flush.
       yield* Fiber.join(this.#enqueue(this.#structuralNow(
         sectionId,
-        mutate,
+        first,
         reloadSectionIds,
         operation,
         matchCommitted as DraftCommittedOutcomeMatcher | undefined,
+        rest,
       )));
     }));
   }
@@ -654,13 +666,14 @@ export class DraftMutationCoordinator {
 
   #structuralNow<Result extends DraftStructuralMutationResult>(
     sectionId: string,
-    mutate: (expectedRevision: number) => Promise<Result>,
-    reloadSectionIds: readonly string[],
+    mutate: DraftStructuralWrite<Result>,
+    reloadSectionIds: DraftReloadSections,
     operation: DraftStructuralOperation,
     matchCommitted?: (
       read: DraftSectionRead<unknown>,
       before: DraftSectionRead<unknown>,
     ) => Result | null,
+    rest: readonly DraftStructuralWrite[] = [],
   ): Effect.Effect<DraftStructuralExecution<Result>, unknown> {
     return Effect.gen({ self: this }, function* () {
       if (this.#blocked) return yield* Effect.fail(markFailureAnswered(new DraftRevisionConflictError()));
@@ -672,10 +685,28 @@ export class DraftMutationCoordinator {
 
       const revisionBeforeMutation = this.#revision;
       const valueBeforeMutation = section.value;
+      let partialFailure: Result.Failure<DraftStructuralMutationResult, unknown> | undefined;
       return yield* Effect.gen({ self: this }, function* () {
         const result = yield* portStep(() => mutate(this.#revision));
         yield* this.#acceptRevision(result.revision, sectionId);
-        for (const reloadId of new Set(reloadSectionIds)) {
+        // A later refusal still needs the committed prefix reflected in every affected section.
+        for (const write of rest) {
+          // A section mounted during a write may have blocked the draft with a stale read.
+          if (this.#blocked) return yield* Effect.fail(markFailureAnswered(new DraftRevisionConflictError()));
+          if (!this.#mountedSectionIds.has(sectionId)) {
+            return yield* Effect.fail(new DraftMutationObservationError('CURRENT_SECTION_CHANGED'));
+          }
+          const next = yield* portStep(() => write(this.#revision)).pipe(settleDraftFailures, Effect.result);
+          if (Result.isFailure(next)) {
+            if (next.failure instanceof DraftRevisionConflictError) return yield* Effect.fail(next.failure);
+            partialFailure = next;
+            break;
+          }
+          yield* this.#acceptRevision(next.success.revision, sectionId);
+        }
+        const confirmedRevision = this.#revision;
+        const ids = typeof reloadSectionIds === 'function' ? reloadSectionIds(this.#snapshot) : reloadSectionIds;
+        for (const reloadId of new Set(ids)) {
           if (!this.#mountedSectionIds.has(reloadId)) continue;
           const reloadSection = this.#sections.get(reloadId);
           if (!reloadSection) continue;
@@ -695,8 +726,20 @@ export class DraftMutationCoordinator {
             // The mutation revision has already been accepted. Even an invalid
             // refresh revision cannot undo that acknowledgement.
             this.#block(reloadId, 'failure.reloadAfterCommit');
+            if (partialFailure) return yield* Effect.fail(partialFailure.failure);
             return { result, reloadError };
           }
+        }
+        if (partialFailure) {
+          const error = partialFailure.failure;
+          // The refresh doubles as the readback for an uncertain batch write.
+          // Its result is attributable to the confirmed prefix only at that revision.
+          if (error instanceof DraftMutationRequestError && error.uncertain && confirmedRevision !== this.#revision) {
+            recordFailure(section, error);
+            section.operation = operation;
+            return yield* this.#conflict(sectionId, 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState');
+          }
+          return yield* Effect.fail(error);
         }
         section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
         if (section.state === 'clean') delete section.dirtyOrigin;
@@ -707,11 +750,12 @@ export class DraftMutationCoordinator {
         Effect.withSpan('editor.draft.command'),
         settleDraftFailures,
         Effect.catch((error) => Effect.gen({ self: this }, function* () {
+          if (this.#blocked) return yield* Effect.fail(error);
           recordFailure(section, error);
           if (error instanceof DraftRevisionConflictError) {
             return yield* this.#conflict(sectionId, 'presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe');
           }
-          if (error instanceof DraftMutationRequestError && error.uncertain) {
+          if (!partialFailure && error instanceof DraftMutationRequestError && error.uncertain) {
             const committed = yield* this.#reconcileUncertainStructural(
               sectionId,
               revisionBeforeMutation,
@@ -720,6 +764,7 @@ export class DraftMutationCoordinator {
             );
             if (committed !== null) return { result: committed, reloadError: null };
           }
+          section.operation = operation;
           section.state = section.generation === section.savedGeneration ? 'error' : 'dirty';
           if (section.state === 'error') delete section.dirtyOrigin;
           section.message = { error };

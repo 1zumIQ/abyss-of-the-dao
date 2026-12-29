@@ -275,12 +275,7 @@ describe('AssetStylesWorkspace image library', () => {
     expect(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') })).toBeEnabled();
   });
 
-  it('deletes the selected images one at a time after one confirmation', async () => {
-    api.deleteAsset.mockReset().mockImplementation(async (input: Readonly<{ expectedRevision: number }>) => (
-      { revision: input.expectedRevision + 1, changed: true }
-    ));
-    api.getAssets.mockReset().mockResolvedValue({ draftId, revision: 3, assets: [libraryAssets.assets[2]] });
-    api.getStyleList.mockReset().mockResolvedValue({ ...styles, revision: 3 });
+  async function deleteSelectedImages() {
     renderWorkspace({ assets: libraryAssets });
 
     fireEvent.click(screen.getByRole('button', { name: t('imagelibrary.selectImages') }));
@@ -292,13 +287,40 @@ describe('AssetStylesWorkspace image library', () => {
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') }));
     });
+  }
 
-    await waitFor(() => expect(api.deleteAsset).toHaveBeenCalledTimes(2));
-    expect(api.deleteAsset.mock.calls.map(([input]) => input.assetId)).toEqual([
-      libraryAssets.assets[0].assetId,
-      libraryAssets.assets[1].assetId,
-    ]);
+  it('serializes selected image deletions and refreshes each affected section once', async () => {
+    api.deleteAsset.mockReset().mockImplementation(async (input: Readonly<{ expectedRevision: number }>) => (
+      { revision: input.expectedRevision + 1, changed: true }
+    ));
+    api.getAssets.mockReset().mockResolvedValue({ draftId, revision: 3, assets: [libraryAssets.assets[2]] });
+    api.getStyleList.mockReset().mockResolvedValue({ ...styles, revision: 3 });
+
+    await deleteSelectedImages();
+
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.deleteAsset.mock.calls.map(([input]) => [input.assetId, input.expectedRevision])).toEqual([
+      [libraryAssets.assets[0].assetId, 1],
+      [libraryAssets.assets[1].assetId, 2],
+    ]);
+    expect(api.getAssets).toHaveBeenCalledOnce();
+    expect(api.getStyleList).toHaveBeenCalledOnce();
+  });
+
+  it('refreshes committed deletions and leaves only the refused image to retry', async () => {
+    api.deleteAsset.mockReset().mockResolvedValueOnce({ revision: 2, changed: true })
+      .mockRejectedValueOnce(new DraftMutationRequestError('Refused'));
+    api.getAssets.mockReset().mockResolvedValue({ draftId, revision: 2, assets: libraryAssets.assets.slice(1) });
+    api.getStyleList.mockReset().mockResolvedValue({ ...styles, revision: 2 });
+
+    await deleteSelectedImages();
+
+    const dialog = await screen.findByRole('dialog', {
+      name: t('assetstylesworkspace.deleteImage', { value1: libraryAssets.assets[1].label }),
+    });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(t('assetstylesworkspace.theImageCouldNotBeDeleted'));
+    expect(api.getAssets).toHaveBeenCalledOnce();
+    expect(api.getStyleList).toHaveBeenCalledOnce();
   });
 
   it('refreshes the CSS files whose references an image rename rewrote', async () => {
@@ -612,7 +634,7 @@ describe('AssetStylesWorkspace upload paths', () => {
     })));
   });
 
-  it('uploads several images one after another', async () => {
+  it('reserves each uploaded path and reads the assets once after the batch', async () => {
     let revision = 1;
     api.getAssets.mockImplementation(async () => ({ ...occupiedAssets, revision }));
     api.uploadAndAttachImage.mockImplementation(async (input: Readonly<{ expectedRevision: number }>) => {
@@ -621,14 +643,14 @@ describe('AssetStylesWorkspace upload paths', () => {
     });
     renderWorkspace({ assets: occupiedAssets });
 
-    upload([imageFile('first.webp'), imageFile('second.webp')]);
+    upload([imageFile('first.webp'), imageFile('first.webp')]);
 
-    await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledTimes(2));
-    expect(api.uploadAndAttachImage.mock.calls.map(([input]) => input.operation)).toEqual([
-      { kind: 'create', label: 'first', path: 'assets/first.webp' },
-      { kind: 'create', label: 'second', path: 'assets/second.webp' },
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('assetstylesworkspace.imagesUploaded')));
+    expect(api.uploadAndAttachImage.mock.calls.map(([input]) => [input.expectedRevision, input.operation.path])).toEqual([
+      [1, 'assets/first.webp'],
+      [2, 'assets/first-2.webp'],
     ]);
-    expect(await screen.findByRole('status')).toHaveTextContent(t('assetstylesworkspace.imagesUploaded'));
+    expect(api.getAssets).toHaveBeenCalledOnce();
   });
 
   it('replaces the current image with a new file', async () => {
