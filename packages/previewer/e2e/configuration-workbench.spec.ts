@@ -799,6 +799,29 @@ test.describe('phone', () => {
     await shot(page, 'phone-core-group-members');
   });
 
+  test('a narrow item sheet keeps its actions on one line and returns from pinning in More', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 667 });
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file`);
+    await node(page, qingyun).tap();
+    const sheet = sheetFor(page, qingyun);
+    const toggle = sheet.getByRole('switch', { name: graph('value_toggle', { value1: qingyun }) });
+    const uninstall = sheet.getByRole('button', { name: graph('remove_value', { value1: qingyun }) });
+    const more = sheet.getByRole('button', { name: workbench('inspector.actions') });
+    const pin = page.getByRole('button', { name: graph('pin_vvalue', { value1: '1.0.0' }) });
+    await expect(toggle).toHaveText(graph('partly_enabled'));
+    await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+    await settleAnimations(page);
+    await expectNoOverflow(toggle);
+    await expectContained(more, await viewport(page));
+    expectAligned(await bounds(toggle), await bounds(uninstall), 'centerY');
+    expectAligned(await bounds(uninstall), await bounds(more), 'centerY');
+    await expect(pin).toHaveCount(0);
+    await more.tap();
+    await pin.tap();
+    await expect(sheet.getByText(graph('vvalue_pinned', { value1: '1.0.0' }))).toBeVisible();
+    await expect(more).toBeFocused();
+  });
+
   test('an item rises at half height, pulls up to its entries, and leaves the map controls clear', async ({ page }) => {
     await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file`);
     await node(page, qingyun).click();
