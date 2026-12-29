@@ -64,10 +64,11 @@ type WorkshopAssetHttpErrorCode = z.infer<
 >;
 
 // Private image previews address immutable normalized bytes, and Draft asset
-// preview URLs carry the asset blobId as a content version, so both are safe
-// to cache in the session-gated browser while CDN caching stays disabled.
+// preview URLs carry the asset blobId as a content version. Partition browser
+// reuse by cookie so signing out or switching accounts requires a fresh check.
 export const WORKSHOP_ASSET_PREVIEW_CACHE_HEADERS = Object.freeze({
   'Cache-Control': 'private, max-age=31536000, immutable',
+  Vary: 'Cookie',
   ...createWorkshopProviderCacheHeaders('no-store'),
 } satisfies Readonly<Record<string, string>>);
 

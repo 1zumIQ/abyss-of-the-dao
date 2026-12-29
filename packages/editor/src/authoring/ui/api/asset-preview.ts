@@ -47,9 +47,18 @@ export const readDraftImage = promiseFunction(Effect.fn('editor.authoring.read-d
     });
     return error;
   };
-  const response = yield* portStep(() => fetch(endpoint, { credentials: 'same-origin', cache: 'no-store' })).pipe(
+  const read = (cache: RequestCache) => portStep(() => fetch(endpoint, { credentials: 'same-origin', cache })).pipe(
     Effect.mapError((cause) => failed('request-failed', null, cause)),
   );
+  let response = yield* read('default');
+  // Older immutable previews can survive a sign-out without a Cookie variant.
+  // Refresh those bytes under the current session before using them for an upload.
+  if (response.ok && response.headers.get('cache-control')?.includes('immutable')
+    && !response.headers.get('vary')?.split(',').some((field) => field.trim().toLowerCase() === 'cookie')) {
+    // Only the fresh response matters, even when discarding the old body fails.
+    yield* portStep(() => response.body?.cancel()).pipe(Effect.ignore);
+    response = yield* read('reload');
+  }
   if (!response.ok) return yield* Effect.fail(failed('http-status', response));
   const blob = yield* portStep(() => response.blob()).pipe(
     Effect.mapError((cause) => failed('response-interrupted', response, cause)),

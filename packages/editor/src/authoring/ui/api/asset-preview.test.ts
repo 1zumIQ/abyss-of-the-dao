@@ -25,6 +25,15 @@ it('reads the image as a file under its own name', async () => {
   expect([file.name, file.type, await file.text()]).toEqual(['cover.webp', 'image/webp', 'bytes']);
 });
 
+it('checks an older unpartitioned cached preview again before attaching it under another account', async () => {
+  const cached = new Response('old image', { headers: { 'Cache-Control': 'private, max-age=31536000, immutable' } });
+  vi.stubGlobal('fetch', async (_path: string, options: RequestInit) => (
+    options.cache === 'reload' ? new Response(null, { status: 403 }) : cached
+  ));
+
+  await expect(readDraftImage(asset)).rejects.toMatchObject({ reason: 'http-status', status: 403 });
+});
+
 it('keeps the failure reference and wait of a refused read', async () => {
   vi.stubGlobal('fetch', async () => new Response(null, {
     status: 503,

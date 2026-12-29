@@ -27,7 +27,7 @@ requesting router state, so it is never stored and skips the Response Store look
 | Public page ISR | Route `revalidate = 31_536_000`; completed-response admission. | Refresh the relevant page scope across locales and representations. A streamed first MISS can temporarily be `no-store` while its clean completed body fills in the background. |
 | Independent shell | The same page ISR lifetime. | Deployment/version identity changes the shell; Registry generation changes do not. Browser-owned state is not stored in the page cache. |
 | Private | No shared response admission; browser `private, no-store`. | Fresh authorization and owning data access on each request; no public Registry invalidation tag. |
-| Private immutable preview | No shared response admission; browser `private, max-age=31536000, immutable`. | Authorization still gates the URL; immutable blob/content-version identity prevents stale byte substitution. |
+| Private immutable preview | Shared caches reject the response. The browser uses `private, max-age=31536000, immutable` and `Vary: Cookie`. | Authorization gates the URL and the blob or content version identifies the bytes. The cover picker refreshes older unpartitioned previews before using them for an upload. |
 | Short-lived public read | Current pointer and Wiki publication status 60 seconds; download snapshots use Runtime Cache for at most 296 seconds. | Their own authority and TTL rules, separate from long-lived published-projection invalidation. |
 | Immutable public object | Content-addressed R2/CDN bytes with immutable cache policy. | A new object has a new path/hash. Publishing a release does not evict existing bytes. |
 
