@@ -4,6 +4,7 @@ import { workshopAdministrationDestinationCapability } from '@daoyuan/workshop-a
 import {
   requireWorkshopCapability,
   WorkshopIdentityError,
+  type WorkshopActor,
   type WorkshopCapability,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
@@ -60,12 +61,12 @@ const requireAdministrationCapability = Effect.fn('administration.require-capabi
   capability: WorkshopCapability,
   deniedMessage: string,
   now: WorkshopIdentityClock | undefined,
-): Effect.fn.Return<string, unknown> {
+): Effect.fn.Return<WorkshopActor, unknown> {
   yield* primaryAdministrationSession(request, environment, now);
   const actor = yield* portStep(() => requestIdentity.readActor(request, environment));
   if (!actor) return yield* Effect.fail(new WorkshopIdentityError('FORBIDDEN', deniedMessage));
   requireWorkshopCapability(actor, capability);
-  return actor.profileId;
+  return actor;
 });
 
 export function requireCardManifestAdministrationAccess(
@@ -101,21 +102,21 @@ export function requireScriptReviewAdministrationAccess(
   )));
 }
 
-/** Notifications are managed by current active administrators with a primary session. */
+/** The authorized administrator's publisher ID also identifies the sender. */
 export function requireNotificationAdministrationAccess(
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
   now?: WorkshopIdentityClock,
-): Promise<void> {
-  return runPromise(Effect.asVoid(requireAdministrationCapability(
+): Promise<string> {
+  return runPromise(Effect.map(requireAdministrationCapability(
     request,
     requestIdentity,
     environment,
     workshopAdministrationDestinationCapability('notifications'),
     'Notification administration permission is required',
     now,
-  )));
+  ), (actor) => actor.publisherId));
 }
 
 /** Returns the authorized moderator or administrator profile ID for Wiki operations. */
@@ -125,12 +126,12 @@ export function requireWikiContentAdministrationAccess(
   environment: WorkshopEnvironment = process.env,
   now?: WorkshopIdentityClock,
 ): Promise<string> {
-  return runPromise(requireAdministrationCapability(
+  return runPromise(Effect.map(requireAdministrationCapability(
     request,
     requestIdentity,
     environment,
     workshopAdministrationDestinationCapability('wiki'),
     'Workshop moderation permission is required',
     now,
-  ));
+  ), (actor) => actor.profileId));
 }

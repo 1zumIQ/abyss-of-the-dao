@@ -38,7 +38,7 @@ function setup(overrides: Partial<Parameters<typeof createNotificationAdministra
     senders: vi.fn(async (): Promise<unknown> => null),
     pauseSender: vi.fn(async (_command: unknown): Promise<unknown> => notificationErrorCodec.encode({ code: 'NOT_FOUND' })),
     get: vi.fn(async () => adminNotificationCodec.encode(notice)), edit: vi.fn(async () => adminNotificationCodec.encode(notice)), remove: vi.fn(async (): Promise<unknown> => deleteNotificationResultCodec.encode({ id })) };
-  const requireAccess = vi.fn(async () => undefined);
+  const requireAccess = vi.fn(async () => 'pub_v1_baize');
   const reports: NotificationAdministrationFailureReport[] = [];
   const handlers = createNotificationAdministrationHandlers({
     environment: { DELIVERY_ENABLED: 'true' },
@@ -47,7 +47,7 @@ function setup(overrides: Partial<Parameters<typeof createNotificationAdministra
     classifyAccessFailure: (error) => error instanceof AccessRejection ? error.code : null,
     rejectMutation: () => null,
     parseJson: async (request, schema) => ({ ok: true, value: schema.parse(await request.json() as unknown) }),
-    json: (schema, value, init) => Response.json(schema.parse(value), init),
+    validatedJson: (value, init) => Response.json(value, init),
     securityHeaders: { 'X-Content-Type-Options': 'nosniff' },
     readFailureMetadata: (error) => error instanceof Error && 'retryable' in error ? { classification: 'provider_transient', retryable: true } : {},
     reportFailure: (_request, report) => {
@@ -230,7 +230,7 @@ describe('notification administration HTTP boundary', () => {
     const { handlers, backend, reports } = setup({
       requireAccess: vi.fn()
         .mockRejectedValueOnce(accessFailure)
-        .mockResolvedValue(undefined),
+        .mockResolvedValue('pub_v1_baize'),
     });
 
     expect((await handlers.send(globalSend())).status).toBe(503);

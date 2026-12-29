@@ -44,6 +44,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import type { FailureOutcome } from '@daoyuan/monitoring/failure-facts';
 import { hasNoQueryParameters, hasNoRequestBody } from '@daoyuan/http/request-body';
+import type { SchemaEnvelope, VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -89,7 +90,8 @@ export type NotificationAdministrationDependencies = Readonly<{
   environment: Environment;
   /** Disabled deliveries fail closed before reading anything else. */
   isEnabled(environment: Environment): boolean;
-  requireAccess(request: Request, environment: Environment): Promise<void>;
+  /** The publisher ID of the administrator authorized for this request. */
+  requireAccess(request: Request, environment: Environment): Promise<string>;
   /** The delivery's verdict on an access rejection; anything else is a storage failure. */
   classifyAccessFailure(error: unknown): 'UNAUTHENTICATED' | 'FORBIDDEN' | null;
   /**
@@ -105,19 +107,17 @@ export type NotificationAdministrationDependencies = Readonly<{
   ): Response | null;
   parseJson<Value>(request: Request, schema: z.ZodType<Value>, options: Readonly<{ maxBytes: number }>): Promise<Readonly<{ ok: true; value: Value }> | Readonly<{ ok: false }>>;
   /** Encodes a validated JSON body with the given status and headers. */
-  json<Value>(schema: z.ZodType<Value>, value: Value, init: Readonly<{ status?: number; headers: Readonly<Record<string, string>> }>): Response;
+  validatedJson(value: SchemaEnvelope<number, unknown>, init: Readonly<{ status?: number; headers: Readonly<Record<string, string>> }>): Response;
   /** Security headers every administration response carries. */
   securityHeaders: Readonly<Record<string, string>>;
   readFailureMetadata(error: unknown): NotificationFailureMetadata;
   /** Records the failure and returns the response to send. */
   reportFailure(request: Request, report: NotificationAdministrationFailureReport): Response;
   /** The signed-in administrator as a sender, read after access is confirmed. */
-  readSender(request: Request, environment: Environment): Promise<NotificationSender>;
+  readSender(publisherId: string): Promise<NotificationSender>;
   people: NotificationPeopleDirectory;
   backend: NotificationAdministrationBackend;
 }>;
-
-type StoredResultCodec = Readonly<{ currentSchema: z.ZodType; decode(value: unknown): unknown }>;
 
 /** The administration step that was running; native RPC spans time the call itself. */
 type NotificationFailureStage = 'notification_access' | 'notification_rpc' | 'notification_result_decode';
@@ -135,7 +135,7 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
   const noStoreHeaders = { 'Cache-Control': 'private, no-store', ...dependencies.securityHeaders };
 
   function notificationAdministrationError(code: NotificationErrorCode): Response {
-    return dependencies.json(notificationErrorCodec.currentSchema,
+    return dependencies.validatedJson(
       notificationErrorCodec.encode({ code }), { status: NOTIFICATION_ERROR_HTTP_STATUS[code], headers: noStoreHeaders });
   }
 
@@ -167,25 +167,24 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
   }
 
   /** The Worker returns only expected domain rejections as results and throws everything else. */
-  function storedResponse(raw: unknown, codec: StoredResultCodec): Response {
+  function storedResponse(raw: unknown, codec: VersionedEnvelopeDecoder<unknown>): Response {
     const error = notificationErrorCodec.safeDecode(raw);
     if (error.success) return notificationAdministrationError(error.data.data.code);
     // An incompatible peer result throws here, after the RPC returned.
-    return dependencies.json(codec.currentSchema, codec.decode(raw), { headers: noStoreHeaders });
+    return dependencies.validatedJson(codec.decode(raw), { headers: noStoreHeaders });
   }
 
   /** A Worker result decoded with its codec and answered in the browser's own shape. */
-  function projectedResponse<Result, Value>(
+  function projectedResponse<Result>(
     raw: unknown,
-    codec: Readonly<{ decode(value: unknown): Readonly<{ data: Result }> }>,
-    schema: z.ZodType<Value>,
-    project: (result: Result) => Effect.Effect<Value, unknown>,
+    codec: VersionedEnvelopeDecoder<Result>,
+    project: (result: Result) => Effect.Effect<SchemaEnvelope<number, unknown>, unknown>,
   ): Effect.Effect<Response, unknown> {
     return Effect.suspend(() => {
       const error = notificationErrorCodec.safeDecode(raw);
       if (error.success) return Effect.succeed(notificationAdministrationError(error.data.data.code));
       const result = codec.decode(raw).data;
-      return Effect.map(project(result), (value) => dependencies.json(schema, value, { headers: noStoreHeaders }));
+      return Effect.map(project(result), (value) => dependencies.validatedJson(value, { headers: noStoreHeaders }));
     });
   }
 
@@ -204,7 +203,7 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
   function execute(
     request: Request,
     operation: NotificationAdministrationOperation,
-    run: (call: <Raw>(notificationId: string | undefined, rpc: () => Promise<Raw>) => Effect.Effect<Raw, unknown>) => Effect.Effect<Response, unknown>,
+    run: (call: <Raw>(notificationId: string | undefined, rpc: () => Promise<Raw>) => Effect.Effect<Raw, unknown>, publisherId: string) => Effect.Effect<Response, unknown>,
   ): Promise<Response> {
     const mutation = !(['announcements', 'messages', 'recipients', 'senders', 'get'] as const).some((read) => read === operation);
     let stage: NotificationFailureStage | undefined;
@@ -230,9 +229,9 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
         if (denied) return denied;
       }
       stage = 'notification_access';
-      yield* portStep(() => dependencies.requireAccess(request, environment));
+      const publisherId = yield* portStep(() => dependencies.requireAccess(request, environment));
       stage = undefined;
-      return yield* run(call);
+      return yield* run(call, publisherId);
     });
     return runPromise(handled.pipe(
       // A throw from a decoder or a dependency is reported like a rejected call.
@@ -271,7 +270,7 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
       const { cursor, ...filter } = listed;
       const query = adminMessageQueryCodec.encode({ ...yield* resolveSelection(filter), cursor });
       const raw = yield* call(undefined, () => backend.messages(query));
-      return yield* projectedResponse(raw, adminMessagePageCodec, adminMessageListCodec.currentSchema, (page) => Effect.gen(function* () {
+      return yield* projectedResponse(raw, adminMessagePageCodec, (page) => Effect.gen(function* () {
         const ids = [...new Set(page.items.flatMap((item) => item.recipientDiscordId === null ? [] : [item.recipientDiscordId]))];
         const profiles = new Map((yield* portStep(() => people.byDiscordIds(ids))).map((person) => [person.discordId, person]));
         return adminMessageListCodec.encode({
@@ -284,7 +283,7 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
       }));
     })),
     /** People to address by name or @username, each role's size, and who the form sends as. */
-    recipients: (request: Request) => execute(request, 'recipients', () => Effect.gen(function* () {
+    recipients: (request: Request) => execute(request, 'recipients', (_, publisherId) => Effect.gen(function* () {
       const parameters = listParameters(request);
       if (!parameters || [...parameters.keys()].some((name) => name !== 'q') || parameters.size > 1) return invalidRequest();
       const parsed = adminNotificationSearchSchema.safeParse(parameters.get('q') ?? '');
@@ -295,22 +294,22 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
         Effect.forEach(notificationRecipientRoleSchema.options, (role) => (
           Effect.map(portStep(() => people.roleMembers(role)), (members) => [role, members.length] as const)
         ), { concurrency: 'unbounded' }),
-        portStep(() => dependencies.readSender(request, environment)),
+        portStep(() => dependencies.readSender(publisherId)),
       ], { concurrency: 'unbounded' });
-      return dependencies.json(notificationRecipientDirectoryCodec.currentSchema, notificationRecipientDirectoryCodec.encode({
+      return dependencies.validatedJson(notificationRecipientDirectoryCodec.encode({
         people: found.slice(0, NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT),
         roles: Object.fromEntries(roles) as NotificationRecipientDirectory['roles'],
         sender,
       }), { headers: noStoreHeaders });
     })),
     /** One send from the form: everyone, picked people, or a role resolved to its members now. */
-    send: (request: Request) => execute(request, 'send', (call) => Effect.gen(function* () {
+    send: (request: Request) => execute(request, 'send', (call, publisherId) => Effect.gen(function* () {
       const command = yield* readCommand(request, sendNotificationCommandCodec.currentSchema, NOTIFICATION_ADMIN_JSON_MAX_BYTES);
       if (!command) return invalidRequest();
       const { audience, ...content } = command.data;
       const recipients = audience.type === 'role' ? (yield* portStep(() => people.roleMembers(audience.role))).map((person) => person.discordId) : [];
       if (audience.type === 'role' && (recipients.length === 0 || recipients.length > NOTIFICATION_SEND_RECIPIENT_LIMIT)) return invalidRequest();
-      const sender = yield* portStep(() => dependencies.readSender(request, environment));
+      const sender = yield* portStep(() => dependencies.readSender(publisherId));
       const send = notificationSendRequestCodec.encode({
         ...content,
         sender,

@@ -26,7 +26,7 @@ export default {
     },
   ],
   allowedEdges: {
-    'notifications.administration-server': ['effect-kit.failure', 'effect-kit.ports', 'effect-kit.run', 'monitoring.failure-facts', 'notifications.contracts', 'http.request-body'],
+    'notifications.administration-server': ['effect-kit.failure', 'effect-kit.ports', 'effect-kit.run', 'monitoring.failure-facts', 'notifications.contracts', 'http.request-body', 'schema.versioned-envelope'],
     'notifications.administration-ui': [
       'effect-kit.ports',
       'effect-kit.react',

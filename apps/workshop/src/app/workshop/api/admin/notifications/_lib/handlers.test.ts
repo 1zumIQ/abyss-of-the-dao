@@ -24,22 +24,23 @@ const command = sendNotificationCommandCodec.encode({ batchId: id, title: notice
 
 function setup(overrides: Partial<Parameters<typeof createWorkshopNotificationAdministrationHandlers>[0]> = {}) {
   const backend = { announcements: vi.fn(async () => null), messages: vi.fn(async () => null), get: vi.fn(async () => adminNotificationCodec.encode(notice)), send: vi.fn(async (_request: unknown): Promise<unknown> => notificationSendResultCodec.encode({ batchId: id, count: 1, first: notice })), retract: vi.fn(async () => null), senders: vi.fn(async () => null), pauseSender: vi.fn(async () => null), edit: vi.fn(async () => adminNotificationCodec.encode(notice)), remove: vi.fn(async (): Promise<unknown> => deleteNotificationResultCodec.encode({ id })) };
-  const requireAccess = vi.fn(async () => undefined);
-  const handlers = createWorkshopNotificationAdministrationHandlers({ environment: enabledWorkshopEnvironment, requireAccess, parseJson: async (request, schema) => ({ ok: true, value: schema.parse(await request.json() as unknown) }), readSender: async () => sender, people: { byDiscordIds: async () => [], search: async () => [], roleMembers: async () => [] }, backend, ...overrides });
+  const requireAccess = vi.fn(async () => 'pub_v1_baize');
+  const readSender = createWorkshopNotificationSenderReader({
+    byPublisherId: async (publisherId) => (publisherId === 'pub_v1_baize' ? { displayName: '白泽', username: 'baize' } : null),
+  });
+  const handlers = createWorkshopNotificationAdministrationHandlers({ environment: enabledWorkshopEnvironment, requireAccess, parseJson: async (request, schema) => ({ ok: true, value: schema.parse(await request.json() as unknown) }), readSender, people: { byDiscordIds: async () => [], search: async () => [], roleMembers: async () => [] }, backend, ...overrides });
   return { handlers, backend, requireAccess };
 }
 const globalSend = () => jsonMutationRequest('/workshop/api/admin/notifications/sends', command);
 const deleteRequest = () => jsonMutationRequest(`/workshop/api/admin/notifications/${id}`, deleteNotificationCommandCodec.encodeJson({ expectedContentRevision: 1 }), { method: 'DELETE' });
 
 describe('Workshop notification sender', () => {
-  it('names the signed-in administrator by profile and keys them by publisher ID', async () => {
-    const read = createWorkshopNotificationSenderReader(
-      { readActor: async () => ({ publisherId: 'pub_v1_baize' }) },
-      { byPublisherId: async (publisherId) => (publisherId === 'pub_v1_baize' ? { displayName: '白泽', username: 'baize' } : null) },
-    );
-    await expect(read(new Request('https://example.com'), {})).resolves.toEqual(sender);
-    const anonymous = createWorkshopNotificationSenderReader({ readActor: async () => null }, { byPublisherId: async () => null });
-    await expect(anonymous(new Request('https://example.com'), {})).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  it('uses the authorized publisher even when the display profile is missing', async () => {
+    const { handlers, backend } = setup({ requireAccess: async () => 'pub_v1_other' });
+    expect((await handlers.send(globalSend())).status).toBe(200);
+    expect(notificationSendRequestCodec.decode(backend.send.mock.lastCall?.[0]).data.sender).toEqual({
+      key: 'administrator:pub_v1_other', name: 'pub_v1_other', username: null, kind: 'administrator',
+    });
   });
 });
 
@@ -136,7 +137,7 @@ describe('Workshop notification administration binding', () => {
     const { handlers, backend } = setup({
       requireAccess: vi.fn()
         .mockRejectedValueOnce(accessFailure)
-        .mockResolvedValue(undefined),
+        .mockResolvedValue('pub_v1_baize'),
     });
 
     expect((await handlers.send(globalSend())).status).toBe(503);

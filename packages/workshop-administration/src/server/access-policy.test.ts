@@ -56,7 +56,7 @@ describe('Workshop administration access policy', () => {
       requestIdentity,
       environment,
       now,
-    )).resolves.toBeUndefined();
+    )).resolves.toBe(`pub_v1_${'a'.repeat(32)}`);
     expect(requestIdentity.readActor).toHaveBeenCalledWith(request, environment);
   });
 
@@ -78,16 +78,14 @@ describe('Workshop administration access policy', () => {
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('treats an authenticated account without a Workshop profile as forbidden', async () => {
+  it.each([
+    ['card manifests', requireCardManifestAdministrationAccess],
+    ['notifications', requireNotificationAdministrationAccess],
+  ] as const)('forbids an account without a Workshop profile from managing %s', async (_area, authorize) => {
     const request = await primarySessionRequest();
     const requestIdentity = { readActor: vi.fn(async () => null) };
 
-    await expect(requireCardManifestAdministrationAccess(
-      request,
-      requestIdentity,
-      environment,
-      now,
-    )).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(authorize(request, requestIdentity, environment, now)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(requestIdentity.readActor).toHaveBeenCalledOnce();
   });
 });
