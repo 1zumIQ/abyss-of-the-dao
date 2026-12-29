@@ -38,17 +38,24 @@ function humanEntryIssue(
   return translate(messages, locale, "humanentryissue.theInputDoesNotMeetThisFieldSPublication");
 }
 
+type EntityEntry = WorkshopEntityEntry<WorkshopDraftAddedEntry>;
+
 /** Draft numeric fields may temporarily contain strings, while this validator uses the strict publication schema. Filter type errors for string draft values to avoid false positives. Full submission validation still enforces real format and range errors. */
-function isDraftTransientTypeIssue(entry: WorkshopEntityEntry<WorkshopDraftAddedEntry>, issue: z.core.$ZodIssue): boolean {
+function isDraftTransientTypeIssue(entry: EntityEntry, issue: z.core.$ZodIssue): boolean {
   if (issue.code !== 'invalid_type' && issue.code !== 'invalid_union') return false;
   return typeof readJsonPath(entry.content, issue.path.map(String)) === 'string';
 }
 
+// The row badge and form read the same snapshot. Each edit replaces the entry.
+const snapshotIssues = new WeakMap<EntityEntry, { locale: Locale; issues: readonly LocalEntryIssue[] }>();
+
 /** Issues of an entity body: an addition, or the edited form of a replacement. */
-export function localEntryIssues(entry: WorkshopEntityEntry<WorkshopDraftAddedEntry>, locale: Locale = DEFAULT_LOCALE): readonly LocalEntryIssue[] {
+export function localEntryIssues(entry: EntityEntry, locale: Locale = DEFAULT_LOCALE): readonly LocalEntryIssue[] {
+  const cached = snapshotIssues.get(entry);
+  if (cached?.locale === locale) return cached.issues;
   const result = runRulesetSync(editorEntryRuleset, entry);
   const seen = new Set<string>();
-  return result.results.flatMap((ruleResult) => ruleResult.findings.flatMap((finding) => {
+  const issues = result.results.flatMap((ruleResult) => ruleResult.findings.flatMap((finding) => {
     if (finding.schemaIssue && isDraftTransientTypeIssue(entry, finding.schemaIssue)) {
       return [];
     }
@@ -68,4 +75,6 @@ export function localEntryIssues(entry: WorkshopEntityEntry<WorkshopDraftAddedEn
     seen.add(identity);
     return [normalized];
   }));
+  snapshotIssues.set(entry, { locale, issues });
+  return issues;
 }

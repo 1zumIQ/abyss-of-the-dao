@@ -277,8 +277,7 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
     pointer: 'pointer' in issue.locator ? issue.locator.pointer ?? '' : '',
     severity: issue.severity,
   }));
-  const rawLocalIssues = useMemo(() => localEntryIssues(entry, locale), [entry, locale]);
-  const localIssues = rawLocalIssues
+  const localIssues = localEntryIssues(entry, locale)
     .map((issue) => ({
       ...issue,
       fieldId: fieldIdForPointer(issue.pointer),
