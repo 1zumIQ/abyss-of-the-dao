@@ -21,9 +21,7 @@ source-inspection references and private SDKs are separate groups.
 | `ST-Prompt-Template` | [zonde306/ST-Prompt-Template](https://github.com/zonde306/ST-Prompt-Template) | `main` | SillyTavern EJS template extension for dynamic prompts, character cards and World Info; reference for template processing and extension interactions. |
 | `TauriTavern` | [Darkatse/TauriTavern](https://github.com/Darkatse/TauriTavern) | `main` | Native desktop/mobile Tavern host for inspecting platform behavior and reproducing integrations locally. |
 
-Every entry uses HTTPS; no machine-specific SSH alias is required. Initial
-branches must exist upstream: local branches in another checkout are not copied
-into a new worktree.
+New checkouts use the configured HTTPS URL as `origin`, including local clones.
 
 These are moving upstream branches, not pinned commits. Existing checkouts may
 use a different branch or contain local changes. Record the actual commit and
@@ -40,11 +38,16 @@ checkout and attempt the optional private SDKs, run:
 bash tooling/agent-environment/third-party.sh --all
 ```
 
-The command clones missing entries on their configured branches. It reuses
-existing checkouts without fetching, switching branches, resetting or
-overwriting local changes. Fix an existing checkout's missing or invalid Git
-metadata before retrying. It does not install dependencies inside third-party
-repositories or start their hosts.
+The command reuses existing checkouts without fetching, switching branches,
+resetting or overwriting local changes. Fix an existing checkout's missing or
+invalid Git metadata before retrying.
+
+Missing entries normally come from GitHub. A linked worktree first checks
+the primary checkout's `third-party/` directory for each configured branch.
+If present, it clones the branch locally at its current commit, with an
+independent working tree and index. Uncommitted changes stay in the primary
+checkout. Setup does not install dependencies inside these repositories or
+start their hosts.
 
 Claude Code runs the bootstrap in a new linked worktree from its
 `SessionStart` hook and, for Agent-tool subagents started with
