@@ -13,6 +13,8 @@ import { REFLECTIONS } from '../../../src/ui/art/moons';
 import { SCROLL } from '../../../src/ui/art/scroll';
 import { VEIN_RIDGES } from '../../../src/ui/art/veins';
 import type { View } from '../../../src/ui/render/look';
+import { sizeOf } from '../../../src/ui/stage/overlays';
+import { watchScreen } from '../../../src/ui/stage/screen';
 import { STEP } from '../sequence';
 import { download, record } from './capture';
 import { descriptions, messages } from './messages';
@@ -118,13 +120,19 @@ export function Viewer({ selection, setSelection, locale, live, setLive, browse,
   useEffect(() => {
     const life = createLifetime(liveRunner);
     const resize = life.slot();
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      if (!width || !height) return;
-      const next = { width: 2 * Math.round(width / 2), height: 2 * Math.round(height / 2), ratio: 1 };
-      resize.arm(100, () => setRoom((before) => before?.width === next.width && before.height === next.height ? before : next));
-    });
-    if (!recording) observer.observe(screen.current!);
+    // All pixels of the screen, but for an odd one, which no film can have.
+    const measure = () => {
+      const room = sizeOf(screen.current!);
+      if (!room.width || !room.height) return;
+      const ratio = window.devicePixelRatio;
+      const [width, height] = [room.width, room.height].map((side) => 2 * Math.floor(side * ratio / 2) / ratio);
+      resize.arm(100, () => setRoom((before) => before?.width === width && before.height === height && before.ratio === ratio ? before : { width, height, ratio }));
+    };
+    const observer = new ResizeObserver(measure);
+    if (!recording) {
+      observer.observe(screen.current!);
+      watchScreen(life, measure);
+    }
     life.defer(() => observer.disconnect());
     life.listen(document, 'fullscreenchange', () => setFull(!!document.fullscreenElement));
     return life.close;
@@ -146,7 +154,7 @@ export function Viewer({ selection, setSelection, locale, live, setLive, browse,
     return made;
   });
   // A live map can resize in place. Keep the visit (including half-finished gestures) across window and full-screen changes.
-  const session = live ? [id, changed, webgl, size.ratio].join('/') : scene;
+  const session = live ? [id, changed, webgl].join('/') : scene;
   const measured = !!room || preset !== 'fit';
   useLayoutEffect(() => {
     if (!measured) return;
@@ -256,11 +264,11 @@ export function Viewer({ selection, setSelection, locale, live, setLive, browse,
             onClick={() => setSelection({ id, changed: !changed })}>{changed ? t.changed : t.original}</button>}
           <span className="stretch" />
           {live && isTarget(id) && <button className="switch" title={t.guides} aria-label={t.guides} aria-pressed={guides} onClick={() => setGuides(!guides)}><Scan /></button>}
-          <span className="pixels">{size.width} × {size.height} · {size.ratio}x</span>
+          <span className="pixels">{Math.round(size.width * size.ratio)} × {Math.round(size.height * size.ratio)} · {Number(size.ratio.toFixed(2))}x</span>
           <button aria-label={fullLabel} title={fullLabel} disabled={recording} onClick={() => void fullscreen()}>{full ? <Minimize /> : <Maximize />}</button>
         </div>
         <div className="screen" ref={screen}>
-          <div className="surface" style={{ width: `min(100cqw, ${100 * size.width / size.height}cqh)`, aspectRatio: size.width / size.height }}>
+          <div className="surface" style={preset === 'fit' ? { width: size.width, height: size.height } : { width: `min(100cqw, ${100 * size.width / size.height}cqh)`, aspectRatio: size.width / size.height }}>
             <div className="mount" aria-label={name} ref={mountPoint} />
             {live && guides && isTarget(id) && !frame.active && <Guides id={id} frame={frame} size={size} />}
           </div>

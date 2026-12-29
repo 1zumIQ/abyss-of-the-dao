@@ -34,7 +34,7 @@ function reel(scene: Scene, device: Device, life: Lifetime, state: Frame, legend
   const sequence = createSequence(stage, true);
   if (legend) sequence.cast.link.inscribe(legend);
   const painting = createPainting(device, life, false, sequence.cast);
-  painting.resize({ width: width * ratio, height: height * ratio, ratio }, { moving: 1, resting: 1 });
+  painting.resize({ width: Math.round(width * ratio), height: Math.round(height * ratio), ratio }, { moving: 1, resting: 1 });
   let now = 0;
   let warm = 0;
   state.time = from;

@@ -13,7 +13,7 @@ export function record(canvas: HTMLCanvasElement, name: string, done: (saved: bo
   const release = () => stream.getTracks().forEach((track) => track.stop());
   try {
     const mimeType = ['video/mp4;codecs=avc1.420034', 'video/webm;codecs=vp9', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type));
-    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 16_000_000 });
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: Math.max(16_000_000, 8 * canvas.width * canvas.height) });
     const chunks: Blob[] = [];
     let failed = false;
     recorder.ondataavailable = ({ data }) => { if (data.size) chunks.push(data); };

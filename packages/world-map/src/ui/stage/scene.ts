@@ -8,6 +8,7 @@ import { listenToGestures } from './gestures';
 import { createLegend, type Sayings } from './legend';
 import { createLetters, type Named } from './letters';
 import { atRest, cornerOf, isGrowing, overlaysOf, sizeOf } from './overlays';
+import { watchScreen } from './screen';
 
 /** The most pixels of the canvas to a CSS pixel on what is held in the hand, whose own are too small to be told apart. */
 const MOST_IN_HAND = 2;
@@ -170,17 +171,7 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onS
   observer.observe(stage);
   // The window may change while the stage is still on its way to fill it.
   life.listen(window, 'resize', arrange);
-  // On another screen the window may keep its size in CSS pixels.
-  let screen = life.child();
-  const watchScreen = () => {
-    screen.close();
-    screen = life.child();
-    screen.listen(window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`), 'change', () => {
-      watchScreen();
-      arrange();
-    });
-  };
-  watchScreen();
+  watchScreen(life, arrange);
   const away = life.slot();
   life.listen(document, 'visibilitychange', () => {
     if (document.hidden) away.arm(DOZES_AFTER, () => { orders.doze(); });
