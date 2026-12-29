@@ -9,7 +9,7 @@ import type { Picture } from '../art/index';
 import { changedBy, type ChangeId } from '../art/lands';
 import {
   ALCHEMY_PICTURES, APE_PICTURES, ARMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CHEST_PICTURES, CITY_PICTURES, DEER_PICTURES, DESK_PICTURES,
-  DRAGON_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES,
+  DRAGON_PICTURES, DUEL_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES,
   RABBIT_PICTURE, SHED_PICTURES, SUNS_PICTURES, SUNSET_PICTURES, TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES,
 } from '../art/pictures';
 import { LEFT, MIDDLE, RIGHT } from '../art/suns';
@@ -170,6 +170,7 @@ describe('the wonders', () => {
     ['bottle', [], [BOTTLE_PICTURES.glass, BOTTLE_PICTURES.house, BOTTLE_PICTURES.answer]],
     ['desk', [], Object.values(DESK_PICTURES)],
     ['suns', [], Object.values(SUNS_PICTURES)],
+    ['duel', [], Object.values(DUEL_PICTURES)],
   ] as const)('load what the %s wakes with only for a reader who stays over it', (id, first, all) => {
     const wonders = begin();
     const asked = (now: number, near = true) => keysOf(...wonders.needs(over(id, { now, near })));
@@ -286,6 +287,21 @@ describe('the wonders', () => {
       expect(wonders.pace('suns')).toBe('goes');
     });
 
+    it('draws the first frame of the duel with all that it takes later on, so that Safari completes nothing in the middle of it', () => {
+      const wonders = begin();
+      const drawnAt = (since: number) => {
+        const frame = over('duel', { since, now: since * 1000 });
+        for (const { key } of wonders.needs(frame)) held.add(key);
+        const draw = vi.fn<Draw>();
+        wonders.paint(draw, frame);
+        return draw.mock.calls.map(([call]) => call.pipeline);
+      };
+      // The picture may be a little late.
+      const first = new Set(drawnAt(.05));
+      expect(first.size).toBeGreaterThan(10);
+      expect(Array.from({ length: 60 }, (_, moment) => drawnAt(moment * .28)).flat().filter((pipeline) => !first.has(pipeline))).toEqual([]);
+    });
+
     it('let its time go by from its first frame on', () => {
       const wonders = begin();
       expect(wonders.pace('dragon')).toBe('waits');
@@ -352,7 +368,7 @@ describe('the wonders', () => {
       await goesTo('goes', wonders, id, takes + 0.1);
     });
 
-    it.each([['veins', VEIN_PICTURES.light], ['city', CITY_PICTURES.city], ['dragon', DRAGON_PICTURES.embers], ['deer', DEER_PICTURES.times], ['army', ARMY_PICTURES.times]] as const)('put the %s back to sleep before anything of it shows where a picture is not to be had', async (id, { key }) => {
+    it.each([['veins', VEIN_PICTURES.light], ['city', CITY_PICTURES.city], ['dragon', DRAGON_PICTURES.embers], ['deer', DEER_PICTURES.times], ['army', ARMY_PICTURES.times], ['duel', DUEL_PICTURES.arms]] as const)('put the %s back to sleep before anything of it shows where a picture is not to be had', async (id, { key }) => {
       const wonders = begin();
       failed.add(key);
       await goesTo('ends', wonders, id, 0);

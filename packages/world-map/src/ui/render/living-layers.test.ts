@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { GHOSTS_PICTURE } from '../art/ghosts';
 import { LAYERS } from '../life/atmosphere';
+import type { CourseTimes } from '../life/course';
+import { DUEL_TIME } from '../life/duel';
 import { createLivingLayers } from './living-layers';
 import { lookAt } from './look';
 import type { Numbers } from './pipelines';
@@ -33,7 +35,7 @@ it('asks for the walkers only in a moving close-up of the bank', () => {
 function sizesAt(scale: number) {
   const layers = makeLayers();
   const look = lookAt({ east: 0, north: 0, scale }, { width: 1600, height: 1400, ratio: 2 });
-  const frame = { look, moving: false, clock: 0, now: 0, seconds: 0, pan: [0, 0] as const };
+  const frame = { look, moving: false, clock: 0, now: 0, seconds: 0, pan: [0, 0] as const, awake: {} };
   const rings: Numbers<'halo'>[] = [];
   const lights: number[] = [];
   const weather: number[] = [];
@@ -65,10 +67,26 @@ it('shows the walk after a pause at a zoom reachable on a double-density phone',
   const look = lookAt({ east: -1629, north: 2625, scale: 1.08 }, { width: 780, height: 1688, ratio: 2 });
   function leavesTracks(clock: number, seconds: number, moving: boolean) {
     let visible = false;
-    layers.weather(({ pipeline }) => { if (pipeline === 'footprints') visible = true; }, { look, clock, now: clock * 1000, seconds, moving, pan: [0, 0] }, 0, 0);
+    layers.weather(({ pipeline }) => { if (pipeline === 'footprints') visible = true; }, { look, clock, now: clock * 1000, seconds, moving, pan: [0, 0], awake: {} }, 0, 0);
     return visible;
   }
   expect(leavesTracks(3, 3, true)).toBe(false);
   expect(leavesTracks(4, 1, false)).toBe(false);
   expect(leavesTracks(5, 1, false)).toBe(true);
+});
+
+it('puts the light on the swords of the heap out for all of the duel, and no light anywhere else', () => {
+  const layers = createLivingLayers(device, textures, LAYERS, false, () => undefined);
+  const litAt = ([east, north]: readonly [number, number], awake: CourseTimes) => {
+    const look = lookAt({ east, north, scale: 4 }, { width: 1200, height: 800, ratio: 1 });
+    const amounts: number[] = [];
+    layers.paint(({ pipeline, numbers }) => { if (pipeline === 'vein') amounts.push((numbers as Numbers<'vein'>).amount); }, { look, moving: false, clock: 9, now: 9000, seconds: 0, pan: [0, 0], awake }, []);
+    return amounts;
+  };
+  const [heap, capital] = [[-1575, 22], [0, -170]] as const;
+  const [swords, veins] = [heap, capital].map((place) => litAt(place, {}));
+  expect([swords.length > 0, veins.length > 0]).toEqual([true, true]);
+  for (const since of [DUEL_TIME.stills, DUEL_TIME.meets, DUEL_TIME.swat, DUEL_TIME.shut]) expect(litAt(heap, { duel: since }), `second ${since}`).toEqual([]);
+  for (const since of [0, DUEL_TIME.ends]) expect(litAt(heap, { duel: since }), `second ${since}`).toEqual(swords);
+  expect(litAt(capital, { duel: DUEL_TIME.meets })).toEqual(veins);
 });

@@ -36,6 +36,7 @@ preview or the tests needs only the finished art. Rebuilding the art also needs 
 | [`ginseng`](ginseng/README.md) | the shore by the forest pool in 东极青木域, the ginseng spirit in all its drawings, its leaves, its pot and the stone |
 | [`gourd`](gourd/README.md) | the round beast that catches its tamer at 灵墟宗, his sleeve, and the slope and the sleeping dragon behind them |
 | [`suns`](suns/README.md) | the pilgrim who praises the three suns of 炎极仙域, the saddle under the mist on which he stands and the colossus behind it |
+| [`duel`](duel/README.md) | the red dusk over the sword heap of 庚金剑冢, the weapons of both armouries, their dust and the clouds behind them |
 | [`studies`](studies/README.md) | earlier views beside the current map, details for tracing, key frames and films of the hidden scenes |
 | `kit` | what they share |
 | `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs. What was not chosen stays [out of the repository](#originals) |

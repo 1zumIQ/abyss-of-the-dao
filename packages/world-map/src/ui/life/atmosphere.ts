@@ -4,6 +4,7 @@ import { REFLECTIONS } from '../art/moons';
 import { markOf, SITES } from '../art/sites';
 import { THREE_SUNS } from '../art/suns';
 import { clamp, smooth } from '../math';
+import { hushAt } from './duel';
 import type { Dial, Hue, Living, Motes, Patch, Ring, Storm, Surge, Swarm, Trail, Vein } from './living';
 import { PAINTED_LINES, PAINTED_POSTS, PAINTED_RIVER, PAINTED_SKYLINE, PAINTED_STARS } from './painted-light';
 import { FURNACE_WAYS, SWORD_WAYS } from './ways';
@@ -324,10 +325,10 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
     { kind: 'procession', look: 'soul', way: PAINTED_RIVER, count: 5, speed: 5, size: [11, 25], hue: [0.8, 0.92, 0.82], strength: 1.2 },
     vein(PAINTED_LINES.huangquan, [1, 0.4, 0.3], [2, 40, 18, 5]),
   ],
-  // Sword light wakes in the mound and passes from blade to blade.
+  // Sword light wakes in the mound and passes from blade to blade. It rests while the swords fight.
   jianzhong: [
-    { ...vein(PAINTED_LINES.swordsEast, [0.7, 0.9, 1], [3.4, 104, 15, 30], 3), onward: true, halo: 3.4, body: 0.7 },
-    { ...vein(PAINTED_LINES.swordsWest, [0.7, 0.9, 1], [3.4, 117, 15, 27], 3), onward: true, halo: 3.4, body: 0.7 },
+    { ...vein(PAINTED_LINES.swordsEast, [0.7, 0.9, 1], [3.4, 104, 15, 30], 3), onward: true, halo: 3.4, body: 0.7, hushed: ({ duel }) => hushAt(duel ?? 0) },
+    { ...vein(PAINTED_LINES.swordsWest, [0.7, 0.9, 1], [3.4, 117, 15, 27], 3), onward: true, halo: 3.4, body: 0.7, hushed: ({ duel }) => hushAt(duel ?? 0) },
   ],
   // 大地是映星虚空: its stars twinkle, light runs through its galaxy, and now and then one falls.
   jingxiang: [

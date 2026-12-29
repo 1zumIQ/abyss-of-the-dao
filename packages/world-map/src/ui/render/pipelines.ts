@@ -1,5 +1,6 @@
 import { MOST_SWELLS } from '../art/deer';
 import { CASTS, RINGS } from '../art/ginseng';
+import { MOST_LIGHTS } from '../life/duel';
 import { BANKS } from '../life/dunes';
 import { MOST_BILLOWS } from '../life/explosion-fire';
 import { SPINE } from '../life/kun';
@@ -80,6 +81,19 @@ export const ROWS = {
   brush: [4, 4, 4],
   /** The spine of a fox tail, then width, light, grain and how far it has dispersed. */
   tail: [4, 3, 3],
+  /**
+   * A weapon of the duel: its middle in 亿里, which way its point shows and how far it has turned about its length; how far it leans out of the picture, where its middle lies along it, how far off it is in the haze and how much of it
+   * shows; its cell on the sheet; the middle of the ring that it comes out of, which way it does and how hot it still is from that, or 0 without a ring; then how far its end is drawn out by its speed, and 1 for gold.
+   */
+  arm: [4, 4, 4, 4, 2],
+  /** A ring of the duel: its middle, half its width and how far off it is; which way it faces, how far it is open, how far something pushes through it and the seconds since something shot out of it; a number of its own, and how far its ripples have been driven on. */
+  gate: [4, 4, 2],
+  /** Dust of the duel: where it comes up, half its width and when; how long it lasts, a number of its own, which painted form it is, and below 0 if that is turned round. */
+  billow: [4, 4],
+  /** A sword of the ranks: where it comes out of the ground, how long it is and how far off; when it comes and when it goes home, and its place in the air; two chance numbers. */
+  rank: [4, 4, 2],
+  /** A far stroke of the duel: where it sets out and where it ends; when it gets there, how long it is on its way, whether it is gold, silver or the glint where both meet, and how large. */
+  exchange: [4, 4],
   /** Position of a corner in the fall, its paint on the cutout sheet and either stone lighting or a twist of silk. */
   shard: [4, 2],
   /** The three corners of a fold, its paper colour and the side carrying the seal. */
@@ -318,6 +332,9 @@ const BRUSH = { ...LIVING, vertices: 'corner', instances: 'brush', numbers: { or
 /** The login lies over all of the map, the names included. */
 const LOGIN = { on: 'signs', blend: 'over', vertices: 'corner', textures: ['grainMap'] } as const;
 const FINER = { on: 'canvas', vertices: 'corner', textures: ['picture'], numbers: { area: 4, hinge: 2, reach: 2, swell: 1, coarse: 1, opacity: 1 } } as const;
+const DUSK_NUMBERS = { area: 4, origin: 2, since: 1 } as const;
+/** What flies over the sword heap goes by the seconds since the press alone. */
+const DUEL = { on: 'canvas', blend: 'over', textures: ['grainMap'], numbers: { origin: 2, since: 1 } } as const;
 
 /** Close views and wonders. These are first compiled when the reader can see them. */
 const ON_DEMAND = {
@@ -650,6 +667,32 @@ const ON_DEMAND = {
   loginLetters: { ...LOGIN, instances: 'letter', textures: [], numbers: { weight: 1, window: 2, squash: 1 } },
   /** How far the weft has gone in and the land has taken its ink, and how much light there is on fresh threads. */
   woven: { ...LOGIN, textures: ['scene', 'grainMap', 'sea'], numbers: { weft: 1, ink: 1, lit: 1, line: 1 } },
+  /** The light that slides up the great blade: how far it is, how bright and how much stays behind it, then how it stands on the pommel. */
+  gleaming: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['scene'], numbers: { ...PICTURE.numbers, origin: 2, runs: 3, rings: 1 } },
+  /** A piece of ground from which a sword has gone, by its corner and size on the sheet. */
+  bared: { ...RESTING, on: 'ground', blend: 'over', numbers: { ...PICTURE.numbers, cell: 4 } },
+  /**
+   * The red dusk over the sword heap: the colours that it lifts, then all that it darkens, with the haze and the gears in it. `origin` is the top of the heap in pixels, `since` the seconds since the press, `gears` how many teeth of
+   * them have passed and how far they are sunk in the haze. `lights` holds what shines besides: where, how far around that and how brightly, then `hues` its colours.
+   */
+  afterglow: { on: 'canvas', blend: 'lifts', vertices: 'corner', textures: ['picture', 'grainMap', 'scene'], numbers: DUSK_NUMBERS },
+  /** `home` is how much of the light gets past the blades into the air, and `curtain` the burning clouds. */
+  sundown: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['picture', 'home', 'curtain', 'grainMap', 'scene', 'air', 'front'], numbers: { ...DUSK_NUMBERS, gears: 2, lights: { rows: MOST_LIGHTS }, hues: { rows: MOST_LIGHTS } } },
+  arms: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'arm', textures: ['picture', 'home', 'grainMap', 'front'], numbers: { origin: 2, since: 1, lights: { rows: MOST_LIGHTS }, hues: { rows: MOST_LIGHTS } } },
+  /** Of these `picture` holds the strokes of the brush. */
+  gates: { ...DUEL, vertices: 'corner', instances: 'gate', textures: ['picture', 'grainMap'] },
+  wakes: { ...DUEL, vertices: 'ribbon', textures: ['picture', 'grainMap'] },
+  billows: { ...DUEL, vertices: 'corner', instances: 'billow', textures: ['picture', 'grainMap'] },
+  /** `blast` is how long ago the two great weapons struck. */
+  rolling: { ...DUEL, vertices: 'corner', textures: ['picture', 'grainMap'], numbers: { ...DUEL.numbers, area: 4, blast: 1 } },
+  exchanges: { ...DUEL, vertices: 'corner', instances: 'exchange', textures: ['picture'] },
+  /** What would be shorter than `least` pixels is left out. */
+  ranks: { ...DUEL, vertices: 'corner', instances: 'rank', textures: ['picture', 'grainMap'], numbers: { ...DUEL.numbers, least: 1 } },
+  /** `blows` is how far the sand has still to go and `speed` how fast, `blast` how far the ring of dust has come. */
+  hanging: { ...DUEL, vertices: 'corner', instances: 'seed', textures: ['picture', 'grainMap'], numbers: { ...DUEL.numbers, blows: 1, speed: 1, blast: 1 } },
+  /** Where edge meets edge, along which line and how hard, then how long ago that was, for how many seconds they slide along each other and how far, and in which way they strike, as a place in CLASH_KINDS. */
+  strike: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['picture'], numbers: { origin: 2, strike: 4, goes: 4, kind: 1 } },
+  scatter: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [], numbers: { origin: 2, strike: 4, goes: 4, kind: 1 } },
 } as const satisfies Readonly<Record<string, Layout>>;
 
 /** Every way of drawing. A device makes most of them at once. The rest it makes when they are first asked for, since many a reader never comes to a wonder. */

@@ -13,6 +13,7 @@ import { BAND, OUTLINE, PAINT, PIECE, RING, STILL } from './cutouts';
 import { BODY, FLOCK, GAZE, LID, RENEWED, SEED, SEEDS, STANDING } from './deer';
 import { DESK, INK_ISLAND } from './desk';
 import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './dragon';
+import { AFTERGLOW, ARMS, BARED, BILLOW, BILLOWS, CONTACT, EXCHANGE, EXCHANGES, GATE_OF_GOLD, GATES, GLEAMING, HANGING, HANGS, RANK, RANKS, ROLLING, SPARK_FLIES, SPARKS_FLY, STEEL, STRIKE, SUNDOWN, WAKE, WAKES } from './duel';
 import { DUNES } from './dunes';
 import { CARPET, CROWN, CURTAIN as LINE_FIRE, CURTAINS, DUST, FIRE as BURNING, PUFFS, ROOM, SPILL, SPILLS, STONE, STONES, TONGUES, TONGUE_FIRE } from './explosion';
 import { HEART, HEARTS, JADE, PETALS as LOTUS_PETALS } from './explosion-lotus';
@@ -113,6 +114,8 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   drizzle: [RECTANGLE, DRIZZLE], silk: [STRANDS, SILK], dew: [BEADS, DEW],
   hairline: [RECTANGLE, HAIRLINE], guide: [GUIDES, GUIDE], bleach: ['', BLEACH], legend: [LEGENDS, LEGEND], woven: ['', WOVEN],
   loginVoid: [WHOLE, VOID], loginBars: [BARS, BAR], loginDiscs: [DISCS, DISC], loginPlates: [PLATES, PLATE], loginLetters: [LETTERS, LETTER],
+  sundown: [RECTANGLE, SUNDOWN], afterglow: [RECTANGLE, AFTERGLOW], arms: [ARMS, STEEL], bared: [THROUGH, BARED],
+  gleaming: [RECTANGLE, GLEAMING], gates: [GATES, GATE_OF_GOLD], wakes: [WAKES, WAKE], billows: [BILLOWS, BILLOW], rolling: [RECTANGLE, ROLLING], exchanges: [EXCHANGES, EXCHANGE], ranks: [RANKS, RANK], hanging: [HANGING, HANGS], strike: [STRIKE, CONTACT], scatter: [SPARKS_FLY, SPARK_FLIES],
 };
 
 const structOf = (name: string, sizes: Sizes) => `struct ${name} {\n${Object.entries(sizes).map(([number, size]) => (

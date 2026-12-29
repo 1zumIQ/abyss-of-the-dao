@@ -842,9 +842,20 @@ valley. It can begin again.
 
 ### Blades against gold at 庚金剑冢
 
-West of the sword heap a great blade leans against the cliff. Tap the light that slides along it. For thirteen seconds the
-canyon belongs to two armouries, one that rises from the ground and one that opens in the air. Neither owner is seen. The
-line on which their weapons meet tells who is winning.
+West of the sword heap a great blade leans against the cliff. Tap the light that slides along it. The wind dies, the
+light on all other swords goes out until the end, and the far end of the canyon turns red. Two armouries fight over
+the heap: one opens in the air, the other rises from the ground. Neither owner is seen. Gold rains down first and
+drives the line on which the weapons meet down to the top of the heap. Then the field itself answers and drives it
+back up. When the daylight has come back and all is quiet, one golden blade arrives too late, and the smallest and
+rustiest sword of the field sends it home.
+
+- [`life/duel.ts`](src/ui/life/duel.ts) is the choreography. A flight is a list of places, each with the second at which
+  the weapon gets there. Sparks may only fly where the edges of both sides touch at that second. On an upright phone the
+  camera goes closer for as long as they fight and follows the clashes down to the heap and up again.
+- The eight swords that rise first are the painted ones. A drawing takes over from each of them before it stirs, bare
+  ground shows for as long as it is away, and in the end it stands where it stood. The land keeps no trace of the duel.
+- The dusk lights the [paint of the map from behind](tooling/duel/README.md#the-dusk) and stays within the canyon. The
+  caravan and the woodcutter walk through it as on any other day, and no weapon crosses their way.
 
 ### The rift in the northwest wall
 

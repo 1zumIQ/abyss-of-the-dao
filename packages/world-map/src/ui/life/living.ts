@@ -2,6 +2,7 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { middleOf, under } from '../art/ground';
 import type { Picture } from '../art/index';
 import { chance, clamp, mix, smooth, TURN } from '../math';
+import type { CourseTimes } from './course';
 
 /** What moves over the painting, as data. Every layer is drawn from these numbers and the clock alone, so nothing is kept between frames. */
 export type Hue = readonly [red: number, green: number, blue: number];
@@ -105,6 +106,8 @@ export type Vein = Readonly<{
   halo?: number;
   /** How much of a light shows where its line is painted faintly, from 0 to 1. */
   body?: number;
+  /** How much of its light is out for a wonder that is awake there, from 0 to 1. */
+  hushed?(awake: CourseTimes): number;
   /** The line lies in water or fire that moves it, so its light is laid on whatever is there. */
   loose?: true;
 }>;

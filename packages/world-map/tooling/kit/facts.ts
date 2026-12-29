@@ -19,6 +19,7 @@ console.log(JSON.stringify({
   gourd: { ...map.WONDERS.gourd, sheet: map.GOURD_SHEET, sleeper: map.SLEEPER },
   suns: { ...map.WONDERS.suns, sheet: map.SUNS_SHEET, avatar: map.AVATAR, three: map.THREE_SUNS },
   sunset: map.WONDERS.sunset,
+  duel: { ...map.WONDERS.duel, heap: map.HEAP, dusk: map.DUSK, duskSize: map.DUSK_SIZE, arms: map.ARMS, bare: map.BARE, dust: map.DUST, sky: map.SKY, strokes: map.STROKES, steel: map.STANDS, gold: map.GOLDEN },
   veins: { ...map.VEINS, passes: map.VEIN_PASSES, walls: map.VEIN_WALLS },
   city: { ...map.CITY, sheet: map.CITY_SHEET, returns: [map.CITY_TIME.first, map.CITY_TIME.last] },
   dragon: {

@@ -1,0 +1,302 @@
+# The duel in the canyon of 庚金剑冢. GPT Image drew the five designs over a crop of the map, for composition and light only.
+# Everything that the map shows is painted by Nano Banana.
+[shared]
+place = '''
+The image is a piece of a finished hand-painted Chinese fantasy map, seen from high above at an oblique angle and without
+perspective: a canyon of old swords, with a great heap of them in the middle, cliffs to the left and the right, terraces
+and a rock wall at the upper right where the canyon recedes into mist. Repaint THIS VERY PICTURE as one key frame of a
+short scene. The place stays exactly as it is: heap, cliffs, terraces and every planted sword keep their positions, their
+sizes and their silhouettes, and all of them stay readable. Same framing, same camera, same scale.
+'''
+hand = '''
+Same hand as the map: restrained gouache and ink brushwork on silk, xianxia, large calm masses with few tones, broken dry
+brush edges, detail only where the eye should stop. Not photographic, no 3D rendering, no lens flare, no bloom, no round
+glowing particles, no smooth gradients, no figures, no people, no lettering, no frame.
+'''
+dusk = '''
+The light is a supernatural dusk. The sun itself is not seen: it stands behind the far end of the canyon, so the mist in
+the gorge directly behind the heap burns in rust red and dull copper, brightest low down between the cliffs, and turns to
+dark umber smoke towards the upper right corner. Everything before that light lies in deep cool shadow of umber and
+violet. The heap is a dark silhouette. Every blade, hilt and cliff edge that faces the glow carries one thin broken rim of
+red light, and nothing else of them is lit.
+'''
+gears = '''
+Sunk in the burning haze BEHIND the cliffs and behind the heap stand segments of colossal iron gears, each far larger than
+the heap, with heavy square teeth and thick spokes. Only arcs of them can be seen, the cliffs cut off the rest. They are
+cut out of haze and backlight, without surface detail, in three depths: the nearest dark umber, the next paler, the
+farthest hardly more than a tone in the glow.
+'''
+gold = '''
+Openings of molten gold hang in the air before the dark smoke over the right-hand terraces, about ten of them, of very
+different sizes and depths. Each is a disc of LIQUID gold seen at an angle, a narrow leaning ellipse that faces the lower
+left. Broken concentric ripples run outward over its surface, the innermost burn brightest and the outermost come apart into
+single brush strokes and drops. The surface bulges and gives way around the shaft that pushes through its middle.
+'''
+
+[concept-sunset]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/canyon"]
+prompt = '''
+{place}
+{dusk}
+{gears}
+
+The wind has stopped: fine grains and long veils of blown sand hang motionless in the air before the glow. It is the quiet
+moment before a battle, ominous, monumental and still. No weapon is in the air yet.
+
+{hand}
+'''
+
+[concept-arsenals]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/canyon"]
+prompt = '''
+{place}
+{dusk}
+{gears}
+{gold}
+
+Out of each opening pushes the front half of ONE ornate golden weapon, dark against the bright liquid and glowing hot where
+it leaves the surface: spearheads, long swords, broad axes, halberds, all pointing to the LOWER LEFT along one common
+diagonal. In the LOWER LEFT of the picture seven large old steel swords have torn themselves out of the sand. They float a
+little above their holes, dark, notched and rusty, turned so that their POINTS face the UPPER RIGHT, sand pouring off them
+in thin streams. Between the two armouries the middle of the picture is empty air. Two arsenals, two kinds of space, just
+before the first shot.
+
+{hand}
+'''
+
+[concept-clash]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/canyon"]
+prompt = '''
+{place}
+{dusk}
+{gears}
+{gold}
+
+The first exchange. Three golden weapons race down one behind the other along ONE steep diagonal from the upper right to
+the lower left, each with a long tapering stroke of gold light behind it. One dark notched steel sword has risen from the
+lower left on the same diagonal with a thin silver stroke behind it, and just above the top of the heap it meets the first
+of them edge against edge. This contact is the brightest spot of the picture and small: a sharp irregular shear of
+white-hot streaks along the diagonal, never a round burst, with a few cool blue-white splinters thrown across it. Red light
+of it falls on the hilts at the top of the heap. A lot of dark quiet space around it.
+
+{hand}
+'''
+
+[concept-counter]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/canyon"]
+prompt = '''
+{place}
+{dusk}
+{gears}
+{gold}
+
+The counter-attack at its height. Ranks upon ranks of dark steel swords have burst out of the sand and rise in PARALLEL
+lines from the lower left to the upper right, point first: a few large ones close to us, then smaller and smaller ones,
+and hundreds of tiny ones that fade into the haze. They fill the air above and below ONE wide clear diagonal gap that
+stays open from the lower left corner to the upper right corner. In the middle of that gap, high above the heap, two great
+weapons have met head-on, point against point: from below a huge old steel sword with a plain bronze guard, from above a
+huge ornate golden spear. The instant of contact is held: a thin blade of white light stands exactly between the two
+points, across the diagonal, and long hot streaks bend back along both weapons. Everything else is dark against it.
+
+{hand}
+'''
+
+[concept-swat]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/canyon"]
+prompt = '''
+{place}
+
+Just after a battle. The red dusk is almost gone, a last faint rust-coloured light lies only in the mist at the far end of
+the gorge, and the canyon has nearly its own colours back. All swords stand quietly in the sand again. Only ONE small ring
+of liquid gold is left in the air at the upper right, half closed already.
+
+Close to us in the lower left third, over the row of planted swords, a comic little moment: a small, bent, brown-rusty old
+sword has leapt out of the sand and swats an elegant golden sword that came flying in much too late, like a bat a ball. The
+golden sword tumbles back towards the ring, end over end. A short curved stroke of light shows the swing, a few sparks fly.
+Dry humour, the rest of the picture calm and empty.
+
+{hand}
+'''
+
+# ---- What the map shows
+
+[gold]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+keeps = 2496
+shows = ["made/gold", "before/hilts"]
+prompt = '''
+The FIRST image is a guide sheet: SEVEN golden weapons from the treasury of a king, lying on their sides on a perfectly flat
+magenta, points to the RIGHT. Their outlines are right, their surface is only a crude placeholder that looks like wood. Paint
+this very sheet finished. Every weapon keeps its place, its size, its direction and its silhouette EXACTLY, to the pixel:
+every horn, barb, crescent, ring and point stays where it is, nothing is added outside the outline, no eighth weapon.
+
+What they are made of: pure polished ancient GOLD, never wood, never brass pipe. Broad calm planes of gold with crisp ground
+edges; pale lemon light along the upper edges and ridges, warm honey gold in the planes, deep red-brown only in the
+hollows. Chased ornament that follows the form, and only in chosen places: cloud scrolls and flame lines along the inside of
+the blades, lotus petals on the sockets, fine rings around the shafts, a dragon's scales on the great collar. The blue,
+red and green patches of the guide are inlays: deep lapis, cinnabar lacquer and jade, each held by a thin rim of gold, and
+no larger than they are. Regal, ornate, flawless, clean, no scratches, no rust. The great spear on top is the finest of them.
+
+Each weapon lies FLAT, seen exactly from the side, as symmetrical as in the guide, with soft even light from the UPPER LEFT. No
+cast shadow, no glow, no sparkle, no star glints, no smoke.
+
+The SECOND image shows the hand to paint in, not what to paint: carved bronze hilts on a hand-painted Chinese fantasy map,
+gouache with visible small brush strokes and lost-and-found edges, few tones, crisp but not photographic, no 3D rendering,
+no black outlines, no vector look.
+
+The background stays ONE perfectly flat, even, pure magenta (#FF00FF) from edge to edge, also inside the ring of the sabre
+and between the bars of the halberd. No magenta or pink light on the gold. No text, no numbers, no frame, no grid.
+'''
+
+[steel]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+keeps = 2496
+shows = ["made/steel", "before/hilts"]
+prompt = '''
+The FIRST image is a sheet of EIGHT old swords that were cut out of a hand-painted map and enlarged, so they are soft and
+smeared. They lie on their sides on a perfectly flat magenta, points to the RIGHT. Restore this very sheet: paint every sword
+crisp and complete, as if it had been painted at this size from the start. Each keeps its place, its size, its direction,
+its outline, its colours and its own character EXACTLY: the same pommel, grip, guard, ridge and stains at the same spots.
+
+The right third of every blade was hidden in the ground and has only been guessed by mirroring, which left twin spots and
+lines that repeat. Paint that part as a natural end of the same blade, down to the same sharp point, without any repeating mark.
+
+They are WAR-WORN: dull grey steel, pitted, notched along the edges, a few brown stains of rust near the guard and the point,
+dark leather or cord around the grips. Guards and pommels are carved from the same worn metal, dull, greyish and nearly
+colourless as in the guide: NOTHING on this sheet may look golden, brassy, yellow or orange but the few rust stains. The SMALLEST sword on the upper right is
+the shabbiest of all: rust-brown from the guard to the point, chipped, a little crooked, its guard bent, frayed cord on its grip.
+A blade has two calm facets on both sides of its ridge, each of one tone, with a thin light along the ground edge. Large quiet
+planes, detail only on the hilts.
+
+Each sword lies FLAT, seen exactly from the side, with soft even light from the UPPER LEFT. No cast shadow, no glow, no blue
+light, no sparkle.
+
+The SECOND image is the map from which they come, and shows the hand to paint in: gouache with visible small brush strokes and
+lost-and-found edges, few tones, crisp but not photographic, no 3D rendering, no black outlines, no vector look.
+
+The background stays ONE perfectly flat, even, pure magenta (#FF00FF) from edge to edge. No magenta or pink light on the
+steel. No text, no numbers, no frame, no grid.
+'''
+
+[field]
+by = "nano-banana"
+aspect = "3:4"
+resolution = "4K"
+keeps = 1518
+shows = ["made/field"]
+prompt = '''
+The image is a piece of a finished hand-painted Chinese fantasy map: a field of old swords under a cliff, in drifting mist.
+From EIGHT spots something was taken away, and only a blurred smear was left there: a long slanting one at the foot of the
+cliff right of the middle in the upper third, three close together left of the heap in the middle, and four in the lowest
+third, in the misty strip and among the front row of swords.
+
+Repair ONLY these smears, so that nobody could tell that anything ever stood there: paint on into each of them what lies
+right around it, in the same strokes, the same sharpness and the same tones. At the cliff that is bare cracked rock with
+its vertical folds and, at its foot, sand and rubble. In the mist it is just calm mist over grey ground. In the front row it
+is dark trampled ground with small debris, and sand at the edge of the dune. A few thin far swords, no taller than their
+neighbours, may go on into a gap. Put NO large sword, no hilt, no stone, no plant and no figure there.
+
+Everything else stays EXACTLY as it is, stroke for stroke: every sword, every cliff, every edge in its place, no new detail,
+no change of colour, contrast or sharpness, same framing.
+'''
+
+[dust]
+by = "nano-banana"
+aspect = "4:3"
+resolution = "4K"
+keeps = 2048
+shows = ["before/canyon"]
+prompt = '''
+Paint a work sheet for the effects of a hand-painted film: TWELVE separate forms of thrown-up dust and desert sand, in FOUR
+columns and THREE rows of equal fields. Each form stands alone in the middle of its field, fills about three quarters of it and
+touches no neighbour. The ground of the whole sheet is ONE perfectly even, pure black (#000000) from edge to edge. The forms are
+painted in white and greys ONLY, without any colour.
+
+ROW 1, four BURSTS: dust that a heavy blade throws up as it strikes dry sand, seen from the side. A flat, low foot; from it two
+to four big heavy masses push up and outwards, wider than they are high. Each of the four has a different silhouette: one leans to
+the left, one to the right, one is low and very wide, one is torn open in the middle.
+
+ROW 2, four JETS: sand that is torn straight up as a sword shoots out of the ground. A narrow foot, then a tall fan of long
+separate tongues and strands of sand, some much higher than others, breaking up into single grains at their tips. Much higher than
+wide. One leans to the left, one to the right, one is slender, one is broad.
+
+ROW 3, four pieces of a ROLLING FRONT: a low wall of dust that is driven over the ground by a blast, seen from the front. Wide and
+low, a row of overlapping heavy rolls that tumble over each other, each roll of another size, the crest uneven and torn, the foot
+flat. Left and right the wall thins out into shreds.
+
+THE LIGHT comes from ABOVE and a little from behind. The upper edge of every mass catches it in one hard, bright, broken stroke that
+is nearly white; the bodies stay in one calm middle grey; the undersides sink into dark grey and lose themselves in the black. Three
+or four tones, no more. Hard edges on the side of the light, lost edges in the shadow.
+
+THE HAND is that of the map in the first image, of which only the brushwork counts here and nothing of what it shows: gouache laid
+with a broad, dry brush on silk, large calm masses, visible strokes that follow the movement of the dust, broken edges, a few single
+grains of sand flung off. It is NOT photographic smoke, not fog, not airbrushed, not soft cotton, no fine curls like cauliflower, no
+ornamental spirals, no black outlines, no cartoon clouds.
+
+Nothing else is on the sheet: no swords, no stones, no ground line, no cast shadow, no letters, no numbers, no frame, no grid lines.
+'''
+
+[clouds]
+by = "nano-banana"
+aspect = "5:4"
+resolution = "4K"
+keeps = 1536
+shows = ["before/canyon"]
+prompt = '''
+Paint one layer for the effects of a hand-painted film: a bank of BURNING EVENING CLOUDS and smoke against the light, in white and
+greys ONLY, without any colour. The film gives it its colours later.
+
+THE LIGHT stands low BEHIND the clouds, one third of the width from the LEFT edge and a little BELOW the middle of the height. There
+the clouds are torn open, and through the gap it is nearly pure white. Around the gap every cloud edge that is turned to the light
+carries one hard, bright, broken stroke. Farther away the masses sink step by step from light grey through a calm middle grey to
+almost black smoke along the top and in the right third. The lower edge is lighter again, thin glowing mist without any form.
+
+THE FORMS: few, very large, heavy masses, three or four depths behind one another, torn and drawn out in long slanting strokes that
+rise from the lower left to the upper right, as if a storm had just driven them there and then stopped. Between them narrow bright
+rifts. Big quiet planes with only a few tones; small forms only along the rims of the gap.
+
+THE HAND is that of the map in the first image, of which only the brushwork counts and nothing of what it shows: gouache laid with a
+broad, dry brush on silk, visible strokes that follow the clouds, broken edges, lost and found. NOT photographic, no airbrush, no soft
+gradients, no cotton-wool clouds, no curls like cauliflower, no ornamental spirals, no black outlines.
+
+The clouds fill the whole picture to all four edges. There is no sun disc, no lens flare, no rays, no land, no horizon, no birds, no
+figures, no letters and no frame.
+'''
+
+[strokes]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+keeps = 1536
+shows = []
+prompt = '''
+A sheet of BRUSH STROKES for the effects of a hand-painted film. EIGHT long, perfectly HORIZONTAL strokes lie one below the other in
+eight equal bands. Every stroke runs through the whole width of the picture, in at the left edge and out at the right edge, straight
+and level, and fills about three fifths of the height of its band. Between two strokes there is pure black.
+
+They are laid with a broad, stiff, almost dry bristle brush in white gouache on perfectly even, pure black (#000000). Only white and greys, no
+colour. One sees the single hairs: long fine parallel streaks, gaps where the paint ran out and the ground shows through, grains where
+the brush skipped over the silk, a firmer, brighter edge on one side and a torn one on the other.
+
+Each of the eight has another character. From the top: 1 full and wet, nearly solid white. 2 half dry, with long open gaps. 3 thin,
+swelling and thinning again. 4 very dry, split into many fine separate strands. 5 pressed hard along its upper edge, fading downwards.
+6 two narrow strokes side by side that touch now and then. 7 broken into long dashes, with bare ground between them. 8 the last of the
+paint, only a breath of scattered hairs and grains.
+
+The strokes are as strong at the left edge as at the right edge, they neither begin nor end within the picture. No curves, no splashes, no drops,
+no letters, no numbers, no frame, no lines between the bands.
+'''

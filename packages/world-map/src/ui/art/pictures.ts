@@ -8,6 +8,7 @@ import { CITY, CITY_SHEET } from './city';
 import { LANDS, LANDS_SIZE, STANDING_SCALE, STANDS_ON } from './deer';
 import { DESK } from './desk';
 import { DRAGON, EMBERS_SHEET, FIRES, GLOW_WIDTH, sheetOf } from './dragon';
+import { ARMS, BARE, DUSK, DUSK_SIZE, DUST, SKY, STROKES } from './duel';
 import { EXPLOSION } from './explosion';
 import { CELS } from './explosion-cels';
 import { FILMS, type FilmId } from './films';
@@ -136,6 +137,15 @@ export const PEAK_PICTURE = pictureOf('peak', 'exact');
 export const DRAGON_PICTURES = {
   glow: across('dragon-glow', 'exact', GLOW_WIDTH, wideOf(DRAGON.glow)), eye: across('dragon-eye', 'packed', sheetOf(FIRES.eyes).width, FIRES.eyes.columns * wideOf(DRAGON.fire)),
   embers: across('dragon-embers', 'packed', EMBERS_SHEET.light[0], wideOf(DRAGON.body)), flames: across('dragon-flames', 'packed', sheetOf(FIRES.bones).width, 1440),
+} as const;
+
+/** What stands before the red dusk over the sword heap, how much its edges catch of that, and how far it goes; then the weapons of both sides, how far these stand out from their middle, and the ground that eight of them leave bare. */
+export const DUEL_PICTURES = {
+  dusk: across('duel-dusk', 'apart', DUSK_SIZE[0], wideOf(DUSK)),
+  arms: across('duel-arms', 'exact', ARMS.size[0], ARMS.size[0] / ARMS.fine), relief: across('duel-relief', 'grey', ARMS.size[0], ARMS.size[0] / ARMS.fine),
+  bare: across('duel-bare', 'exact', BARE.size[0], BARE.size[0] / BARE.fine),
+  shafts: across('duel-shafts', 'grey', DUSK_SIZE[0] / 4, wideOf(DUSK)), dust: across('duel-dust', 'grey', DUST.size[0], DUST.size[0] / DUST.fine),
+  clouds: across('duel-clouds', 'grey', SKY.size[0], wideOf(SKY.over)), strokes: across('duel-strokes', 'grey', STROKES.size[0], STROKES.size[0] / 11),
 } as const;
 
 /** At rest only the small sheet is needed. Red holds the shadow in the deep and green the few glints that reach the surface. */
