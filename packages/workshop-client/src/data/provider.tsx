@@ -28,10 +28,12 @@ import {
 
 const WORKSHOP_DATA_MAX_RETRIES = 2;
 
+/** Delay after `retryCount` retries already made, or null when automatic retries should stop. */
 export function workshopDataRetryDelay(
   error: WorkshopDataError,
   retryCount: number,
-): number {
+): number | null {
+  if (!isRetryableWorkshopDataError(error) || retryCount >= WORKSHOP_DATA_MAX_RETRIES) return null;
   const exponentialDelay = 1_000 * (2 ** retryCount);
   return Math.max(error.retryAfterMilliseconds ?? 0, exponentialDelay);
 }
@@ -46,6 +48,13 @@ export function isWorkshopDataPaused(): boolean {
     return true;
   }
   return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+/** Focus and reconnect resume reads whose retry time passes while hidden or offline. */
+export function retryWorkshopDataAfter(delay: number, retry: () => void) {
+  return timerSleep(delay).pipe(Effect.andThen(Effect.sync(() => {
+    if (!isWorkshopDataPaused()) retry();
+  })));
 }
 
 type WorkshopDataRetryConfiguration = Pick<
@@ -64,21 +73,12 @@ export function createWorkshopDataRetryConfiguration(
   return {
     shouldRetryOnError: isRetryableWorkshopDataError,
     onErrorRetry(error, _key, _configuration: unknown, revalidate, context) {
-      if (
-        !isRetryableWorkshopDataError(error)
-        || context.retryCount > WORKSHOP_DATA_MAX_RETRIES
-      ) {
-        return;
-      }
       const delay = workshopDataRetryDelay(
         error,
         Math.max(0, context.retryCount - 1),
       );
-      fork(timerSleep(delay).pipe(Effect.andThen(Effect.sync(() => {
-        if (!isWorkshopDataPaused()) {
-          void revalidate({ retryCount: context.retryCount });
-        }
-      }))), { runner });
+      if (delay === null) return;
+      fork(retryWorkshopDataAfter(delay, () => { void revalidate({ retryCount: context.retryCount }); }), { runner });
     },
   } satisfies WorkshopDataRetryConfiguration;
 }
