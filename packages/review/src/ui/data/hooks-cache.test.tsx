@@ -20,7 +20,6 @@ import {
   useReviewSubmission,
   useReviewSubmissionDiff,
   useReviewSubmissionEntry,
-  useReviewSubmissionEntryReader,
   useReviewSubmissionSection,
 } from './hooks';
 import { useReviewSectionPage } from './use-review-section-page';
@@ -140,10 +139,15 @@ const emptyDiff = {
 function createReviewApi(...details: ReviewSubmissionDetailTransport[]) {
   const requests: string[] = [];
   let entry: ReviewSubmissionEntryRawTransport = addedEntry;
+  let unavailable = false;
   const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
     const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const url = new URL(href, window.location.origin);
     requests.push(`${url.pathname}${url.search}`);
+    if (unavailable) {
+      unavailable = false;
+      return new Response(null, { status: 503 });
+    }
     const body = url.pathname === detailPath
       ? { schemaVersion: 4, data: details.length > 1 ? details.shift() : details[0] }
       : url.pathname === entryPath ? { schemaVersion: 3, data: entry }
@@ -153,6 +157,7 @@ function createReviewApi(...details: ReviewSubmissionDetailTransport[]) {
   });
   vi.stubGlobal('fetch', fetchStub);
   return {
+    failNextRead() { unavailable = true; },
     detailReads: () => requests.filter((path) => path.split('?')[0] === detailPath),
     sectionReads: () => requests.filter((path) => path.startsWith(sectionPath)),
     readsOf: (path: string) => requests.filter((request) => request === path).length,
@@ -302,20 +307,43 @@ describe('frozen submission entries and diffs', () => {
     expect(api.readsOf(entryPath)).toBe(2);
   });
 
-  it('opens a script whose source was read for its comments without another request', async () => {
+  it('retries an unavailable script source once when its modal opens beside the report', async () => {
+    const api = createReviewApi(detail());
+    api.failNextRead();
+    const wrapper = createWrapper(new Map());
+    const source = renderHook(() => useReviewSubmissionEntry(submissionId, entryId, 'analysis').error, { wrapper });
+    await waitFor(() => expect(source.result.current?.status).toBe(503));
+    await entryModal(wrapper).open();
+    expect(api.readsOf(entryPath)).toBe(2);
+    expect(source.result.current).toBeUndefined();
+  });
+
+  it.each(['source first', 'modal first', 'together'])('shares an entry across comments and modal (%s)', async (order) => {
     const api = createReviewApi(detail());
     const wrapper = createWrapper(new Map());
-    const reader = renderHook(() => useReviewSubmissionEntryReader(submissionId), { wrapper });
-    await act(async () => { expect(await reader.result.current(entryId)).toEqual(addedEntry); });
-
-    await entryModal(wrapper).open();
-    await returnToPage(wrapper);
+    const modal = entryModal(wrapper);
+    if (order === 'modal first') await modal.open();
+    const reader = renderHook(() => useReviewSubmissionEntry(submissionId, entryId, 'analysis').data, { wrapper });
+    if (order === 'together') await modal.open();
+    await waitFor(() => expect(reader.result.current?.entryId).toBe(entryId));
+    if (order === 'source first') await modal.open();
 
     expect(api.readsOf(entryPath)).toBe(1);
   });
 });
 
 describe('review initial section loading', () => {
+  it('refreshes only metadata on returning to an already seeded submission', async () => {
+    const api = createReviewApi(detail([entriesPage(41, 40)]), detail());
+    const wrapper = createWrapper(new Map());
+    (await showSubmission(wrapper)).unmount();
+    await showSubmission(wrapper);
+    await waitFor(() => expect(api.detailReads()).toEqual([`${detailPath}?include=initial-sections`, detailPath]));
+    const entries = renderHook(() => useReviewSectionPage(submissionId, 'entries'), { wrapper });
+    await waitFor(() => expect(entries.result.current.page?.total).toBe(41));
+    expect(api.sectionReads()).toEqual([]);
+  });
+
   it('asks for bundled first pages on the first read and reuses them without a section read', async () => {
     const section = entriesPage(41, 40);
     const api = createReviewApi(detail([section]), detail());

@@ -1,9 +1,9 @@
 'use client';
-import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import useSWRImmutable from 'swr/immutable';
 
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { isRetryableWorkshopDataError, useWorkshopDataCacheEntry, WorkshopDataError } from '@daoyuan/workshop-client/data';
 import {
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
@@ -91,17 +91,16 @@ export function useReviewDecisions(query: ListReviewDecisionsQueryV1) {
 
 export function useReviewSubmission(submissionId: string) {
   const { mutate } = useSWRConfig();
-  const bootstrapped = useRef<Readonly<{
-    submissionId: string; mutate: typeof mutate;
-  }> | null>(null);
+  const cached = useWorkshopDataCacheEntry();
+  const key = reviewDataKeys.submission(submissionId);
   return useSWR<
     Awaited<ReturnType<typeof getReviewSubmission>>,
     WorkshopDataError
   >(
-    reviewDataKeys.submission(submissionId),
+    key,
     () => runPromise(Effect.gen(function* () {
-      const includeInitialSections = bootstrapped.current?.submissionId !== submissionId
-        || bootstrapped.current.mutate !== mutate;
+      // Detail enters this scope only after its bundled sections have been seeded.
+      const includeInitialSections = cached(key)?.data === undefined;
       const detail = yield* awaitPort(getReviewSubmission(submissionId, { includeInitialSections }));
       // Seed the existing actor-scoped immutable section keys before exposing
       // detail: mounted sections then reuse those pages without another GET.
@@ -111,7 +110,6 @@ export function useReviewSubmission(submissionId: string) {
         );
         yield* awaitPort(mutate(reviewDataKeys.submissionSection(submissionId, query), section, false));
       }
-      bootstrapped.current = { submissionId, mutate };
       // The sections live in their existing cache entries. Metadata refreshes
       // must not retain or request the bundled previews again.
       const metadata = { ...detail };
@@ -157,33 +155,32 @@ export function useReviewSubmissionSection(
 export function useReviewSubmissionEntry(
   submissionId: string,
   entryId: string | null,
+  surface: 'modal' | 'analysis' = 'modal',
 ) {
+  const cached = useWorkshopDataCacheEntry();
+  const key = entryId === null ? null : reviewDataKeys.submissionEntry(submissionId, entryId);
   const state = useSWRImmutable<
     Awaited<ReturnType<typeof getReviewSubmissionEntry>>,
     WorkshopDataError
   >(
-    entryId === null
-      ? null
-      : reviewDataKeys.submissionEntry(submissionId, entryId),
+    key,
     () => getReviewSubmissionEntry(submissionId, entryId!),
+    // The report can still show its stored excerpts when optional source lines are unavailable.
+    surface === 'analysis' ? { shouldRetryOnError: false } : {},
   );
-  const askForMissingOriginal = useEffectEvent(() => {
+  const retryOnOpen = useEffectEvent(() => {
+    // SWR skips an initial retry when the report is still subscribed to a failed read.
+    // Its own mount revalidation, when applicable, has already started by this effect.
+    if (!key || cached(key)?.isValidating) return;
     const entry = state.data;
-    if (entry?.operation === 'replace' && entry.effect.status === 'original-unavailable') void state.mutate();
+    if (isRetryableWorkshopDataError(state.error)
+      || (entry?.operation === 'replace' && entry.effect.status === 'original-unavailable')) void state.mutate();
   });
   // Once per opening: an answer that stays unavailable must not ask again by itself.
-  useEffect(() => { askForMissingOriginal(); }, [submissionId, entryId]);
+  useEffect(() => {
+    if (surface === 'modal') retryOnOpen();
+  }, [submissionId, entryId, surface]);
   return state;
-}
-
-/** Reads one entry outside the entry modal and keeps it for the modal, in the current account's scope. */
-export function useReviewSubmissionEntryReader(submissionId: string) {
-  const { mutate } = useSWRConfig();
-  return useCallback((entryId: string) => runPromise(Effect.gen(function* () {
-    const entry = yield* awaitPort(getReviewSubmissionEntry(submissionId, entryId));
-    yield* awaitPort(mutate(reviewDataKeys.submissionEntry(submissionId, entryId), entry, false));
-    return entry;
-  })), [mutate, submissionId]);
 }
 
 export function useReviewPublication(
