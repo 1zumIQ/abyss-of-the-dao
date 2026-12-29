@@ -5,6 +5,7 @@
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/theme.css";
 @import "@daoyuan/ui/scrollbars.css";
+@import "@daoyuan/embed/host/transparent-canvas.css";
 @import "@daoyuan/ui/skeleton.css";
 @import "@daoyuan/ui/reveal.css";
 @import "@daoyuan/ui/motion.css";
