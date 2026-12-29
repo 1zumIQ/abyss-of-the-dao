@@ -18,6 +18,7 @@ export default {
       'content.versioning',
       'content.wiki-dataset',
       'i18n.core',
+      'schema.versioned-envelope',
       'sharing.domain',
       'sharing.server',
       'effect-kit.ports',

@@ -6,7 +6,7 @@ import { wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
 import { datasetCharacterCodec } from '@daoyuan/data/artifacts';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import type { WikiSubjectReads } from '@daoyuan/sharing/og';
+import { wikiEntryCardCodec, type WikiSubjectReads } from '@daoyuan/sharing/og';
 
 import { wikiCatalog } from '@/platform/catalog';
 import { findShownWorkshopEntry } from './workshop-entry';
@@ -17,8 +17,14 @@ export const wikiSubjectReads: WikiSubjectReads = {
     portStep(() => wikiCatalog.findDatasetCharacterByName(version, name)),
     (character) => character && datasetCharacterCodec.encode({ sourceVersion: version, character }),
   )),
-  readEntry: (entryKind, entryId) => runPromise(Effect.map(
+  readEntry: (entryKind, entryId, projection) => runPromise(Effect.map(
     portStep(() => findShownWorkshopEntry(entryKind, entryId)),
-    (entry) => entry && wikiEntryDocumentCodec.encode(entry.document),
+    (entry) => {
+      if (!entry) return null;
+      const { document } = entry;
+      return projection === 'card'
+        ? wikiEntryCardCodec.encode({ ...document, images: document.images.slice(0, 1) })
+        : wikiEntryDocumentCodec.encode(document);
+    },
   )),
 };

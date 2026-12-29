@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
 import { datasetCharacterCodec } from '@daoyuan/data/artifacts';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from '@daoyuan/data/testing/wiki-dataset-store';
-import { publishWorkshopDatasets, TEMPLATE_PACKAGE_ID, workshopCharacter, workshopEntryUuid } from '@/shared/testing/workshop-datasets';
+import { wikiEntryCardCodec } from '@daoyuan/sharing/og';
+import { publishWorkshopDatasets, TEMPLATE_PACKAGE_ID, workshopCharacter, workshopEntryUuid, workshopImage } from '@/shared/testing/workshop-datasets';
 import { wikiSubjectReads } from './subject-reads';
 
 const harness = vi.hoisted(() => ({ store: null as MemoryWikiDatasetStore | null, browsing: true }));
@@ -13,7 +14,10 @@ vi.mock('cloudflare:workers', async (importOriginal) => {
   return { env: { ...env, WIKI_FLAGS: { getBooleanValue: async () => harness.browsing } } };
 });
 
-const lin = workshopCharacter({ index: 1, title: 'Lin', body: 'Lin guards the gate.' });
+const lin = workshopCharacter({
+  index: 1, title: 'Lin', body: 'Lin guards the gate.',
+  images: [workshopImage('portrait', 1), workshopImage('other', 2)], facets: { world: 'Lake', gender: 'female' },
+});
 const share = { kind: 'wiki-entry', entryKind: 'character', entryId: lin.id, message: 'Look here', createdAt: '2026-12-01T00:00:00.000Z' };
 vi.mock('./share-store', () => ({ defaultShareStore: { get: async () => share } }));
 
@@ -43,6 +47,15 @@ describe('a Workshop entry off its own page', () => {
     await expect(reads.readEntry('character', `workshop:${workshopEntryUuid(9)}`)).resolves.toBeNull();
   });
 
+  it('sends only the card facts and first OG derivative when requested', async () => {
+    const { wikiSubjectReads: reads } = await import('./subject-reads');
+    const envelope = await reads.readEntry('character', lin.id, 'card');
+    expect(envelope).toEqual(wikiEntryCardCodec.encode({
+      kind: 'character', id: lin.id, title: lin.title, summary: lin.summary,
+      facets: { world: 'Lake' }, images: [{ og: lin.images[0]!.og }],
+    }));
+  });
+
   it('shows neither its image nor its shares while Workshop browsing is off', async () => {
     const { wikiSubjectReads: reads } = await import('./subject-reads');
     const { resolveCachedShortShareLanding: resolve } = await import('./landing');
@@ -50,6 +63,7 @@ describe('a Workshop entry off its own page', () => {
 
     harness.browsing = false;
     await expect(reads.readEntry('character', lin.id)).resolves.toBeNull();
+    await expect(reads.readEntry('character', lin.id, 'card')).resolves.toBeNull();
     await expect(resolve('entry12346')).resolves.toEqual({ kind: 'invalid' });
   });
 });

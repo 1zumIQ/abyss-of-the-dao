@@ -122,8 +122,8 @@ class WikiSubjectBindingClass extends WorkerEntrypoint<CloudflareEnv> implements
     return runWithCatalogRequestScope(() => wikiSubjectReads.readCharacter(version, name));
   }
 
-  readEntry(...[entryKind, entryId]: Parameters<WikiSubjectReads['readEntry']>): Promise<unknown> {
-    return runWithCatalogRequestScope(() => wikiSubjectReads.readEntry(entryKind, entryId));
+  readEntry(...args: Parameters<WikiSubjectReads['readEntry']>): Promise<unknown> {
+    return runWithCatalogRequestScope(() => wikiSubjectReads.readEntry(...args));
   }
 }
 
