@@ -369,7 +369,8 @@ export function useConfigurationDetail(
     ? state
     : { requestKey, status: 'loading' };
 
-  useScopedEffect(() => (checking || !nodeKind || !ownerId ? undefined : Effect.tryPromise({
+  const loaded = cache.baseline === baseline && state.status === 'ready' && state.requestKey === requestKey;
+  useScopedEffect(() => (checking || loaded || !nodeKind || !ownerId ? undefined : Effect.tryPromise({
     try: (signal) => loadNodeDetail({ nodeKind, ownerId }, { signal }),
     catch: (cause) => cause,
   }).pipe(Effect.match({
@@ -384,7 +385,7 @@ export function useConfigurationDetail(
       const report = reportFailure(error);
       setCache(current => ({ ...current, state: { requestKey, status: 'failed', report } }));
     },
-  }))), [baseline, checking, nodeKind, ownerId, loadNodeDetail, reportFailure, requestKey]);
+  }))), [baseline, checking, loaded, nodeKind, ownerId, loadNodeDetail, reportFailure, requestKey]);
 
   return {
     loadedEntries,

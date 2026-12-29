@@ -1306,7 +1306,7 @@ export class WorkshopPreviewSession {
 
     let response;
     try {
-      response = decodeWorkshopPreviewWorkerResponse(input);
+      response = decodeWorkshopPreviewWorkerResponse(input, this.#workerProjection);
     } catch (decodeError) {
       this.#failWorkerProtocol('Preview', decodeError);
       return;

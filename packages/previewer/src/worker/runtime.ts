@@ -199,6 +199,7 @@ export class WorkshopPreviewWorkerRuntime {
   #replacementView: WorkshopPreviewReplacementView | null = null;
   #readOnly = false;
   readonly #projections = new WorkshopPreviewProjectionMemo();
+  #lastSentProjection: WorkshopPreviewWorkerViewState['projection'] | undefined;
 
   readonly #packageIntentCoordinator =
     new WorkshopPreviewPackageIntentCoordinator();
@@ -262,6 +263,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#projections.clear();
     this.#actualReleases = new Map();
     this.#seenActionIds.clear();
+    this.#lastSentProjection = undefined;
   }
 
   async handleMessage(input: unknown): Promise<boolean> {
@@ -329,7 +331,7 @@ export class WorkshopPreviewWorkerRuntime {
       const actionEpoch = this.#sessionEpoch;
       const outcome = await this.#execute(request, actionEpoch, diagnosticContext);
       if (!this.#isCurrent(request)) return true;
-      if (outcome.kind === 'state') {
+      if (outcome.kind === 'state' && !outcome.unchanged) {
         const view = await this.#deriveReplacementView(this.#checkpoint, outcome.analysis);
         if (!this.#isCurrent(request)) return true;
         this.#replacementView = view;
@@ -572,8 +574,7 @@ export class WorkshopPreviewWorkerRuntime {
       return this.#applyDirectSwitch(request, request.action, actionEpoch);
     }
     if (request.kind === 'restore-replacement-targets') {
-      await this.#restoreReplacementTargets(request, actionEpoch);
-      return { kind: 'state' };
+      return this.#restoreReplacementTargets(request, actionEpoch);
     }
     if (request.kind === 'repair') {
       return this.#executeProposalAction(
@@ -805,7 +806,7 @@ export class WorkshopPreviewWorkerRuntime {
   async #restoreReplacementTargets(
     request: Extract<WorkshopPreviewWorkerRequest, { kind: 'restore-replacement-targets' }>,
     epoch: number,
-  ): Promise<void> {
+  ): Promise<ProposalOutcome> {
     const view = this.#replacementView;
     const keys = request.targets.map((target) => localPreviewReplacementTargetKey(target));
     const originals = request.targets.filter((_, index) => view?.restorable.has(keys[index]!));
@@ -813,7 +814,7 @@ export class WorkshopPreviewWorkerRuntime {
       throw new PackageSelectionError('target-not-restorable');
     }
     const previous = this.#replacements.restores;
-    if (keys.every((key) => previous.has(key))) return;
+    if (keys.every((key) => previous.has(key))) return { kind: 'state', unchanged: true };
     if (originals.some(({ entryId }) => this.#replacements.core?.original(entryId) == null)) {
       const registry = this.#registry;
       const core = await this.#resolveCore(this.#binding, this.#snapshot, null, this.#replacements.core, undefined,
@@ -833,6 +834,7 @@ export class WorkshopPreviewWorkerRuntime {
       ...this.#replacements,
       restores: Object.freeze(new Set([...previous, ...keys])),
     });
+    return { kind: 'state' };
   }
 
   /** Derives the replacement preview and expected-content hashes of the committed state. */
@@ -1185,7 +1187,10 @@ export class WorkshopPreviewWorkerRuntime {
 
   #emit(response: WorkshopPreviewWorkerResponse): void {
     if (this.#disposed) return;
-    this.#postMessage(encodeWorkshopPreviewWorkerResponse(response));
+    this.#postMessage(encodeWorkshopPreviewWorkerResponse(response, this.#lastSentProjection));
+    if (response.kind === 'state' || response.kind === 'snapshot-expired') {
+      this.#lastSentProjection = response.state.projection;
+    }
   }
 
   #emitLocalPreviewDetail(

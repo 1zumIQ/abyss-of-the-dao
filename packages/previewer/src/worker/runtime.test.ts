@@ -972,6 +972,7 @@ function createHarness(options: Readonly<{
   readCoreOriginals?: (...card: Parameters<WorkshopPreviewCoreOriginalsReader>) => Promise<CardOriginalsLoad | VerifiedCardOriginals>;
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
+  let projection: ReturnType<typeof finalState>['projection'] | undefined;
   const detailResponses: WorkshopLocalPreviewDetailResponse[] = [];
   const tavernApplyResponses: WorkshopTavernApplyWorkerResponse[] = [];
   const { readCoreOriginals } = options;
@@ -980,7 +981,8 @@ function createHarness(options: Readonly<{
     postMessage(message, transfer = []) {
       const delivered = structuredClone(message, { transfer: [...transfer] });
       try {
-        const response = decodeWorkshopPreviewWorkerResponse(delivered);
+        const response = decodeWorkshopPreviewWorkerResponse(delivered, projection);
+        if (response.kind === 'state' || response.kind === 'snapshot-expired') projection = response.state.projection;
         responses.push(response);
         options.onResponse?.(response);
         return;
@@ -2105,6 +2107,7 @@ describe('Workshop preview Worker runtime', () => {
       intent: { operation: 'pin', version },
     });
     expect(finalState(repeated).packageIntentDirection).toBeNull();
+    expect(finalState(repeated).projection).toBe(finalState(pinned).projection);
 
     const cleared = await harness.send({
       kind: 'set-package-intent',

@@ -416,12 +416,21 @@ describe('ConfigurationWorkbench search', () => {
   function renderWithEntry() {
     const graph = heavyConfigurationGraph();
     const detail = configurationNodeDetailFixture(graph, { nodeKind: 'package', ownerId: ids.zongmen.slice('package:'.length) });
-    const loadNodeDetail = async () => ({
+    const loadNodeDetail = vi.fn(async () => ({
       ...detail,
       entries: [{ ...detail.entries[0]!, title: '宗门势力表' }],
-    });
+    }));
     return renderWorkbench({ graph, loadNodeDetail, initialSelectedNodeId: ids.zongmen, baseline: 1 });
   }
+
+  it('keeps the selected detail when a check finishes without a projection change', async () => {
+    const { props, rerender } = renderWithEntry();
+    search('势力');
+    await screen.findByRole('group', { name: t('search.scope.entry') });
+    rerender(<ConfigurationWorkbench {...props} checking />);
+    rerender(<ConfigurationWorkbench {...props} />);
+    expect(props.loadNodeDetail).toHaveBeenCalledOnce();
+  });
 
   it('keeps loaded titles searchable while the same card refreshes', async () => {
     const { props, rerender } = renderWithEntry();

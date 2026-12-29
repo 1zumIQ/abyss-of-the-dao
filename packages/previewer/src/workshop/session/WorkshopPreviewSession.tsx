@@ -461,7 +461,10 @@ class WorkshopPreviewReactStore {
     const session = this.#session;
     if (!session) return { changed: false, changedPackageIds: [] };
     const state = session.getSnapshot();
-    const revision = session.getRevision();
+    // Details follow the projection. The session still fences actions and Apply by every request revision.
+    const revision = this.#snapshot.state.projection === state.projection
+      ? this.#snapshot.revision
+      : session.getRevision();
     const registry = session.hasRegistrySnapshot() ? AVAILABLE_REGISTRY : this.#snapshot.registry;
     if (
       this.#snapshot.state === state
