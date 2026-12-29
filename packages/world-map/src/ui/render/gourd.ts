@@ -1,5 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { CALABASH, GOURD, GOURD_SHEET, SLEEPER, TILT } from '../art/gourd';
+import { boxOf } from '../art/cut';
+import { CALABASH, GOURD, GOURD_SHEET, SLEEPER, STRANDS, TILT } from '../art/gourd';
+import { PLAY_CELS } from '../art/gourd-cels';
 import { overlap } from '../art/ground';
 import { GOURD_PICTURES } from '../art/pictures';
 import { FINEST_LEVEL, scaleOf } from '../art/scroll';
@@ -9,6 +11,7 @@ import { mouthAt, unitOf, type Cord, type Solid, type Vector } from '../life/gou
 import { poseOf } from '../life/movement';
 import { depthOf, REEDS, standsAt, type Depth } from '../life/silver-grass';
 import { chance, smooth } from '../math';
+import { layBeds } from './beds';
 import { createBrush } from './brush';
 import { fitted } from './contents';
 import { createEased, EASE } from './eased';
@@ -17,9 +20,11 @@ import { areaOf, latest, rectangleOf, type Look } from './look';
 import { gridOf, QUAD } from './meshes';
 import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
-import { STRANDS } from './shaders/gourd';
 
-const { cell, foot, quiet, play } = GOURD_SHEET;
+const { cell: [WIDE, HIGH], foot, quiet: { grid: [COLUMNS, ROWS] } } = GOURD_SHEET;
+/** Where a drawing lies on the sheet of a quiet map, which has them in a grid, and on that of the scene. */
+const quietly = (drawing: number) => ({ box: [drawing % COLUMNS * WIDE, Math.floor(drawing / COLUMNS) * HIGH, WIDE, HIGH], sole: foot, sheet: [COLUMNS * WIDE, ROWS * HIGH] });
+const playing = (drawing: number) => ({ ...boxOf(PLAY_CELS, drawing, foot), sheet: PLAY_CELS.size });
 /** Half the width of the red cord, in map units. */
 const CORD = .027;
 /** From here on to the right the clump stands, over which nothing that hangs in the air throws a shadow. */
@@ -56,7 +61,7 @@ const BANDS = { row: 'seed', data: Float32Array.from(WIDTHS.flatMap((wide, i) =>
 export function createGourd({ quad, rectangle, mesh, show, surroundings: { grainMap, scene: ground } }: Palette, still: boolean): Drawing {
   const visible = latest((look: Look) => {
     const strength = smooth((look.view.scale - 3) / 2);
-    const beds = BEDS.flatMap(([name, from]) => look.scale > from && overlap(look.ground, GOURD.beds[name].ground) ? [{ name, from, picture: fitted(GOURD_PICTURES[name], look.scale, 2) }] : []);
+    const beds = BEDS.flatMap(([name, from]) => look.scale > from && overlap(look.ground, GOURD.beds[name].ground) ? [{ picture: fitted(GOURD_PICTURES[name], look.scale, 2), ground: GOURD.beds[name].ground, shown: smooth((look.scale - from) / 6) }] : []);
     return strength && overlap(look.ground, GOURD.beds.wide.ground) ? { strength, beds, dragon: look.scale > DRAGON_FROM && overlap(look.ground, GOURD.dragon.ground) ? GOURD_PICTURES.dragon : undefined, small: fitted(GOURD_PICTURES.quiet, look.scale, 2), action: fitted(GOURD_PICTURES.play, look.scale, 2) } : undefined;
   });
   let made: ReturnType<typeof make> | undefined;
@@ -69,18 +74,13 @@ export function createGourd({ quad, rectangle, mesh, show, surroundings: { grain
   let [pointedFrom, wokenUntil]: (number | undefined)[] = [];
   const attention = createEased();
   return {
-    draws: ['gate', 'fineShade', 'fineLight', 'calabash', 'beast', 'unravel', 'coils', 'glimpse', 'shine', 'reeds', 'cord', 'strokes', 'goldStars'],
+    draws: ['gate', 'fineShade', 'fineLight', 'reeds', 'calabash', 'cord', 'beast', 'shine', 'coils', 'unravel', 'strokes', 'goldStars', 'glimpse'],
     asleep: (look) => { const seen = visible(look); return seen ? [seen.small, ...seen.beds.map(({ picture }) => picture), ...seen.dragon ? [seen.dragon] : []] : []; },
     needs({ look, awake }, stays) {
       const seen = visible(look);
       return seen && (stays || awake.gourd !== undefined) ? { pictures: [seen.action, seen.small, ...seen.beds.map(({ picture }) => picture)], waits: true } : undefined;
     },
-    ground(draw, { look, now }) {
-      for (const { name, from, picture } of visible(look)?.beds ?? []) {
-        const shown = show(picture, now);
-        if (shown) draw({ pipeline: 'gate', mesh: rectangle, textures: { picture: shown.texture }, numbers: { area: areaOf(look, GOURD.beds[name].ground), opacity: paintOpacity(now - shown.since) * smooth((look.scale - from) / 6) } });
-      }
-    },
+    ground(draw, frame) { layBeds(draw, frame, { rectangle, show }, visible(frame.look)?.beds ?? []); },
     paint(draw, { look, now, clock: running, pointed, awake: { gourd: since } }, laid) {
       const seen = visible(look);
       // Without motion the clock stands wherever it began.
@@ -103,7 +103,7 @@ export function createGourd({ quad, rectangle, mesh, show, surroundings: { grain
       if (!small) return;
       // Until the drawings of the scene have come, everything stays as it was.
       const action = since === undefined ? undefined : show(seen.action, now);
-      const [resting, sheet, { grid }] = action ? [false, action, play] : [true, small, quiet];
+      const [resting, sheet, lies] = action ? [false, action, playing] : [true, small, quietly];
       if (since !== undefined) wokenUntil = clock;
       else if (wokenUntil !== undefined) [began, wokenUntil] = [clock, undefined];
       if (pointed === 'gourd' && !still) pointedFrom ??= clock;
@@ -124,7 +124,7 @@ export function createGourd({ quad, rectangle, mesh, show, surroundings: { grain
       const mouth = mouthAt(scene.beat);
       const opening = mouth?.on ?? [0, 0];
       const drawn = ({ drawing, x, y, high, turn, torn }: Figure, round = 1, front = 0, brim: Vector = [0, 0, 0]) => {
-        const shared = { foot: on(x, y), cell: [...cell, ...foot], grid, turn: [Math.cos(turn), Math.sin(turn)], pose: drawing, high, opacity };
+        const shared = { foot: on(x, y), ...lies(drawing), turn: [Math.cos(turn), Math.sin(turn)], high, opacity };
         const whole = (casts: number) => draw({
           pipeline: 'beast', mesh: quad, textures: { picture: sheet.texture, grainMap },
           // What the hat covers lights nobody.
@@ -136,8 +136,7 @@ export function createGourd({ quad, rectangle, mesh, show, surroundings: { grain
         draw({ pipeline: 'unravel', mesh: torn_, textures: { picture: sheet.texture, grainMap }, numbers: { ...shared, mouth: [opening[0] - x, opening[1] - y], gone: torn } });
       };
       const wound = (behind: number) => {
-        // Not in the same picture as the first light on the ground: a driver finishes each shader only when it is drawn with.
-        if (coils && coils.out[1] - coils.out[0] > .03) draw({
+        if (coils && coils.out[1] > coils.out[0]) draw({
           pipeline: 'coils', mesh: bands, textures: { grainMap },
           numbers: { mouth: on(...opening), reach: [coils.to[0] - opening[0], coils.to[1] - opening[1]], out: coils.out, wide: coils.wide, winds: coils.winds, before: coils.before, turned: coils.turned, flow: coils.flow, tint: coils.tint, pale: coils.pale, behind, opacity },
         });

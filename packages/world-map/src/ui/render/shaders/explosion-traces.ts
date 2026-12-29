@@ -1,10 +1,12 @@
 import { RISE, TILT } from '../../art/kun';
+import { MOST_BURNS } from '../../life/explosion';
 import { AIRED } from './explosion-spell';
-import { constants, EDGES } from './numbers';
-import { tileOf } from './tiles';
+import { constants, EDGES, GRAIN, LOTS } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE, THROUGH, tileOf } from './tiles';
 
 /** Embers: slivers that the hot air carries up and lets go of. Each follows from four chance numbers and the time. */
-export const EMBER_FLIGHT = `
+const EMBER_FLIGHT = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) hot: vec2f }
 fn carried(seed: vec4f, age: f32) -> vec2f {
   let turn = seed.x * 6.28319; let out_ = its.spread.x * (.25 + .75 * seed.y) + its.spread.y * age * (.4 + seed.z);
@@ -19,7 +21,7 @@ fn carried(seed: vec4f, age: f32) -> vec2f {
   let shown = step(0., born) * step(born, its.until) * smoothstep(0., .08 * lives, age);
   return Between(clip(pixel), q, vec2f(1. - age / lives, shown * its.amount));
 }`;
-export const EMBER_LIGHT = `
+const EMBER_LIGHT = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let q = abs(in.at); let sliver = smoothstep(1., .72, q.x + q.y * q.y * .8); let hot = in.hot.x;
   let fire = mix(mix(vec3f(.30, .05, .06), vec3f(.95, .24, .06), smoothstep(.06, .30, hot)), vec3f(1., .78, .40), smoothstep(.45, .75, hot));
@@ -28,20 +30,21 @@ export const EMBER_LIGHT = `
 }`;
 
 /** Dust that something heavy throws up where it strikes the ground: puffs with an edge, in three tones, that run out to both sides, swell, and are worn away from their edges inwards. */
-export const SCUFFS = `
+const SCUFFS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let p = mix(vec2f(-1.5, -.32), vec2f(1.5, 1.5), corner) * vec2f(its.spread.x, its.spread.x * .5 + its.spread.y * .7);
   return Between(clip(its.origin + p * its.size), p);
 }`;
-export const SCUFF = `
+const SCUFF = `
+${LOTS}
 ${EDGES}
 ${AIRED}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = in.at; let t = its.age; let runs = 1. - exp(-4.6 * t); let grain = textureSampleLevel(grainMap, tiled, p * .42 + its.luck * .31 - vec2f(0., .10 * t), 0.); let fine = textureSampleLevel(grainMap, tiled, p * 1.7 + its.luck * .17, 0.);
   var most = -9.; var light = 0.;
   for (var i = 0; i < 14; i++) {
-    let own = fract(sin((f32(i) + its.luck) * vec4f(12.9898, 78.233, 37.719, 93.989)) * 43758.5453); let side = select(-1., 1., i % 2 == 0);
+    let own = lots(f32(i) + its.luck, 0.); let side = select(-1., 1., i % 2 == 0);
     // They leave to both sides. Those near the middle go up, and those farther out keep to the ground and get smaller.
     let far = (f32(i / 2) + own.x) / 7.; let c = vec2f(side * its.spread.x * (.05 + .95 * far) * runs, its.spread.y * pow(1. - far, 1.6) * (.35 + .65 * own.y) * runs * (1. - .35 * t) - .06 * own.w);
     let r = its.spread.x * mix(.24, .10, far) * (.7 + .6 * own.z) * (.34 + .95 * sqrt(t)); let q = (p - c - vec2f(0., r * .4)) / vec2f(r * 1.15, r * .78); let inside = (1. - length(q)) * r;
@@ -54,10 +57,11 @@ ${AIRED}
 }`;
 
 /** The cleft in which the sword stands: the stone has split around it, and chips of that stand up along both its lips. With `near` 1 only those that lie before the blade. */
-export const CLEFTS = `
+const CLEFTS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between { let p = (corner * 2. - 1.) * vec2f(.74, .30); return Between(clip(its.origin + p * its.size), p); }`;
-export const CLEFT = `
+const CLEFT = `
+${LOTS}
 ${EDGES}
 ${AIRED}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -65,13 +69,13 @@ ${AIRED}
   if (its.near < .5) {
     // Cracks run away from it over the stone, and it is dark in there.
     for (var i = 0; i < 6; i++) {
-      let own = fract(sin(f32(i) * vec4f(12.9898, 78.233, 37.719, 93.989) + 3.7) * 43758.5453); let turn = (f32(i) + .25 + .5 * own.x) * 1.0472; let way = vec2f(cos(turn), sin(turn) * .46); let long = .26 + .40 * own.y; let along = clamp(dot(p, way) / dot(way, way), 0., long);
+      let own = lots(f32(i), 3.7); let turn = (f32(i) + .25 + .5 * own.x) * 1.0472; let way = vec2f(cos(turn), sin(turn) * .46); let long = .26 + .40 * own.y; let along = clamp(dot(p, way) / dot(way, way), 0., long);
       let off = length((p - way * along - vec2f(0., .05 * (grain.r - .5) * along / long)) * vec2f(1., 1.6)); let wide = .013 * (1. - along / long) + .002; let crack = smoothstep(wide + pixel, wide - pixel, off) * .72; paint = vec4f(vec3f(.075, .095, .105), 1.) * crack + paint * (1. - crack);
     }
     let slit = 1. - length((p + vec2f(0., .012 * (fine.g - .5))) / vec2f(.225 + .05 * grain.g, .050)); let deep = smoothstep(-.10, .06, slit + .5 * (fine.r - .5)); paint = vec4f(vec3f(.030, .036, .046), 1.) * deep + paint * (1. - deep);
   }
   for (var i = 0; i < 9; i++) {
-    let own = fract(sin((f32(i) + 5.) * vec4f(12.9898, 78.233, 37.719, 93.989) + 1.9) * 43758.5453); let turn = (f32(i) + .7 * own.x) * .69813; let foot = vec2f(cos(turn) * (.225 + .05 * own.y), sin(turn) * (.058 + .02 * own.z)); if ((foot.y < 0.) != (its.near > .5)) { continue; }
+    let own = lots(f32(i) + 5., 1.9); let turn = (f32(i) + .7 * own.x) * .69813; let foot = vec2f(cos(turn) * (.225 + .05 * own.y), sin(turn) * (.058 + .02 * own.z)); if ((foot.y < 0.) != (its.near > .5)) { continue; }
     // A chip has few faces: a pale one that looks up, and a dark one that looks at us.
     let size = .040 + .062 * own.w; let tilt = (own.z - .5) * 1.1 + .5 * cos(turn); let q = (p - foot) / size; let r = vec2f(q.x * cos(tilt) + q.y * sin(tilt), q.y * cos(tilt) - q.x * sin(tilt));
     let inside = min(min(1.25 - abs(r.x) - .55 * r.y, r.y + .34), .98 - r.y + .35 * r.x) + .22 * (fine.b - .5); let cover = smoothstep(-pixel / size, pixel / size, inside); let top = smoothstep(.02, .10, r.y - .28 + .30 * r.x + .3 * (grain.b - .5));
@@ -82,13 +86,13 @@ ${AIRED}
 }`;
 
 /** What sparks have done to the ground, on the ground itself, so that mist and light lie over it: burns that are bare and black, or with `grown` 1 such as have long been grown over. */
-export const SCORCH = `
+const SCORCH = `
 ${constants({ lies: TILT, rises: RISE })}
-fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.); }
+${GRAIN}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = vec2f(mix(its.ground.x, its.ground.z, in.at.x), mix(its.ground.w, its.ground.y, in.at.y));
   var dark = 0.; var ash = 0.;
-  for (var i = 0; i < 10; i++) {
+  for (var i = 0; i < ${MOST_BURNS}; i++) {
     let mark = its.marks[i]; if (mark.w <= 0.) { continue; }
     let g = vec2f(p.x - mark.x, (p.y - mark.y) / LIES) / mark.z; let r = length(g); if (r > 1.75) { continue; }
     let own = fract(mark.x * .137 + mark.y * .071 + mark.z * .31); let soil = grain(g * .42 + own * 3.); let fine = grain(g * 1.7 + own * 5.);
@@ -106,7 +110,7 @@ fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.
 }`;
 
 /** The land that it leaves behind, tile by tile, as far as the fire has run out over it: `blast` has the spot on the ground and how far that is, in 亿里. */
-export const UNEARTHED = `
+const UNEARTHED = `
 ${constants({ lies: TILT })}
 fn laidBare(position: vec4f) -> f32 {
   let d = frame.camera.xy + (pixelOf(position) - .5 * frame.pixels) * frame.camera.z - its.blast.xy; let g = vec2f(d.x, d.y / LIES); let ragged = textureSampleLevel(grainMap, tiled, g / 96., 0.);
@@ -118,9 +122,9 @@ ${tileOf(' * laidBare(in.position)')}`;
  * The crater as it cools. A small picture tells for each spot of it how deep that lies, whether a crack was painted there, and whether water stands or falls there (`tooling/explosion/land.py`). The deeper, the longer it glows, and the cracks go out last. Where
  * water runs it is dark at once.
  */
-export const COOLING = `
+const COOLING = `
 ${EDGES}
-fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.); }
+${GRAIN}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let told = apart(picture, in.at, 0.); let deep = told.r; if (deep <= .01) { discard; }
   let p = in.at * vec2f(1.78, 1.96); let slow = grain(p * .9 + .2); let fine = grain(p * 3.7 + .6); let breathes = grain(p * 1.4 + vec2f(.031, -.022) * frame.time).g;
@@ -135,13 +139,13 @@ fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.
 }`;
 
 /** The steam that stands up where the river falls into the hot crater. */
-export const STEAMS = `
+const STEAMS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between { let p = mix(vec2f(-110., -54.), vec2f(104., 116.), corner); return Between(clip(its.origin + p * frame.scale), p); }`;
 /** Wisps that climb, lean with the wind and are torn off by it, as soft and as pale as the mist of this valley. Only at its foot it is lit by what glows there. */
-export const STEAM = `
+const STEAM = `
 ${EDGES}
-fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.); }
+${GRAIN}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = in.at; let t = its.age; let up = (p.y + 24.) / 118.; let lean = 58. * up * up; var cover = 0.; var tone = 0.;
   // The air rolls as it climbs, and takes along what is in it.
@@ -162,13 +166,13 @@ fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.
 }`;
 
 /** A spirit stone that catches the light: a small cut crystal in the grass, and a star over it that is drawn with four strokes. From afar only the star is left, and that never gets too small to be found. */
-export const GLINTS = `
+const GLINTS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let half_ = max(its.wide * its.size, 5.5 * frame.ratio * its.wide); let q = corner * 2. - 1.;
   return Between(clip(its.origin + q * half_), q);
 }`;
-export const GLINT = `
+const GLINT = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let q = in.at; let pixel = fwidth(q.x) + .001; let half_ = 1. / pixel;
   let a = abs(q); let thin = .055; let up = (1. - a.y) * thin * 1.25 - a.x; let side = (1. - a.x / .74) * thin - a.y; let o = abs(vec2f(q.x + q.y, q.x - q.y)) * .7071; let slant = (.40 - max(o.x, o.y)) * .09 - min(o.x, o.y);
@@ -180,3 +184,8 @@ export const GLINT = `
   let light = vec3f(.92, 1., .97) * (star * .95 + heart) + vec3f(.45, .95, .90) * air;
   return (stone * (1. - star * its.shine) + vec4f(light, .72 * max(star, heart)) * its.shine) * its.amount;
 }`;
+
+export const STAGES = {
+  glint: [GLINTS, GLINT], ember: [EMBER_FLIGHT, EMBER_LIGHT], scuff: [SCUFFS, SCUFF], cleft: [CLEFTS, CLEFT], scorch: [THROUGH, SCORCH],
+  unearthed: [THROUGH, UNEARTHED], cooling: [RECTANGLE, COOLING], steam: [STEAMS, STEAM],
+} satisfies Stages;

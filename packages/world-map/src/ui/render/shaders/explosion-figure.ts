@@ -1,8 +1,9 @@
 import { AIRED } from './explosion-spell';
 import { EDGES } from './numbers';
+import type { Stages } from './source';
 
 /** One of the drawings of 苏灿灿, turned about her heels, with some room around it for her shadow. All of it is told in pixels of her sheet, from the middle between her feet to the right and up. */
-export const FIGURES = `
+const FIGURES = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let p = mix(vec2f(-its.foot.x - 40., its.foot.y - its.box.w - 30.), vec2f(its.box.z - its.foot.x + 40., its.foot.y + 8.), corner); let q = p - vec2f(its.heels, 0.);
@@ -12,7 +13,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 /**
  * She is lit as the ridge is: softly by the sky, dark in the dusk, and by the fire from over there along every edge that looks that way. With \`only\` 1 nothing but her hands is drawn, over what they hold.
  */
-export const FIGURE = `
+const FIGURE = `
 ${EDGES}
 ${AIRED}
 fn drawing(p: vec2f, level: f32) -> vec4f {
@@ -41,3 +42,7 @@ fn drawing(p: vec2f, level: f32) -> vec4f {
   }
   return body * vec4f(vec3f(edged(pixelOf(in.position) / frame.pixels)), 1.) * its.amount;
 }`;
+
+export const STAGES = {
+  figure: [FIGURES, FIGURE],
+} satisfies Stages;

@@ -1,21 +1,21 @@
-import { LINK } from '../art/link';
+import { isRiftNear, LINK } from '../art/link';
 import { overlap } from '../art/ground';
 import { SEA_PICTURE } from '../art/index';
 import { aheadAt, BECKONS, lineAt, LINK_TIME, opensAt, weavingAt, type Login } from '../life/link';
 import { mix, smooth } from '../math';
 import type { Device } from './device';
 import type { Encounter, Drawing } from './encounter';
-import { createLoginPicture, LOGIN_FIRST, LOGIN_PIPELINES, LOGIN_READY_BY } from './login';
+import { createLoginPicture, LOGIN_FIRST, LOGIN_PIPELINES } from './login';
 import { areaOf, type Look } from './look';
 import { gridOf, WHOLE } from './meshes';
 import type { Draw } from './recorder';
 
-/** What the first frames of the login are drawn with, and then all of it. */
+/** What the way in is drawn with, and then all of it, for which the title can stand a little longer. */
 const FIRST = ['passage', ...LOGIN_FIRST] as const;
 const PIPELINES = [...FIRST, ...LOGIN_PIPELINES, 'woven'] as const;
 
-/** Whether the rift is in sight and near enough to be told from the wall. */
-const isNear = (look: Look) => LINK.reach * 2 * look.view.scale > LINK.meantFrom * .7 && overlap(look.ground, LINK.body);
+/** Whether the rift is in sight and will soon be near enough to be told from the wall. */
+const isNear = (look: Look) => isRiftNear(look.view.scale / .7) && overlap(look.ground, LINK.body);
 
 type Palette = Pick<Parameters<Encounter['mount']>[0], 'mesh' | 'quad' | 'surroundings' | 'show' | 'blank'> & Readonly<{ device: Pick<Device, 'ready' | 'texture'> }>;
 
@@ -66,21 +66,18 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
 
   /** How far the rift has opened for the pointer, and whether it holds the reader. Both come and go within a moment. */
   let [gaze, held] = [0, 0];
-  /** Pipelines the driver has made while the rift was near, one after the other, so that the login is there with the first frame. */
-  let made = 0;
-  /** How far the login had come in the last frame. */
-  let played = 0;
+  /** How far the login had come in the last frame, if it played. */
+  let played: number | undefined;
 
   return {
-    get draws() { return played < LINK_TIME.stands + LOGIN_READY_BY ? FIRST : PIPELINES; },
+    // Nobody hovers over the rift on a phone. So the rest is warmed up while the title stands still, and not on the way in.
+    get draws() { return played !== undefined && played < LINK_TIME.stands ? FIRST : PIPELINES; },
+    hides: ({ awake: { link: since } }) => since !== undefined && since >= LINK_TIME.bare && since < LINK_TIME.paints,
     needs({ look, awake: { link: since } }) {
-      played = since ?? 0;
-      if (made === PIPELINES.length) return undefined;
-      if (since !== undefined) made = device.ready(...PIPELINES) ? PIPELINES.length : made;
-      else if (isNear(look)) {
-        if (device.ready(PIPELINES[made])) made += 1;
-        else return { pictures: [], prepare: PIPELINES[made] };
-      }
+      played = since;
+      if (since === undefined) picture.rest();
+      // The driver makes one after the other as soon as the rift is near, so that the login is there with the first frame.
+      if (since !== undefined || isNear(look)) PIPELINES.every((name) => device.ready(name));
       return undefined;
     },
     paint(draw, { look, seconds, pointer, awake: { link: since } }) {
@@ -88,10 +85,11 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
       const nearest = pointer ? Math.hypot(pointer[0] - LINK.rift[0], pointer[1] - LINK.rift[1]) : Infinity;
       gaze += (smooth(1 - (nearest - 40) / 170) - gaze) * goes;
       held += (Number(login.stay === 'held') - held) * goes;
-      if ((since !== undefined && since >= LINK_TIME.bare && since < LINK_TIME.weaves) || !overlap(look.ground, LINK.body)) return;
+      const body = held < .002 && look.view.scale < LINK.close ? LINK.streak : LINK.body;
+      if (!overlap(look.ground, body)) return;
       draw({
         pipeline: 'hairline', mesh: quad, textures,
-        numbers: { area: areaOf(look, LINK.body), origin: look.on(LINK.rift), wide: Math.max(mix(.42, 4.8, gaze) + .9 * held, since !== undefined && since < LINK_TIME.bare ? opensAt(since) : 0), gaze: gaze < .002 ? 0 : gaze, held: held < .002 ? 0 : held },
+        numbers: { area: areaOf(look, body), origin: look.on(LINK.rift), wide: Math.max(mix(.42, 4.8, gaze) + .9 * held, since !== undefined && since < LINK_TIME.bare ? opensAt(since) : 0), gaze: gaze < .002 ? 0 : gaze, held: held < .002 ? 0 : held },
       });
     },
     over(draw, { look, now, stage, signage, awake: { link: since } }) {
@@ -106,7 +104,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
         return;
       }
       if (since >= LINK_TIME.bare) picture.paint(draw, since - LINK_TIME.stands, look, login.legend);
-      if (since > 0 && since < LINK_TIME.stands) passage(draw, since, look);
+      if (since > 0 && aheadAt(since) + LINK.last >= LINK.passed) passage(draw, since, look);
     },
   };
 }

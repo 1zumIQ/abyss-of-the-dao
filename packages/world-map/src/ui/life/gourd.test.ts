@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GOURD_SHEET } from '../art/gourd';
+import { PLAY_CELS } from '../art/gourd-cels';
 import { GOURD_ENDS, gourdSceneAt } from './gourd';
 import { DUCKS, TIME } from './gourd-beast';
 import { REEDS, standsAt } from './silver-grass';
@@ -42,7 +43,7 @@ describe('the gourd at 灵墟宗', () => {
     const drawings = new Set(scenes.flatMap(({ beast, sleeve }) => [beast?.drawing, sleeve?.drawing]).filter((drawing) => drawing !== undefined));
     const last = Math.max(...Object.values(GOURD_SHEET.play.runs).map(({ from, count }) => from + count));
     expect([...drawings].sort((a, b) => a - b)).toEqual(Array.from({ length: last }, (_, drawing) => drawing));
-    expect(GOURD_SHEET.play.grid[0] * GOURD_SHEET.play.grid[1]).toBeGreaterThanOrEqual(last);
+    expect(PLAY_CELS.boxes).toHaveLength(last);
     const { idle, heed } = GOURD_SHEET.quiet.runs;
     for (const [run, pointed] of [[idle, false], [heed, true]] as const) {
       const waits = new Set(Array.from({ length: 400 }, (_, beat) => gourdSceneAt(undefined, 0, pointed ? { ...waiting, heeded: beat * BEAT } : { ...waiting, idle: beat * BEAT }).beast!.drawing));

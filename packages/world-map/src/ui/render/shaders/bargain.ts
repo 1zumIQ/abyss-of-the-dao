@@ -1,10 +1,11 @@
 import { BARGAIN, STREET_SCALE } from '../../art/bargain';
 import { float, vector } from './numbers';
+import type { Stages } from './source';
 
 const { cell, sole, chase: { grid, roof: [x, y, across, down] } } = BARGAIN;
 
 /** Turn the blade about the soles, leaving room behind the hilt for a fading brush of light. */
-export const RIDER = `
+const RIDER = `
 const CELL = ${vector(...cell)};
 const GRID = ${vector(...grid)};
 const FOOT = ${vector(...sole)};
@@ -21,7 +22,7 @@ struct Between {
   return Between(clip(p), q, street);
 }`;
 
-export const EAVES = `
+const EAVES = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let uv = (in.at + FOOT) / CELL;
   let cell = vec2f(wrapped(its.pose, GRID.x), floor(its.pose / GRID.x));
@@ -53,3 +54,7 @@ export const EAVES = `
   }
   return ink;
 }`;
+
+export const STAGES = {
+  bargain: [RIDER, EAVES],
+} satisfies Stages;

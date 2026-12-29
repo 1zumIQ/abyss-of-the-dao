@@ -1,7 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import type { Legend } from '../art/legend';
-import { besideRift, LINK } from '../art/link';
-import { along, clamp, smooth, type Keys } from '../math';
+import { besideRift, isRiftNear, LINK } from '../art/link';
+import { along, clamp, part, smooth, type Keys } from '../math';
+import type { Legend } from '../stage/contract';
 import type { Course } from './course';
 import type { Press } from './interaction';
 import { LOGIN_TIME } from './login';
@@ -17,6 +17,8 @@ export const LINK_TIME = {
   bare: .88,
   /** The reader has come through all of it and stands before the title, with which [the login](./login.ts) begins. */
   stands: STANDS,
+  /** The map is painted again under the white, while the login still stands there and nothing moves. By the time it is woven from, all of it is there. */
+  paints: STANDS + LOGIN_TIME.folds - .1,
   /** That has left a level line of light on white silk. From there the weft goes in, sea and sky first. The land takes its colours, and at the last the names come up. */
   weaves: WEAVES, colours: WEAVES + .4, woven: WEAVES + .7, names: WEAVES + .82,
   end: WEAVES + 1.2,
@@ -62,7 +64,7 @@ export function createLogin(begun: Stay = 'free') {
     part(spot: Point, scale: number, room: number): number {
       if (stay === 'held') return 0;
       const [along, across] = besideRift(spot);
-      return LINK.reach * 2 * scale > LINK.meantFrom && Math.abs(along) < LINK.reach + 6 && Math.abs(across) < Math.max(LINK.within, room + 4 / scale) ? 0 : -1;
+      return isRiftNear(scale) && Math.abs(along) < LINK.reach + 6 && Math.abs(across) < Math.max(LINK.within, room + 4 / scale) ? 0 : -1;
     },
     press({ since }: Pick<Press, 'since'>): boolean {
       if (since !== undefined) return false;
@@ -76,7 +78,7 @@ export function createLogin(begun: Stay = 'free') {
     get legend() { return legend; },
     /** Takes what the login says in the reader's language. */
     inscribe(next: Legend) {
-      legend?.sheet?.close();
+      legend?.sheet.close();
       legend = next;
     },
     get beckoning() { return beckoning; },
@@ -85,11 +87,8 @@ export function createLogin(begun: Stay = 'free') {
 }
 export type Login = ReturnType<typeof createLogin>;
 
-/** What has gone by of a stretch, from 0 to 1. */
-const part = (since: number, from: number, to: number) => clamp((since - from) / (to - from));
-
 /** How much of the level line of light there is. The login leaves it on the silk, and it burns between sky and sea until both have come. */
-export const lineAt = (since: number) => smooth(part(since, LINK_TIME.weaves - .3, LINK_TIME.weaves)) * (1 - smooth(part(since, LINK_TIME.weaves + .16, LINK_TIME.weaves + .5)));
+export const lineAt = (since: number) => 1 - smooth(part(since, LINK_TIME.weaves + .16, LINK_TIME.weaves + .5));
 /** How far the colours have soaked into the land. Most of it takes them in the middle of that stretch, so there they go more slowly. */
 const SOAKS: Keys = [[LINK_TIME.colours, -.05], [LINK_TIME.colours + .18, .32], [LINK_TIME.end - .1, .9], [LINK_TIME.end, 1.24]];
 /** The world as it is woven: how far the weft has gone in, how far the land has taken its colours, and how fresh the threads still are. */

@@ -97,13 +97,7 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
         }
         // The driver makes what is asked for, and that takes a moment as well.
         if (needs.prepare) device.ready(needs.prepare);
-        if (stays || active) {
-          if (painter.draws) {
-            device.ready(...painter.draws);
-            warmUp.ask(painter.draws);
-          }
-          if (painter.later) warmUp.ask(painter.later);
-        }
+        if (!still && (stays || active)) for (const names of [painter.draws, painter.later]) if (names) warmUp.ask(names);
         if (needs.pictures.length) (course ? urgent : wanted).push(...needs.pictures);
         if (needs.films) playing.push(...needs.films);
       }
@@ -114,10 +108,10 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
       if (urgent.length) wanted.unshift(...urgent);
       return wanted;
     },
-    /** Whether a reader can wake one here. Not every browser can decode a film. */
+    /** Whether a reader can wake one here. Not every browser can decode a film, and what draws it may not be had just now. */
     able(id: EncounterId) {
       const painter = mounted[id]?.painter;
-      return !still && painter?.open !== false && (films.able !== false || !painter?.filmed);
+      return !still && painter?.open !== false && (films.able !== false || !painter?.filmed) && !(device.missing && painter?.draws);
     },
     /** Whether time goes on for one that is awake, by what the last frame took. It waits for its first frame. */
     pace(id: EncounterId): Pace {
@@ -126,7 +120,8 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
       const entry = mounted[id];
       if (still || !entry) return 'ends';
       const { taken, painter } = entry;
-      if (!taken || (painter.draws && !device.ready(...painter.draws))) return 'waits';
+      if (!taken) return 'waits';
+      if (painter.draws && !device.ready(...painter.draws)) return device.missing ? 'ends' : 'waits';
       let waiting = false;
       if (taken.films) {
         for (const film of taken.films) {
@@ -166,8 +161,8 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
     get headwind() { return mounted.city?.painter.wind ?? 0; },
     /** Whether one of them hides the whole map. */
     hides: (frame: Frame) => there.some(({ painter }) => painter.hides?.(frame)),
-    /** Draws out of sight, in the pass for a target, with what one of them is about to need. */
-    warmUp: warmUp.paint,
+    /** What one of them is about to need is drawn with out of sight, in the pass for its target. */
+    warmUp,
     ground(draw: Draw, frame: Frame) { for (const { painter } of there) painter.ground?.(draw, frame); },
     paint(draw: Draw, frame: Frame, laid: readonly Laid[] = [], rush = 0) { for (const { painter } of there) painter.paint?.(draw, frame, laid, rush); },
     over(draw: Draw, frame: Frame) { for (const { painter } of there) painter.over?.(draw, frame); },

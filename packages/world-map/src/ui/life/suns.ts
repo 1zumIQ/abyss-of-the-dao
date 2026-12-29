@@ -211,8 +211,10 @@ export function pointedAt([east, north]: Point, scale: number, room = 0, standin
   return HEIGHT * scale > 6 && across ** 2 + up ** 2 < 1 ? HIMSELF : -1;
 }
 
+/** How much of the scene shows with so many CSS pixels to a map unit. Farther out the land is as it was painted. */
+export const shownAt = (scale: number) => smooth((scale - .08) / .1);
 /** He only begins something new while the reader can see it. On a phone the suns are too far apart for that. */
-const inSight = (ground: Extent, scale: number) => HEIGHT * scale > 3.6 && holds(ground, [FOOT[0], FOOT[1] + HEIGHT / 2]);
+const inSight = (ground: Extent, scale: number) => shownAt(scale) > .5 && holds(ground, [FOOT[0], FOOT[1] + HEIGHT / 2]);
 
 /** One visit to the three suns. Its time goes on from the first touch until all of it is over, however long the reader takes and wherever they look. */
 export function createPilgrimage() {
@@ -373,6 +375,8 @@ export type SunsScene = Stage & Readonly<{
 }>;
 
 const { dusk: DUSK, cracks: CRACKS, climbs: CLIMBS, body: BODY, first: FIRST_ARMS, others: OTHERS, all: ALL, flares: FLARES, full: FULL, sinks: SINKS, gone: GONE, rises: RISES, stone: STONE } = AVATAR_TIME;
+/** How fast the melt climbs: it sets out slowly. */
+export const CLIMBING = 1.16;
 /** By then the last of the gold has left his cloak and his armour. */
 const COOLS = GONE + 2.3;
 
@@ -395,7 +399,8 @@ function raysOf(story: Story | undefined, sun: Sun, since: number): readonly [fa
   return [far, Math.max(0, since - comes)];
 }
 
-export function sunsAt(story: Story | undefined, since: number): SunsScene {
+/** The scene at a moment, for a reader to whom so much of it is `shown`. The less that is, the farther to one side the discs go over the suns, until none of them is met: so an eclipse ends as it does in the sky, wherever a reader who draws back comes to a stop. */
+export function sunsAt(story: Story | undefined, since: number, shown = 1): SunsScene {
   const { drawing, east } = pilgrimAt(story, since);
   const act = actAt(story, since);
   const avatar = act?.muses === undefined ? NEVER : since - act.muses;
@@ -427,10 +432,11 @@ export function sunsAt(story: Story | undefined, since: number): SunsScene {
     // It comes from where the sun was touched, and with the end of all three eclipses it goes on that way.
     const way = first.turn * TURN;
     const goes = AWAY * (1 - covering(since - first.at) - between(avatar, FLARES - .35, FULL));
+    const aside = AWAY * (1 - shown);
     const swell = Math.max(...own.map(({ at }) => swells(since - at - .6)));
     return {
-      disc: Math.abs(goes) < AWAY ? [Math.cos(way) * goes - PEEKS * peeks * TOWARDS_HIM[sun][0], Math.sin(way) * goes - PEEKS * peeks * TOWARDS_HIM[sun][1]] : undefined,
-      lit: (.62 + .38 * Math.max(swell, .6 * rays, peeks)) * between(since, first.at + .5, first.at + 1.1) * (1 - between(avatar, FULL, SINKS)), rays, answered, flare, sent,
+      disc: Math.abs(goes) < AWAY ? [Math.cos(way) * goes - Math.sin(way) * aside - PEEKS * peeks * TOWARDS_HIM[sun][0], Math.sin(way) * goes + Math.cos(way) * aside - PEEKS * peeks * TOWARDS_HIM[sun][1]] : undefined,
+      lit: shown * (.62 + .38 * Math.max(swell, .6 * rays, peeks)) * between(since, first.at + .5, first.at + 1.1) * (1 - between(avatar, FULL, SINKS)), rays, answered, flare, sent,
     };
   });
   // The light that wakes him is that of the sun that was touched, and not of the one that he faces.
@@ -456,7 +462,7 @@ export function sunsAt(story: Story | undefined, since: number): SunsScene {
     ...stageAt(story, since), drawing, east, suns, lights, avatar,
     still: act?.kind === 'praise' ? since > act.stands + .2 : avatar > DUSK + 1 && avatar < CRACKS,
     dusk: 1 - (1 - .085 * covered) * (1 - night),
-    fire: [Math.min(1, Math.max(0, (avatar - CLIMBS) / (BODY - CLIMBS)) ** 1.16), between(avatar, CLIMBS - .5, CLIMBS + .5) * (1 - .78 * between(avatar, BODY - .2, FIRST_ARMS + 1.2)) * (1 - between(avatar, SINKS, SINKS + 1.4))],
+    fire: [Math.min(1, Math.max(0, (avatar - CLIMBS) / (BODY - CLIMBS)) ** CLIMBING), between(avatar, CLIMBS - .5, CLIMBS + .5) * (1 - .78 * between(avatar, BODY - .2, FIRST_ARMS + 1.2)) * (1 - between(avatar, SINKS, SINKS + 1.4))],
     gilt: cleaned.reduce((sum, share) => sum + share, 0) / cleaned.length * over,
     heart: avatar > RISES + 1.5 || avatar < DUSK ? [EMBLEM.stands, between(avatar, RISES + 1.5, RISES + 2)] : [EMBLEM.sits, 1 - between(avatar, RISES - .2, RISES + .1)],
     glow: Math.max(.45 * between(avatar, CRACKS - .4, CLIMBS - .6) * (1 - between(avatar, BODY, ALL)), between(avatar, SINKS + 1.2, GONE)) * over,

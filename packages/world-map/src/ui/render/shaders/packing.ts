@@ -1,4 +1,5 @@
 import { BLOCK, type Packing, type Way } from '../packing';
+import { WHOLE } from './whole';
 
 /**
  * Ways to write four by four pixels as one block that graphics cards read directly, worked out on the card itself.
@@ -139,7 +140,7 @@ export const packingOf = (way: Way) => PIXELS + WAYS[way];
 export const BLOCKS_ROW = 1024;
 const DRAWN = `
 @group(1) @binding(0) var plain: texture_2d<f32>;
-@vertex fn vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f { return vec4f(vec2f(vec2u((index << 1u) & 2u, index & 2u)) * 2. - 1., 0., 1.); }
+${WHOLE}
 `;
 /** The same as a drawing, for WebGL, which has no compute shaders: all blocks follow one another row by row, as a graphics card takes them up. */
 export const drawnPacking = ({ way, bytes, channels }: Packing) => `

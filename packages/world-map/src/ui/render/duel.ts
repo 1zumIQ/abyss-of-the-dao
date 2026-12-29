@@ -3,14 +3,14 @@ import { ARMS, BARE, DUEL, DUSK, HEAP } from '../art/duel';
 import { overlap } from '../art/ground';
 import { DUEL_PICTURES } from '../art/pictures';
 import {
-  AHEAD, beatenAt, BURIED, CLASH_KINDS, CLASHES, DUEL_TIME, frontAt, glintAt, GOLD, goldAt, GOLDEN, isBare, isOut, landsAt, LANE, MOST_LIGHTS, quivers, RANK_TIME, ranksOf, RINGS, RUSHES, setsOutAt, shownAt, shudderAt, STANDS, STEEL, steelAt, STRUCK_OUT, sunkenAt, tearsAt, turnedAt, VOLLEYS, type Pose, type Rank, type SteelId,
+  AHEAD, beatenAt, BLAST, BURIED, CLASH_KINDS, CLASHES, DUEL_COURSE, DUEL_TIME, frontAt, glintAt, GOLD, goldAt, GOLDEN, HOLDS, isBare, isOut, landsAt, LANE, MOST_LIGHTS, NEAREST, quivers, RANK_TIME, ranksOf, RINGS, RUSHES, setsOutAt, shownAt, shudderAt, STANDS, STEEL, steelAt, STRUCK_OUT, sunkenAt, tearsAt, turnedAt, VOLLEYS, type Pose, type Rank, type SteelId,
 } from '../life/duel';
 import { chance, clamp, mix, smooth, TURN } from '../math';
 import { fitted } from './contents';
 import { createEased, EASE } from './eased';
 import type { Drawing } from './encounter';
-import { areaOf, latest, type Look } from './look';
-import { joined, QUAD, seedsOf } from './meshes';
+import { areaOf, latest, scaleOver, type Look } from './look';
+import { gridOf, joined, QUAD, seedsOf } from './meshes';
 import type { Palette } from './painter';
 import { lengthOf } from './pipelines';
 
@@ -20,6 +20,11 @@ const SNUFFED = .36;
 /** How far the wind carries the sand before that stops, in 亿里. */
 const CARRIED = 46;
 const [SPARKS, GRAINS, WISPS, EXCHANGES, SETTLES] = [110, 1840, 34, 12, 15];
+
+/** When the camera is nearest: on an upright phone as the two great weapons meet, on a wide stage as the last blade is sent home. */
+const NEARS = [DUEL_TIME.meets, DUEL_TIME.swat] as const;
+/** In so many directions from the sun it is worked out how much of its light gets through the gears. */
+const RAYS = 512;
 
 /** The ground on which the light on the great blade can fall. */
 const BLADE: Extent = [HEAP[0] - 86, HEAP[1] - 12, HEAP[0] - 62, HEAP[1] + 24];
@@ -173,20 +178,23 @@ function sandOf() {
 
 export function createDuel(palette: Palette): Drawing {
   const { mesh, quad, rectangle, surroundings, show } = palette;
-  const dusk = latest((look: Look) => [fitted(DUEL_PICTURES.dusk, look.scale, 2), DUEL_PICTURES.shafts, fitted(DUEL_PICTURES.clouds, look.scale, 2), DUEL_PICTURES.strokes] as const);
-  const arms = latest((look: Look) => [fitted(DUEL_PICTURES.arms, look.scale, 1), fitted(DUEL_PICTURES.relief, look.scale, 1), fitted(DUEL_PICTURES.dust, look.scale, 1), DUEL_PICTURES.bare] as const);
+  /** All of them as fine as they show at the nearest that the camera and the weapons come, or some would be loaded once more in the middle of the fight. */
+  const pictures = latest((look: Look) => {
+    const { dusk, shafts, clouds, strokes, arms, relief, dust, bare } = DUEL_PICTURES;
+    const scale = Math.max(look.scale, ...NEARS.map((since) => scaleOver(look, DUEL_COURSE.shot.view(since, look.width / look.height).bounds)));
+    return [fitted(dusk, scale, 2), shafts, fitted(clouds, scale, 2), strokes, fitted(arms, scale * NEAREST, 1), fitted(relief, scale * NEAREST, 1), fitted(dust, scale, 1), bare] as const;
+  });
   const attention = createEased();
   const corner = { row: 'corner', data: QUAD } as const;
   const [armory, gates, sparks] = [mesh(corner, { row: 'arm' }), mesh(corner, { row: 'gate' }), mesh(corner, seedsOf(SPARKS, 67))];
   const rows = new Float32Array((STEEL.length + GOLD.length) * lengthOf('arm'));
   const rings = new Float32Array(RINGS.length * lengthOf('gate'));
-  let drawn = false;
   /** What is laid out once for the whole scene. A map on which nobody wakes it does without. */
   const made = latest((_: typeof palette) => {
     const ranks = ranksOf();
     return {
-      wakes: mesh({ row: 'ribbon', data: wakesOf() }), ranks: mesh(corner, { row: 'rank', data: joined(ranks.map(({ from, to, long, far, comes, goes, luck }) => [...from, long, far, comes, goes, ...to, ...luck])) }),
-      dust: mesh(corner, { row: 'billow', data: dustOf(ranks) }), exchanges: mesh(corner, { row: 'exchange', data: exchangesOf() }), grains: mesh(corner, { row: 'seed', data: sandOf() }),
+      wakes: mesh({ row: 'ribbon', data: wakesOf() }), ranks: mesh(corner, { row: 'rank', data: joined(ranks.map(({ from, to, long, far, comes, goes, luck, bends }) => [...from, long, far, comes, goes, ...to, ...luck, bends])) }),
+      rays: mesh({ row: 'corner', data: gridOf(RAYS, 2) }), dust: mesh(corner, { row: 'billow', data: dustOf(ranks) }), exchanges: mesh(corner, { row: 'exchange', data: exchangesOf() }), grains: mesh(corner, { row: 'seed', data: sandOf() }),
     };
   });
 
@@ -194,15 +202,15 @@ export function createDuel(palette: Palette): Drawing {
   function lightsAt(since: number) {
     const [lights, hues] = [new Float32Array(MOST_LIGHTS * 4), new Float32Array(MOST_LIGHTS * 4)];
     let end = 0;
-    const shine = (row: readonly number[], hue: readonly number[]) => { if (end < lights.length) { lights.set(row, end); hues.set(hue, end); end += 4; } };
+    const shine = (row: readonly number[], hue: readonly number[]) => { lights.set(row, end); hues.set(hue, end); end += 4; };
     for (const [, at, east, up, , hard, [slides, dx, dy] = [0, 0, 0]] of CLASHES) {
       const age = since - at;
-      const slid = slides ? clamp((age - .12) / slides) : 0;
+      const slid = slides ? clamp((age - HOLDS.slides) / slides) : 0;
       if (age <= 0 || age > 1.1 + slides) continue;
       const strong = smooth(age / .07) * Math.exp(-4.2 * Math.max(0, age - .14 - slides));
       shine([east + dx * slid, up + dy * slid, 14 * hard, 1.25 * hard * strong], [1, .80, .56, .10]);
       // The blow of the two great ones is seen on every edge of the canyon.
-      if (hard > 1.2) shine([east, up, 62, .85 * smooth(age / .07) * Math.exp(-4.2 * Math.max(0, since - DUEL_TIME.parts))], [1, .76, .48, 0]);
+      if (at === DUEL_TIME.meets) shine([east, up, 62, .85 * smooth(age / .07) * Math.exp(-4.2 * Math.max(0, since - DUEL_TIME.parts))], [1, .76, .48, 0]);
     }
     for (const [i, [east, up, across, far]] of RINGS.entries()) {
       const { open, shot } = ringAt(i, since);
@@ -290,8 +298,8 @@ export function createDuel(palette: Palette): Drawing {
   }
 
   return {
-    draws: ['bared', 'afterglow', 'sundown', 'arms', 'gates', 'wakes', 'billows', 'rolling', 'exchanges', 'ranks', 'hanging', 'strike', 'scatter'],
-    needs: ({ look, awake }, stays) => (awake.duel === undefined && !stays ? undefined : { pictures: [...dusk(look), ...arms(look)], waits: true }),
+    draws: ['afterglow', 'sundown', 'hanging', 'billows', 'wakes', 'gates', 'arms', 'bared', 'strike', 'scatter', 'ranks', 'exchanges', 'rolling'],
+    needs: ({ look, awake }, stays) => (awake.duel === undefined && !stays ? undefined : { pictures: pictures(look), waits: true }),
     /** The bare ground where a sword has gone. */
     ground(draw, { look, now, awake: { duel: since } }) {
       if (since === undefined) return;
@@ -313,35 +321,32 @@ export function createDuel(palette: Palette): Drawing {
         if (bright > .004 || rings > .004) draw({ pipeline: 'gleaming', mesh: quad, textures: surroundings, numbers: { area: areaOf(look, BLADE), origin, opacity: smooth((across - DUEL.meantFrom) / 30), runs: [up, bright, stays], rings } });
       }
       if (since === undefined || !overlap(look.ground, DUSK)) return;
-      const [known, spreads, clouds, strokes, paint, relief, dusts] = [...dusk(look), ...arms(look)].map((picture) => show(picture, now)?.texture);
+      const [known, spreads, clouds, strokes, paint, relief, dusts] = pictures(look).map((picture) => show(picture, now)?.texture);
       if (!known || !spreads || !clouds || !strokes || !paint || !relief || !dusts) return;
-      const { wakes, ranks, dust, exchanges, grains } = made(palette);
+      const { rays, wakes, ranks, dust, exchanges, grains } = made(palette);
       const lights = lightsAt(since);
       const land = { area: areaOf(look, DUSK), origin, since };
       const { grainMap } = surroundings;
-      // Safari completes a pipeline only when it first draws, which takes a few frames. So in the first one each of them draws, with nothing to be seen if its time has not come.
-      const first = !drawn;
-      drawn = true;
-      const filled = (shown: Float32Array, all: Float32Array) => (first && shown.length === 0 ? all.fill(0) : shown);
       const flown = { textures: { picture: strokes, grainMap }, numbers: { origin, since } };
       draw({ pipeline: 'afterglow', mesh: quad, textures: { ...surroundings, picture: known }, numbers: land });
-      draw({ pipeline: 'sundown', mesh: quad, textures: { ...surroundings, picture: known, home: spreads, curtain: clouds }, numbers: { ...land, gears: [turnedAt(since), sunkenAt(since)], ...lights } });
+      draw({ pipeline: 'sundown', mesh: rays, textures: { ...surroundings, picture: known, home: spreads, curtain: clouds }, numbers: { ...land, gears: [turnedAt(since), sunkenAt(since)], ...lights } });
       const stops = DUEL_TIME.stills;
       const still = clamp(since / stops);
       const blast = since - DUEL_TIME.parts;
-      draw({ pipeline: 'hanging', mesh: grains, textures: flown.textures, numbers: { origin, since, blows: CARRIED * (1 - still) ** 2, speed: 2 * CARRIED / stops * (1 - still), blast: blast > 0 ? 98 * (1 - Math.exp(-2.4 * blast)) : 0 } });
-      if (first || (since > DUEL_TIME.counter && since < DUEL_TIME.home + RANK_TIME.falls + RANK_TIME.stands + RANK_TIME.sinks)) draw({ pipeline: 'ranks', mesh: ranks, textures: { picture: paint, grainMap }, numbers: { ...flown.numbers, least: 11 * look.ratio } });
-      const open = filled(ringsAt(since), rings);
+      draw({ pipeline: 'hanging', mesh: grains, textures: flown.textures, numbers: { origin, since, blows: CARRIED * (1 - still) ** 2, speed: 2 * CARRIED / stops * (1 - still), blast: blast > 0 ? 98 * (1 - Math.exp(-BLAST.slows * blast)) : 0 } });
+      if (since > DUEL_TIME.counter && since < DUEL_TIME.home + RANK_TIME.falls + RANK_TIME.stands + RANK_TIME.sinks) draw({ pipeline: 'ranks', mesh: ranks, textures: { picture: paint, grainMap }, numbers: { ...flown.numbers, least: 11 * look.ratio } });
+      const open = ringsAt(since);
       if (open.length > 0) draw({ pipeline: 'gates', mesh: gates, stream: open, ...flown });
-      if (first || (since > DUEL_TIME.counter && since < DUEL_TIME.parts)) draw({ pipeline: 'exchanges', mesh: exchanges, textures: { picture: strokes }, numbers: flown.numbers });
+      if (since > DUEL_TIME.counter && since < DUEL_TIME.parts) draw({ pipeline: 'exchanges', mesh: exchanges, textures: { picture: strokes }, numbers: flown.numbers });
       const sands = { picture: dusts, grainMap };
       draw({ pipeline: 'billows', mesh: dust, textures: sands, numbers: flown.numbers });
-      if (first || (blast > 0 && blast < 1.75)) draw({ pipeline: 'rolling', mesh: quad, textures: sands, numbers: { ...flown.numbers, area: areaOf(look, [HEAP[0] - 135, HEAP[1] - 80, HEAP[0] + 159, HEAP[1] + 100]), blast } });
+      if (blast > 0 && blast < 1.75) draw({ pipeline: 'rolling', mesh: quad, textures: sands, numbers: { ...flown.numbers, area: areaOf(look, [HEAP[0] - 135, HEAP[1] - 80, HEAP[0] + 159, HEAP[1] + 100]), blast } });
       draw({ pipeline: 'wakes', mesh: wakes, ...flown });
-      draw({ pipeline: 'arms', mesh: armory, stream: filled(armsAt(since), rows), textures: { ...surroundings, picture: paint, home: relief }, numbers: { origin, since, ...lights } });
+      const out = armsAt(since);
+      if (out.length > 0) draw({ pipeline: 'arms', mesh: armory, stream: out, textures: { ...surroundings, picture: paint, home: relief }, numbers: { origin, since, ...lights } });
       for (const [kind, at, east, up, along, hard, [slides, dx, dy] = [0, 0, 0]] of CLASHES) {
         const age = since - at;
-        if (!first && (age < -.012 || age > 2 + slides)) continue;
+        if (age < -.012 || age > 2 + slides) continue;
         const numbers = { origin, strike: [east, up, along * TURN / 360, hard], goes: [age, slides, dx, dy], kind: CLASH_KINDS.indexOf(kind) };
         draw({ pipeline: 'strike', mesh: quad, textures: { picture: strokes }, numbers });
         draw({ pipeline: 'scatter', mesh: sparks, textures: {}, numbers });

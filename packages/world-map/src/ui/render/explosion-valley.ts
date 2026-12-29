@@ -98,7 +98,7 @@ export function createValley({ mesh, quad, surroundings: { grainMap, motion, fro
     // The far half of the wave runs behind the fire, and the near one is ahead of it.
     const surge = surgeAt(since);
     if (surge) draw({ pipeline: 'surge', mesh: quad, numbers: { origin, ...surge, ...light }, textures });
-    const line = cutAt(since);
+    const line = cutAt(since, look.width / look.height);
     if (line) draw({ pipeline: 'cut', mesh: cut, numbers: { origin, ...line }, textures: {} });
 
     if (t > 0 && t < SMOKES) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device, Mesh, Recording, Texture } from './device';
-import { createRecorder, SQUARE, type Area } from './recorder';
+import { createRecorder, SQUARE, type Area, type Draw } from './recorder';
 
 const mesh: Mesh = { kind: 'mesh' };
 const texture = (): Texture => ({ release() {} });
@@ -92,6 +92,24 @@ describe('createRecorder', () => {
       ['it was drawn with another picture', [{ ...still, picture: texture() }]],
     ])('is painted anew when %s', (_, before) => {
       expect(follow(...before, still)).toEqual({ steady: false, resting: false });
+    });
+
+    it('is painted anew after a frame that left its target out, and so is all that depends on it', () => {
+      const { record, recordings } = setup(4);
+      const rests = (draw: Draw) => { draw({ pipeline: 'outline', mesh, numbers: { area: [0, 0, 1, 1], opacity: 1 }, textures: { picture: still.picture } }); };
+      for (const [time, whole] of [[1, true], [2, false], [3, false], [4, true], [5, true]] as const) {
+        record({ ...frame, time }, WHOLE, [], (pass) => {
+          if (whole) {
+            pass('ground', { rests, moves: () => {} });
+            // What nothing rests on may have held something before.
+            pass('fronts', { rests: () => {}, moves: () => {} });
+          }
+          pass('signs', { moves: () => {} });
+        });
+      }
+      expect(recordings.map(({ steady, passes }) => [steady, ...passes.flatMap(({ on, resting }) => (on === 'signs' ? [] : [resting]))])).toEqual([
+        [false, false, false], [true], [true], [false, false, false], [true, true, true],
+      ]);
     });
 
     it('is drawn all over the canvas at first, and then only where something moves, once that is bare again', () => {

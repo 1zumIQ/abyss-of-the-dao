@@ -1,6 +1,7 @@
 import { RISE, TILT } from '../../art/kun';
 import { SPIRAL } from '../../life/explosion-streams';
-import { constants, EDGES } from './numbers';
+import { constants, EDGES, LOTS } from './numbers';
+import type { Stages } from './source';
 
 /**
  * The tones of what the spell draws together: black ink with violet in it, a violet rim, and along that a thin edge that is nearly white. One after the other from the rim inwards, with an edge between each two of them, as in a drawn film. `blue` turns the
@@ -24,7 +25,7 @@ fn drawnIn(way: vec4f, bends: f32, falls: f32, share: f32) -> vec3f {
 fn seenAt(p: vec3f) -> vec2f { return vec2f(p.x, p.y * LIES + p.z * RISES); }`;
 
 /** The ground over which it turns. */
-export const SPIRALS = `
+const SPIRALS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let p = (corner * 2. - 1.) * vec2f(REACH, REACH * LIES) + vec2f(0., 26. * corner.y); return Between(clip(its.origin + p * frame.scale), p);
@@ -33,13 +34,14 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
  * A spiral like that of a drain, on the ground: its arms run along the way that everything takes, so that whatever is seen in them runs inwards along them. It is only the undertow of the streams above, dark violet over the land with fine lines in it: broad and faint
  * farther out, and narrow and dark on its way in.
  */
-export const SPIRAL_ARMS = `
+const SPIRAL_ARMS = `
 ${constants({ lies: TILT, rises: RISE, reach: SPIRAL })}
 ${EDGES}
+${LOTS}
 const ARMS = 5.; const WINDS = 1.18;
 /** How deep a spot lies in one of the arms, below 0 beside them, and how fine lines run in it. */
 fn arm(round_: f32, far: f32) -> vec2f {
-  let turns = round_ * ARMS; let which = floor(turns); let own = fract(sin(which * vec3f(12.9898, 78.233, 37.719) + 1.7) * 43758.5453); let along = log(max(far, 1.) / REACH);
+  let turns = round_ * ARMS; let which = floor(turns); let own = lots(which, 1.7); let along = log(max(far, 1.) / REACH);
   // All that is seen in them is drawn out along their way.
   let flow = textureSampleLevel(grainMap, tiled, vec2f(round_ * 5., along * .30 + .26 * frame.time), 2.4); let hair = textureSampleLevel(grainMap, tiled, vec2f(round_ * 14., along * .16 + .34 * frame.time), 1.4);
   let off = abs(fract(turns) - .5 + .16 * (own.x - .5) + .10 * (flow.g - .5)) * 2.; let room = .66 * (.66 + .50 * own.y) * mix(.45, 1., smoothstep(20., 170., far));
@@ -56,7 +58,7 @@ fn arm(round_: f32, far: f32) -> vec2f {
 }`;
 
 /** A stream as a strip along its way. It turns over as it goes, and where it does it is narrow. */
-export const STREAMERS = `
+const STREAMERS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) place: vec2f, @location(2) @interpolate(flat) looks: vec4f, @location(3) @interpolate(flat) form: vec4f, @location(4) half_: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) way: vec4f, @location(2) form: vec4f, @location(3) looks: vec4f) -> Between {
   let from_ = looks.y; let to_ = min(looks.x, 1.); let s = mix(from_, to_, corner.x); let here = drawnIn(way, form.x, form.y, s); let p = seenAt(here); let next = seenAt(drawnIn(way, form.x, form.y, min(s + .004, 1.))); let last = seenAt(drawnIn(way, form.x, form.y, max(s - .004, 0.)));
@@ -66,7 +68,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
   // One that would be thinner than a pixel gets fainter instead. What goes on is how far a spot is from its middle and how wide it is there: as a share of its width, that would bend wherever it gets narrower.
   let own = form.z * twist * slim * ends; let least = .60 / frame.scale; let half_ = max(own, least); let off = side * (half_ * ROOM + 1.2 / frame.scale); return Between(clip(its.origin + (p + vec2f(-along.y, along.x) * off) * frame.scale), vec2f(s, off), vec2f(here.y, far), looks, vec4f(form.zw, form.y, way.y), vec2f(half_, min(own / least, 1.)));
 }`;
-export const STREAMER = `
+const STREAMER = `
 ${constants({ lies: TILT, rises: RISE })}
 /** So many times as wide as itself it is seen with the light around it. */
 const ROOM = 3.2;
@@ -95,7 +97,7 @@ ${DRAWN_IN}
 }`;
 
 /** Sparks that are carried along: small stars with four points and mere dots. Each follows from four chance numbers and the time. */
-export const MOTES = `
+const MOTES = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) looks: vec4f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) seed: vec4f) -> Between {
   let lives = its.lives * (.62 + .60 * fract(seed.w * 7.31)); let turns = its.age / lives + seed.z * 3.; let own = fract(seed + floor(turns) * vec4f(.754, .569, .438, .618)); let age = fract(turns); let born = its.age - age * lives;
@@ -106,7 +108,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
   let size = max((mix(.55, 1.15, own.w) + star * mix(1.7, 7.2, pow(fract(own.x * 9.1), 3.))) * frame.scale, mix(1.1, 2.6, star) * frame.ratio) * mix(1., .55, age); let q = corner * 2. - 1.; let shown = step(0., born) * step(born, its.until) * smoothstep(0., .14, age) * smoothstep(1., .82, age) * select(step(0., here.y * its.half_ + 1e-3), 1., its.climbs > 0.);
   return Between(clip(its.origin + seenAt(here) * frame.scale + q * size), q, vec4f(star, select(fract(own.z * 5.3 + own.x), .9 + .2 * own.w, its.climbs > 0.), shown * twinkles * its.amount, size));
 }`;
-export const MOTE = `
+const MOTE = `
 ${constants({ lies: TILT, rises: RISE })}
 ${DRAWN_IN}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -118,11 +120,11 @@ ${DRAWN_IN}
 }`;
 
 /** The spot in which all of it ends. */
-export const FOCI = `
+const FOCI = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between { let q = corner * 2. - 1.; return Between(clip(its.origin + q * its.wide * vec2f(2.4, 1.5) * frame.scale), q * vec2f(2.4, 1.5)); }`;
 /** A star that burns white, with a violet rim: two long points that lie across, two short ones that stand up, and between them the slants. Around it rings of light close in on it over the ground, one after the other. */
-export const FOCUS = `
+const FOCUS = `
 ${constants({ lies: TILT })}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let q = in.at; let a = abs(q); let px = 1.2 / (its.wide * frame.scale); let t = frame.time; let lives = .94 + .06 * sin(37. * t);
@@ -140,11 +142,11 @@ ${constants({ lies: TILT })}
 }`;
 
 /** The light that the tower sheds on the air around: 'at' is a spot on the picture from its foot, in 亿里. */
-export const BLOOMS = `
+const BLOOMS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between { let p = mix(vec2f(-1.75 * its.wide, -1.25 * its.wide), vec2f(1.75 * its.wide, its.high + 1.2 * its.wide), corner); return Between(clip(its.origin + p * frame.scale), p); }`;
 /** Broad and soft, red around all of it, warmer in its middle, and violet over the ground where everything runs together. It lies behind the seals, so these stand out from it. */
-export const BLOOM = `
+const BLOOM = `
 ${constants({ lies: TILT })}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = in.at; let w = its.wide; let up = clamp(p.y, 0., its.high); let body = length(vec2f(p.x, (p.y - up) * 1.35)) / w; let foot = length(vec2f(p.x, p.y / .63)) / w;
@@ -152,3 +154,7 @@ ${constants({ lies: TILT })}
   let light = vec3f(1., .110, .045) * exp(-2.3 * body * body) * .34 + vec3f(1., .330, .090) * exp(-9. * body * body) * .22 + vec3f(1., .100, .050) * exp(-2.6 * foot * foot) * .26 + vec3f(.420, .130, .900) * exp(-7. * foot * foot) * .55 * its.drawn;
   return vec4f(max(light + thin, vec3f(0.)) * edge * its.shine, 0.);
 }`;
+
+export const STAGES = {
+  spiral: [SPIRALS, SPIRAL_ARMS], stream: [STREAMERS, STREAMER], mote: [MOTES, MOTE], bloom: [BLOOMS, BLOOM], focus: [FOCI, FOCUS],
+} satisfies Stages;

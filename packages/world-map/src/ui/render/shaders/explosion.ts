@@ -1,22 +1,23 @@
 import { RISE, TILT } from '../../art/kun';
 import { FALLS } from '../../life/explosion-fire';
 import { RELIEVED } from './blast';
-import { constants, EDGES } from './numbers';
+import { constants, EDGES, float, GRAIN, STEPPED, vector } from './numbers';
+import type { Stages } from './source';
 
-/** The few flat tones of a fire, and the edge between each two of them. */
+/** The few flat tones of a fire: from how much heat on each is seen, and what colour it is. The first is as dark as fire gets before it is smoke. */
+const FLAMES = [
+  [-9, [.235, .062, .120]], [.10, [.420, .072, .085]], [.24, [.680, .118, .062]], [.39, [.905, .262, .070]], [.55, [.985, .500, .115]], [.71, [1, .765, .325]], [.87, [1, .950, .780]],
+] as const;
+const [DARKEST, ...BRIGHTER] = FLAMES;
+/** Those tones, and the edge between each two of them. */
 const TONES = `
-/** From how much heat on each tone is seen, and what colour it is. The first is as dark as fire gets before it is smoke. */
-const FROM = array(-9., .10, .24, .39, .55, .71, .87);
-const FLAT = array(vec3f(.235, .062, .120), vec3f(.420, .072, .085), vec3f(.680, .118, .062), vec3f(.905, .262, .070), vec3f(.985, .500, .115), vec3f(1., .765, .325), vec3f(1., .950, .780));
-fn over(low: vec3f, high: vec3f, at: f32, heat: f32, soft: f32) -> vec3f { return mix(low, high, smoothstep(at - soft, at + soft, heat)); }
+const FROM = array(${FLAMES.map(([from]) => float(from)).join(', ')});
+const FLAT = array(${FLAMES.map(([, colour]) => vector(...colour)).join(', ')});
+${STEPPED}
 fn burning(heat: f32, soft: f32) -> vec3f {
-  var c = vec3f(.235, .062, .120);
-  c = over(c, vec3f(.420, .072, .085), .10, heat, soft);
-  c = over(c, vec3f(.680, .118, .062), .24, heat, soft);
-  c = over(c, vec3f(.905, .262, .070), .39, heat, soft);
-  c = over(c, vec3f(.985, .500, .115), .55, heat, soft);
-  c = over(c, vec3f(1., .765, .325), .71, heat, soft);
-  return over(c, vec3f(1., .950, .780), .87, heat, soft);
+  var c = ${vector(...DARKEST[1])};
+  ${BRIGHTER.map(([from, colour]) => `c = stepped(c, ${vector(...colour)}, ${float(from)}, heat, soft);`).join('\n  ')}
+  return c;
 }`;
 
 /** The hills of a billow at a spot of their field: how high they are, and how steeply they rise along both its sides. */
@@ -55,7 +56,7 @@ fn cooled(heat: f32, at: vec2f, seconds: f32) -> f32 {
 }`;
 
 /** A billow: one large round form that rolls about its own axis. */
-export const PUFFS = `
+const PUFFS = `
 ${constants({ lies: TILT, rises: RISE })}
 struct Between {
   @builtin(position) position: vec4f, @location(0) q: vec2f, @location(1) @interpolate(flat) place: vec4f, @location(2) @interpolate(flat) axis: vec4f, @location(3) @interpolate(flat) looks: vec4f,
@@ -69,7 +70,7 @@ struct Between {
 }`;
 
 /** What burns in the cup, in the column and in the ball of light at first. One tone of all of it at a time: then the forms run together into one fire, and only the edge between two tones is drawn. */
-export const FIRE = `
+const FIRE = `
 ${EDGES}
 ${TONES}
 ${HILL}
@@ -85,21 +86,21 @@ ${COOLED}
   let at = vec3f(in.place.xy + in.q * in.place.w, in.place.z + n.z * in.place.w); let up = at.y * RISES + at.z * LIES;
   let whole = 1.06 - sqrt(far2) + .34 * (forms - .62) - gone * (1.5 - 1.1 * forms); let cover = smoothstep(-pixel, pixel, whole) * in.looks.w * smoothstep(-1.4, 1., up + 6. * (forms - .6));
   if (cover <= .003) { discard; } let to = (its.heart - at) * vec3f(1., 1., .35); let inner = dot(n, to / max(length(to), .01)); let lit = in.looks.z;
-  // Below 0 'dusty' is the ball of light at the very first, which is white but for its rim.
-  let heat = cooled(min(in.looks.x + .52 * inner * lit - .27 * (forms - .6) - .16 * max(-n.y, 0.) * lit, mix(9., 1.14, its.flows)) - .86 * max(-in.looks.y, 0.) * far2 * far2 - its.flows * veins(at.xy, frame.time), at.xy, frame.time);
+  // The ball of light at the very first is white but for its rim.
+  let heat = cooled(min(in.looks.x + .52 * inner * lit - .27 * (forms - .6) - .16 * max(-n.y, 0.) * lit, mix(9., 1.14, its.flows)) - .86 * in.looks.y * far2 * far2 - its.flows * veins(at.xy, frame.time), at.xy, frame.time);
   let soft = clamp(1.4 * pixel, .005, .04); let tone = i32(its.tone); let shows = cover * smoothstep(FROM[tone] - soft, FROM[tone] + soft, heat);
   return vec4f(FLAT[tone] * edged(pixelOf(in.position) / frame.pixels), 1.) * shows;
 }`;
 
 /** The rectangle in which a half of the crown is, in 亿里 from the spot of the blast. */
-export const ROOM = `
+const ROOM = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between { let p = mix(its.room.xy, its.room.zw, corner); return Between(clip(its.origin + p * frame.scale), p); }`;
 /**
  * The billows of the crown and of its smoke, which grow out of each other: at every pixel the nearest surface of all of them is looked for, so that two of them meet in a crease and none lies over the next one like a coin. Each has hills of
  * two sizes that roll with it, and every hill has a lit side of its own.
  */
-export const CROWN = `
+const CROWN = `
 ${constants({ lies: TILT, rises: RISE })}
 ${EDGES}
 ${TONES}
@@ -140,13 +141,13 @@ fn shade(f: Found, at: vec2f, gap: f32) -> vec3f {
   let wet = soft + .055;
   // The higher it hangs, the more light of the sky it has, and its lower side is warmed by what burns below.
   let tone = .47 + .36 * sky + mix(.34, .24, its.torn) * h - mix(.16, .10, its.torn) * seam + own + mix(.0011, .0024, its.torn) * (at.y - its.heart.y) + .20 * its.torn * smoothstep(.42, .95, sky);
-  var cold = over(vec3f(.125, .086, .140), vec3f(.205, .155, .232), .22, tone, wet); cold = over(cold, vec3f(.312, .262, .372), .48, tone, wet); cold = over(cold, vec3f(.462, .432, .552), .72, tone, wet); cold = over(cold, vec3f(.690, .680, .790), .93, tone, wet);
+  var cold = stepped(vec3f(.125, .086, .140), vec3f(.205, .155, .232), .22, tone, wet); cold = stepped(cold, vec3f(.312, .262, .372), .48, tone, wet); cold = stepped(cold, vec3f(.462, .432, .552), .72, tone, wet); cold = stepped(cold, vec3f(.690, .680, .790), .93, tone, wet);
   // By day it is as grey as the mist into which it goes over.
   let day = smoothstep(.55, 1., its.night);
-  if (day > 0.) { var pale = over(vec3f(.260, .280, .305), vec3f(.365, .390, .410), .22, tone, wet + .04); pale = over(pale, vec3f(.485, .518, .530), .48, tone, wet + .04); pale = over(pale, vec3f(.635, .668, .668), .76, tone, wet + .04); cold = mix(cold, pale, day); }
+  if (day > 0.) { var pale = stepped(vec3f(.260, .280, .305), vec3f(.365, .390, .410), .22, tone, wet + .04); pale = stepped(pale, vec3f(.485, .518, .530), .48, tone, wet + .04); pale = stepped(pale, vec3f(.635, .668, .668), .76, tone, wet + .04); cold = mix(cold, pale, day); }
   // In the dusk it only has what the fire lends it, on the side that faces that.
   let gives = cold + .07; let warm = inner - .4 * h + own; cold *= its.night;
-  cold = over(cold, cold + gives * its.glare * lit * .55, .02, warm, wet * 1.5); cold = over(cold, cold + gives * its.glare * lit * 1.2, .50, warm, wet * 1.5); cold += vec3f(.34, .10, .055) * its.torn * its.core * smoothstep(.15, .95, below) * smoothstep(70., 10., abs(at.x) * .55);
+  cold = stepped(cold, cold + gives * its.glare * lit * .55, .02, warm, wet * 1.5); cold = stepped(cold, cold + gives * its.glare * lit * 1.2, .50, warm, wet * 1.5); cold += vec3f(.34, .10, .055) * its.torn * its.core * smoothstep(.15, .95, below) * smoothstep(70., 10., abs(at.x) * .55);
   cold = mix(cold, vec3f(.42, .45, .51) * its.night, .45 * thin);
   return mix(cold, fire, smoothstep(.02, .02 + 2. * soft, heat));
 }
@@ -169,7 +170,7 @@ fn shade(f: Found, at: vec2f, gap: f32) -> vec3f {
 }`;
 
 /** Stones that the blast throws out, each with its smoke behind it, along the way that it has flown. */
-export const STONES = `
+const STONES = `
 ${constants({ falls: FALLS })}
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) old: f32, @location(2) @interpolate(flat) looks: vec4f, @location(3) @interpolate(flat) side: f32 }
 /** Where it is after so many seconds, as seen, and which way it goes. */
@@ -180,7 +181,7 @@ fn flown(way: vec4f, t: f32) -> vec2f { return way.xy + vec2f(way.z * t * (1. - 
   let room = size * (2.2 + 2.6 * max(old, 0.)); let side = (corner.y * 2. - 1.) * room; let on_ = p + ahead * max(along, 0.) + vec2f(-ahead.y, ahead.x) * side;
   return Between(clip(its.origin + on_ * frame.scale), vec2f(along, side), old, looks, sign(way.z));
 }`;
-export const STONE = `
+const STONE = `
 ${constants({ lies: TILT })}
 ${EDGES}
 ${TONES}
@@ -193,7 +194,7 @@ ${HILL}
   let lost = smoothstep(.10, 1.05, old + .5 * in.looks.w); let whole = wide * (1. + 1.1 * h) - abs(in.at.y) - wide * 1.7 * lost * (1. - 1.6 * h); let px = 1.2 / frame.scale; let blur = px + wide * (.10 + .55 * lost);
   var paint = vec4f(0.); let trail = smoothstep(-px, blur, whole) * step(0., in.old) * mix(.86, .12, lost);
   if (trail > 0.) {
-    let tone = .5 + .24 * in.at.y / wide * side + .60 * h; var c = over(vec3f(.340, .280, .320), vec3f(.460, .395, .420), .40, tone, soft + .10); c = over(c, vec3f(.600, .530, .540), .70, tone, soft + .10);
+    let tone = .5 + .24 * in.at.y / wide * side + .60 * h; var c = stepped(vec3f(.340, .280, .320), vec3f(.460, .395, .420), .40, tone, soft + .10); c = stepped(c, vec3f(.600, .530, .540), .70, tone, soft + .10);
     c = c * its.night + (c + .05) * its.glare * .40; let heat = 1.05 - 4.4 * old - .80 * age + .5 * h;
     paint = vec4f(mix(c, burning(heat, soft), smoothstep(.04, .04 + soft, heat)), 1.) * trail;
   }
@@ -205,7 +206,7 @@ ${HILL}
   }
   let stone = smoothstep(px, -px, out_) * smoothstep(1., .2, in.looks.w);
   // The sky lights it from above, and the fire from behind.
-  let above = face.y * in.side * .8 - face.x * .2; var rock = over(vec3f(.150, .115, .145), vec3f(.290, .240, .275), .05, above, .04); rock = over(rock, vec3f(.500, .450, .480), .55, above, .04);
+  let above = face.y * in.side * .8 - face.x * .2; var rock = stepped(vec3f(.150, .115, .145), vec3f(.290, .240, .275), .05, above, .04); rock = stepped(rock, vec3f(.500, .450, .480), .55, above, .04);
   rock = rock * its.night + (rock + .16) * its.glare * smoothstep(.1, -.7, face.x) * 1.5;
   paint = mix(paint, vec4f(rock, 1.), stone);
   if (paint.a <= .003) { discard; }
@@ -216,11 +217,11 @@ ${HILL}
 const HIDDEN = `
 fn unhidden(at: vec2f) -> f32 {
   if (its.lies_ <= 0.) { return 1.; }
-  let there = relieved(at); return smoothstep(.006, .018, there.z) * smoothstep(-34., -26., (at.y - there.x) / LIES);
+  let there = relieved(at); return grounded(there) * smoothstep(-34., -26., (at.y - there.x) / LIES);
 }`;
 
 /** A tongue of flame along a spine that bends more and more towards its tip. Its root can tear off, and then only its upper part is left. */
-export const TONGUES = `
+const TONGUES = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) looks: vec4f, @location(2) @interpolate(flat) size: vec3f, @location(3) spot: vec2f,
 }
@@ -237,7 +238,7 @@ struct Between {
   let room = shape.z * mix(1., .35, s);
   let spot = place.xy + p + across * side * room; return Between(clip(its.origin + spot * frame.scale), vec2f(s, side * room / shape.z), looks, vec3f(shape.w, long, shape.z), spot);
 }`;
-export const TONGUE_FIRE = `
+const TONGUE_FIRE = `
 ${EDGES}
 ${constants({ lies: TILT })}
 ${TONES}
@@ -268,7 +269,7 @@ ${HIDDEN}
 }`;
 
 /** The ground around the blast as far as its dust goes, and so high up as that stands. */
-export const CARPET = `
+const CARPET = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let wide = its.front * 1.36; let deep = wide * ${TILT}; let far = its.behind > .5; let p = vec2f((corner.x * 2. - 1.) * wide, mix(select(-deep, -4., far), 1.4 * its.high + select(0., deep, far), corner.y));
@@ -278,10 +279,10 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
  * The dust that rolls out over the ground, as soft as the mist of this valley and in its colours: rolls that lie across its way, large ones here and small ones there, with a low ragged front. Behind it the ground is swept, and only streaks that
  * point away from the blast are left. How high it stands at a spot of the ground follows from that, and one looks down on it at a slant: so it is followed from its highest billows down to the ground until something is met.
  */
-export const DUST = `
+const DUST = `
 ${constants({ lies: TILT, rises: RISE })}
 ${EDGES}
-fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.); }
+${GRAIN}
 /** What is the same for all that lies above one another in a pixel: how far behind the rest the front lags there, where small rolls take the place of large ones, and how ragged its edge is. */
 var<private> ragged: vec3f;
 /** How far a spot on the ground is on the way to the front. */
@@ -339,13 +340,13 @@ fn stands(g: vec2f, fine: bool) -> vec2f {
 }`;
 
 /** The foot of the fire along the line: what burns on the ground there, and the dust in which that sinks and which glows with it. */
-export const CURTAINS = `
+const CURTAINS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) out_: f32, @location(2) spot: vec2f }
 @vertex fn vertex(@location(0) spot: vec4f) -> Between {
   let up = mix(-17., 24., spot.w * .5 + .5); let there = vec2f(spot.x, spot.y + up);
   return Between(clip(its.origin + there * frame.scale), vec2f(spot.x, up), spot.z, there);
 }`;
-export const CURTAIN = `
+const CURTAIN = `
 ${constants({ lies: TILT })}
 ${EDGES}
 ${TONES}
@@ -376,12 +377,12 @@ ${HIDDEN}
 }`;
 
 /** The fire that runs out over the ground from under the ball of light. */
-export const SPILLS = `
+const SPILLS = `
 ${constants({ lies: TILT })}
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between { let p = (corner * 2. - 1.) * its.reach * 1.5 * vec2f(1., LIES); return Between(clip(its.origin + p * frame.scale), p); }`;
 /** It lies flat, with fingers that all point away from the blast, and is torn to shreds as it burns out. */
-export const SPILL = `
+const SPILL = `
 ${EDGES}
 ${TONES}
 ${HILL}
@@ -391,7 +392,12 @@ ${RELIEVED}
   let turn = atan2(g.y, g.x) / 6.28319; let a = hill(vec2f(turn * 3. + .2, far / 420. - .7 * t)).x; let b = hill(vec2f(turn * 9. + .16 * (a - .6), far / 260. - 1.2 * t)).x; let c = hill(vec2f(turn * 29. + .12 * (b - .6), far / 150. - 1.9 * t)).x;
   let forms = .40 * a + .36 * b + .24 * c; let dies = smoothstep(.36, 1.30, t);
   let whole = 1.02 - out_ + 1.55 * (forms - .66) - dies * (1.62 - .95 * forms); let px = 1.4 / (its.reach * frame.scale) + .004;
-  let cover = smoothstep(-px, px, whole) * smoothstep(.006, .018, there.z); if (cover <= .003) { discard; }
+  let cover = smoothstep(-px, px, whole) * grounded(there); if (cover <= .003) { discard; }
   let heat = 1.30 - .72 * out_ + .95 * (forms - .66) + .62 * min(whole, .4) - .95 * t; let soft = .012 + px;
   return vec4f(burning(max(heat, .12), soft) * edged(pixelOf(in.position) / frame.pixels), 1.) * cover;
 }`;
+
+export const STAGES = {
+  puff: [PUFFS, FIRE], crown: [ROOM, CROWN], stone: [STONES, STONE], tongue: [TONGUES, TONGUE_FIRE], dust: [CARPET, DUST], spill: [SPILLS, SPILL],
+  curtain: [CURTAINS, CURTAIN],
+} satisfies Stages;

@@ -1,9 +1,11 @@
 import { HUNDRED as tower } from '../../art/hundred';
 import { HUNDRED_TIME } from '../../life/hundred';
 import { BELL, constants, float } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 /** A little night in the snow. Coordinates in the study run down to the tip of the old needle. */
-export const HUNDRED = `
+const HUNDRED = `
 ${constants(HUNDRED_TIME)}
 ${BELL}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -82,3 +84,7 @@ ${BELL}
   room *= 1. - loose;
   return (room + sky * (1. - room.a)) * its.opacity;
 }`;
+
+export const STAGES = {
+  hundred: [RECTANGLE, HUNDRED],
+} satisfies Stages;

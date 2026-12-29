@@ -1,6 +1,8 @@
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 import { COURSE } from './water';
 
-export const FOLD = `
+const FOLD = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) fold: vec3f,
 }
@@ -22,7 +24,7 @@ fn clearWater(uv: vec2f) -> f32 {
   return wet * (1. - textureSampleLevel(front, clamped, uv, 0.).r);
 }`;
 
-export const SHED = `
+const SHED = `
 ${POOL}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let near = in.fold.x;
@@ -71,7 +73,7 @@ ${POOL}
 }`;
 
 /** One low, spreading wave, with a thin broken line of sun on the far edge and a trough just behind it. */
-export const SPRING = `
+const SPRING = `
 ${POOL}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let t = its.age;
@@ -107,3 +109,7 @@ ${POOL}
   let wave = vec4f(body + colour * rim, .59 * shoulder + rim * .18) * power * amount * smoothstep(0., .075, t);
   return wave + pool * (1. - wave.a);
 }`;
+
+export const STAGES = {
+  shed: [FOLD, SHED], spring: [RECTANGLE, SPRING],
+} satisfies Stages;

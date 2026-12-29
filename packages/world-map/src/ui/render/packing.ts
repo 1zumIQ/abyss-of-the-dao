@@ -8,7 +8,7 @@ export type Packed = Exclude<Keeping, 'exact'>;
 export type Way = 'bc7' | 'bc4' | 'astc' | 'eac';
 /** How such a picture lies on the graphics card: the bytes of a block, and how many of the channels stand side by side, each packed by itself. */
 export type Packing = Readonly<{ way: Way; bytes: 8 | 16; channels: 1 | 3 }>;
-export type Family = Readonly<Record<Packed, Packing>>;
+type Family = Readonly<Record<Packed, Packing>>;
 
 const familyOf = (colours: Way, channel: Way) => ({
   packed: { way: colours, bytes: 16, channels: 1 }, apart: { way: channel, bytes: 8, channels: 3 }, grey: { way: channel, bytes: 8, channels: 1 },

@@ -1,24 +1,25 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { CASTS, GINSENG, PROPS_SHEET, REST_SHEET, RINGS, ROOT_SHEET } from '../art/ginseng';
+import { boxOf } from '../art/cut';
+import { BERRY, CASTS, FLARE, GINSENG, PROPS_SHEET, REST_SHEET, RINGS, ROOT_SHEET } from '../art/ginseng';
 import { overlap } from '../art/ground';
+import { FIRST_CELS, LATER_CELS } from '../art/ginseng-cels';
 import { GINSENG_PICTURES } from '../art/pictures';
-import { BURSTS, dropOf, roomUnder, type Story } from '../life/ginseng';
+import { ANSWERS_FROM, BURSTS, roomUnder, type Story } from '../life/ginseng';
 import { LEAF, sceneAt, type Bird, type Pot, type Scene, type Shed } from '../life/ginseng-scene';
 import { clamp, mix, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import { fitted } from './contents';
-import type { Mesh, Texture } from './device';
+import type { Mesh } from './device';
 import type { Drawing } from './encounter';
 import { areaOf, latest, type Look } from './look';
 import { gridOf, QUAD, seedsOf } from './meshes';
 import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
-import type { Draw } from './recorder';
 
 const { bank, land, stone } = GINSENG;
 const [ALONG, ACROSS] = [14, 2];
-/** Pixels to a map unit from which the shore takes the place of the trees that stand there from afar, from which one can make out who lives there, and from which the tiles around and the small picture of the shore are too soft. */
-const [SHORE, FIGURES, LAND, BANK] = [.7, 3, 4.7, 5.6];
+/** Pixels to a map unit from which the shore takes the place of the trees that stand there from afar, and from which the tiles around and the small picture of the shore are too soft. */
+const [SHORE, LAND, BANK] = [.7, 4.7, 5.6];
 /** How much of its light the bank lacks from afar, and between how many pixels to a map unit the sun comes out on it. */
 const [SHADE, DULL, BRIGHT] = [1, 7, 20];
 /** A piece of the painted land by its north-west corner from the stone and its size, and whether the one lies within the other. */
@@ -65,15 +66,12 @@ function flutter(mark: Stroke, { at: [x, y], turn, wide, size }: Shed) {
   mark([x - u, y - v], [x + u, y + v], (.34 + .4 * wide) * size, .3 * size, wide > .62 ? 0x86a86a : 0x3f6a4a, .96, .2 * size, .2);
 }
 
-/** What is drawn for the first time in the middle of the scene, and how often each of it has its turn before that. */
-const [LATER, TURNS] = [['root', 'clods', 'fruit', 'rootDust', 'strokes', 'charmFlare'], 60] as const;
-
 /** The flat stone by the forest pool, and who lives under it. */
 export function createGinseng({ mesh, quad, show, surroundings: { grainMap } }: Palette, still: boolean, story: () => Story): Drawing {
   const visible = latest((look: Look) => {
     const shore = smooth((look.scale - SHORE) / SHORE);
     if (!shore || !overlap(look.ground, bank)) return undefined;
-    const near = smooth((look.scale - FIGURES) / 2);
+    const near = smooth(look.view.scale - ANSWERS_FROM + 1);
     const picture = (name: keyof typeof GINSENG_PICTURES) => fitted(GINSENG_PICTURES[name], look.scale, 3);
     return {
       shore, near, far: picture('far'), lie: picture('lie'), rest: picture('rest'), first: picture('first'), later: picture('later'), props: picture('props'), dust: picture('dust'),
@@ -91,24 +89,6 @@ export function createGinseng({ mesh, quad, show, surroundings: { grainMap } }: 
     puffs.set(some, own);
     return own;
   }
-  let rehearsed = 0;
-  /**
-   * A driver only finishes a shader when something is drawn with it, and holds the picture up for that. So while a reader who has come close still looks around, what
-   * comes later is drawn beyond the edge of the picture, one of it in every frame.
-   */
-  function rehearse(draw: Draw, foot: Point, picture: Texture) {
-    const area = [...foot, 1, 1];
-    const next = LATER[rehearsed++ % LATER.length];
-    if (next === 'root') draw({ pipeline: next, mesh: quad, textures: { picture }, numbers: { foot, unit: 1, high: 0, edge: 1, pose: 0, dim: 0, glow: 0, opacity: 1 } });
-    if (next === 'clods') draw({ pipeline: next, mesh: clodsOf(), textures: { picture }, numbers: { foot, age: 0, hard: 1, high: 0, thrown: 0, cell: REST_SHEET.clod.at, sheet: REST_SHEET.size, opacity: 1 } });
-    if (next === 'fruit') draw({ pipeline: next, mesh: quad, textures: {}, numbers: { area, roll: 0, deep: 0, opacity: 1 } });
-    if (next === 'rootDust') draw({ pipeline: next, mesh: puffsOf(BEFORE), textures: { picture }, numbers: { foot, age: .1, hard: 1, other: 0, lasts: 1, large: 1, tint: FOAM, opacity: 1 } });
-    if (next === 'strokes') {
-      brushOf().scaled(1)([0, 0], [1, 1], 1, 1, 0);
-      draw({ pipeline: next, ...brushOf().take(), numbers: { origin: foot }, textures: { grainMap } });
-    }
-    if (next === 'charmFlare') draw({ pipeline: next, mesh: quad, textures: { grainMap }, numbers: { area, age: 0, opacity: 1 } });
-  }
   /** How far the stone hangs over to the finger that holds it, in map units, and how far the spirit has noticed that somebody is there. */
   let [hangs, alert]: [Point, number] = [[0, 0], 0];
 
@@ -125,10 +105,9 @@ export function createGinseng({ mesh, quad, show, surroundings: { grainMap } }: 
       if (!seen?.near || (!stays && awake.ginseng === undefined)) return undefined;
       const { turn, lifts } = story();
       const lift = lifts.at(-1);
-      // What the next lift takes comes in the silence after the drop, for nobody notices if time waits there.
-      const silent = lift?.let !== undefined && (awake.ginseng ?? 0) > lift.let + dropOf(lift).quiet - .15;
-      const now = !lift || silent ? turn : lift.turn;
-      return { pictures: [seen.far, seen.rest, seen.first, seen.dust, ...(now ? [seen.later] : []), ...(now > 1 || turn > 1 ? [seen.props] : [])], waits: true };
+      // Time only waits for pictures before the first lift. So what the next one takes is asked for as soon as the stone is up.
+      const most = lift && awake.ginseng ? lift.turn + 1 : turn;
+      return { pictures: [seen.far, seen.rest, seen.first, seen.dust, ...(most ? [seen.later] : []), ...(most > 1 ? [seen.props] : [])], waits: true };
     },
     paint(draw, { look, now, clock, seconds, pointer, pointed, held, awake: { ginseng: since } }) {
       const seen = visible(look);
@@ -165,13 +144,15 @@ export function createGinseng({ mesh, quad, show, surroundings: { grainMap } }: 
       const rings = new Float32Array(RINGS * 4);
       scene.rings.slice(-RINGS).forEach(({ at, hard, age }, i) => { rings.set([...at, age, hard], i * 4); });
       const shade = SHADE * smooth((BRIGHT - scale) / (BRIGHT - DULL));
-      let opacity = 0;
       // From the small one to the finest, each over the one before as soon as it is there.
-      for (const [picture, ground, soft] of [[seen.far, bank, 10], [seen.land, land, 5], [seen.bank, bank, 6]] as const) {
+      const layers = ([[seen.far, bank, 10], [seen.land, land, 5], [seen.bank, bank, 6]] as const).flatMap(([picture, ground, soft]) => {
         const paint = picture && show(picture, now);
-        if (!paint) continue;
-        const shown = seen.shore * paintOpacity(now - Math.max(paint.since, lie.since));
-        opacity = Math.max(opacity, shown);
+        return paint ? [{ picture, paint, ground, soft, shown: seen.shore * paintOpacity(now - Math.max(paint.since, lie.since)) }] : [];
+      });
+      const opacity = Math.max(0, ...layers.map(({ shown }) => shown));
+      for (const { picture, paint, ground, soft, shown } of layers) {
+        // Only the middle of the small one is ever seen, and nothing of that under a finer one.
+        if (picture === seen.far && layers.some((other) => other.picture !== seen.far && other.shown === 1)) continue;
         draw({
           pipeline: 'shore', mesh: quad, textures: { picture: paint.texture, home: lie.texture, grainMap },
           numbers: {
@@ -179,10 +160,8 @@ export function createGinseng({ mesh, quad, show, surroundings: { grainMap } }: 
           },
         });
       }
-      if (!opacity) return;
-      if (!things) return;
+      if (!opacity || !things) return;
 
-      if (rehearsed < TURNS * LATER.length && (seen.near === 1 || since !== undefined)) rehearse(draw, [9 * look.width, 0], things.texture);
       const shown = seen.near * opacity * paintOpacity(now - things.since);
       const light = scene.flash ? lightOf(scene.flash.age) : 0;
       const thing = (from: 'rest' | 'props', cell: readonly number[], held: readonly number[], at: Point, turn: number, { fine = 1, cover = 1, ...more }: Partial<Record<'fine' | 'cover' | 'tall' | 'burnt' | 'bow' | 'glow' | 'sunk', number>> = {}) => {
@@ -225,13 +204,14 @@ export function createGinseng({ mesh, quad, show, surroundings: { grainMap } }: 
       const figure = () => {
         if (!root) return;
         const most = ROOT_SHEET.grid[0] * ROOT_SHEET.grid[1];
-        const sheet = show(root.drawing < most ? seen.first : seen.later, now);
+        const [seen_, cels] = root.drawing < most ? [seen.first, FIRST_CELS] : [seen.later, LATER_CELS];
+        const sheet = show(seen_, now);
         if (!sheet) return;
         // The lower the stone hangs over it the darker it gets.
         const dim = .28 * smooth((7.4 - roomUnder(slab, -root.at[1])) / 5);
         draw({
           pipeline: 'root', mesh: quad, textures: { picture: sheet.texture },
-          numbers: { foot: on(root.at), unit: scale / ROOT_SHEET.scale, high: root.high * ROOT_SHEET.scale, edge: clamp(1 + root.at[1]), pose: root.drawing % most, dim, glow: light, opacity: shown },
+          numbers: { foot: on(root.at), unit: scale / ROOT_SHEET.scale, high: root.high * ROOT_SHEET.scale, edge: clamp(1 + root.at[1]), ...boxOf(cels, root.drawing % most, ROOT_SHEET.foot), sheet: cels.size, dim, glow: light, opacity: shown },
         });
       };
       const flat = () => {
@@ -258,7 +238,7 @@ export function createGinseng({ mesh, quad, show, surroundings: { grainMap } }: 
       const fruit = ({ at, roll, deep, size = 1, painted }: Scene['berries'][number]) => {
         if (painted) return;
         const [x, y] = on(at);
-        const half = .27 * 1.25 * size * scale;
+        const half = BERRY.half * BERRY.room * size * scale;
         draw({ pipeline: 'fruit', mesh: quad, textures: {}, numbers: { area: [x - half, y - half, 2 * half, 2 * half], roll, deep, opacity: shown } });
       };
       const paper = () => { if (charm) thing('props', PROPS_SHEET.charm.at, PROPS_SHEET.charm.held, charm.at, -charm.lean, { fine: 1.7, burnt: charm.burnt, bow: charm.bow }); };
@@ -296,7 +276,7 @@ export function createGinseng({ mesh, quad, show, surroundings: { grainMap } }: 
       if (scene.sparks.length) strokes((mark) => { for (const { at: [x, y], size, heat } of scene.sparks) mark([x, y], [x + .3 * size, y + size], .5 * size, .1 * size, heat > .5 ? 0xffc65a : heat > .2 ? 0xd9602a : 0x2c2622, Math.min(1, heat * 3 + .3)); });
       if (scene.flash) {
         const { at: [x, y], age } = scene.flash;
-        const [wide, high] = [26 * scale, 16 * scale];
+        const [wide, high] = FLARE.map((side) => side * scale);
         draw({ pipeline: 'charmFlare', mesh: quad, textures: { grainMap }, numbers: { area: [east + x * scale - wide * .5, north + y * scale - high * .5, wide, high], age, opacity: shown } });
       }
       dust(BEFORE);

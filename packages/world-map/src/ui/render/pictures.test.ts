@@ -49,14 +49,14 @@ describe('createPictures', () => {
     terminate() {}
   }
 
-  const pictures = (pageNow = () => 0) => createPictures({
+  const pictures = () => createPictures({
     ready: () => ready,
     bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 },
     texture() {
       arrived++;
       return upload();
     },
-  } as Partial<Device> as Device, life.current, pageNow);
+  } as Partial<Device> as Device, life.current);
 
   function* upload() {
     const texture: Texture = { release: () => { held.delete(texture); } };
@@ -205,9 +205,11 @@ describe('createPictures', () => {
   });
 
   it.each([0, 6000])('waits to retry from the time a picture fails after %i ms', async (failedAt) => {
-    answers = () => Promise.reject(new Error('offline'));
-    const shelf = pictures(() => failedAt);
-    shelf.want([picture('a')], 0);
+    let fail = () => {};
+    answers = () => new Promise((_, reject) => { fail = () => { reject(new Error('offline')); }; });
+    const shelf = pictures();
+    for (const now of [0, failedAt]) shelf.want([picture('a')], now);
+    fail();
     await vi.waitFor(() => { expect(shelf.pace(picture('a'))).toBe('ends'); });
     shelf.want([picture('a')], failedAt + 16);
     expect(shelf.pace(picture('a'))).toBe('ends');

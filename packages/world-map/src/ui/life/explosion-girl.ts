@@ -2,7 +2,7 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { chance, clamp, mix, smooth, TURN } from '../math';
 import { ACTS, EXPLODES as T, HITS } from './explosion';
 import { BRACES, celOf, HEAVES, HOISTS, LIMP, LUNGES, PROUD, RAISES, REARS, RISES, STRIDES, STRIKES, WAITS, type Cel } from './explosion-drawings';
-import { CATCHES, givesAt, STRUCK } from './explosion-lotus';
+import { CATCHES, CLOSES, givesAt, STRUCK } from './explosion-lotus';
 import { WORN, type Held } from './explosion-strands';
 
 /** Where her sword stands in the ground, from her feet, and there the stone has split. */
@@ -190,6 +190,11 @@ export function swordAt(since: number): Sword {
   const grip: Point = [handX - hold * east, handY - hold * up];
   return { grip, turn, sunk: up < 0 ? clamp((grip[1] + REACH * up) / up, 0, REACH) : 0, behind: sword.behind };
 }
+/** How much of the script in it is alight, how brightly that shines on her, and how brightly it burns at the tip. */
+export function burnsAt(since: number): Readonly<{ lit: number; shines: number; tip: number }> {
+  const wakes = clamp((since - T.lit + .55) / .55);
+  return { lit: wakes * (1 - smooth((since - ACTS.salutes) / 2)), shines: wakes * (1 - smooth((since - T.swings - .2) / .5)), tip: clamp((since - T.lit) / .1) * clamp((T.swings + .5 - since) / .3) };
+}
 export const tipOf = ({ grip: [x, y], turn }: Sword): Point => [x + REACH * Math.cos(turn), y + REACH * Math.sin(turn)];
 
 /** The glint at her feet, from there: one of the spirit stones that fall out of her pouches. How large and how bright it is by the scene's clock, by the seconds since somebody touched it, and by how long a pointer is on it, from 0 to 1. */
@@ -280,6 +285,15 @@ export function heldAt(strand: number, since: number): Held {
   // As she sits up her hair is heavy enough to have swung down by the time she does.
   const weighs = strand < 3 ? 1 + 3 * smooth((since - ACTS.rises - .15) / .1) * (1 - smooth((since - ACTS.rises - 1.1) / .5)) : 1;
   return { ...to, at: [mix(from.at[0], to.at[0], .6), mix(from.at[1], to.at[1], .6)], way: mix(from.way, to.way, .6), weighs };
+}
+/** From when she has fallen into the flower until she stands, the ends of her sash hang over the petals before her. So long they are loose and run out thin: whether they do, and how loose they are. */
+export const sashAt = (since: number) => ({ laps: since > CATCHES + .28 && since < CLOSES, loose: smooth((since - CATCHES) / .2) * (1 - smooth((since - CLOSES) / .7)) });
+/** How much of what moves on her is the breeze that is there while nobody has touched her, and that goes over into the rest. */
+export const breezeAt = (since: number | undefined) => (since === undefined ? 1 : 1 - smooth(since / .45) + smooth((since - T.sleeps + 1) / .9));
+/** For how long what the wave has brought along has been drifting by, which goes on long after that. */
+export function broughtAt(since: number): number | undefined {
+  const age = since - HITS + .2;
+  return age > 0 && age < 11 ? age : undefined;
 }
 /** The wind on the ridge: a breeze, then the breath of the spell from the valley, which is strongest as she lunges into it, the wave as it gets here, and calm. */
 export function windAt(since: number): Point {

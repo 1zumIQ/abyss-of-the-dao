@@ -8,8 +8,6 @@ import { EXPLODES as T } from './explosion';
 
 /** So far out the spiral on the ground begins. */
 export const SPIRAL = 380;
-/** Numbers of a stream, in the order of `stream` in `pipelines.ts`. */
-const STREAM = 12;
 
 /**
  * The streams: from which side each comes, in turns, how far away it begins, how high it flies at most, how far it goes around on its way, in turns, how soon it falls towards the middle, whether it falls all the way from up there, 1, or first climbs, 0, half its
@@ -40,15 +38,13 @@ const turnedAt = (since: number) => .16 * (since - T.gathers) + 1.5 * smooth((si
 export function streamsAt(since: number): Float32Array | undefined {
   if (since < T.gathers || since > T.held + .15) return undefined;
   const turned = turnedAt(since);
-  const rows = new Float32Array(ALL.length * STREAM);
-  for (const [index, [from, far, high, turns, bends, falls, wide, blue, late, takes]] of ALL.entries()) {
+  return Float32Array.from(ALL.flatMap(([from, far, high, turns, bends, falls, wide, blue, late, takes], index) => {
     const luck = chance(index, 137);
     const head = 1.06 * clamp((since - T.gathers - late) / takes) ** 1.35;
     // In the end each is drawn in, and is gone before everything holds its breath.
     const tail = clamp((since - T.contracts - .22 * luck) / (T.held - T.contracts - .22)) ** 1.7;
-    rows.set([from * TURN + turned, far, high, turns * TURN, bends, falls, wide, luck, head, tail, smooth(head / .1) * (1 - smooth((tail - .93) / .07)), blue], index * STREAM);
-  }
-  return rows;
+    return [from * TURN + turned, far, high, turns * TURN, bends, falls, wide, luck, head, tail, smooth(head / .1) * (1 - smooth((tail - .93) / .07)), blue];
+  }));
 }
 
 /** The spiral on the ground: how far in its arms have come, how much of its rim has been drawn in by now, how far it has turned, and how strongly it shows. */

@@ -1,6 +1,6 @@
 import type { Screen } from '../device';
+import { WHOLE } from '../shaders/whole';
 import './globals';
-import { WHOLE } from './whole';
 
 const SHADER = `${WHOLE}
 @group(0) @binding(0) var film: texture_external;

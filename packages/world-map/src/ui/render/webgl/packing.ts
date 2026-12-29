@@ -14,10 +14,10 @@ const HELD = 16;
 
 type Size = Pick<Pixels, 'width' | 'height'>;
 /** What of the device it works with. */
-type Hands = Readonly<{ /** Takes a texture up to change it. */ hold(texture: WebGLTexture): void; /** Makes a texture that is soft down to so many levels, and takes it up. */ make(levels: number): WebGLTexture; forget(texture: WebGLTexture): void }>;
+type Hands = Readonly<{ /** Takes a texture up to change it. */ hold(texture: WebGLTexture): void; /** Makes a texture that is soft down to so many levels, and takes it up. */ make(levels: number): WebGLTexture; forget(texture: WebGLTexture): void; /** Makes a frame that draws onto a texture or reads it, and takes it up. */ frameOf(end: GLenum, texture: WebGLTexture): WebGLFramebuffer }>;
 
 /** Packs pictures on the graphics card itself as `webgpu/packing.ts` does. WebGL has no compute shaders, so the blocks are drawn, and a buffer that never leaves the card brings them into place. */
-export function createPacking(gl: WebGL2RenderingContext, { hold, make, forget }: Hands) {
+export function createPacking(gl: WebGL2RenderingContext, { hold, make, forget, frameOf }: Hands) {
   const family = (['desktop', 'mobile'] as const).find((name) => Object.values(FAMILIES[name]).every(({ way }) => gl.getExtension(FORMATS[way][0])));
   /** What the graphics card calls each way of its family. */
   const formats = new Map(family && Object.values(FAMILIES[family]).map(({ way }) => {
@@ -40,12 +40,6 @@ export function createPacking(gl: WebGL2RenderingContext, { hold, make, forget }
     programs.get(keeping)?.use();
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  function frameOf(texture: WebGLTexture, level = 0) {
-    const frame = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, level);
-    return frame;
-  }
 
   return {
     get ready() { return [...programs.values()].map((program) => program.ready()).every(Boolean); },
@@ -62,7 +56,7 @@ export function createPacking(gl: WebGL2RenderingContext, { hold, make, forget }
       const format = formats.get(packing.way) ?? gl.R8;
       gl.texStorage2D(gl.TEXTURE_2D, all.length, format, across, height);
       if (!family) {
-        const frame = frameOf(packed);
+        const frame = frameOf(gl.FRAMEBUFFER, packed);
         draw(keeping, plain, 0, frame, across, height);
         gl.deleteFramebuffer(frame);
         hold(packed);
@@ -73,7 +67,7 @@ export function createPacking(gl: WebGL2RenderingContext, { hold, make, forget }
       const most = rowsOf(bytesOf(all[0]));
       const drawn = make(0);
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, BLOCKS_ROW, most);
-      const frame = frameOf(drawn);
+      const frame = frameOf(gl.FRAMEBUFFER, drawn);
       const blocks = gl.createBuffer();
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, blocks);
       gl.bufferData(gl.PIXEL_PACK_BUFFER, most * BLOCKS_ROW * HELD, gl.STREAM_COPY);

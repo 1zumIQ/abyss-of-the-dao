@@ -2,6 +2,8 @@ import { SWEPT } from '../../art/army';
 import { SPEARS } from '../../art/army-spears';
 import { LIGHT } from '../../life/army';
 import { EDGES, float, LUMA, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 const COMMON = `
 ${LUMA}
@@ -12,7 +14,7 @@ fn noise(p: vec2f, level: f32) -> vec4f { return textureSampleLevel(grainMap, ti
  * A patch of the ice that gets clear, until one sees dimly what stands behind it. It begins in the middle, and goes last where snow lies on the ice or where that is cloudy. What is behind it is first a dark shape and then
  * gets sharper, but it stays behind ice: that bends it a little and lays its own light over it.
  */
-export const CLEARING = `
+const CLEARING = `
 ${COMMON}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let spot = pixelOf(in.position) / frame.pixels; let own = textureSampleLevel(scene, clamped, spot, 0.).rgb; let around = textureSampleLevel(scene, clamped, spot, 4.).rgb;
@@ -49,7 +51,7 @@ fn lies(at: vec2f) -> f32 {
 }`;
 
 /** The finest of the snow, which hangs before the wall like a thin veil. In a gust it is thicker. */
-export const DRIFT = `
+const DRIFT = `
 ${COMMON}
 ${WIND}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -60,7 +62,7 @@ ${WIND}
 }`;
 
 /** Flakes that fly with it, each for a second or two and then from another spot. Only where the banks are thick do they show, and the quick ones among them only in a gust. */
-export const FLAKES = `
+const FLAKES = `
 ${COMMON}
 ${WIND}
 struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @location(1) @interpolate(flat) shows: f32 }
@@ -76,7 +78,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @loc
   let pixel = its.area.xy + at * its.area.zw + along * q.x * long + across * q.y * size;
   return Between(clip(pixel), q, shows);
 }`;
-export const FLAKE = `
+const FLAKE = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   return vec4f(.97, .985, 1., 1.) * in.shows * smoothstep(1., .15, dot(in.q, in.q)) * .75;
 }`;
@@ -92,7 +94,7 @@ fn comes(p: vec2f) -> f32 { return length((p - its.touched) * vec2f(1., 1.12)) /
 fn held(p: vec2f) -> f32 { let d = (p - its.held.xy) / REACH; return its.held.z * exp(-dot(d, d)); }`;
 
 /** The wall in the gap of the outer ice. */
-export const WALL = `
+const WALL = `
 ${COLD}
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) within: f32 }
 @vertex fn vertex(@location(0) spot: vec3f) -> Between { return Between(clip(onCanvas(spot.xy)), spot.xy, spot.z); }`;
@@ -100,7 +102,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
  * It shines through the ice behind the men, who stay dark before it, so one sees every rank by its outline. It lifts only what is painted there: the blue of the ice, the fine edges of armour, and the red of the banners.
  * It never goes as an even ring, for the ice is clearer here and there and lets it through sooner.
  */
-export const GLEAM = `
+const GLEAM = `
 ${COMMON}
 /** The painting where so many 亿里 of it are one. */
 fn blurred(spot: vec2f, wide: f32) -> f32 { return dot(textureSampleLevel(scene, clamped, spot, clamp(log2(max(wide * frame.scale, 1.)), 1., 7.)).rgb, LUMA); }
@@ -120,7 +122,7 @@ fn blurred(spot: vec2f, wide: f32) -> f32 { return dot(textureSampleLevel(scene,
 }`;
 
 /** The same light on the blades of the host. It runs up each of them as it passes and stands at its tip for a moment, and where it is held it lies on them as on iron that one turns before a lamp. */
-export const GLINTS = `
+const GLINTS = `
 ${COLD}
 const POINT = ${vector(...SPEARS.point)};
 struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @location(1) @interpolate(flat) bright: f32 }
@@ -134,7 +136,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @loc
   let pixel = onCanvas(tip - POINT * spear.z * .9 * (1. - up)) + POINT * q.x * size.x + vec2f(-POINT.y, POINT.x) * q.y * size.y;
   return Between(clip(pixel), q, bright);
 }`;
-export const GLINT = `
+const GLINT = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let q = in.q * in.q; let along = exp(-4.5 * q.x - 34. * q.y); let across = .5 * exp(-60. * q.x - 6. * q.y);
   return vec4f(vec3f(.84, .94, 1.) * (along + across) * smoothstep(1., .5, q.x) * smoothstep(1., .5, q.y) * in.bright, 0.);
@@ -146,7 +148,7 @@ const GRIP = 3.6; const FAST = 58.;
 fn fallen(age: f32) -> f32 { return FAST * (age - (1. - exp(-GRIP * age)) / GRIP); }
 fn spread(age: f32) -> f32 { return 1.1 + .85 * age; }`;
 /** Loose snow at the edge over the wall, and the ground down which it trickles once the light has come there. */
-export const LEDGES = `
+const LEDGES = `
 ${COLD}
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) ledge: vec4f, @location(2) @interpolate(flat) since: f32 }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) ledge: vec4f) -> Between {
@@ -157,7 +159,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
  * The dust of it. Whatever hangs somewhere came loose at one moment and keeps its place among the rest as it falls, so its pattern goes by that moment and by where it was at the edge. There it comes in strands. Farther down
  * these turn into billows, which the wind takes along.
  */
-export const TRICKLE = `
+const TRICKLE = `
 fn noise(p: vec2f, level: f32) -> vec4f { return textureSampleLevel(grainMap, tiled, p, level); }
 ${FALLS}
 /** How thick it is at a spot, so far across from the ledge and down from it. */
@@ -180,7 +182,7 @@ fn thick(at: vec2f, ledge: vec4f, since: f32) -> f32 {
   return vec4f(mix(vec3f(.62, .75, .88), vec3f(.97, .985, 1.), light), 1.) * min(.86 * here, .6);
 }`;
 /** Its grains, which fall and spread with it, each a little faster or slower. One is told by where the middle of its ledge is, how far beside that it lies, and a chance number. */
-export const CRUMBS = `
+const CRUMBS = `
 ${COLD}
 ${FALLS}
 struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @location(1) @interpolate(flat) shows: f32 }
@@ -192,3 +194,8 @@ struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @loc
   let q = corner * 2. - 1.; let pixel = onCanvas(crumb.xy + vec2f(aside, -far)) + q * size * vec2f(1., 1. + 1.4 * smoothstep(0., .5, age));
   return Between(clip(pixel), q, smoothstep(0., .12, age) * smoothstep(lasts, .4 * lasts, age) * min(1., large / .42) * (.35 + .55 * luck.y));
 }`;
+
+export const STAGES = {
+  clearing: [RECTANGLE, CLEARING], drift: [RECTANGLE, DRIFT], flakes: [FLAKES, FLAKE], gleam: [WALL, GLEAM], glints: [GLINTS, GLINT],
+  trickle: [LEDGES, TRICKLE], crumbs: [CRUMBS, FLAKE],
+} satisfies Stages;

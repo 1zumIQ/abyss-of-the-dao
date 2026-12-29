@@ -1,6 +1,7 @@
 import { RISE, TILT } from '../../art/kun';
 import { AIRED } from './explosion-spell';
-import { constants, EDGES } from './numbers';
+import { constants, EDGES, STEPPED } from './numbers';
+import type { Stages } from './source';
 
 /** The shade of whoever lies on the flower, along \`its.rests\`: how deep it is at a spot of the picture. */
 const BORNE = `
@@ -10,14 +11,14 @@ fn borne(at: vec2f, own: f32) -> f32 {
 }`;
 
 /** A petal: a leaf that bends along its middle and is hollow across it, turned about the heart of the flower and seen as all of the land is. */
-export const PETALS = `
+const PETALS = `
 ${constants({ lies: TILT, rises: RISE })}
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) normal: vec3f, @location(2) spot: vec3f, @location(3) @interpolate(flat) own: vec3f,
 }
 /** Half its width, as a share of the widest: a narrow foot, broad shoulders and a point. */
 fn leaf(u: f32) -> f32 { return (.30 + .70 * smoothstep(0., .52, u)) * pow(max(1. - pow(u, 3.1), 0.), .60) * (1. - .10 * u); }
-fn placed(u: f32, v: f32, turn: vec4f, bend: vec4f, more: vec4f) -> vec3f {
+fn placed(u: f32, v: f32, turn: vec4f, bend: vec4f, more: vec2f) -> vec3f {
   let k = bend.y - bend.x + .011; let e = bend.x + k * u;
   let out_ = turn.w + turn.y * (sin(e) - sin(bend.x)) / k; let up = more.x + turn.y * (cos(bend.x) - cos(e)) / k;
   let w = turn.z * leaf(u); let c = bend.z; let side = w * sin(c * v) / c; let hollow = w * (1. - cos(c * v)) / c;
@@ -26,7 +27,7 @@ fn placed(u: f32, v: f32, turn: vec4f, bend: vec4f, more: vec4f) -> vec3f {
   // To the right, up the picture and towards us.
   return vec3f(east, north * LIES + h * RISES, h * LIES - north * RISES);
 }
-@vertex fn vertex(@location(0) corner: vec2f, @location(1) turn: vec4f, @location(2) bend: vec4f, @location(3) more: vec4f) -> Between {
+@vertex fn vertex(@location(0) corner: vec2f, @location(1) turn: vec4f, @location(2) bend: vec4f, @location(3) more: vec2f) -> Between {
   let u = corner.x; let v = corner.y * 2. - 1.; let d = .02;
   let p = placed(u, v, turn, bend, more);
   let a = placed(min(u + d, .999), v, turn, bend, more) - placed(max(u - d, 0.), v, turn, bend, more); let b = placed(u, v + d, turn, bend, more) - placed(u, v - d, turn, bend, more);
@@ -36,23 +37,23 @@ fn placed(u: f32, v: f32, turn: vec4f, bend: vec4f, more: vec4f) -> vec3f {
 /**
  * Jade with light behind it: palest at the tips, and lit from the heart of the flower. Its veins run from the foot to the tip as a brush would draw them. In few tones, for it lies beside painted things.
  */
-export const JADE = `
+const JADE = `
 ${EDGES}
 ${AIRED}
 ${BORNE}
-fn over(low: vec3f, high: vec3f, at: f32, x: f32, soft: f32) -> vec3f { return mix(low, high, smoothstep(at - soft, at + soft, x)); }
+${STEPPED}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let u = in.at.x; let v = in.at.y; let luck = in.own.x; let whorl = in.own.y;
   var n = normalize(in.normal + vec3f(1e-5)); let inner = n.z > 0.; if (!inner) { n = -n; }
   let grain = textureSampleLevel(grainMap, tiled, vec2f(u * .55, v * .22) + luck * 7., 0.); let fine = textureSampleLevel(grainMap, tiled, vec2f(u * .35, v * 2.3) + luck * 3., 0.);
   // Light from the heart, from the sky at the upper left, and what is left of the fire at the right.
-  let to = vec3f(0., .62, .30) - in.spot; let far = length(to); let heart = its.glow * exp(-far * .62); let faces = dot(n, to / max(far, .01));
+  let to = vec3f(0., .62, .30) - in.spot; let far = length(to); let heart = exp(-far * .62); let faces = dot(n, to / max(far, .01));
   let sky = .5 + .5 * dot(n, normalize(vec3f(-.55, .72, .42))); let through = select(.55, .20, inner) * max(-dot(n, normalize(vec3f(-.5, .7, -.5))), 0.);
   // The wash is uneven: it has run together here and dried there.
   let wash = textureSampleLevel(grainMap, tiled, vec2f(u * .30 + luck * 2., v * .16 + luck * 11.), 0.); let own = (wash.g - .5) * .25 + (grain.r - .5) * .22;
   let tone = .05 + .42 * sky + select(.05, .40 * max(faces, 0.), inner) * heart * 1.5 + through + .24 * u * u + own - .16 * (1. - whorl) * (1. - u) - .12 * smoothstep(.70, 1., abs(v) + .3 * (fine.g - .5));
-  var c = over(vec3f(.060, .235, .270), vec3f(.130, .390, .395), .30, tone, .030); c = over(c, vec3f(.275, .580, .545), .46, tone, .028);
-  c = over(c, vec3f(.490, .770, .695), .62, tone, .026); c = over(c, vec3f(.740, .915, .840), .79, tone, .026); c = over(c, vec3f(.925, .985, .930), .97, tone, .026);
+  var c = stepped(vec3f(.060, .235, .270), vec3f(.130, .390, .395), .30, tone, .030); c = stepped(c, vec3f(.275, .580, .545), .46, tone, .028);
+  c = stepped(c, vec3f(.490, .770, .695), .62, tone, .026); c = stepped(c, vec3f(.740, .915, .840), .79, tone, .026); c = stepped(c, vec3f(.925, .985, .930), .97, tone, .026);
   // The outside is a little deeper, and the tips have a breath of the dawn.
   c = mix(c, c * vec3f(.84, .94, .96), select(1., 0., inner)); c = mix(c, vec3f(.985, .935, .880), smoothstep(.72, 1.02, u + .10 * (fine.g - .5)) * .46);
   // Veins, from the middle one outwards ever finer.
@@ -71,13 +72,13 @@ fn over(low: vec3f, high: vec3f, at: f32, x: f32, soft: f32) -> vec3f { return m
 }`;
 
 /** What lies under the flower and in the middle of it: its light on the ground with the shade of its petals, or, with `heart` 1, the pod with its seeds and a crown of stamens. */
-export const HEARTS = `
+const HEARTS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let q = select((corner * 2. - 1.) * vec2f(4.6, 2.5), mix(vec2f(-.72, -.35), vec2f(.72, .95), corner), its.heart > .5);
   return Between(clip(its.origin + q * select(1., 1.36, its.heart > .5) * its.size), q);
 }`;
-export const HEART = `
+const HEART = `
 ${EDGES}
 ${BORNE}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -102,6 +103,10 @@ ${BORNE}
   let flat_ = smoothstep(-pixel * 5., pixel * 5., lid); var face = mix(vec3f(.44, .66, .48), vec3f(.68, .84, .60), smoothstep(.42, .5, light + top.y));
   for (var i = 0; i < 8; i++) { let a = f32(i) * .8976; let spot = select(vec2f(cos(a) * .150, sin(a) * .074), vec2f(0.), i == 7); let seed = length((top - spot) / vec2f(1., .52)); face = mix(face, vec3f(.30, .50, .24), smoothstep(.040 + pixel, .040 - pixel, seed)); face = mix(face, vec3f(.96, .98, .74), smoothstep(.022 + pixel, .022 - pixel, length((top - spot - vec2f(-.004, .006)) / vec2f(1., .52)))); }
   c = mix(c, vec4f(face, 1.), flat_);
-  c = vec4f(c.rgb + vec3f(.30, .32, .14) * c.a * its.glow * .5, c.a);
+  c = vec4f(c.rgb + vec3f(.30, .32, .14) * c.a * .5, c.a);
   return c * its.amount * vec4f(vec3f(edged(pixelOf(in.position) / frame.pixels)), 1.);
 }`;
+
+export const STAGES = {
+  lotus: [PETALS, JADE], heart: [HEARTS, HEART],
+} satisfies Stages;

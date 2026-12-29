@@ -130,3 +130,5 @@ export const WORN = {
   pouches: [0, 1, 2].map((pouch): Strand => ({ long: .27 + .05 * chance(pouch, 5), joints: 3, stiff: 0, light: .12, calms: 1.6 + .5 * pouch, heavy: 1.5, goes: .3 })),
   tassel: [{ long: .52, joints: 7, stiff: 0, light: .8, calms: 4.6, heavy: .8, goes: .4 }],
 } as const satisfies Readonly<Record<string, readonly Strand[]>>;
+/** Joints of the longest of them. */
+export const MOST_JOINTS = Math.max(...Object.values(WORN).flat().map(({ joints }) => joints));

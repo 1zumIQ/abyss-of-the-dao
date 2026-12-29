@@ -13,6 +13,8 @@ export type Device = Readonly<{
   readonly lost: boolean;
   /** There is no graphics card, so the processor paints every pixel, far too slowly for a picture that moves. */
   readonly software: boolean;
+  /** The shaders of what is drawn on demand could not be loaded, so whoever waits for one waits in vain. After a while they are asked for anew. */
+  readonly missing: boolean;
   /** So many bytes apart the numbers of two draws have to begin. */
   alignment: number;
   /** What the passes paint for later ones. They live as long as the device, whatever the size of the canvas. */
@@ -23,8 +25,8 @@ export type Device = Readonly<{
   strip(): void;
   /** Whether pictures can be taken and pipelines can draw. What does either is made in the background, so asking never waits, and what is asked for the first time is made then. */
   ready(...pipelines: readonly Pipeline[]): boolean;
-  /** Takes a picture step by step, each of which leaves a frame room for all else. */
-  texture(source: ImageBitmap | Pixels, keeping?: Keeping): Loading;
+  /** Takes a picture step by step, each of which leaves a frame room for all else. Of `pairs` only red and green count, and they are never read any coarser. */
+  texture(source: ImageBitmap | Pixels, keeping?: Keeping | 'pairs'): Loading;
   /** Makes a texture for the pictures of a film, which is empty until the first of them. */
   screen(width: number, height: number): Screen;
   /** Bytes that a pixel takes in each way of keeping it. */
@@ -76,6 +78,17 @@ export function createPlanes(): Device['planes'] {
 
 /** One of each target. */
 export const createTargets = <Target>(make: (name: TargetName) => Target) => Object.fromEntries((Object.keys(TARGETS) as TargetName[]).map((name) => [name, make(name)])) as Record<TargetName, Target>;
+
+/**
+ * Tells of each frame on an easel whether the mist has to be gathered in it. That is so soft and heaves so slowly that every second frame is enough while the view is `steady`.
+ */
+export function createMistTurns() {
+  let frames = 0;
+  return (steady: boolean) => {
+    frames = steady ? frames + 1 : 0;
+    return frames % 2 === 0;
+  };
+}
 
 /** The same immutable rows may serve as vertices of one mesh and instances of another.
  * Share their upload on this device without holding onto the CPU copy. */

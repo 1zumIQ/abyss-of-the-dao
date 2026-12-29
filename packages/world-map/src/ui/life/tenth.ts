@@ -1,5 +1,5 @@
 import { TENTH } from '../art/tenth';
-import { clamp, mix, smooth } from '../math';
+import { mix, part, smooth } from '../math';
 import { THUNDER } from './atmosphere';
 import type { Strike } from './storm';
 
@@ -37,12 +37,11 @@ export function createGlimpse() {
 /** He crosses the lamp, catches sight of the reader, then stands quite still before reaching for the curtain. */
 export function curtainAt(since: number) {
   const { enters, turns, reaches, drawn, falls } = TENTH.sheet;
-  const between = (from: number, to: number) => clamp((since - from) / (to - from));
-  if (since < NOTICE) return enters * between(ARRIVE, NOTICE);
-  if (since < REACH) return mix(enters, turns, between(NOTICE, STARTLE));
-  if (since < PULL) return mix(turns, reaches, between(REACH, GRASP));
-  if (since < SHUT) return mix(reaches, drawn, between(PULL, SHUT));
-  return mix(drawn, falls, between(SHUT, STILL));
+  if (since < NOTICE) return enters * part(since, ARRIVE, NOTICE);
+  if (since < REACH) return mix(enters, turns, part(since, NOTICE, STARTLE));
+  if (since < PULL) return mix(turns, reaches, part(since, REACH, GRASP));
+  if (since < SHUT) return mix(reaches, drawn, part(since, PULL, SHUT));
+  return mix(drawn, falls, part(since, SHUT, STILL));
 }
 
 export const TENTH_COURSE = { lasts: () => END } as const;

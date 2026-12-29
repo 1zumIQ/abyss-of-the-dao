@@ -9,18 +9,20 @@ import type { Picture } from '../art/index';
 import { changedBy, type ChangeId } from '../art/lands';
 import {
   ALCHEMY_PICTURES, APE_PICTURES, ARMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CHEST_PICTURES, CITY_PICTURES, DEER_PICTURES, DESK_PICTURES,
-  DRAGON_PICTURES, DUEL_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES,
+  DRAGON_PICTURES, DUEL_PICTURES, EXPLOSION_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES,
   RABBIT_PICTURE, SHED_PICTURES, SUNS_PICTURES, SUNSET_PICTURES, TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES,
 } from '../art/pictures';
 import { LEFT, MIDDLE, RIGHT } from '../art/suns';
 import { CITY_TIME } from '../life/city';
 import { WAKING } from '../life/dragon';
+import { EXPLODES } from '../life/explosion';
 import { WATERS } from '../life/kun';
 import { AVATAR_TIME } from '../life/suns';
 import { WEB_TIME } from '../life/web';
 import { createCutouts } from './cutouts';
 import type { Device, Mesh } from './device';
 import { mountEncounters } from './drawings';
+import type { Encounter } from './encounter';
 import { createEncounters } from './encounters';
 import { lookAt, type Frame } from './look';
 import type { Draw } from './recorder';
@@ -47,7 +49,7 @@ describe('the wonders', () => {
   let missing = (_url: string) => false;
   /** The pictures that are on the graphics card, and those that could not be loaded. */
   const [held, failed] = [new Set<string>(), new Set<string>()];
-  const device = { mesh: () => mesh, screen: () => ({ ...texture, show() {} }), ready: () => true } as Partial<Device> as Device;
+  const device = { mesh: () => mesh, screen: () => ({ ...texture, show() {} }), ready: () => true, *texture() { return texture; } } as Partial<Device> as Device;
 
   function begin({ still = false, knows = ['av01'], cast = createEncounters() }: { still?: boolean; knows?: readonly string[]; cast?: ReturnType<typeof createEncounters> } = {}) {
     browser = createDecoders(knows);
@@ -106,7 +108,7 @@ describe('the wonders', () => {
     it('load nothing of the three suns but the stone in the mist, and not even that from afar', () => {
       expect(keysOf(...begin().asleep(over('suns').look, untouched))).toEqual([SUNS_PICTURES.stone.key]);
       expect(keysOf(...begin({ still: true }).asleep(over('suns').look, untouched))).toEqual([SUNS_PICTURES.stone.key]);
-      expect(keysOf(...begin().asleep(over('suns', { scale: .12 }).look, untouched))).not.toContain(SUNS_PICTURES.stone.key);
+      expect(keysOf(...begin().asleep(over('suns', { scale: .07 }).look, untouched))).not.toContain(SUNS_PICTURES.stone.key);
       // The heads of the golden figure are seen without the saddle under it.
       const heads = lookAt({ east: 856, north: 7780, scale: 8 }, { width: 1200, height: 800, ratio: 1 });
       expect(keysOf(...begin().asleep(heads, untouched))).toContain(SUNS_PICTURES.stone.key);
@@ -169,7 +171,8 @@ describe('the wonders', () => {
     ['ape', [], Object.values(APE_PICTURES)],
     ['bottle', [], [BOTTLE_PICTURES.glass, BOTTLE_PICTURES.house, BOTTLE_PICTURES.answer]],
     ['desk', [], Object.values(DESK_PICTURES)],
-    ['suns', [], Object.values(SUNS_PICTURES)],
+    ['explosion', [], [EXPLOSION_PICTURES.waits, EXPLOSION_PICTURES.acts, EXPLOSION_PICTURES.ledge, EXPLOSION_PICTURES.ridge]],
+    ['suns', [], [SUNS_PICTURES.stone, SUNS_PICTURES.pilgrim, SUNS_PICTURES.saddle, SUNS_PICTURES.light, SUNS_PICTURES.form]],
     ['duel', [], Object.values(DUEL_PICTURES)],
   ] as const)('load what the %s wakes with only for a reader who stays over it', (id, first, all) => {
     const wonders = begin();
@@ -246,24 +249,30 @@ describe('the wonders', () => {
       expect(draw.mock.calls).toMatchObject([[{ numbers: { opacity: 1 } }], [{ numbers: { opacity: 1 } }]]);
     });
 
-    it('asks for no more shaders at the first touch of a sun than one praise takes, and for those of the golden figure one by one while the pilgrim keeps still', () => {
+    it('asks for no more shaders at the first touch of a sun than one praise takes, and for those of the golden figure while the pilgrim keeps still', () => {
       const cast = createEncounters();
       const wonders = begin({ cast });
-      const made = vi.spyOn(device, 'ready');
       const { course, press, story } = cast.suns;
-      const first = new Map<string, number>();
+      const asked = new Map<string, number>();
+      let since = 0;
+      vi.spyOn(device, 'ready').mockImplementation((...names: readonly string[]) => {
+        for (const name of names) if (!asked.has(name)) asked.set(name, since);
+        return true;
+      });
       press({ part: LEFT });
-      for (let since = 0; since < 9; since += 1 / 60) {
+      for (; since < 9; since += 1 / 60) {
         const frame = over('suns', { since, now: 1000 * since });
         course.visible(frame.look.ground, frame.look.view.scale);
         course.update(since);
         for (const { key } of wonders.needs(frame)) held.add(key);
-        wonders.paint(({ pipeline }) => { if (!first.has(pipeline)) first.set(pipeline, since); }, frame);
+        wonders.paint(() => {}, frame);
       }
-      expect(new Set(made.mock.calls.flat())).toEqual(new Set(['saddle', 'pilgrim', 'sunlit', 'daylight', 'shafts']));
+      expect([...asked].flatMap(([name, at]) => at === 0 ? [name] : []).sort()).toEqual(['daylight', 'pilgrim', 'saddle', 'shafts', 'sunlit']);
       const stands = story()?.acts.find(({ kind }) => kind === 'praise')?.stands ?? Infinity;
-      const [golden, stones, ashes] = ['golden', 'stones', 'ashes'].map((pipeline) => first.get(pipeline) ?? Infinity);
-      expect([golden > stands, stones > golden + .3, ashes > stones + .3, ashes < stands + 2]).toEqual([true, true, true, true]);
+      for (const name of ['golden', 'stones', 'ashes']) {
+        expect(asked.get(name), name).toBeGreaterThan(stands);
+        expect(asked.get(name), name).toBeLessThan(stands + 1);
+      }
     });
 
     it('hold the pilgrim lost in thought until the golden figure can be drawn behind him', () => {
@@ -287,19 +296,38 @@ describe('the wonders', () => {
       expect(wonders.pace('suns')).toBe('goes');
     });
 
-    it('draws the first frame of the duel with all that it takes later on, so that Safari completes nothing in the middle of it', () => {
-      const wonders = begin();
-      const drawnAt = (since: number) => {
-        const frame = over('duel', { since, now: since * 1000 });
-        for (const { key } of wonders.needs(frame)) held.add(key);
-        const draw = vi.fn<Draw>();
+    it.each(TARGET_IDS)('draw nothing for the %s that the driver was not told of from the press on, or it would only be finished in the middle of the scene', (id) => {
+      const cast = createEncounters();
+      const wonders = begin({ cast });
+      const { course, press }: Encounter = cast[id];
+      const told = new Set<string>();
+      const ready = vi.spyOn(device, 'ready');
+      /** What is drawn in a frame, once all its pictures are there. */
+      const drawnIn = (frame: Frame) => {
+        ready.mockClear();
+        for (const { key } of [...wonders.asleep(frame.look, untouched), ...wonders.needs(frame)]) held.add(key);
+        for (const name of ready.mock.calls.flat()) told.add(name);
+        const drawn: string[] = [];
+        const draw: Draw = ({ pipeline }) => { drawn.push(pipeline); };
+        wonders.ground(draw, frame);
         wonders.paint(draw, frame);
-        return draw.mock.calls.map(([call]) => call.pipeline);
+        wonders.over(draw, frame);
+        return drawn;
       };
-      // The picture may be a little late.
-      const first = new Set(drawnAt(.05));
-      expect(first.size).toBeGreaterThan(10);
-      expect(Array.from({ length: 60 }, (_, moment) => drawnAt(moment * .28)).flat().filter((pipeline) => !first.has(pipeline))).toEqual([]);
+      const resting = new Set(drawnIn(over(id)));
+      told.clear();
+      const missed = new Map<string, number>();
+      press?.({ part: 0, clock: 100, now: 0 });
+      const ends = Math.min(course?.lasts('untouched') ?? 0, 60);
+      for (let since = 0; since < ends; since += .1) {
+        const frame = over(id, { since, now: since * 1000 });
+        course?.visible?.(frame.look.ground, frame.look.view.scale);
+        course?.update?.(since, false);
+        for (const name of drawnIn(frame)) if (!resting.has(name) && !told.has(name) && !missed.has(name)) missed.set(name, since);
+      }
+      expect(ends).toBeGreaterThan(1);
+      expect([...missed]).toEqual([]);
+      ready.mockRestore();
     });
 
     it('let its time go by from its first frame on', () => {
@@ -368,7 +396,7 @@ describe('the wonders', () => {
       await goesTo('goes', wonders, id, takes + 0.1);
     });
 
-    it.each([['veins', VEIN_PICTURES.light], ['city', CITY_PICTURES.city], ['dragon', DRAGON_PICTURES.embers], ['deer', DEER_PICTURES.times], ['army', ARMY_PICTURES.times], ['duel', DUEL_PICTURES.arms]] as const)('put the %s back to sleep before anything of it shows where a picture is not to be had', async (id, { key }) => {
+    it.each([['veins', VEIN_PICTURES.light], ['city', CITY_PICTURES.city], ['dragon', DRAGON_PICTURES.embers], ['deer', DEER_PICTURES.times], ['army', ARMY_PICTURES.times], ['explosion', EXPLOSION_PICTURES.acts], ['duel', DUEL_PICTURES.arms]] as const)('put the %s back to sleep before anything of it shows where a picture is not to be had', async (id, { key }) => {
       const wonders = begin();
       failed.add(key);
       await goesTo('ends', wonders, id, 0);
@@ -407,6 +435,13 @@ describe('the wonders', () => {
       expect(first.up).toMatchObject({ before: untouched, after: changedBy(['army']) });
     });
 
+    it('keep the meadow until the fire of the explosion covers all of the crater', () => {
+      const [before, burning, bare] = [-.1, .35, .7].map((after) => lands({ explosion: EXPLODES.bursts + after }));
+      expect([before, burning, bare].map(({ changed }) => [...changed])).toEqual([[], [], ['explosion']]);
+      expect([before, bare].map(({ up }) => up?.shares.explosion)).toEqual([0, 1]);
+      expect(before.up).toMatchObject({ before: untouched, after: changedBy(['explosion']) });
+    });
+
     it('do not touch what another has left behind', () => {
       const { changed, up } = lands({ army: 0.5 }, ['deer']);
       expect([changed, up?.before, up?.after].map((ids) => [...ids ?? []])).toEqual([['deer'], ['deer'], ['army', 'deer']]);
@@ -417,6 +452,21 @@ describe('the wonders', () => {
       expect([...changed]).toEqual(['army']);
       expect(up).toMatchObject({ before: untouched, after: changedBy(['army', 'deer']), shares: { army: 1, deer: 0 } });
     });
+  });
+
+  it('give the map back where their shaders are not to be had, above all the login, which nobody can leave by themselves', () => {
+    const wonders = begin();
+    const ready = vi.spyOn(device, 'ready').mockReturnValue(false);
+    const missing = { value: false };
+    Object.defineProperty(device, 'missing', { configurable: true, get: () => missing.value });
+    wonders.needs(over('link', { since: 0 }));
+    expect([wonders.pace('link'), wonders.able('link')]).toEqual(['waits', true]);
+    missing.value = true;
+    expect([wonders.pace('link'), wonders.able('link')]).toEqual(['ends', false]);
+    missing.value = false;
+    expect(wonders.able('link')).toBe(true);
+    ready.mockRestore();
+    Reflect.deleteProperty(device, 'missing');
   });
 
   describe('of which some are filmed', () => {

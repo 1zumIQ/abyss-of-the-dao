@@ -24,9 +24,17 @@ export const OVER = 'fn over(top: vec4f, below: vec4f) -> vec4f { return top + b
 export const BELL = 'fn bell(x: f32) -> f32 { return exp(-x * x); }';
 export const POOL = 'fn pool(q: vec2f) -> f32 { return exp(-dot(q, q)); }';
 /** The grain of the paper as it is. */
-export const GRAIN = 'fn grain(at: vec2f) -> vec3f { return textureSampleLevel(grainMap, tiled, at, 0.).rgb; }';
+export const GRAIN = 'fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.); }';
 /** One colour that covers so much. */
 export const WASH = 'fn wash(colour: vec3f, cover: f32) -> vec4f { return vec4f(colour, 1.) * cover; }';
+/** Four numbers from 0 to 1 that follow from another, one set of them for each `phase`. */
+export const LOTS = 'fn lots(n: f32, phase: f32) -> vec4f { return fract(sin(n * vec4f(12.9898, 78.233, 37.719, 93.989) + phase) * 43758.5453); }';
+/** Hides the steps between two neighbouring colours of a wide, calm plane, by the pixel. */
+export const DITHER = 'fn dithered(c: vec3f, spot: vec2f) -> vec3f { return c + (fract(sin(dot(spot, vec2f(12.9898, 78.233))) * 43758.5453) - .5) / 255.; }';
+/** One flat tone gives way to the next where `x` comes to `at`, over an edge so soft. */
+export const STEPPED = 'fn stepped(low: vec3f, high: vec3f, at: f32, x: f32, soft: f32) -> vec3f { return mix(low, high, smoothstep(at - soft, at + soft, x)); }';
+/** How much of a pixel a line covers that is so wide to both sides of its middle. */
+export const COVERS = 'fn covers(off: f32, wide: f32, pixel: f32) -> f32 { return clamp((wide - abs(off)) / pixel + .5, 0., 1.) * clamp(2. * wide / pixel, 0., 1.); }';
 /** Where things lie on the ground, in 亿里. */
 export const GEOGRAPHY = `
 const SCROLL = ${vector(...SCROLL)};

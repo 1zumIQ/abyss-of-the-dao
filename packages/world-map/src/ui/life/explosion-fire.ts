@@ -39,8 +39,6 @@ const luckOf = (key: number, index: number) => (which: number) => chance(key, in
 
 /** One large round form: which way it rolls along the ring and how far it has, how much of it is eaten away, how hot it is, how much light falls on it from the heart of the fire and how much of it shows. */
 type Billow = Readonly<{ at: Spot; size: number; around: number; roll: number; luck: number; gone: number; hot: number; /** The ball of light at first is white but for its rim. */ first?: boolean; lit: number; shown?: number }>;
-/** The numbers of a billow, in the order of `puff` in `pipelines.ts`. */
-const PUFF = 12;
 /** As many billows as one half of the crown can have. */
 export const MOST_BILLOWS = 96;
 
@@ -142,7 +140,7 @@ function crown(t: number): readonly [behind: Billow[], before: Billow[]] {
       at: [far * Math.cos(turn) + blown + 3 * age, 6, high + .72 * far * Math.sin(turn) + 3 * age], size: mix(4, 9, luck(3)) * smooth(age / .6) * (1 + .06 * age), around: luck(4) * TURN, roll: -1.6 * age, luck: luck(5), gone: smooth((age - .8) / 3.6), hot: .1, lit: .5, shown: thin,
     });
   }
-  return [halves[0].slice(0, MOST_BILLOWS), halves[1].slice(0, MOST_BILLOWS)];
+  return halves;
 }
 
 /** What burns: in the cup, on the ground at its foot, and in the column that feeds it. */
@@ -330,34 +328,33 @@ export function lineFireAt(t: number): Float32Array | undefined {
     flame(0, 1, 10);
     if (luck(5) > .5) flame(mix(-6, 6, luck(6)), mix(.35, .7, luck(7)), 20);
   }
-  return tongueRows(flames.filter(({ torn, long }) => torn < .8 && long > 2));
+  return packed(tongueRows(flames.filter(({ torn, long }) => torn < .8 && long > 2)));
 }
 
 /** The rows of some forms, the farthest first. */
 function rowsOf<Each extends Readonly<{ at: Spot }>>(all: readonly Each[], row: (one: Each, at: ReturnType<typeof seen>) => readonly number[]) {
   const forms = all.map((one) => ({ one, place: seen(one.at) })).sort((a, b) => a.place.near - b.place.near);
-  return Float32Array.from(forms.flatMap(({ one, place }) => row(one, place)));
+  return forms.map(({ one, place }) => row(one, place));
 }
 const billowRows = (all: readonly Billow[]) => rowsOf(all.filter(({ gone, size, shown = 1 }) => gone < 1 && size > 2.4 && shown > .01), (
   { size, around, roll, luck, gone, hot, first, lit, shown = 1 }, { x, y, near },
-) => [x, y, near, size, around, roll, luck, gone, hot, first ? -1 : 0, lit, shown]);
+) => [x, y, near, size, around, roll, luck, gone, hot, first ? 1 : 0, lit, shown]);
 /** A low flame is a slender one. */
 const tongueRows = (all: readonly Tongue[]) => rowsOf(all, (
   { long, leans, rises, curls, wide, torn, hot, luck, sways }, { x, y, near },
 ) => [x, y, near, long, leans, curls, Math.min(wide, .36 * long), torn, hot, luck, sways, rises]);
+const packed = (rows: readonly (readonly number[])[]) => Float32Array.from(rows.flat());
 /** A half of the crown as its shader takes it: all its billows, how many these are, and the rectangle in which they lie. */
 function halfOf(billows: readonly Billow[]) {
-  const rows = billowRows(billows).subarray(0, MOST_BILLOWS * PUFF);
-  const forms = new Float32Array(MOST_BILLOWS * PUFF);
-  forms.set(rows);
+  const rows = billowRows(billows);
   const room: [number, number, number, number] = [0, 0, 0, 0];
-  for (let at = 0; at < rows.length; at += PUFF) {
-    const [x, y, , size] = rows.subarray(at, at + 4);
-    const reach = size * (1.24 + .2 * (1 - rows[at + 11]));
+  for (const [at, row] of rows.entries()) {
+    const [x, y, , size] = row;
+    const reach = size * (1.24 + .2 * (1 - row[row.length - 1]));
     if (at === 0) room.splice(0, 4, x, y, x, y);
     room.splice(0, 4, Math.min(room[0], x - reach), Math.min(room[1], y - reach), Math.max(room[2], x + reach), Math.max(room[3], y + reach));
   }
-  return { forms, count: rows.length / PUFF, room };
+  return { forms: rows.flat(), count: rows.length, room };
 }
 
 /** All of it at a moment, in the order in which it is painted: the column and what burns on the ground, then the far half of the crown, the fire in the cup, and the near half before that. */
@@ -366,9 +363,9 @@ export function fireAt(t: number) {
   const [behind, before] = crown(t);
   const inColumn = ({ at: [, , up] }: Readonly<{ at: Spot }>) => up < along(HIGH, t) * .5;
   return {
-    column: { billows: billowRows(fires.filter((one) => one.first || inColumn(one))), tongues: tongueRows(flames.filter(inColumn)) },
+    column: { billows: packed(billowRows(fires.filter((one) => one.first || inColumn(one)))), tongues: packed(tongueRows(flames.filter(inColumn))) },
     far: halfOf(behind),
-    cup: { billows: billowRows(fires.filter((one) => !one.first && !inColumn(one))), tongues: tongueRows(flames.filter((one) => !inColumn(one))) },
+    cup: { billows: packed(billowRows(fires.filter((one) => !one.first && !inColumn(one)))), tongues: packed(tongueRows(flames.filter((one) => !inColumn(one)))) },
     near: halfOf(before),
   };
 }

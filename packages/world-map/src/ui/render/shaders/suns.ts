@@ -1,27 +1,25 @@
-import { AVATAR as FIGURE, MIDDLE, SUNS as PLACE, SUNS_SHEET, THREE_SUNS } from '../../art/suns';
-import { AVATAR_TIME, EMBLEM, HEAVES, MIRRORED } from '../../life/suns';
+import { AVATAR as FIGURE, BLOCK, MIDDLE, ROLLS, SUN_REACH, SUNS as PLACE, SUNS_SHEET, THREE_SUNS } from '../../art/suns';
+import { ARMS_CELS } from '../../art/suns-arms-cels';
+import { PILGRIM_CELS } from '../../art/suns-cels';
+import { AVATAR_TIME, CLIMBING, EMBLEM, HEAVES, MIRRORED } from '../../life/suns';
 import { BEATS } from '../../life/exposure';
-import { BELL, constants, float, LUMA, vector } from './numbers';
-
-/** So many radii of a sun its light reaches in every direction. */
-export const SUN_REACH = 3.1;
-/** How far beyond its painting the saddle is drawn, for the mist that rolls off it and the light mist that stands behind him: west, south, east and north of it. */
-export const ROLLS = [26, 18, 26, 52] as const;
+import { BELL, constants, float, GRAIN, LOTS, LUMA, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 const { foot: [east, north], height: tall, bed: [west, south, right, top] } = PLACE;
 const { scale, cell, foot } = SUNS_SHEET;
+const { slopes, lights } = PLACE;
+/** Eases from 0 to 1 between two differences of the paint. */
+const turning = ([from, to]: readonly [number, number], difference: string) => `smoothstep(${float(from)}, ${float(to)}, ${difference})`;
 
-/** The drawings of the pilgrim. A spot is told in map units from his feet, to the right and up. */
+/** The drawings of the pilgrim. A spot is told in map units from his feet, to the right and up, and `side` is -1 where he is shown in a mirror. The box and the spot under his soles in that are pixels of a sheet that is as large as `whole`. */
 const DRAWN = `
-const CELL = ${vector(...cell)}; const SOLE = ${vector(...foot)};
-fn drawn(sheet: texture_2d<f32>, q: vec2f, pose: f32, grid: vec2f, level: f32) -> vec4f {
-  let mirror = select(1., -1., pose >= ${float(MIRRORED)});
-  let which = wrapped(pose, ${float(MIRRORED)});
-  let p = (SOLE + vec2f(q.x * mirror, -q.y) * ${float(scale)}) / CELL;
-  if (any(p < vec2f(0.)) || any(p > vec2f(1.))) { return vec4f(0.); }
-  let row = floor(which / grid.x);
-  // The rim of a cell is empty, so no neighbour shows in it.
-  return textureSampleLevel(sheet, clamped, (vec2f(which - row * grid.x, row) + clamp(p, vec2f(.006), vec2f(.994))) / grid, level);
+fn drawn(sheet: texture_2d<f32>, q: vec2f, side: f32, box: vec4f, sole: vec2f, whole: vec2f, level: f32) -> vec4f {
+  let p = sole + vec2f(q.x * side, -q.y) * ${float(scale)};
+  if (any(p < vec2f(0.)) || any(p > box.zw)) { return vec4f(0.); }
+  // The rim of a box is empty, so no neighbour shows in it.
+  return textureSampleLevel(sheet, clamped, (box.xy + clamp(p, vec2f(.5), box.zw - .5)) / whole, level);
 }
 /** How tall he is, in map units. */
 const TALL = ${float(tall)};
@@ -29,9 +27,9 @@ const TALL = ${float(tall)};
 fn afar() -> f32 { return 1. - smoothstep(20., 70., TALL * frame.scale); }
 /** The same by how large he looks, however fine the screen is. */
 fn looksSmall() -> f32 { return 1. - smoothstep(20., 70., TALL * frame.scale / frame.ratio); }
-/** The level at which a sheet with so many columns has as many pixels as one sees. */
-fn seenAt(sheet: texture_2d<f32>, columns: f32) -> f32 {
-  return log2(f32(textureDimensions(sheet).x) / columns / CELL.x * ${float(scale)} * frame.grain.x / frame.scale);
+/** The level at which a sheet that is so many pixels wide as a whole has as many as one sees. */
+fn seenAt(sheet: texture_2d<f32>, wide: f32) -> f32 {
+  return log2(f32(textureDimensions(sheet).x) / wide * ${float(scale)} * frame.grain.x / frame.scale);
 }`;
 
 /** How high the crest of the saddle runs, in map units from his spot. */
@@ -146,8 +144,9 @@ const ways = THREE_SUNS.map(([x, y], sun) => {
  * The saddle as the mist leaves it: its paint, the light of the three suns on that and the shadow that he throws in it. `curtain` says how much each spot faces each of
  * them, by the same rule as `DAYLIGHT` finds that for the hills around, and light lifts the paint here as it does there. Lengths are heights of him.
  */
-export const SADDLE = `
+const SADDLE = `
 ${DRAWN}
+const WHOLE = ${vector(...PILGRIM_CELS.size)};
 ${LUMA}
 ${BELL}
 ${MISTY}
@@ -225,10 +224,10 @@ fn wayOf(sun: i32) -> vec3f { if (sun == 0) { return ${vector(...ways[0])}; } if
   let seen = form.b * clear;
   if (seen < .004) { return (over + vec4f(behind, 1.) * bank * under_) * its.opacity; }
   let rock = textureSampleLevel(picture, clamped, at, level).rgb;
-  let caught = apart(curtain, at, max(0., level - .4)); let faces = vec3f(caught.g, caught.r, caught.b) * 1.5;
+  let caught = apart(curtain, at, max(0., level - .4)); let faces = vec3f(caught.g, caught.r, caught.b) * ${float(slopes.whole)};
   // The swells and the single strokes of the ground, which bend and break the edge of a shadow.
-  let swells = apart(curtain, at, max(2.6, level + 1.)) * 1.5; let strokes = dot(textureSampleLevel(picture, clamped, at, max(1.6, level)).rgb - textureSampleLevel(picture, clamped, at, max(1.6, level) + 3.).rgb, LUMA);
-  let own = seenAt(home, its.grid.x);
+  let swells = apart(curtain, at, max(2.6, level + 1.)) * ${float(slopes.whole)}; let strokes = dot(textureSampleLevel(picture, clamped, at, max(1.6, level)).rgb - textureSampleLevel(picture, clamped, at, max(1.6, level) + 3.).rgb, LUMA);
+  let own = seenAt(home, WHOLE.x);
   // He throws no shadow before the mist has left him down to his boots, nor after it has come back to them.
   let falls = smoothstep(1.2, 2.1, its.parts) * (1. - smoothstep(.2, 1.2, its.closes));
   var lifts = 0.; var shade = 0.; var all = 0.; var touch = 0.;
@@ -245,11 +244,11 @@ fn wayOf(sun: i32) -> vec3f { if (sun == 0) { return ${vector(...ways[0])}; } if
     let soft = max(own, 0.) + 1.7 + 1.1 * smoothstep(0., .9, far) + 1.2 * away + 2. * smoothstep(.0, .7, its.closes);
     // It begins round his boots.
     let begins = far - .15 * (1. - sqrt(max(0., 1. - aside * aside / .045)));
-    let thrown = drawn(home, vec2f(aside, high + .062) * TALL, its.casts[sun].x, its.grid, min(soft, 4.6)).a;
+    let thrown = drawn(home, vec2f(aside, high + .062) * TALL, its.casts[sun].x, its.cels[2 * sun], its.cels[2 * sun + 1].xy, WHOLE, min(soft, 4.6)).a;
     // It takes the light away and leaves the ground its colours. Towards his hands more and more of the sky gets in, and from afar it is no more than a breath.
     let dark = smoothstep(.06, .98, thrown - strokes * 3.5 * (1. - away)) * smoothstep(-.09, -.01, begins) * mix(1., .60, smoothstep(.10, 1.05, far)) * mix(1., .38, away) * falls;
     // Right under his soles no light gets in at all.
-    touch = max(touch, falls * shines * smoothstep(0., .5, drawn(home, vec2f(d.x, max(d.y, 0.) + .05) * TALL, its.casts[sun].x, its.grid, own + 3.2).a) * exp(-pow((d.y - .012) / .042, 2.)));
+    touch = max(touch, falls * shines * smoothstep(0., .5, drawn(home, vec2f(d.x, max(d.y, 0.) + .05) * TALL, its.casts[sun].x, its.cels[2 * sun], its.cels[2 * sun + 1].xy, WHOLE, own + 3.2).a) * exp(-pow((d.y - .012) / .042, 2.)));
     // Light lies around him, and else only on what faces that sun.
     let pool = exp(-1.1 * (pow((far - .30) / .95, 2.) + pow(across / .95, 2.)));
     lifts += shines * (.05 + .62 * pool + .95 * faces[sun]) * (1. - .8 * dark);
@@ -285,7 +284,7 @@ fn wayOf(sun: i32) -> vec3f { if (sun == 0) { return ${vector(...ways[0])}; } if
 }`;
 
 /** One drawing of him over his spot on the saddle, with room for the light around him. */
-export const PILGRIM = `
+const PILGRIM = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let q = mix(${vector(-foot[0] / scale - 1, -(cell[1] - foot[1]) / scale - 1)}, ${vector((cell[0] - foot[0]) / scale + 1, foot[1] / scale + 1)}, corner);
@@ -295,16 +294,18 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 
 /** How high the mist stands around him while nobody has touched a sun, in map units: only his hands can be seen above it, two crooked rocks beside those on the ridge. */
 const MIST_LINE = 1.06 * tall;
-export const GILDED = `
+const GILDED = `
 ${LUMA}
 ${BELL}
 ${GRAINY}
 ${DRAWN}
+const CELL = ${vector(...cell)};
 ${MISTY}
 ${DUSKY}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let q = in.at; let t = frame.time; let level = max(0., seenAt(picture, its.grid.x));
-  let given = drawn(picture, q, its.pose, its.grid, level);
+  let q = in.at; let t = frame.time; let level = max(0., seenAt(picture, its.sheet.x));
+  let side = select(1., -1., its.pose >= ${float(MIRRORED)});
+  let given = drawn(picture, q, side, its.box, its.sole, its.sheet, level);
   // A thin arm is hardly there where it is less than a pixel wide.
   let far = afar(); var body = mix(given.a, smoothstep(.0, .55, given.a), far);
   let paint = given.rgb / max(given.a, .001);
@@ -322,8 +323,8 @@ ${DUSKY}
   var rim = 0.; var glow = 0.;
   for (var sun = 0; sun < 3; sun++) {
     if (its.light[sun] < .01) { continue; }
-    rim += max(0., given.a - drawn(picture, q + ways[sun] * nigh, its.pose, its.grid, soft).a) * its.light[sun];
-    glow += max(0., given.a - drawn(picture, q + ways[sun] * wide, its.pose, its.grid, softer).a) * its.light[sun];
+    rim += max(0., given.a - drawn(picture, q + ways[sun] * nigh, side, its.box, its.sole, its.sheet, soft).a) * its.light[sun];
+    glow += max(0., given.a - drawn(picture, q + ways[sun] * wide, side, its.box, its.sole, its.sheet, softer).a) * its.light[sun];
   }
   // Light on an edge is a few short strokes and no line.
   let strokes = smoothstep(.22, .62, bristle.g + .25 * far);
@@ -336,7 +337,7 @@ ${DUSKY}
 
   if (its.stone > 0.) {
     // As he was found: rock, with a crust that cracks and falls off him piece by piece.
-    let shell = drawn(home, q, 0., vec2f(1.), max(0., seenAt(home, 1.)));
+    let shell = drawn(home, q, 1., vec4f(0., 0., CELL), ${vector(...foot)}, CELL, max(0., seenAt(home, CELL.x)));
     let bare = shell.rgb / max(shell.a, .001); let grey = dot(bare, LUMA);
     let chip = .62 * grain(q / TALL * vec2f(1.15, 1.3) + .37, .033).g + .38 * grain(q / TALL * vec2f(3.9, 4.3), .11).r;
     let holds = smoothstep(-.03, .03, its.stone * 1.12 - .06 - chip);
@@ -364,14 +365,15 @@ ${DUSKY}
  * One of the three suns in eclipse. A dark disc slides over it from the side that was touched, leaves a crescent and then a few beads, and once the whole sun is
  * covered its rim burns and strokes of light stand on that. Where the disc does not lie, the painted sun is what it always was.
  */
-export const SUNLIT = `
+const SUNLIT = `
 const TAU = 6.2831853;
 ${LUMA}
 ${BELL}
-fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.); }
+${GRAIN}
 /** So many radii around its middle. */
 const REACH = ${float(SUN_REACH)};
-fn luck(key: f32) -> vec4f { return fract(sin((key + its.seed * 9.) * vec4f(12.9898, 78.233, 37.719, 93.989)) * 43758.5453); }
+${LOTS}
+fn luck(key: f32) -> vec4f { return lots(key + its.seed * 9., 0.); }
 /**
  * Strokes of a brush that stand on the rim, so many around it and the longest so long. Each keeps its place and only breathes. Gives how much of one covers a
  * spot, and how far up on it that is.
@@ -472,7 +474,7 @@ fn strokes(turn: f32, up: f32, count: f32, key: f32, long: f32, wide: f32, pixel
  * runs over the ridges and through the mist. With every sun that is covered it grows a little darker, and then night falls for the golden figure, whose melt shines on the
  * hills on both sides. All of that ends in the mountains around the realm.
  */
-export const DAYLIGHT = `
+const DAYLIGHT = `
 const SPOT = ${vector(east, north)};
 ${SENT}
 ${LUMA}
@@ -483,18 +485,18 @@ fn paint(uv: vec2f, wide: f32) -> f32 { return dot(textureSampleLevel(scene, cla
   let pixel = pixelOf(in.position); let uv = pixel / frame.pixels;
   let spot = frame.camera.xy + (pixel - frame.pixels * .5) * frame.camera.z;
   let cloudy = grain(spot * .0023, .0023);
-  let within = 1. - smoothstep(.78, 1., length((spot - vec2f(760., 7730.)) / vec2f(1780., 880.)) + (cloudy.g - .5) * .12);
+  let within = 1. - smoothstep(.78, 1., length((spot - ${vector(...lights.middle)}) / ${vector(...lights.half)}) + (cloudy.g - .5) * ${float(2 * lights.frays)});
   if (within < .004) { return vec4f(0.); }
   let here = textureSampleLevel(scene, clamped, uv, 0.).rgb;
   let own = dot(here, LUMA);
-  let near = paint(uv, 3.); let around = paint(uv, 15.); let wide = paint(uv, 60.);
-  let above = paint(uv + vec2f(0., 11. * frame.scale) / frame.pixels, 7.);
+  let near = paint(uv, ${float(slopes.near)}); let around = paint(uv, ${float(slopes.around)}); let wide = paint(uv, ${float(slopes.wide)});
+  let above = paint(uv + vec2f(0., ${float(slopes.above.up)} * frame.scale) / frame.pixels, ${float(slopes.above.wide)});
   // Lava runs and fire burns by its own light, and mist takes what falls through it.
   let rests = 1. - smoothstep(.02, .10, abs(textureSampleLevel(motion, clamped, uv, 0.).b - .5));
   let mist = textureSampleLevel(haze, clamped, uv, 3.2).a;
-  let west = smoothstep(.012, .15, near - around) + .5 * smoothstep(.01, .10, around - wide);
-  let east = smoothstep(.010, .12, around - near) + .5 * smoothstep(.01, .10, wide - around);
-  let north = smoothstep(.02, .16, near - above) * .9 + .22;
+  let west = ${turning(slopes.west, 'near - around')} + ${float(slopes.half)} * ${turning(slopes.broad, 'around - wide')};
+  let east = ${turning(slopes.east, 'around - near')} + ${float(slopes.half)} * ${turning(slopes.broad, 'wide - around')};
+  let north = ${turning(slopes.north.from, 'near - above')} * ${float(slopes.north.most)} + ${float(slopes.north.least)};
   // Light lifts the paint that is there, so dark rock stays dark under it and keeps its colours. Only mist and air shine by themselves.
   var lifts = vec3f(0.); var light = vec3f(0.); var shaded = 1.;
   for (var sun = 0; sun < 3; sun++) {
@@ -537,7 +539,8 @@ fn paint(uv: vec2f, wide: f32) -> f32 { return dot(textureSampleLevel(scene, cla
 }`;
 
 /** Shafts of light, once he stands there with both arms up. They come from the sun that he praises, slantwise through the mist behind him, few and with clear edges, and the broadest falls between his hands. Lengths are heights of him. */
-export const SHAFTS = `
+const SHAFTS = `
+${LOTS}
 ${GRAINY}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = (its.from_ + in.at * its.size * vec2f(1., -1.)) / ${float(tall)};
@@ -557,7 +560,7 @@ ${GRAINY}
     let aside = dot(q, vec2f(way.y, -way.x)) * meet / max(meet - along, 2.) + (dust.g - .5) * .30;
     var most = 0.;
     for (var i = 0; i < 5; i++) {
-      let one = fract(sin(vec3f(12.9898, 78.233, 37.719) * (f32(i) + 1.3 + f32(sun) * 7.)) * 43758.5453);
+      let one = lots(f32(i) + 1.3 + f32(sun) * 7., 0.);
       let middle = (f32(i) - 2.) * 1.06 + (one.x - .5) * .55; let half = select(.13 + .20 * one.y, .36, i == 2);
       let off = (aside - middle * select(1., 0., i == 2)) / half;
       // One edge of each is sharp, and the other loses itself.
@@ -575,11 +578,11 @@ ${GRAINY}
 }`;
 
 const [across, up] = [FIGURE.ground[2] - FIGURE.ground[0], FIGURE.ground[3] - FIGURE.ground[1]];
-const { drawings, grid: [columns, rows], ground: [armsWest, armsSouth, armsEast, armsNorth] } = FIGURE.arms;
+const { drawings, cell: [armsWide], ground: [armsWest, armsSouth, armsEast, armsNorth] } = FIGURE.arms;
+/** Pixels to a map unit in the drawings of its arms. */
+const armsFine = armsWide / (armsEast - armsWest);
 /** How long the light of the figure takes to run down it, in seconds. */
 const RUNS_DOWN = 1.5;
-/** How wide and how high the blocks are into which it breaks, in map units. */
-const BLOCK = [15, 22] as const;
 /** What the golden figure and the blocks into which it breaks have in common. A spot of it is told in map units from where it stands, to the right and up. */
 const STONY = `
 const FROM = ${vector(FIGURE.ground[0], FIGURE.ground[3])}; const SIZE = ${vector(across, up)}; const HIGH = ${float(FIGURE.height)};
@@ -617,7 +620,7 @@ fn sunk(seen: vec2f, f: f32) -> vec2f {
  * much brighter that is in the blaze of three suns, and which spots are arms. As long as these go up they come from their own drawings in `curtain` and lie behind the rest.
  * Without its light it is only stone, and block after block of that breaks off. From then on these are drawn by themselves.
  */
-export const GOLDEN = `
+const GOLDEN = `
 ${constants(AVATAR_TIME)}
 ${LUMA}
 ${BELL}
@@ -640,11 +643,10 @@ fn figureAt(at: vec2f, p: vec2f, arm: f32, level: f32, softer: f32) -> vec4f {
   if (its.heaves >= DRAWINGS) { return whole; }
   // Not even the faint rim of its raised arms may be left.
   let body = whole * (1. - smoothstep(.03, .22, arm));
-  let own = vec2f(-abs(p.x) - ${float(armsWest)}, ${float(armsNorth)} - p.y) / ${vector(armsEast - armsWest, armsNorth - armsSouth)};
-  if (any(own < vec2f(0.)) || any(own > vec2f(1.))) { return body; }
-  let row = floor(its.heaves / ${float(columns)}); let grid = ${vector(columns, rows)};
-  let rate = log2(f32(textureDimensions(curtain).x) * ${float((armsEast - armsWest) ** -1 / columns)} * frame.grain.x / frame.scale);
-  let arms = textureSampleLevel(curtain, clamped, (vec2f(its.heaves - row * grid.x, row) + clamp(own, vec2f(.004), vec2f(.996))) / grid, max(0., rate) + softer);
+  let own = vec2f(-abs(p.x) - ${float(armsWest)}, ${float(armsNorth)} - p.y) * ${float(armsFine)} + its.sole;
+  if (any(own < vec2f(0.)) || any(own > its.box.zw)) { return body; }
+  let rate = log2(f32(textureDimensions(curtain).x) * ${float(armsFine / ARMS_CELS.size[0])} * frame.grain.x / frame.scale);
+  let arms = textureSampleLevel(curtain, clamped, (its.box.xy + clamp(own, vec2f(.5), its.box.zw - .5)) / ${vector(...ARMS_CELS.size)}, max(0., rate) + softer);
   return body + arms * (1. - body.a);
 }
 struct Block { cell: vec2f, next: vec2f, far: f32 }
@@ -673,7 +675,7 @@ fn blockAt(p: vec2f) -> Block {
   let dome = clamp(p.y / 188. + .20 * pow(p.x / 62., 2.) * (1. - .75 * clamp(p.y / 188., 0., 1.)), 0., 1.);
   let round = (p - vec2f(0., 160.)) / vec2f(98., 60.);
   let hazy_ = .62 * smoothstep(BODY - .5, FIRST + 1.1, f) * (1. - smoothstep(SINKS + .7, SINKS + 2.4, f)) * exp(-dot(round, round)) * hems;
-  let ahead = (dome - pow(clamp((f - CLIMBS) / (BODY - CLIMBS), 0., 1.), 1.16)) * 188.;
+  let ahead = (dome - pow(clamp((f - CLIMBS) / (BODY - CLIMBS), 0., 1.), ${float(CLIMBING)})) * 188.;
   let glows = exp(-pow(max(0., ahead) / 19., 1.4) - pow(max(0., -ahead) / 55., 2.) - pow(max(0., abs(p.x) - mix(62., 8., dome * dome)) / mix(17., 30., dome * dome), 2.)) * smoothstep(CLIMBS - .1, CLIMBS + .3, f) * (1. - smoothstep(BODY - .2, BODY + .7, f)) * smoothstep(-.05, .04, q.y) * hems;
   let burns = smoothstep(CLIMBS - .5, CLIMBS + .8, f) * (1. - smoothstep(SINKS + ${float(RUNS_DOWN - .5)}, SINKS + ${float(RUNS_DOWN + .6)}, f));
   let thrown = smoothstep(${float(AVATAR_TIME.breaks + .5)}, ${float(AVATAR_TIME.breaks + 1.6)}, f);
@@ -689,7 +691,7 @@ fn blockAt(p: vec2f) -> Block {
     let body = textureSampleLevel(picture, clamped, at, level).a * (1. - smoothstep(.03, .22, arm));
     late = mix(late, min(1., .67 + .0052 * length(vec2f(abs(p.x) - 28., p.y - 140.))), (1. - smoothstep(.2, .8, body)) * smoothstep(${float(armsSouth - 8)}, ${float(armsSouth + 6)}, p.y));
   }
-  let climb = f - CLIMBS - (BODY - CLIMBS) * pow(clamp(late, 0., 1.), .86) + (rough.g - .5) * .11 + (fine.r - .5) * .03;
+  let climb = f - CLIMBS - (BODY - CLIMBS) * pow(clamp(late, 0., 1.), ${float(1 / CLIMBING)}) + (rough.g - .5) * .11 + (fine.r - .5) * .03;
   let there = smoothstep(0., .03, climb);
   // Before it falls, the light runs down from its hands to its foot.
   let down = 1. - clamp(q.y / 1.18, 0., 1.);
@@ -777,16 +779,11 @@ fn blockAt(p: vec2f) -> Block {
   return (vec4f(dustOf(dusky(mistAt(screen), its.dusk), dust.y), 1.) * covers + (vec4f(c, 1.) * solid + behind * (1. - solid)) * (1. - covers)) * its.opacity;
 }`;
 
-const [firstColumn, firstRow] = [Math.floor(FIGURE.ground[0] / BLOCK[0]), Math.floor(FIGURE.ground[1] / BLOCK[1]) - 1];
-/** The blocks that its ground holds, by the first column and row and how many there are of both, and how many stones jump over the saddle. */
-export const BLOCKS = {
-  from: [firstColumn, firstRow], columns: Math.ceil(FIGURE.ground[2] / BLOCK[0]) - firstColumn, rows: Math.ceil(FIGURE.ground[3] / BLOCK[1]) - firstRow, stones: 15,
-} as const;
 /**
  * The blocks into which it breaks, each with the paint that it had in the figure. They start slowly, turn as they fall and are lost in the mist. A few small ones get over
  * the crest of the saddle, jump there and lie still until the mist comes back. The light of the suns is on the sides of a block that look up, and one can see how thick it is.
  */
-export const FALLING = `
+const FALLING = `
 ${constants(AVATAR_TIME)}
 ${LUMA}
 ${GRAINY}
@@ -834,7 +831,7 @@ fn hops(since: f32, first: f32) -> f32 {
   for (var i = 0; i < 8; i++) { ways[i] = middleOf(cell + ways[i]) - mid; }
   return Between(clips, q, vec4f(mid, small, lifts), vec4f(cos(turn), sin(turn), age, shown), vec4f(ways[0], ways[1]), vec4f(ways[2], ways[3]), vec4f(ways[4], ways[5]), vec4f(ways[6], ways[7]));
 }`;
-export const STONES = `
+const STONES = `
 ${MISTY}
 ${DUSKY}
 ${DUSTY}
@@ -900,7 +897,7 @@ const HEAVED = 15 * HEAVES / BEATS;
  * Crumbs of the crust that break off as the figure moves and splinters of the blocks into which it breaks: thin leaves that turn as they fall, bright on their hot side, and
  * cool to ash. The last of the light flies to him in long threads, into the sun on his cloak.
  */
-export const ASHES = `
+const ASHES = `
 ${constants(AVATAR_TIME)}
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) heat: vec3f, @location(2) @interpolate(flat) own: vec4f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) seed: vec4f) -> Between {
@@ -936,7 +933,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
   // What the arms shake off is still hot and cools on its way. Of the stone that is left only the edges glow.
   return Between(place, corner * 2. - 1., vec3f(select(select(.10, .34, kind == 1) + u * 1.0 - .1 * tilt, .12, kind == 2), tilt, select(0., 1., kind == 2)), vec4f(shown * its.opacity * min(1., size * frame.scale * .9), more.xyz));
 }`;
-export const ASH = `
+const ASH = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = in.at;
   if (in.heat.z > .5) {
@@ -955,3 +952,8 @@ export const ASH = `
   // Hot ones shine, and cold ones only stand before what is behind.
   return vec4f(c, mix(.55, .92, smoothstep(.4, .9, heat))) * a;
 }`;
+
+export const STAGES = {
+  saddle: [RECTANGLE, SADDLE], pilgrim: [PILGRIM, GILDED], sunlit: [RECTANGLE, SUNLIT], daylight: [RECTANGLE, DAYLIGHT], shafts: [RECTANGLE, SHAFTS],
+  golden: [RECTANGLE, GOLDEN], stones: [FALLING, STONES], ashes: [ASHES, ASH],
+} satisfies Stages;

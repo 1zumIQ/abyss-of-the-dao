@@ -1,8 +1,9 @@
 import { GROVE, MIST } from '../../life/tails';
 import { vector } from './numbers';
+import type { Stages } from './source';
 
 /** The cross sections stay parallel even in the tightest curl. Measure the fur across the local tangent. */
-export const TAILS = `
+const TAILS = `
 struct Between {
   @builtin(position) position: vec4f,
   @location(0) stroke: vec4f,
@@ -23,7 +24,7 @@ struct Between {
   return Between(clip(its.origin + p * frame.scale), vec4f(t, side, sun, facing), wash);
 }`;
 
-export const FUR = `
+const FUR = `
 const BANKS = ${vector(...MIST.map((edge, axis) => edge - GROVE[axis % 2]))};
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let pixel = pixelOf(in.position);
@@ -65,3 +66,7 @@ const BANKS = ${vector(...MIST.map((edge, axis) => edge - GROVE[axis % 2]))};
   let ink = mix(dry, wet, .53 + loose * .46) * fade * (.68 + .118 * cap - .29 * tuft + .32 * rim);
   return vec4f(plume, 1.) * (min(1., ink * in.wash.x * veiled) * its.amount * within * (1. - frontmost));
 }`;
+
+export const STAGES = {
+  tails: [TAILS, FUR],
+} satisfies Stages;

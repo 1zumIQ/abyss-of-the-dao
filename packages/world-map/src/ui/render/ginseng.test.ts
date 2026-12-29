@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AT_REST } from '../../../testing/frame';
 import { changedBy } from '../art/lands';
+import { GINSENG } from '../art/ginseng';
 import { GINSENG_PICTURES } from '../art/pictures';
 import { createStone } from '../life/ginseng';
 import type { Mesh } from './device';
@@ -11,17 +12,19 @@ import type { Draw } from './recorder';
 
 const texture = { release() {} };
 const mesh: Mesh = { kind: 'mesh' };
-const canvas = { width: 2880, height: 1800, ratio: 2 };
+type Name = keyof typeof GINSENG_PICTURES;
 const untouched = changedBy([]);
 /** The names of pictures, in alphabetical order. */
 const namesOf = (pictures: readonly Readonly<{ key: string }>[] = []) => {
-  const names = new Map(Object.entries(GINSENG_PICTURES).map(([name, { key }]) => [key, name]));
-  return pictures.map(({ key }) => names.get(key)).sort();
+  return pictures.map(({ key }) => NAMES.get(key)).sort();
 };
+const NAMES = new Map(Object.entries(GINSENG_PICTURES).map(([name, { key }]) => [key, name as Name]));
 
-function begin() {
+function begin(ratio = 2) {
+  const canvas = { width: 1440 * ratio, height: 900 * ratio, ratio };
+  let came: Partial<Record<Name, number>> = {};
   const stone = createStone();
-  const palette: Partial<Palette> = { mesh: () => mesh, quad: mesh, show: () => ({ texture, since: 0, clock: 0 }), surroundings: { grainMap: texture } as Palette['surroundings'] };
+  const palette: Partial<Palette> = { mesh: () => mesh, quad: mesh, show: ({ key }) => ({ texture, since: came[NAMES.get(key)!] ?? 0, clock: 0 }), surroundings: { grainMap: texture } as Palette['surroundings'] };
   const ginseng = createGinseng(palette as Palette, false, stone.story);
   /** A view with so many pixels of the canvas to a map unit. */
   const at = (scale: number, since?: number): Frame => ({
@@ -30,14 +33,12 @@ function begin() {
   });
   return {
     stone, at, draws: ginseng.draws,
-    /** What is drawn in so many frames of the same view, once all of it has faded in: by its pipeline, and how far to the right. */
-    painted(scale: number, frames: number) {
+    /** What is drawn in one frame with so many CSS pixels to a map unit, where all pictures but these came long ago. */
+    drawn(scale: number, { now = 9000, awake, since = {} }: { now?: number; awake?: number; since?: typeof came } = {}) {
+      came = since;
       const draw = vi.fn<Draw>();
-      for (let i = 0; i < frames; i += 1) ginseng.paint?.(draw, { ...at(scale), now: 9000 }, [], 0);
-      return draw.mock.calls.map(([{ pipeline, numbers }]) => {
-        const spot: unknown = 'area' in numbers ? numbers.area : 'foot' in numbers ? numbers.foot : 'origin' in numbers ? numbers.origin : undefined;
-        return { pipeline, east: Array.isArray(spot) ? Number(spot[0]) : 0 };
-      });
+      ginseng.paint?.(draw, { ...at(scale * ratio, awake), now }, [], 0);
+      return draw.mock.calls.map(([call]) => call);
     },
     lying: (scale: number) => ginseng.asleep?.(at(scale).look, untouched) ?? [],
     resting: (scale: number) => namesOf(ginseng.asleep?.(at(scale).look, untouched)),
@@ -64,35 +65,49 @@ describe('what the stone by the pool loads', () => {
     }
   });
 
-  it('is asked for once somebody stays over it, visit by visit', () => {
+  it('is asked for once somebody stays over it, and what the next lift takes as soon as the stone is up', () => {
     const { stone, taken } = begin();
+    const [first, second] = [['dust', 'far', 'first', 'rest'], ['dust', 'far', 'first', 'later', 'rest']];
     expect(taken(undefined, false)).toEqual([]);
-    expect(taken()).toEqual(['dust', 'far', 'first', 'rest']);
+    expect(taken()).toEqual(first);
     stone.press({ since: 0, held: true });
+    // The first lift only waits for its own.
+    expect([taken(0), taken(.1)]).toEqual([first, second]);
     stone.loosen(true, 4);
-    // Nothing may stop the stone in the air, so what the next visit takes has to wait for the silence.
-    expect(taken(4.1)).toEqual(['dust', 'far', 'first', 'rest']);
-    expect(taken(6)).toEqual(['dust', 'far', 'first', 'later', 'rest']);
+    expect(taken(4.1)).toEqual(second);
     stone.press({ since: 7, held: true });
+    expect(taken(7.1)).toEqual(['dust', 'far', 'first', 'later', 'props', 'rest']);
     stone.loosen(true, 11);
-    expect(taken(15)).toEqual(['dust', 'far', 'first', 'later', 'props', 'rest']);
     stone.course.end();
     expect(taken()).toEqual(['dust', 'far', 'first', 'later', 'props', 'rest']);
   });
 });
 
-describe('the shaders of the stone by the pool', () => {
-  it('have all been drawn with out of sight before anybody who has come close lifts it', () => {
-    const { painted, draws } = begin();
-    const all = painted(30, 6);
-    expect(new Set(all.map(({ pipeline }) => pipeline))).toEqual(new Set(draws));
-    const later = all.filter(({ pipeline }) => !['shore', 'rootLeaves', 'thing'].includes(pipeline));
-    expect(later).toHaveLength(6);
-    expect(Math.min(...later.map(({ east }) => east))).toBeGreaterThan(canvas.width);
+describe('what is drawn of the stone by the pool', () => {
+  it.each([1, 2])('is there as a whole for whoever can take hold of it, with %i pixels of the screen to one of the page', (ratio) => {
+    const answers = GINSENG.meantFrom / (GINSENG.bounds[2] - GINSENG.bounds[0]);
+    const { drawn } = begin(ratio);
+    expect(drawn(answers).find(({ pipeline }) => pipeline === 'thing')?.numbers).toMatchObject({ opacity: 1 });
   });
 
-  it('are left alone by whoever only looks at the map', () => {
-    const { painted } = begin();
-    expect(new Set(painted(4.35, 6).map(({ pipeline }) => pipeline))).toEqual(new Set(['shore', 'rootLeaves', 'thing']));
+  it('leaves out the small shore once a finer one hides it, and shows it until then', () => {
+    const { drawn } = begin();
+    const shores = (now: number, since: Partial<Record<Name, number>> = {}) => drawn(11, { now, since }).filter(({ pipeline }) => pipeline === 'shore').length;
+    expect(shores(9000)).toBe(2);
+    expect(shores(9000, { land: 8950, bank: 8950 })).toBe(3);
+  });
+
+  it('has all its shaders in the list that the driver makes before anything goes on', () => {
+    const { stone, drawn, draws = [] } = begin();
+    const seen = new Set<string>();
+    for (let visit = 0; visit < 4; visit += 1) {
+      const from = 20 * visit;
+      stone.press({ since: from, held: true });
+      for (let since = from; since < from + 19; since += .05) {
+        if (since >= from + 7) stone.loosen(true, since);
+        for (const { pipeline } of drawn(11, { awake: since })) seen.add(pipeline);
+      }
+    }
+    expect(seen).toEqual(new Set(draws));
   });
 });

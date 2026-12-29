@@ -1,6 +1,7 @@
 import { FOX as CLEARING } from '../../art/fox';
-import { SHEET_BETWEEN } from './motes';
+import { SHEET, SHEET_BETWEEN } from './motes';
 import { float, POOL, vector } from './numbers';
+import type { Stages } from './source';
 
 const { sheet: { cell, sole, columns, rows, boughs, mask } } = CLEARING;
 const PAVING = `
@@ -8,7 +9,7 @@ const PAVING = ${vector(CLEARING.wide, CLEARING.high)};
 fn onto(p: vec2f) -> vec4f { return clip(its.area.xy + p / PAVING * its.area.zw); }`;
 
 /** Leave enough room west of the feet for the shadow of the lifted hands. */
-export const FOX = `
+const FOX = `
 ${PAVING}
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
@@ -16,7 +17,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
   return Between(onto(its.pose.xy + p), p);
 }`;
 
-export const CUB = `
+const CUB = `
 const GRID = ${vector(columns, rows)};
 const BOUGHS = ${vector(...boughs)};
 const MASK = ${vector(...mask)};
@@ -55,7 +56,7 @@ fn figure(q: vec2f, grid: vec2f, level: f32) -> vec4f {
 }`;
 
 /** A tight turn round the paws opens into a shower. A run into the flowers sends up a much looser fan. */
-export const PETALS = `
+const PETALS = `
 ${PAVING}
 ${SHEET_BETWEEN}
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) seed: vec4f) -> Between {
@@ -86,3 +87,7 @@ ${SHEET_BETWEEN}
   let light = vec2f(.47 + .29 * sin(roll) + .16 * p.x, tilt);
   return Between(onto(its.spray.xy + path + offset), p, a * its.opacity * .68, light);
 }`;
+
+export const STAGES = {
+  fox: [FOX, CUB], peach: [PETALS, SHEET],
+} satisfies Stages;

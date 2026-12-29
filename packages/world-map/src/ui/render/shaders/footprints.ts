@@ -1,5 +1,6 @@
+import type { Stages } from './source';
 /** Keep the sole on the slope, but let loose snow fall straight down past it. */
-export const STEPS = `
+const STEPS = `
 struct Between {
   @builtin(position) position: vec4f,
   @location(0) at: vec4f,                             // along and across the sole, then east and north from its centre
@@ -22,7 +23,7 @@ struct Between {
   return Between(clip(spot), vec4f(p, d), vec4f(age, amount, sky, side), vec2f(swept, foot.w));
 }`;
 
-export const FOOTPRINT = `
+const FOOTPRINT = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let age = in.mark.x;
   let sky = in.mark.z;
@@ -77,3 +78,7 @@ export const FOOTPRINT = `
   let loose = clamp((glint + dust) * left + spindrift, 0., 1.);
   return vec4f(ink * a + snow * loose * (1. - a), a + loose * (1. - a)) * in.mark.y;
 }`;
+
+export const STAGES = {
+  footprints: [STEPS, FOOTPRINT],
+} satisfies Stages;

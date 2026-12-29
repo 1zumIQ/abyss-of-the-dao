@@ -86,7 +86,9 @@ const BARE: Partial<Record<TargetName, Pipeline>> = { ground: 'bareGround', maps
 export function createRecorder(device: Device, rectangle: Mesh, pace: keyof Shares) {
   let [numbers, before] = [createList(device.alignment / BYTES), createList(device.alignment / BYTES)];
   let [streams, streamsBefore] = [createList(), createList()];
-  let last: readonly Pick<RecordedPass, 'rests' | 'moves'>[] = [];
+  let last: readonly Pick<RecordedPass, 'on' | 'rests' | 'moves'>[] = [];
+  /** What was recorded on a target in the last frame. One that was left out of that is painted anew as a whole. */
+  const lastOn = (target: TargetName) => last.find(({ on }) => on === target);
   let seenLast: Recording['seen'] = [1, 1];
   /** Whether all of the last frame could be drawn, and nothing was left out for a pipeline that was not ready. */
   let complete = false;
@@ -169,14 +171,15 @@ export function createRecorder(device: Device, rectangle: Mesh, pace: keyof Shar
     };
     paint((on, { rests: still, moves: over }) => {
       const [rests, moves] = [still ? record(still) : [], record(over)];
-      const resting = still !== undefined && sameView && repeat(rests, last[passes.length].rests);
+      const earlier = lastOn(on);
+      const resting = still !== undefined && sameView && earlier !== undefined && repeat(rests, earlier.rests);
       if (still && !resting) steady = false;
-      recorded.push({ rests, moves });
+      recorded.push({ on, rests, moves });
       const bare = resting ? BARE[on] : undefined;
       passes.push({ on, moves, resting, rests: bare ? [{ pipeline: bare, mesh: rectangle, textures: [], numbers: 0 }, ...rests] : rests, through: resting ? squares : whole });
     });
     // Where nothing moves by itself, time does not go by either.
-    const shown = complete && steady && alike(FRAME_PLACES.length, 0, 0) && recorded.every(({ moves }, index) => repeat(moves, last[index].moves)) && sameStreams();
+    const shown = complete && steady && alike(FRAME_PLACES.length, 0, 0) && recorded.length === last.length && recorded.every(({ on, moves }) => { const earlier = lastOn(on); return earlier && repeat(moves, earlier.moves); }) && sameStreams();
     last = recorded;
     if (shown) return;
     complete = passes.every(({ rests, moves }) => [rests, moves].every((draws) => draws.every(({ pipeline }) => device.ready(pipeline))));

@@ -5,6 +5,8 @@ import { BREACH, GRAVITY, SHOULDER, SOUND, SPINE, WESTWARD } from '../../life/ku
 import { KUN_PARTS } from '../contract';
 import { readsOf } from './films';
 import { constants, float, GEOGRAPHY, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 /** Where the open sea is. The small stacks off the capes count as land. */
 const COAST = `
@@ -78,7 +80,7 @@ fn fluke(fin: vec2f, t: f32, turns: vec4f) -> Leaf {
  * Each section is an ellipse in the plane normal to the spine. Roll turns that plane's two axes
  * towards the reader, exposing the pale underside on the way up and the scales on the way down.
  */
-export const KUN = `
+const KUN = `
 ${REFLECTION}
 ${COAST}
 const TILT = ${float(TILT)};
@@ -165,7 +167,7 @@ fn joint(at: f32) -> vec4f {
 `;
 
 /** Raking light from above, glints of gold in the scales, reflected light under the jaw and the submerged part of a crossing. */
-export const SKIN = `
+const SKIN = `
 // Light from the sky breaks into short silver strokes on a moving film. The same ridges still catch light
 // after the water drains. Orient the slope north on both APIs, which count rows in opposite directions.
 fn slope(h: f32, north: f32) -> vec2f {
@@ -349,7 +351,7 @@ fn wetSkin(in: Between, ink: vec4f) -> vec3f {
 `;
 
 /** Below the water almost nothing reaches the eye. When the Kun leaps, the wake stays on the sea as the spray falls back. */
-export const TIDE = `
+const TIDE = `
 ${COAST}
 fn bloom(q: vec2f) -> f32 { return exp(-dot(q, q)); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -412,7 +414,7 @@ fn shed(bone: vec4f, turns: vec4f, point: vec4f, poured: vec4f) -> Cast {
 }
 `;
 /** The film peels off along the direction of travel, thins into threads and finally breaks up. */
-export const RUNOFF = `
+const RUNOFF = `
 ${REFLECTION}
 ${RELEASE}
 struct Between {
@@ -439,7 +441,7 @@ struct Between {
   return Between(clip(pixel), vec4f(width, life, time, seed), vec3f(strength, abs(width), reflected(at)));
 }
 `;
-export const SHEEN = `
+const SHEEN = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   if (in.strength.x <= .001) { discard; }
   let x = in.wet.x / max(.1, in.strength.y); let y = in.wet.y; let t = in.wet.z; let seed = in.wet.w;
@@ -481,7 +483,7 @@ fn bead(corner: vec2f, at: vec2f, velocity: vec2f, size: f32, strength: f32, dri
   return Between(clip(pixel), p, vec2f(strength * min(1., radius / width), smoothstep(.62, 2.64, radius)), vec2f(drift, reflected(at)), pixel);
 }
 `;
-export const DROPLETS = `
+const DROPLETS = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let spot = frame.camera.xy + (in.ground - frame.pixels * .5) * frame.camera.z;
   let surface = aboveWater(spot);
@@ -513,7 +515,7 @@ export const DROPLETS = `
 `;
 
 /** The two sides of each row of runoff also release individual drops with slightly different inertia. */
-export const FLECKS = `
+const FLECKS = `
 ${BEAD}
 ${RELEASE}
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) bone: vec4f, @location(2) turns: vec4f, @location(3) point: vec4f, @location(4) poured: vec4f) -> Between {
@@ -545,7 +547,7 @@ ${RELEASE}
  * sharp against the fish as the screen is at every zoom. They tell the way to the next picture as well: for what is seen half-way, how far it moves from one to the other, and which of the two shows it where another wave hides
  * it in one of them. Each picture is carried to where its water is now, for a screen shows more of them in a second than a film has.
  */
-export const WATER = `
+const WATER = `
 ${readsOf('water')}
 const WIDE = vec2f(${float(SEAS.breach[2] - SEAS.breach[0])}, ${float(SEAS.breach[3] - SEAS.breach[1])});
 /** The size of the part of a sheet that holds the colours, in shares of it. */
@@ -582,3 +584,7 @@ fn waterIn(film: texture_2d<f32>, at: vec2f) -> Water {
   return vec4f(max(colour - GROUND * (1. - cover), vec3f(0.)), cover);
 }
 `;
+
+export const STAGES = {
+  water: [RECTANGLE, WATER], kun: [KUN, SKIN], tide: [RECTANGLE, TIDE], runoff: [RUNOFF, SHEEN], flecks: [FLECKS, DROPLETS],
+} satisfies Stages;

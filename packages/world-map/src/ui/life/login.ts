@@ -1,4 +1,4 @@
-import { chance, clamp, mix, smooth, TURN } from '../math';
+import { chance, clamp, mix, part, smooth, TURN } from '../math';
 
 /** Seconds since the title stands. Before that the reader is still on the way to it through the rift. */
 export const LOGIN_TIME = {
@@ -13,8 +13,6 @@ export const LOGIN_TIME = {
 } as const;
 const { dives, clears, senses, checks, every, answers, language, opens, agrees, folds, ends } = LOGIN_TIME;
 
-/** What has gone by of a stretch, from 0 to 1. */
-const part = (since: number, from: number, to: number) => clamp((since - from) / (to - from));
 const landing = (share: number) => 1 - (1 - clamp(share)) ** 3;
 
 /**
@@ -41,7 +39,7 @@ const [DIRECTIONS, APART, DEALT] = [26, .6, 18];
  * The bars, each parallel to the way of the reader. They are short enough for one to see most of them come and go: that is what tells how fast it is. A bar never leaves its direction from the middle, so the picture
  * flickers no more than the bars of a single direction do. What lies farther off the way is hidden by what is nearer to it wherever both are seen, so one order holds all the time.
  */
-export function createBars(dealt = DEALT): Float32Array {
+export function createBars(): Float32Array {
   const rows: number[][] = [];
   /** One that is seen at the edge from one second on, for so long. */
   const bar = (turn: number, off: number, half: number, from: number, lasts: number, hue: number, seed: number) => {
@@ -51,9 +49,9 @@ export function createBars(dealt = DEALT): Float32Array {
   // Silver is so close to the white that it may come as often as it likes.
   const broad = [CYAN, BLUE, YELLOW, SILVER, VIOLET, CYAN, RED, BLUE, SILVER, YELLOW, CYAN, VIOLET, SILVER, BLUE, RED];
   for (let direction = 0; direction < DIRECTIONS; direction += 1) {
-    let from = 1.02 + APART * chance(1, direction, dealt);
+    let from = 1.02 + APART * chance(1, direction, DEALT);
     for (let next = 0; from < 2.66; next += 1) {
-      const own = (which: number) => chance(2, direction, next, which, dealt);
+      const own = (which: number) => chance(2, direction, next, which, DEALT);
       const lasts = mix(.34, .2, part(from, 1, 2.4)) * mix(.8, 1.3, own(0));
       // It stays within its own part of the circle, so that a spot is only ever crossed by the bars of one direction.
       const half = mix(.056, .112, own(3));
@@ -63,7 +61,7 @@ export function createBars(dealt = DEALT): Float32Array {
     }
   }
   for (let index = 0; index < 72; index += 1) {
-    const own = (which: number) => chance(3, index, which, dealt);
+    const own = (which: number) => chance(3, index, which, DEALT);
     bar(TURN * own(0), mix(.9, 3.4, own(1)), mix(.006, .02, own(2)), .98 + 1.64 * own(3), mix(.07, .24, own(4)), index % 6, 5000 + index);
   }
   // Fine streaks crowd the distance. Most of them never come near.
@@ -159,8 +157,8 @@ export function foundAt(since: number, wide: number, high: number): Found[] {
 /** The two bars that tell the language, and the login which they become: the dark one widens and parts into two borders, and the light one rises and is its tab. */
 export function panelAt(since: number) {
   return {
-    tells: landing(part(since, language, language + .16)), widens: smooth(part(since, opens - .1, opens + .04)), rises: landing(part(since, opens, opens + .22)),
-    /** How far the two borders stand apart, and whether all has been agreed upon. */
+    tells: landing(part(since, language, language + .16)), widens: smooth(part(since, opens - .1, opens + .04)),
+    /** How far the tab has risen and the two borders have parted, and whether all has been agreed upon. */
     parted: landing(part(since, opens, opens + .22)), agreed: since >= agrees,
     /** How high all of it still stands, and the line of light into which it folds. */
     stands: 1 - smooth(part(since, folds, ends - .02)), line: smooth(part(since, folds + .05, ends - .02)),

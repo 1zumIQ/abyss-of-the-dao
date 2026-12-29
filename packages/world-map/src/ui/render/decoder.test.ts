@@ -40,6 +40,15 @@ it('holds a large picture back until the map has taken the one before, or no lon
   expect(decoded).toEqual(['first', 'second', 'fourth']);
 });
 
+it('takes a picture whose maps lie under each other for as large as all of them are', async () => {
+  for (const id of [1, 2]) ask({ id, url: `maps ${id}`, width: 2048, tall: 3 });
+  await vi.waitFor(() => { expect(answered).toEqual([1]); });
+  ask({ id: 3, url: 'tile', width: 1024 });
+  await vi.waitFor(() => { expect(decoded).toEqual(['maps 1']); });
+  ask({ id: 1 });
+  await vi.waitFor(() => { expect(answered).toEqual([1, 2, 3]); });
+});
+
 it('gives room back for a picture that cannot be decoded', async () => {
   vi.stubGlobal('createImageBitmap', () => Promise.reject(new Error('broken')));
   for (const id of [1, 2]) ask({ id, url: `broken ${id}`, width: 9000 });

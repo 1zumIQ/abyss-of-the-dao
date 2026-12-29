@@ -167,14 +167,19 @@ export const VOLLEYS: Readonly<Record<GoldId, Volley>> = {
   ] },
 };
 
+/** How many times as large as on the ground a weapon looks where it comes nearest to us. */
+export const NEAREST = Math.max(...[...Object.values<Flight>(RISES), ...Object.values(VOLLEYS).map(({ flight }) => flight)].flat().map(([, , , , , , , , near = 1]) => near));
+
 /** No two clashes look the same: an edge glances off, two edges grind along each other, a point bursts into the heap, or both strike each other head-on. */
 export const CLASH_KINDS = ['glances', 'grinds', 'bursts', 'meets'] as const;
+/** So many seconds after they have met two edges begin to slide along each other, and if they do not slide they let go. Those that do let go as much later. */
+export const HOLDS = { slides: .12, lets: .13 } as const;
 /** Where weapons strike each other: how they do, when and where, along which line their edges meet, in degrees, how hard that is, and for how long they slide along each other after it, and how far. */
 export type Clash = readonly [kind: typeof CLASH_KINDS[number], at: number, east: number, up: number, along: number, hard: number, slides?: readonly [seconds: number, east: number, up: number]];
 export const CLASHES: readonly Clash[] = [
   ['glances', 4.78, -12, 40, 36, .9], ['grinds', 5.5, -24, 25, 38, .95, [.27, -4.6, -5.2]], ['bursts', 6.3, 6, 12.2, 40, 1, [.46, -7, -8.6]],
   ['glances', 7.72, 15.4, 22.6, 38, .7], ['grinds', 8.12, 37.4, 29.8, 34, .8], ['glances', 8.35, 25.8, 53, 35, .7],
-  ['meets', DUEL_TIME.meets, 24, 44, 28, 1.6], ['meets', DUEL_TIME.swat, -50, -1, 29, 1.3, [DUEL_TIME.lets - DUEL_TIME.swat - .13, 0, 0]],
+  ['meets', DUEL_TIME.meets, 24, 44, 28, 1.6], ['meets', DUEL_TIME.swat, -50, -1, 29, 1.3, [DUEL_TIME.lets - DUEL_TIME.swat - HOLDS.lets, 0, 0]],
 ];
 
 export const steelAt = (id: SteelId, since: number) => poseAt(RISES[id], since);
@@ -217,17 +222,19 @@ export const frontAt = (since: number) => along(FRONT, since);
 
 /** The line on which the two great weapons meet, through where they do. The ranks leave it open so far to both sides. */
 export const LANE = { through: [24, 44], way: [Math.cos(28 * DEGREE), Math.sin(28 * DEGREE)], wide: 13 } as const;
+/** The wall of dust that their blow drives out over the ground: its middle, how flat its ring lies, how wide that is at first and by how much it widens, in 亿里, and how fast it slows down. */
+export const BLAST = { middle: [12, 0], flat: .52, begins: 22, widens: 103, slows: 2.4 } as const;
 /** Whom the ranks must not cross: the caravan on its road above the canyon, and the woodcutter at the ford below it. */
 const PASSERS: readonly Extent[] = [[ROAD[0] - HEAP[0] - 9, ROAD[1] - HEAP[1] - 9, ROAD[2] - HEAP[0] + 9, ROAD[3] - HEAP[1] + 9], [FORD[0] - HEAP[0] - 14, FORD[1] - HEAP[1] - 14, FORD[0] - HEAP[0] + 14, FORD[1] - HEAP[1] + 14]];
-/** A sword of the ranks: where it comes out of the ground and where it hangs in the air, how long it is and how far off, when it comes and when it goes home, and two chance numbers. */
-export type Rank = Readonly<{ from: Point; to: Point; long: number; far: number; comes: number; goes: number; luck: Point }>;
-/** So far a sword still goes on beyond its place, in 亿里, and which way its point shows by then, in radians, give or take so much. */
-export const [GOES_ON, HEADS, ASTRAY] = [9, 33 * DEGREE, 22 * DEGREE];
+/** A sword of the ranks: where it comes out of the ground and where it hangs in the air, how long it is and how far off, when it comes and when it goes home, two chance numbers, and how far its way bends to one side, as a share of that. */
+export type Rank = Readonly<{ from: Point; to: Point; long: number; far: number; comes: number; goes: number; luck: Point; bends: number }>;
+/** Which way the point of a sword shows as it gets to its place, in radians, give or take so much. */
+const [HEADS, ASTRAY] = [33 * DEGREE, 22 * DEGREE];
 /** Where a sword of the ranks is after a share of its way: it comes out of the ground steeply and bends over towards the enemy, along whose line it lies at last. */
-export function rankAt({ from: [east, up], to, luck: [, odd] }: Pick<Rank, 'from' | 'to' | 'luck'>, share: number): Point {
+export function rankAt({ from: [east, up], to, bends }: Pick<Rank, 'from' | 'to' | 'bends'>, share: number): Point {
   const [x, y] = [to[0] - east, to[1] - up];
-  const bends = Math.tan(clamp(Math.atan2(y, x) - HEADS - ASTRAY * (odd - .5), -.9, .9)) * share * (1 - share);
-  return [east + x * share - y * bends, up + y * share + x * bends];
+  const aside = bends * share * (1 - share);
+  return [east + x * share - y * aside, up + y * share + x * aside];
 }
 const RANKS = 420;
 /** On its way home a sword of the ranks falls for so many seconds, stands in the ground for so many, and sinks into it. */
@@ -241,7 +248,8 @@ export function ranksOf(): readonly Rank[] {
     const along = mix(-54, 84, luck(2));
     const to: Point = [LANE.through[0] + LANE.way[0] * along - LANE.way[1] * beside, LANE.through[1] + LANE.way[1] * along + LANE.way[0] * beside];
     const [east, up]: Point = luck(4) < .7 ? [mix(-120, -30, luck(5)), mix(-64, -14, luck(6))] : [mix(-90, 70, luck(5)), mix(-66, -48, luck(6))];
-    const found = { from: [east, up], to, luck: [luck(9), luck(10)] } as const;
+    const odd = luck(10);
+    const found = { from: [east, up], to, luck: [luck(9), odd], bends: Math.tan(clamp(Math.atan2(to[1] - up, to[0] - east) - HEADS - ASTRAY * (odd - .5), -.9, .9)) } as const;
     const crosses = Array.from({ length: 24 }, (_, step) => (step + 1) / 24).some((share) => PASSERS.some(([west, south, right, top]) => { const [p, q] = rankAt(found, share); return p > west && p < right && q > south && q < top; }));
     const reach = Math.hypot(to[0] - east, to[1] - up);
     if (crosses || to[1] > 84 || to[1] < -22 || to[0] > 118 || reach < 60 || reach > 178) return rank(i, attempt + 1);
@@ -299,7 +307,7 @@ export function turnedAt(since: number) {
 }
 
 /** So many things shine at once over the canyon besides the red light: the rings, and what is struck. */
-export const MOST_LIGHTS = 14;
+export const MOST_LIGHTS = 11;
 
 /** How far the red light has come, from 0 to 1. */
 function duskAt(since: number) {

@@ -1,8 +1,9 @@
 import { EDGES } from './numbers';
 import { AIRED, SCRIPT } from './explosion-spell';
+import type { Stages } from './source';
 
-/** The sword of 苏灿灿 along the way it points. Its middle is where she holds it. Seen at a slant it is shorter, and turned about itself narrower. */
-export const BLADES = `
+/** The sword of 苏灿灿 along the way it points. Its middle is where she holds it. */
+const BLADES = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let p = vec2f(mix(-.62, 2.95, corner.x), (corner.y * 2. - 1.) * .72); let across = normalize(vec2f(-its.way.y, its.way.x));
@@ -13,7 +14,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
  * A blade of dark red crystal with a ridge along its middle, so that one half of it always has the light and the other the shade; barbs over the guard, a fuller with script in it, a guard like two horns, a grip that is wound with cord. In
  * the ground it is hidden as far as it is `sunk`.
  */
-export const BLADE = `
+const BLADE = `
 ${EDGES}
 ${AIRED}
 ${SCRIPT}
@@ -24,11 +25,11 @@ fn edgeAt(b: f32, side: f32) -> f32 {
   return body + barb;
 }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let s = in.at.x; let w = in.at.y / max(abs(its.turn), .16); let side = sign(w); let d = abs(w); let pixel = 1.2 / its.size;
+  let s = in.at.x; let w = in.at.y; let side = sign(w); let d = abs(w); let pixel = 1.2 / its.size;
   let grain = textureSampleLevel(grainMap, tiled, vec2f(s * .31, w * .9) + .3, 0.); let fine = textureSampleLevel(grainMap, tiled, vec2f(s * .9, w * 3.1), 0.);
   let b = s - .36; var c = vec3f(0.); var cover = 0.; var glow = vec3f(0.);
   // The way of the light across the blade, from the upper left, and from the fire on the right.
-  let across = normalize(vec2f(-its.way.y, its.way.x)) * sign(its.turn); let sky = dot(across * side, normalize(vec2f(-.6, .8))); let warm = max(dot(across * side, normalize(vec2f(.85, .5))), 0.);
+  let across = normalize(vec2f(-its.way.y, its.way.x)); let sky = dot(across * side, normalize(vec2f(-.6, .8))); let warm = max(dot(across * side, normalize(vec2f(.85, .5))), 0.);
   let end = 2.48 - its.sunk;
   if (b > -.02 && b < 2.48) {
     let edge = edgeAt(b, side) + (fine.r - .5) * .008; let inside = edge - d;
@@ -69,3 +70,7 @@ fn edgeAt(b: f32, side: f32) -> f32 {
   let lit = vec4f(c, 1.) * cover + vec4f(glow, 0.);
   return lit * its.amount * vec4f(vec3f(edged(pixelOf(in.position) / frame.pixels)), 1.);
 }`;
+
+export const STAGES = {
+  blade: [BLADES, BLADE],
+} satisfies Stages;

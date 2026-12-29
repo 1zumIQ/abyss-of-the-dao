@@ -44,7 +44,7 @@ export type Pictures = Readonly<{
 }>;
 
 /** Loads the pictures of the map, and keeps as many as the canvas can use. */
-export function createPictures(device: Device, life: Lifetime, pageNow = () => performance.now()): Pictures {
+export function createPictures(device: Device, life: Lifetime): Pictures {
   const loaded = new Map<string, Kept>();
   let held = 0;
   /** When pictures were last asked for. */
@@ -53,7 +53,7 @@ export function createPictures(device: Device, life: Lifetime, pageNow = () => p
   const decode = createDecoding(life);
   /** Those that wait for the graphics card, and whether a part of them is there already. */
   const arrived = new Map<string, Readonly<{ picture: Decoded; keeping: Keeping; steps: Loading }> & { begun: boolean }>();
-  /** When a picture failed to load. */
+  /** When a picture failed to load, by the last frame before that. */
   const failed = new Map<string, number>();
   life.defer(() => { for (const { picture } of arrived.values()) picture.giveBack(); });
 
@@ -108,7 +108,7 @@ export function createPictures(device: Device, life: Lifetime, pageNow = () => p
         request.await(decode(picture), (outcome) => {
           loading.delete(key);
           // A tile that cannot load leaves the coarser one in view, and anything else only stands still.
-          if (outcome.kind === 'failed') failed.set(key, pageNow());
+          if (outcome.kind === 'failed') failed.set(key, wantedAt);
           else arrived.set(key, { picture: outcome.value, keeping, steps: device.texture(outcome.value.bitmap, keeping), begun: false });
           request.close();
         });

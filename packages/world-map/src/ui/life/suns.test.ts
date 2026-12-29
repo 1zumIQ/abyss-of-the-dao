@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Extent } from '@daoyuan/world-map/atlas';
 import { AVATAR, LEFT, MIDDLE, RIGHT, SUNS, SUNS_SHEET, THREE_SUNS, type Sun } from '../art/suns';
+import { ARMS_CELS } from '../art/suns-arms-cels';
+import { PILGRIM_CELS } from '../art/suns-cels';
 import { AVATAR_TIME, createPilgrimage, heavesAt, HIMSELF, MIRRORED, pilgrimAt, sunsAt } from './suns';
 
 const STEP = 1 / 60;
@@ -72,6 +74,13 @@ describe('the pilgrim of the three suns', () => {
     expect(away.story()?.acts[2].begins).toBeCloseTo(30, 1);
   });
 
+  it('does nothing as long as the reader is so far away that he can hardly be seen', () => {
+    const { course, press, story } = createPilgrimage();
+    press({ part: LEFT });
+    const look = (scale: number, from: number) => { for (let since = from; since < from + 5; since += STEP) { course.visible(SADDLE, scale); course.update(since); } return story()?.acts.length; };
+    expect([look(.1, 0), look(.2, 5)]).toEqual([0, 2]);
+  });
+
   it('leads the eye to him with light from the touched sun alone, which stays with him until that sun answers', () => {
     const { frames } = visit([[0, LEFT]], { until: 8 });
     const seen = frames.map(({ story, since }) => ({ since, stands: story?.acts.find(({ kind }) => kind === 'praise')?.stands ?? Infinity, sent: sunsAt(story, since).suns.map(({ sent }) => sent) }));
@@ -110,9 +119,9 @@ describe('the pilgrim of the three suns', () => {
   });
 
   it('never leaves the saddle, only gets on with a new drawing and has a cell for each of them', () => {
-    const { grid, runs } = SUNS_SHEET;
+    const { runs } = SUNS_SHEET;
     const count = Object.values(runs).reduce((sum, run) => sum + run.count, 0);
-    expect(grid[0] * grid[1]).toBeGreaterThanOrEqual(count);
+    expect(PILGRIM_CELS.boxes).toHaveLength(count);
     for (const order of [[LEFT, RIGHT, MIDDLE], [RIGHT, MIDDLE, LEFT], [MIDDLE, LEFT, RIGHT]] as const) {
       const seen = visit(order.map((sun, index) => [index * 8, sun]), { until: 80 }).frames.map(({ story, since }) => pilgrimAt(story, since));
       expect(Math.max(...seen.map(({ east }) => Math.abs(east)))).toBeCloseTo(SUNS.aside);
@@ -160,6 +169,7 @@ describe('the pilgrim of the three suns', () => {
   it('raises the first pair of the golden arms before the others, drawing by drawing', () => {
     const { first, others, all, ends } = AVATAR_TIME;
     const { drawings } = AVATAR.arms;
+    expect(ARMS_CELS.boxes).toHaveLength(drawings);
     expect([0, first, others, all, ends].map(heavesAt)).toEqual([0, 0, 14, drawings, drawings]);
     const seen = Array.from({ length: 200 }, (_, frame) => heavesAt(first + frame * STEP));
     expect(new Set(seen.slice(1).map((drawing, index) => drawing - seen[index]))).toEqual(new Set([0, 1]));

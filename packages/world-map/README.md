@@ -276,7 +276,7 @@ They mark when the camera sets out, arrives, turns back and returns to the origi
    the web, the explosion and the duel.
    Small scenes play where the reader found them. The feather and the desk have their own paintings and need a close view every time, and the rift is flown through.
 2. [`closestAt`](src/ui/art/index.ts) limits magnification for both the reader and the camera. A shot with its own painting supplies its density in `paint`.
-   Ground that an encounter lays over the tiles and that is finer than these is listed in [`BEDS`](src/ui/art/beds.ts), which lets a reader come closer there.
+   An encounter can lay finer ground of its own over the tiles. A reader comes closer to it only if it is listed in [`BEDS`](src/ui/art/beds.ts), and beside it only for as long as it stays in sight.
 3. `shotFor` gives the camera to a scene on its first playback in this map. Only the feather, the desk and the rift set `always` for repeat shots.
    The [runtime](src/ui/stage/runtime.ts) counts an encounter once its clock advances. Cancelling while the first frame loads leaves the shot available.
 
@@ -290,7 +290,7 @@ Only [the login](#the-rift-in-the-northwest-wall) takes it elsewhere, which nobo
 | `art/<wonder>.ts` | where it lies: the line around it, the ground of its pictures, and whatever was traced on them |
 | `life/<wonder>.ts` | what happens when, in seconds since the press, and its `Course`: how long it lasts, whether and how the camera goes with it, and how it shakes and darkens the ground around it |
 | `render/<wonder>.ts` | its painter: which pictures and films it takes at a moment, and what it draws under, into and over the land |
-| `render/shaders/<wonder>.ts` | any shaders of its own. The monk and the rabbit share `poses` in `tiles.ts` |
+| `render/shaders/<wonder>.ts` | any shaders of its own, by the pipeline that draws with them (`STAGES`), which `wonders.ts` puts together. The monk and the rabbit share `poses` in `monk.ts` |
 | [`tooling/<wonder>`](tooling/README.md) | the programs that make its art |
 
 To add a fixed target, give it an outline in `TARGETS` and register its encounter with `createEncounters`.
@@ -691,7 +691,7 @@ Tap her, or the glint at her feet. She heaves at 修罗魔剑 twice before the g
 and throws herself into a lunge behind it. A circle bursts into light under her boots, the runes draw the light out of the day, a red
 ray leaves the tip, throws her back and races over the river, and where it strikes the meadow a great seal burns itself into the
 ground. Streams of black and violet light come over the hills from all sides, wind themselves around it and run together in its middle,
-and what they bring climbs up as a tower of nine more seals. It draws together, the last of the streams is gone, everything holds its
+and what they bring climbs up as a tower of seals. It draws together, the last of the streams is gone, everything holds its
 breath, and she strikes. The seals fly to pieces, and for a moment there is nothing but black land, red air and
 one white line. Then light, fire, shock wave, dust and smoke cross the valley, each in its own time, and the wave reaches her last.
 The wind takes the smoke away, and the camera bends over what is left: a glowing crater, into which the river falls. It stays there for as
@@ -704,10 +704,10 @@ effects and no simulation behind it.
 - [`life/explosion.ts`](src/ui/life/explosion.ts) has the clock, the camera, the dusk and the one light, which grows once and from
   then on only falls. Trees fly past bright mist while the camera leaves her and comes back. Only because the dusk has fallen by
   then nothing flickers.
-- [`life/explosion-spell.ts`](src/ui/life/explosion-spell.ts) builds the tower: how high each seal hangs, how wide it is, which way it turns
-  and when it opens. Each lifts off from the one below it. Their [shader](src/ui/render/shaders/explosion-spell.ts) knows six figures of
+- [`life/explosion-spell.ts`](src/ui/life/explosion-spell.ts) builds the tower (`TOWER`): how high each seal hangs, how wide it is, which way it turns
+  and when it opens. Each lifts off from the one below it. Their [shader](src/ui/render/shaders/explosion-spell.ts) knows their figures of
   rings, petals, stars and talisman script. It lays every stroke down as heat, so strokes that cross run into each other, and paints that
-  in five flat tones from red to pale gold. The brush presses here and hardly touches there, and two brushes draw a rim from both its ends.
+  in flat tones from red to pale gold (`toned`). The brush presses here and hardly touches there, and two brushes draw a rim from both its ends.
 - [`life/explosion-streams.ts`](src/ui/life/explosion-streams.ts) says from where each stream comes, how high it flies and how often it goes
   around. It is black where it is broad and violet along its rims, and the nearer it gets to the seal the more of it is light and the less
   of it is left, so that the seals stay in sight. All of them, the spiral on the ground and the sparks go by
@@ -719,10 +719,10 @@ effects and no simulation behind it.
   they are drawn only as far as that has run (`UNEARTHED` in the [shaders](src/ui/render/shaders/explosion-traces.ts)). `COOLING` makes it
   glow, by a small picture that knows how deep each spot lies, where a crack was painted and where water runs.
 - [`shaders/blast.ts`](src/ui/render/shaders/blast.ts) is what a blast does to the land: before it the mist and the trees are drawn in a little, then the wave drives the mist before it, plants bow,
-  and the air shivers, but no roof and no rock ever bends. Slopes that face the fire are lit and others lie in shadow. While there is none the map only looks at one number. The heights
+  and the air shivers, but no roof and no rock ever bends. Slopes that face the fire are lit and others lie in shadow. While there is none, and again as soon as day is back, the map only looks at one number. The heights
   come from [crests that were traced by hand](src/ui/art/explosion.ts). From these `render/explosion-relief.ts` works out a relief in
   small steps once somebody has woken her, and the line of fire runs over the same hills.
-- [`life/explosion-girl.ts`](src/ui/life/explosion-girl.ts) says which of her [106 drawings](tooling/explosion/README.md) is seen when. Her
+- [`life/explosion-girl.ts`](src/ui/life/explosion-girl.ts) says which of her [drawings](tooling/explosion/README.md) (`CELS`) is seen when. Her
   sword, her ponytail, the ends of her sash, her pouches and the lotus are drawn by shaders and follow the numbers that come with
   each drawing. Whatever hangs on her goes its way in steps of one length, so a second always looks the same.
 
@@ -749,9 +749,8 @@ another drops it. The answer to being crushed gets better with every try, up to 
   [`BEDS`](src/ui/art/beds.ts) allows around the stone. So close the maps of the land have a pixel for every thirty of the
   screen, so the painted land brings its own water, wind and mist (`SHORE` in the
   [shaders](src/ui/render/shaders/ginseng.ts)). The falls stay those of the map at every distance.
-- A driver only finishes a shader at its first draw and holds the picture up for that. So all that comes later in the scene is
-  drawn beyond the edge of the picture while a reader who has come close still looks around (`rehearse` in
-  [`render/ginseng.ts`](src/ui/render/ginseng.ts)).
+- Time waits for the pictures of the first lift. Later nothing may stop the stone in the air, so what the next lift takes is
+  asked for as soon as the stone is up ([`render/ginseng.ts`](src/ui/render/ginseng.ts)).
 - With reduced motion the stone lies there with its two leaves.
 
 ### Caught at 灵墟宗
@@ -767,11 +766,11 @@ way: a few blades of grass, a sleeve, and last of all the hat, which sticks. On 
 Then come three gold stars. The beast parks the hat on its tail, hangs the gourd under its chin, has the tail throw the
 hat over and struts off into the grass. There it lies in wait under the hat, as the tamer did, until the thing at its own
 neck begins to shake: left, right, and the grass with it. Light bursts out between the blades, and up comes a sleeve that
-holds the beast by the scruff beside the hat. It tries a smile. It lands at its berry. All of it takes 20 seconds and
-needs no second tap.
+holds the beast by the scruff beside the hat. It tries a smile. It lands at its berry. That is the end
+(`GOURD_ENDS`), and no second tap is needed.
 
 - [`life/gourd-beast.ts`](src/ui/life/gourd-beast.ts) has the timetable by which everything goes, in twenty-fourths of a second, and
-  the exposure of the 136 drawings of the beast and the sleeve. Most are seen for two or three of these, fast ones for one.
+  the exposure of all drawings of the beast and the sleeve (`GOURD_SHEET`). Most are seen for two or three of these, fast ones for one.
   Nothing is blended. The gourd, the beast that wears it and the grass around both shake by [one curve](src/ui/life/gourd-shake.ts).
 - The [gourd, the stopper, the hat and the berry](src/ui/life/gourd-things.ts) are no drawings. A round base has to roll, so a shader works
   them out for every pixel and gives them three tones and a line of ink. The smaller they are on the canvas, the more often
@@ -780,7 +779,7 @@ needs no second tap.
 - The silver grass is [computed blade by blade](src/ui/life/silver-grass.ts), each bent from the root on. So it can be parted, pulled out
   and blown apart, and tufts on the turf shiver where something comes down. Each blade belongs to one of five tufts whose
   tone outweighs its own, so the clump lies on the slope as calmly as a painted bush. Its roots take their tone from the ground.
-- [`shaders/gourd.ts`](src/ui/render/shaders/gourd.ts) draws a drawing out into 30 strands along the pull. What lies nearest to the opening
+- [`shaders/gourd.ts`](src/ui/render/shaders/gourd.ts) draws a drawing out into `STRANDS` along the pull. What lies nearest to the opening
   goes in first and pulls the rest out behind it, and the thinner the paint gets the more of its bristles shows. The
   ribbons of light are single strokes of a full brush in the two colours of what they have got hold of. They race into the
   opening one after the other, but turn slowly, for up close pale strokes that whirl over dark grass would count as flashing.
@@ -850,11 +849,10 @@ valley. It can begin again.
   that is there and lays nothing over it, so dark rock stays dark. The same picture carries the band of light from a sun and
   the glow of the melt. The dusk and the blaze end in the mountains around the realm.
 - Safari holds the page up for about a fifth of a second for every shader that its driver does not know, however small it
-  is. So `draws` only lists those that one praise takes. Those of the golden figure are drawn beyond the edge of the
-  picture first, one after the other, while the pilgrim stands there with both arms up. When night falls `draws` lists
-  these as well, and the story waits if one of them is still missing.
-- A quiet map loads one picture of 5 KB, the pilgrim in stone. All the rest comes when the reader stays over the scene. With
-  reduced motion the stone stands in the mist and nothing answers.
+  is. So `draws` only lists those that one praise takes. Those of the golden figure are in `later` while the pilgrim stands
+  there with both arms up. When night falls `draws` lists these as well, and the story waits if one of them is still missing.
+- A quiet map loads one picture of 5 KB, the pilgrim in stone. All that a praise takes comes when the reader stays over the
+  scene, and the golden figure once two suns are praised. With reduced motion the stone stands in the mist and nothing answers.
 
 ### Blades against gold at 庚金剑冢
 
@@ -872,6 +870,10 @@ rustiest sword of the field sends it home.
   ground shows for as long as it is away, and in the end it stands where it stood. The land keeps no trace of the duel.
 - The dusk lights the [paint of the map from behind](tooling/duel/README.md#the-dusk) and stays within the canyon. The
   caravan and the woodcutter walk through it as on any other day, and no weapon crosses their way.
+- The light between the gears is worked out along rays from the sun (`RAYS` in [`shaders/duel.ts`](src/ui/render/shaders/duel.ts))
+  and not for every pixel: behind the gears it is the same all along a ray.
+- The sheets come as fine as they are needed at the nearest that the camera and a weapon get (`NEARS`, `NEAREST`), so that none
+  is loaded again in the middle of the fight.
 
 ### The rift in the northwest wall
 
@@ -886,8 +888,8 @@ of that comes the title, and the reader logs in as in Sword Art Online: Link Sta
 for each of the five senses, and a login that leads to 玄天界. It folds into a level line of light, and from that line the world
 is woven again: sea and sky first, then bare land that takes its ink, then the names.
 
-- [`life/link.ts`](src/ui/life/link.ts) has every time by name, and [`render/link.ts`](src/ui/render/link.ts) draws in lengths
-  of the shorter side, so that a phone shows the same composition. The camera does the flight up to the wall. As its lips
+- [`life/link.ts`](src/ui/life/link.ts) has the times of the way in and of the world that is woven again, by name, and puts those of
+  [the login](src/ui/life/login.ts) between them. [`render/link.ts`](src/ui/render/link.ts) draws in lengths of the shorter side, so that a phone shows the same composition. The camera does the flight up to the wall. As its lips
   leave the picture the [passage](src/ui/render/shaders/link.ts) goes on without it from the same distance, `aheadAt`, so that
   nobody sees the camera leave.
 - **The login speaks English** to every reader (`SPOKEN` in [`render/login.ts`](src/ui/render/login.ts)). Beside it stand, in
@@ -897,8 +899,8 @@ is woven again: sea and sky first, then bare land that takes its ink, then the n
   [`render/login.ts`](src/ui/render/login.ts) lays it out for the shape of the screen, and [its shaders](src/ui/render/shaders/login.ts)
   work out bars in true perspective, rings, plates and letters for every pixel. The letters are
   [strokes and quarter circles](src/ui/art/login-type.ts), sharp at any size. What they cannot write comes from the page's sheet.
-- **So much light must not flash.** Every broad bar keeps to one of 26 directions, and in each of these there is one every 0.6
-  seconds. Silver bars are as bright as the void. The turning rings of a disc differ in hue and not in brightness. The sheets
+- **So much light must not flash.** Every broad bar keeps to one of a few `DIRECTIONS` from the middle, and in each of these they come
+  at least `APART` seconds after each other. Silver bars are as bright as the void. The turning rings of a disc differ in hue and not in brightness. The sheets
   behind the rift only ever grow lighter. What changes its size or crosses the picture is small or nothing but thin lines. Run
   `tooling/kit/flashes.py` over a film of the login after every change, in landscape and portrait and in both languages.
 - [`life/stay.ts`](src/ui/life/stay.ts) says how the reader stands with the login: free, entering, held or leaving. The encounter
@@ -906,7 +908,11 @@ is woven again: sea and sky first, then bare land that takes its ink, then the n
   Escape, the minimap and the button that shows the characters. It leaves the browser's own navigation alone. A try to leave
   lights the hairline in the seal, sends a spark towards the rift and says where to look.
 - A course that `covers` the map takes no input until it is over, not even the rest of the tap that began it. On a minimap it waits
-  until the page has given it the whole screen. Unseen, the camera goes to the view with which the map opens.
+  until the page has given it the whole screen. Unseen, the camera goes to the view with which the map opens. While the white hides the
+  map (`hides` in [`render/link.ts`](src/ui/render/link.ts)) none of it is painted. That begins again a moment before the login folds, so that
+  the whole map is there to be woven from.
+- No reader on a phone hovers over the rift, and nothing may hold up the rings. So the driver finishes the shaders of the login, and the page's sheet
+  goes to the graphics card, while the title stands still. The sheet is given back as soon as the login is over.
 - While it holds the reader, two streaks of the wall run together in the rift, the wall around it takes a tap as well, and a key can
   touch it once it is in sight. A first login that cannot begin holds nobody, and neither does a map that has lost its graphics
   for good. On a still map there is no rift.
@@ -1164,9 +1170,11 @@ for it or no way to bring a film into it. A reader loads the code of one of them
   of a target is kept to restore them from: the squares are laid bare, and the same draws fill them again. A frame recorded just like the last one is not drawn at
   all, so a map that keeps still costs nothing while the camera rests. It does so with reduced motion, and where the
   browser has no graphics card and says so (`Device.software`).
-- `shaders` holds the shaders in WGSL, put together by `source.ts`. The GLSL of WebGL is generated from them with
+- `shaders` holds the shaders in WGSL: `source.ts` puts together what the map begins with, and `wonders.ts` what only a reader needs who comes close to something.
+  Those are loaded once the first of them is asked for (`render/on-demand.ts`), which the first picture never waits for. Where they cannot be had, a scene ends before it has begun and none can be woken until they are asked for anew.
+  The GLSL of WebGL is generated from them with
   [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga). After a change to a shader or to `pipelines.ts` run
-  `pnpm --filter @daoyuan/world-map generate:webgl-shaders`; a test fails while `shaders.generated.ts` is out of date.
+  `pnpm --filter @daoyuan/world-map generate:webgl-shaders`; a test fails while `shaders.generated.ts` or `wonders.generated.ts` is out of date.
 
 **Time.** At 240 frames a second one has 4.2 milliseconds. What takes longer is cut into steps, of which a frame takes one or two:
 `Device.texture` brings a picture to the graphics card strip by strip, and the layers of the places and their lights are prepared one by one, most of
@@ -1174,11 +1182,12 @@ them while the first pictures load (`createPainting`). **New work of that kind h
 pictures it begins no further step (`TAKING` in `render/painting.ts`): Safari goes through a whole picture for each strip of it. A frame is painted as often as the screen
 asks for one. Where the device cannot keep up while the map moves, the painting is worked out with fewer pixels until it rests
 (`SWIFT` in `stage/map.ts`); shaders go on counting in pixels of the canvas, and `frame.grain` says how many of them one of the painting stands
-for. While the map changes its size only the part that shows is painted.
+for. While the map changes its size only the part that shows is painted, and while something hides all of it (`Drawing.hides`) nothing but that.
+Safari finishes a shader only as something is drawn with it for the first time, which holds the page up. `render/warm-up.ts` therefore draws once with each that a scene names (`draws`, `later`), out of sight and while the reader still points at it.
 
 **Sharpness.** The canvas has every pixel of the screen, and the page lays each on one of those: `stage/scene.ts` sends the pixels to a CSS pixel along with the layout,
-again whenever the reader zooms the page or takes the window to another screen, and moves the canvas by the part of a pixel that its corner is off. What a finger is used on gets
-two to a CSS pixel at most. A denser screen shows the same view, only sharper: `finestRatio` in `stage/camera.ts` keeps a reader from having to stay farther away there, and a shader
+again whenever the reader zooms the page or takes the window to another screen, and moves the canvas by the part of a pixel that its corner is off. What is held in the hand gets
+no more of them than can be told apart there (`MOST_IN_HAND`). A denser screen shows the same view, only sharper: `finestRatio` in `stage/camera.ts` keeps a reader from having to stay farther away there, and a shader
 has to give the same picture for every `ratio`. Compare one at 1, 2 and 3 with `testing/stage/stage.ts`, which takes sizes such as `960x600x3`. Safari before 26.4 does not tell a page how far it is zoomed, so there the map stays softer while it is.
 
 **Memory.** Pictures take most of it. `Picture.keeping` says how each may lie on the graphics card. The card itself packs it
@@ -1189,7 +1198,7 @@ there, with all its levels, into blocks that it reads directly: `render/packing.
 bubbles of four pixels. **Do not pack what is transparent either**: a block has too few colours for an inked edge, its cover and what lies behind it, and drawn figures lose
 their outlines. Cut-outs and drawn sheets stay `exact`. Where WebGL reads nothing that is packed, only the colours of a map still stand side by side, so that `apart` reads it the same way.
 
-A page that has been out of sight for ten seconds lets the map doze (`Orders.doze`). It gives back all that the painting is made on and every picture that the last frame did not show.
+A page that has been out of sight for a while (`DOZES_AFTER`) lets the map doze (`Orders.doze`). It gives back all that the painting is made on and every picture that the last frame did not show.
 The canvas keeps its last frame, and the next one is made without loading anything.
 
 Of a [film](#wonders) only the picture that shows is a texture, and the next one where the shader draws it along to that. The few after it wait where their decoder has left them.
@@ -1203,8 +1212,8 @@ so everything they call has to give it.
 **What is kept.** While the view rests, WebGPU works out only the parts of the scene that have changed enough to be seen.
 `webgpu/kept-scene.ts` cuts the canvas into tiles of 8 pixels and measures by how many of the 255 steps of a colour each
 has moved since it was last worked out. From that follows for how many frames it can be left alone, so what a
-tile shows is hardly ever more than two steps off. Unless a reader watches something they have woken, that is done about sixty times a second at most (`BEAT`), and only what lies over
-the scene goes with every frame of a faster screen. A tile is due at once when the painting under it changes or lightning strikes beside it.
+tile shows is hardly ever more than two steps off. Unless a reader watches something they have woken, a screen with more than a hundred frames a second gets that in every second or third one (`BEAT`), and only what lies over
+the scene goes with every frame there. A tile is due at once when the painting under it changes or lightning strikes beside it.
 An effect that begins suddenly would come late in a tile that has been still for long. Every part of the scene therefore
 says with `stir` that it goes with the time, `SUDDENLY` or `SLOWLY`; **a new effect has to do so as well**, right after
 the line that returns where it has nothing to do. While the camera moves, the scene is drawn straight to the canvas.

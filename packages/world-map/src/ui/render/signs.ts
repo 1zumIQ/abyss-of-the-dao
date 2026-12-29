@@ -188,7 +188,7 @@ export function createSigns(device: Device, square: Mesh, still: boolean): Signs
   return {
     letter({ sheet, ratio, cells }) {
       letters?.texture.release();
-      letters = { texture: atOnce(device.texture(sheet)), width: sheet.width, height: sheet.height, ratio, cells };
+      letters = { texture: atOnce(device.texture(sheet, 'pairs')), width: sheet.width, height: sheet.height, ratio, cells };
     },
     paint(draw, frame) {
       const { signage } = frame;

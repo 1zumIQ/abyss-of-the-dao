@@ -17,7 +17,5 @@ export function heightBy({ from: [x0, n0, h0], to: [x1, n1, h1] }: Stretch, x: n
 }
 export const heightAt = (x: number, north: number) => STRETCHES.reduce((most, stretch) => Math.max(most, heightBy(stretch, x, north)), 0);
 
-/** How deep the floor of the crater lies under the meadow. */
-const DEEP = 26;
 /** How high the ground is so far from the blast, and so many seconds after that has torn it open. */
-export const bowlAt = (far: number, t: number) => -DEEP * smooth((1 - far / EXPLOSION.crater) / .6) * smooth(t / .5);
+export const bowlAt = (far: number, t: number) => -EXPLOSION.depth * smooth((1 - far / EXPLOSION.crater) / (1 - EXPLOSION.floor)) * smooth(t / .5);

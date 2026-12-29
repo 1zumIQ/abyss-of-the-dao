@@ -8,6 +8,8 @@ export const clamp = (value: number, low = 0, high = 1) => Math.max(low, Math.mi
 export const smooth = (value: number) => { const t = clamp(value); return t * t * (3 - 2 * t); };
 /** What lies such a share of the way from one number to another. */
 export const mix = (from: number, to: number, share: number) => from + (to - from) * share;
+/** What has gone by of the way from one number to another, from 0 to 1. */
+export const part = (value: number, from: number, to: number) => clamp((value - from) / (to - from));
 
 /** A leap from 0 over 1 and back to 0. */
 export const arch = (share: number) => 4 * share * (1 - share);

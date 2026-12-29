@@ -8,17 +8,23 @@ import { constants } from './numbers';
  * dusk. `its.blast.w` is 0 while there is none, and then none of this costs more than that one look.
  */
 export const RELIEVED = `
-${constants({ low: RELIEF.low, up: RELIEF.up })}
+${constants({ least: RELIEF.least, low: RELIEF.low, up: RELIEF.up })}
 /** How far up the picture a spot is lifted by the height on which it stands, how squarely it faces the blast, from 0 to 1 with level ground in the middle, and how deep it lies in the shadow of a hill for a low light and for a high one, which is never 0 on the ground. */
 fn relieved(p: vec2f) -> vec4f {
   let at = vec2f((p.x - ${RELIEF.west.toFixed(1)}) / ${RELIEF.wide.toFixed(1)}, (${RELIEF.north.toFixed(1)} - p.y) / ${RELIEF.high.toFixed(1)});
-  if (any(at < vec2f(0.)) || any(at > vec2f(1.))) { return vec4f(0., .5, .024, .024); }
+  if (any(at < vec2f(0.)) || any(at > vec2f(1.))) { return vec4f(0., .5, LEAST, LEAST); }
   let found = textureSampleLevel(relief, clamped, at, 0.); let edge = min(at, 1. - at) * vec2f(1., select(1., .26, at.y < .5)); let known = smoothstep(0., .05, min(edge.x, edge.y));
-  return mix(vec4f(0., .5, .024, .024), vec4f(found.r * ${(RELIEF.highest * RISE).toFixed(3)}, found.gba), known);
-}`;
+  return mix(vec4f(0., .5, LEAST, LEAST), vec4f(found.r * ${(RELIEF.highest * RISE).toFixed(3)}, found.gba), known);
+}
+/** Whether it is ground at all, and nothing that floats over that. */
+fn grounded(there: vec4f) -> f32 { return smoothstep(.25 * LEAST, .75 * LEAST, there.z); }`;
+/** What the dusk leaves of a colour that is so light. Beyond the darkest of it everything goes \`black\`. */
+export const DUSKED = `
+fn dusked(c: vec3f, light: f32, dusk: f32, black: f32) -> vec3f { return mix(c, mix(vec3f(light), c, .72) * vec3f(.30, .39, .56) * (1. - .30 * light), dusk) * (1. - .97 * black); }`;
 export const BLAST = `
 ${constants({ lies: TILT, fast: WAVE.fast, slows: WAVE.slows })}
 ${RELIEVED}
+${DUSKED}
 /** At which sizes the lie of the land is told, in 亿里, and how much each counts. */
 const SIZES = array(1.1, 3.4, 9.); const COUNTS = array(2.6, 3., 2.4);
 /** What the relief says of the spot of a pixel. The wind asks before the light does, so it is kept. */
@@ -76,7 +82,7 @@ fn glared(c: vec3f) -> vec3f {
   if (its.blast.w <= 0.) { return c; }
   let b = fromBlast(); let light = dot(c, LUMA);
   let dusk = min(its.around.x, 1.) * smoothstep(1700., 900., b.z);
-  let own = mix(c, mix(vec3f(light), c, .72) * vec3f(.30, .39, .56) * (1. - .30 * light), dusk) * (1. - .97 * max(its.around.x - 1., 0.) * smoothstep(1300., 700., b.z));
+  let own = dusked(c, light, dusk, max(its.around.x - 1., 0.) * smoothstep(1300., 700., b.z));
   let strong = max(its.glare.r, max(its.glare.g, its.glare.b));
   if (strong <= .001) { return own; }
   let reach = its.around.z; let falls = 1. / pow(1. + b.z * b.z / (reach * reach), 1.35);

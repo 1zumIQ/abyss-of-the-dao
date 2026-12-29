@@ -1,9 +1,11 @@
-import { CASTS, DUST_SHEET, GINSENG, RINGS, ROOT_SHEET, SHORE_REACH } from '../../art/ginseng';
-import { BURSTS, CANOPY } from '../../life/ginseng';
+import { BERRY, CASTS, DUST_SHEET, FLARE as FLARE_SIZE, GINSENG, RINGS, ROOT_SHEET, SHORE_REACH } from '../../art/ginseng';
+import { BREEZE, BURSTS, CANOPY } from '../../life/ginseng';
 import { EDGES, float, LEVEL, LUMA, OVER, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 const { land: [west, south, east, north], anew, stone: [x, y], burrow, pebbles } = GINSENG;
-const { cell, foot, grid, scale } = ROOT_SHEET;
+const { scale } = ROOT_SHEET;
 const ring = [...pebbles].sort((a, b) => b[1] - a[1]);
 /** What the green shade of the wood leaves of each colour. */
 const SHADE = 'vec3f(.31, .58, .47)';
@@ -13,7 +15,7 @@ const SHADE = 'vec3f(.31, .58, .47)';
  * tiles that it lies on, and goes over into them. The falls and their foam are left to the map, and from afar all but what is new there. Spots are counted in map units
  * from the stone, to the right and up. `home` tells what the paint is: red how far it gives way to the wind, green how far the waterline is and blue how much mist hangs there.
  */
-export const SHORE = `
+const SHORE = `
 ${EDGES}
 ${LUMA}
 ${LEVEL}
@@ -33,8 +35,8 @@ fn running(q: vec2f, way: vec2f, reach: f32, speed: f32, level: f32) -> vec3f {
 }
 /** The breeze for whatever stands there: the same for the leaves under the stone, which mind it in their own way. */
 fn breeze(x: f32) -> f32 {
-  let late = frame.time - x * .05;
-  return .42 + .34 * sin(late * .83) + .2 * sin(late * 1.9 + 1.3) + .1 * sin(late * 4.1 + x);
+  let late = frame.time - x * ${float(BREEZE.late)};
+  return ${float(BREEZE.rest)}${BREEZE.waves.map(([high, fast, from, aside]) => ` + ${float(high)} * sin(late * ${float(fast)} + ${float(from)} + ${float(aside)} * x)`).join('')};
 }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let own = in.at * its.land.zw;
@@ -126,22 +128,18 @@ fn breeze(x: f32) -> f32 {
 }`;
 
 /** One drawing over the spot between its soles, in pixels of the sheet to the right and down. */
-export const ROOT = `
+const ROOT = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
-  let q = corner * ${vector(...cell)} - ${vector(...foot)};
+  let q = corner * its.box.zw - its.sole;
   return Between(clip(its.foot + (q * vec2f(1., -1.) + vec2f(0., its.high)) * its.unit), q);
 }`;
 
-export const SKIN = `
-const CELL = ${vector(...cell)};
-const GRID = ${vector(...grid)};
+const SKIN = `
 const BURROW = ${vector(...burrow.map((far) => far * scale))};
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let p = (in.at + ${vector(...foot)}) / CELL;
-  let row = floor(its.pose / GRID.x);
-  let level = clamp(log2(f32(textureDimensions(picture).x) / (GRID.x * CELL.x) * frame.grain.x / its.unit), 0., 3.);
-  var body = textureSampleLevel(picture, clamped, (vec2f(its.pose - row * GRID.x, row) + clamp(p, vec2f(.004), vec2f(.996))) / GRID, level);
+  let level = clamp(log2(f32(textureDimensions(picture).x) / its.sheet.x * frame.grain.x / its.unit), 0., 3.);
+  var body = textureSampleLevel(picture, clamped, (its.box.xy + clamp(in.at + its.sole, vec2f(.5), its.box.zw - .5)) / its.sheet, level);
   // What is below the ground is not seen, and in its burrow the near edge of that is before it and it is dark down there.
   let below = in.at.y - its.high;
   let sunk = smoothstep(-2., -14., its.high);
@@ -156,7 +154,7 @@ const BURROW = ${vector(...burrow.map((far) => far * scale))};
 }`;
 
 /** A leaf as a strip that bends along its rib. The broad side turns away from the reader where it is seen from the edge. */
-export const BLADE = `
+const BLADE = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) leaf: vec2f, @location(2) light: f32 }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) grows: vec4f, @location(2) size: vec4f) -> Between {
   let s = corner.x; let t = corner.y * 2. - 1.;
@@ -169,7 +167,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
   return Between(clip(grows.xy + p * size.x + vec2f(way.y, -way.x) * t * size.y), vec2f(s, select(corner.y, 1. - corner.y, left)), size.zw, light);
 }`;
 
-export const VEINS = `
+const VEINS = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let size = vec2f(textureDimensions(picture)) / its.sheet;
   let uv = (its.cell.xy + vec2f(0., in.leaf.x * its.cell.w) + clamp(in.at, vec2f(.004, .01), vec2f(.996, .99)) * its.cell.zw) * size;
@@ -179,7 +177,7 @@ export const VEINS = `
 }`;
 
 /** Something solid from a sheet, held by one spot of it and turned about that. Paper bends round what it sticks to and burns up from its lower end, and the pot goes down in the pool. */
-export const THING = `
+const THING = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) high: f32 }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let q = (corner * its.cell.zw - its.held) * vec2f(1., -its.tall);
@@ -187,7 +185,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
   return Between(clip(its.at + p * its.unit), corner, p.y);
 }`;
 
-export const SOLID = `
+const SOLID = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let size = vec2f(textureDimensions(picture)) / its.sheet;
   let level = clamp(log2(size.x * frame.grain.x / its.unit), 0., 3.);
@@ -213,9 +211,9 @@ export const SOLID = `
 }`;
 
 /** The berry is round, so its light stays where it is while the dent of its stalk goes round. */
-export const FRUIT = `
+const FRUIT = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let p = in.at * 2.5 - 1.25; let r = length(p);
+  let p = (in.at * 2. - 1.) * ${float(BERRY.room)}; let r = length(p);
   let soft = 1.5 * fwidth(p.x);
   let cover = 1. - smoothstep(1. - soft, 1. + soft, r);
   if (cover <= 0.) { return vec4f(0.); }
@@ -240,7 +238,7 @@ export const FRUIT = `
  * Dust that bursts out from under the rim of the stone, in painted puffs. Every one of them shoots out along its way, slows down and swells. Meanwhile one drawing gives way
  * to the next: first a full billow or a low roll, then an airy one, and in the end only a veil that drifts off with the breeze. A stone that is set down hardly stirs any.
  */
-export const DUST = `
+const DUST = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) looks: vec4f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) goes: vec4f, @location(2) puff: vec4f) -> Between {
   let t = its.age - puff.w; let hard = its.hard;
@@ -254,7 +252,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
   return Between(clip(its.foot + (at + q * shown) * its.large * frame.scale), corner, vec4f(t / its.lasts, puff.y, column, puff.z));
 }`;
 
-export const PUFF = `
+const PUFF = `
 const GRID = ${vector(...DUST_SHEET.grid)};
 fn puff(at: vec2f, row: f32, column: f32) -> vec4f { return textureSample(picture, clamped, (vec2f(column, row) + clamp(at, vec2f(.01), vec2f(.99))) / GRID); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -266,7 +264,7 @@ fn puff(at: vec2f, row: f32, column: f32) -> vec4f { return textureSample(pictur
 }`;
 
 /** Wet crumbs of soil: some fall out from under the stone as that goes up or is stopped in the air, and some fly as the root breaks through. */
-export const CRUMBS = `
+const CRUMBS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) own: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) seed: vec4f) -> Between {
   let t = its.age - select(.5 * seed.w * seed.w, 0., its.thrown > 0.);
@@ -290,7 +288,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
   return Between(clip(its.foot + at * frame.scale + vec2f(q.x * cos(turn) - q.y * sin(turn), q.x * sin(turn) + q.y * cos(turn))), corner, vec2f(floor(seed.y * 1.999), floor(fract(seed.w * 7.3) * 2.999)));
 }`;
 
-export const CLOD = `
+const CLOD = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   return textureSample(picture, clamped, (its.cell.xy + (in.own + clamp(in.at, vec2f(.02), vec2f(.98))) * its.cell.zw) / its.sheet) * its.opacity;
 }`;
@@ -299,11 +297,11 @@ export const CLOD = `
  * The charm goes off, once. For a moment it glows white and gold under the stone. Then strokes of a wet brush burst out from there, and a ring with the eight trigrams opens
  * round it, gold at first and then vermilion, until its brush runs dry. It is paint and no light, so it keeps its colour over the water. Measured in map units.
  */
-export const FLARE = `
+const FLARE = `
 ${OVER}
 const BARS = array<u32, 8>(7u, 3u, 5u, 1u, 0u, 4u, 2u, 6u);
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let p = (in.at - vec2f(.5)) * vec2f(26., 16.);
+  let p = (in.at - vec2f(.5)) * ${vector(...FLARE_SIZE)};
   let pressed = smoothstep(${float(-BURSTS)}, 0., its.age); let t = max(0., its.age);
   let q = vec2f(p.x, p.y * 2.05); let r = length(q); let a = atan2(q.y, q.x) / 6.283185;
   let paper = textureSampleLevel(grainMap, tiled, vec2f(a * 3., r * .06 - t * .2), 1.).rg - .5;
@@ -339,3 +337,8 @@ const BARS = array<u32, 8>(7u, 3u, 5u, 1u, 0u, 4u, 2u, 6u);
   ink = over(vec4f(mix(white, gold, smoothstep(.45, 1., core)), 1.) * clamp(heart, 0., 1.), ink);
   return ink * its.opacity;
 }`;
+
+export const STAGES = {
+  shore: [RECTANGLE, SHORE], root: [ROOT, SKIN], rootLeaves: [BLADE, VEINS], thing: [THING, SOLID], fruit: [RECTANGLE, FRUIT], rootDust: [DUST, PUFF],
+  clods: [CRUMBS, CLOD], charmFlare: [RECTANGLE, FLARE],
+} satisfies Stages;

@@ -1,9 +1,14 @@
 import { strokeTable } from '../../art/login-type';
 import { FOCAL, LOGIN_TIME } from '../../life/login';
-import { float, OVER, vector } from './numbers';
+import { DITHER, float, OVER, vector } from './numbers';
+import { WHOLE } from './scene';
+import type { Stages } from './source';
 
+/** The white in which all of it takes place. */
+export const SILK = 'const SILK = vec3f(.957, .974, .988);';
 /** Lengths are shares of the shorter side of the canvas, counted from its middle, so that a phone held upright shows the same picture. */
-const SPACE = `
+export const SPACE = `
+${SILK}
 fn short() -> f32 { return min(frame.pixels.x, frame.pixels.y); }
 fn spotOf(at: vec2f) -> vec2f { return (at - .5) * frame.pixels / short(); }
 /** Where such a spot lies on the canvas, in pixels. */
@@ -11,31 +16,39 @@ fn pixelsOf(spot: vec2f) -> vec2f { return spot * short() + .5 * frame.pixels; }
 fn own(n: f32) -> f32 { return fract(sin(n * 127.1 + 11.7) * 43758.5453); }
 /** How much of a pixel lies within an edge from which its middle is so many pixels away, negative inside. */
 fn within(away: f32) -> f32 { return clamp(.5 - away, 0., 1.); }
-/** The white in which all of it takes place. */
-const SILK = vec3f(.957, .974, .988);
+`;
+
+/**
+ * That white, and the level line of light into which the login folds. The world is woven from there, so what comes before the login and after it takes both from here. 'p' is a spot from the middle.
+ */
+export const BARE = `
+/** Bare silk in the light, a little greyer towards the corners. */
+fn bareSilk(at: vec2f, p: vec2f) -> vec3f { let corner = at - .5; return SILK * (1. - .16 * dot(corner, corner) - .05 * smoothstep(.1, 1.1, length(p))); }
+/** With so much of the line on it. */
+fn lined(c: vec3f, p: vec2f, line: f32) -> vec3f {
+  let level = abs(p.y) * short() / frame.ratio;
+  let light = line * (exp(-level * level / 5.) + .34 * exp(-level * level / 900.)) * smoothstep(1., .3, abs(p.x) / (.2 + 1.4 * line));
+  return mix(mix(c, vec3f(.30, .67, .93), .62 * light), vec3f(1.), line * exp(-level * level / 1.2));
+}
 `;
 
 /**
  * The white void. It is a little greyer towards the corners, and pale strokes run out from the middle, faster and longer the faster the reader flies. In the end one level line of light is left.
  */
-export const VOID = `
+const VOID = `
 ${SPACE}
+${BARE}
+${DITHER}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = spotOf(in.at) - vec2f(its.aside, 0.); let far = length(p); let turn = atan2(p.y, p.x) / 6.2831853;
-  let corner = in.at - .5;
-  var c = SILK * (1. - .16 * dot(corner, corner) - .05 * smoothstep(.1, 1.1, far));
+  var c = bareSilk(in.at, p);
   // The same strokes in two depths. Their pattern closes round the circle, as all noise repeats after a whole turn.
   let deep = log(max(far, .004));
   let near = textureSampleLevel(grainMap, tiled, vec2f(turn * 3., deep * .035 - its.gone * .0009), 0.).r;
   let fine = textureSampleLevel(grainMap, tiled, vec2f(turn * 11. + .37, deep * .02 - its.gone * .0004), 0.).g;
   let strokes = (smoothstep(.56, .72, near) * .6 + smoothstep(.6, .7, fine) * .5) * smoothstep(.02, .34, far);
   c -= vec3f(.038, .024, .012) * strokes * its.pace;
-  let level = abs(p.y) * short() / frame.ratio;
-  let light = its.line * (exp(-level * level / 5.) + .34 * exp(-level * level / 900.)) * smoothstep(1., .3, abs(p.x) / (.2 + 1.4 * its.line));
-  c = mix(c, vec3f(.30, .67, .93), .62 * light);
-  c = mix(c, vec3f(1.), its.line * exp(-level * level / 1.2));
-  c += (fract(sin(dot(in.at * frame.pixels, vec2f(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
-  return vec4f(c, 1.);
+  return vec4f(dithered(lined(c, p, its.line), in.at * frame.pixels), 1.);
 }`;
 
 /** Main tone, shaded side and lit end of cyan, blue, yellow, red, violet and silver. The red keeps just enough of the other two colours not to count as saturated, which flashes far more harmfully than any other. Silver is as bright as the void with its pale strokes: it is seen by its edges alone, and may pass as often as it likes. */
@@ -49,7 +62,7 @@ export const HUES = [
  * A bar with round ends, seen by somebody who flies along beside it. Both ends are circles on a line through the middle of the picture, and its two sides are the lines through that which touch them.
  * Only the part that shows is drawn, from the far end up to beyond the corners.
  */
-export const BARS = `
+const BARS = `
 ${SPACE}
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f,
@@ -75,7 +88,7 @@ struct Between {
   if (far <= away / 2.6 || born <= 0.) { spot = vec2f(9.); }
   return Between(clip(pixelsOf(spot)), at, vec4f(a, b), path, vec4f(span.zw, near, away));
 }`;
-export const BAR = `
+const BAR = `
 const HUES = array(${HUES.flat().map((tone) => vector(...tone)).join(', ')});
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let s = in.at.x; let aside = abs(in.at.y); let sine = sin(in.path.z); let cosine = cos(in.path.z);
@@ -117,15 +130,15 @@ export const TONES = [
 ] as const;
 
 /** A disc of rings that turn against each other and come to rest. */
-export const DISCS = `
+const DISCS = `
 ${SPACE}
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) place: vec4f, @location(2) @interpolate(flat) state: vec4f, @location(3) @interpolate(flat) more: vec3f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) place: vec4f, @location(2) state: vec4f, @location(3) more: vec3f) -> Between {
-  // A little more than the disc, for the shadow under it.
-  let at = (corner * 2. - 1.) * 1.16;
+  // A little more than the disc, for the shadow under it. The heart that lies over it alone has none.
+  let at = (corner * 2. - 1.) * select(1.16, state.z * 1.02, more.z > 0.);
   return Between(clip(pixelsOf((place.xy + at * place.z) * vec2f(1., its.squash))), at, place, state, more);
 }`;
-export const DISC = `
+const DISC = `
 const TONES = array(${TONES.flat().map((tone) => vector(...tone)).join(', ')});
 ${OVER}
 /** Pixels to a radius of the disc, and how much of its rings has opened as far out as this pixel. */
@@ -187,14 +200,14 @@ fn pieces(r: f32, turn: f32, seats: f32, seed: f32, least: f32, most: f32, empty
 }`;
 
 /** A flat plate with round corners and a crisp rim. */
-export const PLATES = `
+const PLATES = `
 ${SPACE}
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) box: vec4f, @location(2) @interpolate(flat) fill: vec4f, @location(3) @interpolate(flat) rim: vec4f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) box: vec4f, @location(2) fill: vec4f, @location(3) rim: vec4f) -> Between {
   let at = (corner * 2. - 1.) * (box.zw + 2. / short());
   return Between(clip(pixelsOf(box.xy + at)), at, box, fill, rim);
 }`;
-export const PLATE = `
+const PLATE = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   // The last of the rim's numbers is the radius of the corners. Its breadth is the same for all.
   let corner = min(in.rim.w, min(in.box.z, in.box.w)); let q = abs(in.at) - in.box.zw + corner;
@@ -205,14 +218,14 @@ export const PLATE = `
 
 const { rows: STROKES, begins: BEGINS } = strokeTable();
 /** The letters of the login, drawn from the strokes of \`art/login-type.ts\`. */
-export const LETTERS = `
+const LETTERS = `
 ${SPACE}
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) spot: vec2f, @location(2) @interpolate(flat) which: vec2f, @location(3) @interpolate(flat) ink: vec4f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) where_: vec4f, @location(2) ink: vec4f) -> Between {
   let at = mix(vec2f(-.12, -.42), vec2f(.98, 1.14), corner); let spot = (where_.xy + at * where_.z) * vec2f(1., its.squash);
   return Between(clip(pixelsOf(spot)), at, spot, vec2f(where_.w, where_.z), ink);
 }`;
-export const LETTER = `
+const LETTER = `
 const STROKES = array(${STROKES.map((row) => vector(...row)).join(', ')});
 const BEGINS = array(${BEGINS.map(float).join(', ')});
 fn strokeAway(p: vec2f, stroke: vec4f) -> f32 {
@@ -229,3 +242,24 @@ fn strokeAway(p: vec2f, stroke: vec4f) -> f32 {
   let shown = within((away - its.weight) * in.which.y * short() * mix(1., its.squash, .5)) * within((abs(in.spot.y - its.window.x) - its.window.y) * short());
   return vec4f(in.ink.rgb, 1.) * in.ink.a * shown;
 }`;
+
+/** What the page has written for the login, in one ink. Level edges may uncover it as they part. */
+const LEGENDS = `
+${SPACE}
+struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) y: f32 }
+@vertex fn vertex(@location(0) corner: vec2f) -> Between {
+  let p = its.area.xy + (corner - .5) * its.area.zw;
+  return Between(clip((p + .5 * frame.pixels / short()) * short()), its.cell.xy + vec2f(corner.x, 1. - corner.y) * its.cell.zw, p.y);
+}`;
+const LEGEND = `
+@fragment fn fragment(in: Between) -> @location(0) vec4f {
+  let size = vec2f(textureDimensions(picture)); let step_ = its.cell.zw * size / (its.area.zw * short());
+  let cover = textureSampleLevel(picture, clamped, in.at, max(log2(max(step_.x, step_.y)), 0.)).r;
+  let shown = clamp((its.within - abs(in.y)) * short() + .5, 0., 1.);
+  return vec4f(its.ink.rgb, 1.) * cover * its.ink.a * shown;
+}`;
+
+export const STAGES = {
+  loginVoid: [WHOLE, VOID], loginBars: [BARS, BAR], loginDiscs: [DISCS, DISC], loginPlates: [PLATES, PLATE], loginLetters: [LETTERS, LETTER],
+  legend: [LEGENDS, LEGEND],
+} satisfies Stages;

@@ -1,6 +1,8 @@
 import { LEG, PINS, WEB_SIZE } from '../../art/web';
 import { WEB_TIME } from '../../life/web';
 import { BELL, constants, ENDLESS, float, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 /** Coordinates of the study, east and down. The same gust crosses the valley, the threads and the drops. */
 const RAIN = `
@@ -20,7 +22,7 @@ ${BELL}
 `;
 
 /** The rain catches light in long broken strokes. It takes the hue of the mist already painted in the valley. */
-export const DRIZZLE = `
+const DRIZZLE = `
 ${RAIN}
 fn pose(uv: vec2f, at: f32) -> vec4f {
   let grid = ${vector(LEG.columns, LEG.rows)};
@@ -104,7 +106,7 @@ fn knot(ends: vec4f, bow: vec2f, ids: vec2f, t: f32) -> Knot {
 }
 `;
 
-export const STRANDS = `
+const STRANDS = `
 ${THREAD}
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f,
@@ -122,7 +124,7 @@ struct Between {
   return Between(clip(at), k.at, vec4f(side, width, k.light, k.tremor));
 }`;
 
-export const SILK = `
+const SILK = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let d = in.thread.x;
   let width = in.thread.y;
@@ -138,7 +140,7 @@ export const SILK = `
 }`;
 
 /** Follow the downhill part of this very bow to its low point. The heaviest drops then leave it. */
-export const BEADS = `
+const BEADS = `
 ${THREAD}
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f,
@@ -168,7 +170,7 @@ struct Between {
   return Between(clip(pixel), at * broad, vec3f(r, min(1., k.light * 1.32) * shows * (.31 + .69 * room), shine));
 }`;
 
-export const DEW = `
+const DEW = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let r = in.bead.x;
   let p = in.at / max(.9, r);
@@ -183,3 +185,7 @@ export const DEW = `
   let caught = (.72 * glint + .16 * bell(d * 1.16)) * (.6 + .78 * in.bead.z);
   return vec4f(glass * cover + vec3f(1., .98, .85) * caught, cover) * in.bead.y * min(1., r * r);
 }`;
+
+export const STAGES = {
+  drizzle: [RECTANGLE, DRIZZLE], silk: [STRANDS, SILK], dew: [BEADS, DEW],
+} satisfies Stages;

@@ -28,6 +28,11 @@ export const CANOPY: Point = [-6.2, 15];
 const TUMBLES = .95;
 /** For how long the charm holds the stone before it throws it. */
 export const BURSTS = .07;
+/**
+ * A breeze from the left, in gusts, for the reeds on the shore and the leaves under the stone: how hard it blows on the whole, how much later it gets to every map unit farther to the right, and its waves, each by how
+ * high and how fast it is, where it begins, and how much of the way to the right is added to that.
+ */
+export const BREEZE = { rest: .42, late: .05, waves: [[.34, .83, 0, 0], [.2, 1.9, 1.3, 0], [.1, 4.1, 0, 1]] } as const;
 const fallen = (t: number) => t < SLIPS ? SAGS * (Math.max(0, t) / SLIPS) ** 2 : SAGS + PACE * (t - SLIPS) + WEIGHT / 2 * (t - SLIPS) ** 2;
 /** The seconds after which it has fallen so far. */
 const fallsFor = (far: number) => far < SAGS ? SLIPS * Math.sqrt(Math.max(0, far) / SAGS) : SLIPS + (Math.sqrt(PACE ** 2 + 2 * WEIGHT * (far - SAGS)) - PACE) / WEIGHT;
@@ -167,9 +172,9 @@ export function slabAt(lift: Lift | undefined, since: number): Slab | undefined 
 const SETTLES = 5.6;
 /** A stone that has hardly moved goes back as if nobody had touched it. */
 const HARDLY = .12;
-/** CSS pixels to a map unit from which a reader can make out the stone. */
-const SEEN_FROM = 2.4;
-const stoneIn = (ground: Extent, scale: number) => scale > SEEN_FROM && overlap(ground, GINSENG.bounds);
+/** CSS pixels to a map unit from which the stone answers. By then all of it can be seen, and a little farther out what has begun still goes on. */
+export const ANSWERS_FROM = GINSENG.meantFrom / (GINSENG.bounds[2] - GINSENG.bounds[0]);
+const stoneIn = (ground: Extent, scale: number) => scale > .96 * ANSWERS_FROM && overlap(ground, GINSENG.bounds);
 /** How hard the shore trembles after a thud. */
 const trembles = (age: number, hard: number) => age < 0 || age > .4 ? 0 : .42 * hard * Math.exp(-11 * age);
 

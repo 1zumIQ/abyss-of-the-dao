@@ -1,8 +1,10 @@
 import { RIM, SCALE } from '../../art/caravan';
+import { BRUSH } from './brush';
 import { float } from './numbers';
+import type { Stages } from './source';
 
 /** Shade the sand once, even where rope, saddlecloth and pannier overlap. */
-export const CARAVAN = `
+const CARAVAN = `
 fn rimAt(x: f32) -> f32 {
   ${RIM.slice(1).map(([x, y], i) => {
     const [u, v] = RIM[i];
@@ -30,3 +32,7 @@ fn rimAt(x: f32) -> f32 {
   let sun = (1. - smoothstep(.0, .29, abs(shade - .5))) * ink.a;
   return vec4f(colour + vec3f(.29, .23, .13) * sun, ink.a) * show * smoothstep(.032, .18, abs(shade - .5));
 }`;
+
+export const STAGES = {
+  caravan: [BRUSH, CARAVAN],
+} satisfies Stages;

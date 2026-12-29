@@ -4,7 +4,7 @@ import { BLAST } from './blast';
 import { LIGHT } from './light';
 import { MOVEMENT, WIND } from './movement';
 import { SAND } from './sand';
-import { EDGES, ENDLESS, float, GEOGRAPHY, LEVEL, LUMA, vector } from './numbers';
+import { DITHER, EDGES, ENDLESS, float, GEOGRAPHY, LEVEL, LUMA, vector } from './numbers';
 import { WATER } from './water';
 
 /** One triangle that reaches beyond the canvas on two sides, so that no seam of two makes the same pixels twice. */
@@ -115,6 +115,7 @@ ${HAZE}
  * they are not loaded, `regions` says which ground may move and the paint's own colour picks the pixels.
  */
 export const SCENERY = `
+${DITHER}
 ${[GROUND, BLAST, MOVEMENT, WATER, MIST, AIR, CLOUDS, SAND, LIGHT].join('\n')}
 fn scenery(spot: vec2f) -> vec3f {
   at = spot;
@@ -154,7 +155,7 @@ fn scenery(spot: vec2f) -> vec3f {
   c = mix(c, mix(vec3f((c.r + c.g + c.b) / 3.), c, .84) * vec3f(.77, .82, .865), dusk);
   c = glared(c);
   c *= edged(at);
-  return c + (fract(sin(dot(px, vec2f(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
+  return dithered(c, px);
 }`;
 export const SCENE = `
 ${SCENERY}

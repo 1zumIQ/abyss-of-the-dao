@@ -3,7 +3,7 @@ import { GINSENG, PROPS_SHEET, ROOT_SHEET } from '../art/ginseng';
 import { HOLDS } from '../art/ginseng-holds';
 import { along, arch, chance, clamp, mix, smooth, TURN, type Keys } from '../math';
 import { BEATS, of, strip, through, type Strip } from './exposure';
-import { BURSTS, CANOPY, dropOf, ON_POT, roomUnder, slabAt, type Drop, type Lift, type Slab, type Story, type Turn } from './ginseng';
+import { BREEZE, BURSTS, CANOPY, dropOf, ON_POT, roomUnder, slabAt, type Drop, type Lift, type Slab, type Story, type Turn } from './ginseng';
 
 const { runs } = ROOT_SHEET;
 const {
@@ -95,21 +95,31 @@ function holdsOf(drawing: number) {
   return { crown: [x, y] as Point, lean, palm: [u, v] as Point, hand: [a, b] as Point };
 }
 
+/** The beats at which the rounds of a lift have begun so far. Each follows from all before it, and who holds the stone for an hour has seen hundreds. */
+const begun = new WeakMap<Lift, number[]>();
 /** After what is played only once comes one round of small acts after the other, each time another. */
-function gladAt(turn: Turn, beat: number, key: number): Omit<Stance, 'at'> {
-  const choices = ROUNDS[turn];
-  for (let left = beat, time = 0; ; time += 1) {
-    for (const { show, leap } of choices[time ? Math.floor(chance(key, time) * choices.length) : 0]) {
+function gladAt(lift: Lift, beat: number): Omit<Stance, 'at'> {
+  const choices = ROUNDS[lift.turn];
+  const actsOf = (round: number) => choices[round ? Math.floor(chance(Math.round(lift.at * 10), round) * choices.length) : 0];
+  const starts = begun.get(lift) ?? [0];
+  begun.set(lift, starts);
+  let round = starts.length - 1;
+  while (starts[round] > beat) round -= 1;
+  for (let left = beat - starts[round]; ; round += 1) {
+    for (const { show, leap } of actsOf(round)) {
       if (left < show.beats) return { drawing: show.at(left), high: leap ? leap[2] * arch(clamp((left - leap[0]) / (leap[1] - leap[0]))) : 0 };
       left -= show.beats;
     }
+    // All acts last whole beats.
+    starts[round + 1] = Math.round(beat - left);
   }
 }
 
-function upAt({ turn, at }: Lift, up: number): Stance {
+function upAt(lift: Lift, up: number): Stance {
+  const { turn } = lift;
   const beat = up * BEATS;
   const { glad } = GIVES[turn];
-  if (beat >= glad) return { ...gladAt(turn, beat - glad, Math.round(at * 10)), at: OUTSIDE };
+  if (beat >= glad) return { ...gladAt(lift, beat - glad), at: OUTSIDE };
   const [leaves, stands] = STEPS_OUT[turn];
   const out = smooth((beat - leaves) / (stands - leaves));
   const walks = turn === 3 ? beat - FETCHES : 0;
@@ -243,11 +253,7 @@ function bumpOn({ drawing, at, high }: Stance) {
   return { at: [at[0] + x + aside * Math.cos(lean) + down * Math.sin(lean), at[1] + high + y - aside * Math.sin(lean) + down * Math.cos(lean)] as Point, lean: lean + .52 };
 }
 
-/** A breeze from the left, in gusts, for whatever stands on the shore. */
-const breezeAt = (clock: number, x: number) => {
-  const late = clock - x * .05;
-  return .42 + .34 * Math.sin(late * .83) + .2 * Math.sin(late * 1.9 + 1.3) + .1 * Math.sin(late * 4.1 + x);
-};
+const breezeAt = (clock: number, x: number) => BREEZE.waves.reduce<number>((sum, [high, fast, from, aside]) => sum + high * Math.sin((clock - x * BREEZE.late) * fast + from + aside * x), BREEZE.rest);
 /** After every few seconds of rest an ear twitches: twice, and against the wind. */
 function twitch(clock: number, key: number) {
   const every = 4.6;

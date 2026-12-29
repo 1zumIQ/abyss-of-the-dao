@@ -109,4 +109,4 @@ export function* relief(): Generator<undefined, Pixels> {
   return { width: WIDE, height: HIGH, data };
 }
 /** The numbers by which the shaders read it. */
-export const RELIEF = { wide: east - west, high: north - south, west, north, highest: HIGHEST, low: LAMPS[0], up: LAMPS[1] } as const;
+export const RELIEF = { wide: east - west, high: north - south, west, north, highest: HIGHEST, least: LEAST / 255, low: LAMPS[0], up: LAMPS[1] } as const;

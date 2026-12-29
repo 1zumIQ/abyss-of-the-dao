@@ -4,8 +4,10 @@ import { ACTS, EXPLODES as T } from './explosion';
 
 /** Where the flower opens, from her feet, on the picture. There she would miss it by a head, and so it comes to meet her while she falls. */
 const [OPENS, MEETS]: Point[] = [[-3.0, .08], [-2.12, .02]];
-/** When it begins to open. The camera is far away by then, and she looks the other way. When she is on her feet again it closes. */
-const [BLOOMS, CLOSES] = [T.returns - 1.5, ACTS.rises + 1.3];
+/** When it begins to open. The camera is far away by then, and she looks the other way. */
+const BLOOMS = T.returns - 1.5;
+/** When she is on her feet again it closes. */
+export const CLOSES = ACTS.rises + 1.3;
 /** When she comes down on it. */
 export const CATCHES = ACTS.topples + .65;
 /** When it has closed and leaves. */
@@ -21,9 +23,6 @@ const WHORLS = [
   { count: 9, long: 1.98, wide: .78, foot: .30, tip: 1.12, bowl: .75, from: .23, turned: .5 },
   { count: 7, long: 1.58, wide: .65, foot: .62, tip: 1.38, bowl: .95, from: .21, turned: .75 },
 ] as const;
-
-/** Numbers of a petal, in the order of `petal` in `pipelines.ts`. */
-export const PETAL = 12;
 
 /** How far it gives as she falls into it, from its rest at 0 all the way down at 1: down, up again and out of breath. The sword comes down on it as well, which is less. */
 const GIVES: Keys = [
@@ -60,7 +59,7 @@ export function lotusAt(since: number) {
     // Pressed down in its middle it closes around her, and it opens wide as it throws her up. While it hops, the petals lag behind.
     const low = mix(1.16, (foot + .10 * (luck(4) - .5)) * bows, open) - (.10 + .12 * Math.max(0, Math.cos(around))) * gives - .06 * ducks;
     const high = mix(2.30, (tip + .22 * (luck(5) - .5)) * bows, open) + (.36 - .06 * whorl) * gives + .26 * off * Math.cos(around) - .14 * ducks + breath;
-    return { around, near, whorl, row: [around, long * mix(.9, 1.08, luck(6)), wide * mix(.92, 1.08, luck(7)) * mix(.86, 1, Math.min(1, open)), from * mix(.75, 1, open), low, high, bowl * mix(1.7, 1, Math.min(1, open)), luck(8), .16 * whorl, whorl / 2, 1, 0] };
+    return { around, near, whorl, row: [around, long * mix(.9, 1.08, luck(6)), wide * mix(.92, 1.08, luck(7)) * mix(.86, 1, Math.min(1, open)), from * mix(.75, 1, open), low, high, bowl * mix(1.7, 1, Math.min(1, open)), luck(8), .16 * whorl, whorl / 2] };
   }));
   // The far ones first. Of those behind the heart the inner ones stand before the outer ones, and of those in front the outer ones do.
   const order = ({ near, whorl }: typeof petals[number]) => (near < 0 ? -10 + near * 4 + whorl * 3 : near * 4 - whorl * 3);

@@ -122,7 +122,8 @@ const LAMP: Readonly<Record<'high' | 'reach', Keys>> = {
 export type Blast = Readonly<{ blast: readonly number[]; around: readonly number[]; glare: readonly number[] }>;
 const CALM: Blast = { blast: [0, 0, 0, 0], around: [0, 1, 1, 0], glare: [0, 0, 0] };
 export function blastAt(since: number | undefined): Blast {
-  if (since === undefined || since < DUSK[0][0]) return CALM;
+  // By the time in which day is back all light and all heat of it are long gone.
+  if (since === undefined || since < DUSK[0][0] || since > DUSK[DUSK.length - 1][0]) return CALM;
   const gone = waveAt(since);
   const strong = along(GLARE, since);
   // Until it goes off it draws in what is light around it, more and more, and lets go of that while the land is black.
@@ -143,6 +144,7 @@ function quakeAt(since: number) {
 
 export const EXPLOSION_COURSE = {
   lasts: () => T.sleeps, quake: quakeAt, dusk: (since: number) => along(DUSK, since),
+  // Her drawings are finer than that and the ledge under her is a little coarser, so neither is soft from there.
   shot: { view: viewAt, times: [0, 1.05, T.sleeps - 2.5, T.sleeps], paint: 116 },
 } as const satisfies Course;
 
@@ -153,10 +155,11 @@ export const EXPLOSION_COURSE = {
 const OLD: readonly (readonly [x: number, y: number, wide: number, dark: number])[] = [[0, 0, 25, 1], [31, -9, 16, .85], [13, 12, 13, .7], [-15, -12, 11, .75], [47, 3, 10, .6], [9, -63, 12, .8], [24, -76, 9, .7]];
 /** The same on the ridge around her feet, where the sword has stood and sparks have fallen. These are fresh. */
 const UNDERFOOT: typeof OLD = [[.5, -.35, 1.5, .62], [-1.7, -.75, 1.15, .52], [2.5, -.5, .95, .50], [-3.6, -.35, .8, .42], [1.5, .25, .62, .46], [-.7, .3, .5, .40]];
-const rows = (marks: typeof OLD) => Array.from({ length: 10 }, (_, index) => marks[index] ?? [0, 0, 1, 0]).flat();
+/** As many burns as one of both has. */
+export const MOST_BURNS = Math.max(OLD.length, UNDERFOOT.length);
 export const SCORCHED = {
-  valley: { at: EXPLOSION.impact, ground: [-58, -98, 76, 36], marks: rows(OLD) },
-  ridge: { at: EXPLOSION.feet, ground: [-6, -2.6, 6, 1.6], marks: rows(UNDERFOOT) },
+  valley: { at: EXPLOSION.impact, ground: [-58, -98, 76, 36], marks: OLD.flat() },
+  ridge: { at: EXPLOSION.feet, ground: [-6, -2.6, 6, 1.6], marks: UNDERFOOT.flat() },
 } as const;
 /** The crater that the blast leaves: how far from its middle the land is new, in 亿里, which follows the fire that runs out over it, and how much of it still glows. */
 export function craterAt(since: number): Readonly<{ reach: number; glow: number }> | undefined {

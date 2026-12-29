@@ -2,6 +2,7 @@ import { MOST_FLASHES } from '../contract';
 import type { Recording } from '../device';
 import { SCENERY } from '../shaders/scene';
 import { headOf } from '../shaders/source';
+import { WHOLE } from '../shaders/whole';
 import './globals';
 import type { WhenMade } from './when-made';
 
@@ -90,8 +91,8 @@ var<workgroup> found: atomic<u32>;
 
 const SHOWN = `
 ${HEAD}
+${WHOLE}
 @group(3) @binding(1) var<storage, read> kept: array<u32>;
-@vertex fn vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f { return vec4f(vec2f(vec2u((index << 1u) & 2u, index & 2u)) * 2. - 1., 0., 1.); }
 @fragment fn fragment(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let pixel = vec2u(pixelOf(position) / frame.grain); let tile = pixel / ${SIDE}u;
   return unpack4x8unorm(kept[placeOf(tile.y * round.tiles.x + tile.x, pixel % ${SIDE}u)]);

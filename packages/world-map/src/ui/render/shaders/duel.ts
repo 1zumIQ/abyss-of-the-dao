@@ -1,6 +1,8 @@
-import { ARMS as SHEET, DUST, HEAP, SKY as CLOUDS, SLOPES, STROKES } from '../../art/duel';
-import { AHEAD, ASTRAY, DUEL_TIME, GOES_ON, HEADS, MOST_LIGHTS, RANK_TIME } from '../../life/duel';
-import { constants, EDGES, float, LUMA, vector } from './numbers';
+import { ARMS as SHEET, DUSK as CANYON, DUST, HEAP, SKY as CLOUDS, SLOPES, STROKES } from '../../art/duel';
+import { AHEAD, BLAST, DUEL_TIME, HOLDS, LANE, MOST_LIGHTS, RANK_TIME } from '../../life/duel';
+import { constants, COVERS, EDGES, float, LUMA, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE, THROUGH } from './tiles';
 
 /** A spot of the scene lies so far east and up from the top of the heap, in 亿里, and so far within the outline of that, or below 0 above it. */
 const FIELD = `
@@ -11,11 +13,12 @@ fn grain(p: vec2f) -> vec3f { return textureSampleLevel(grainMap, tiled, p, 0.).
 fn placed(pixel: vec2f) -> vec2f { return (pixel - its.origin) / frame.scale; }`;
 
 const [[COMES], [FADES, GONE]] = [DUEL_TIME.dusk, DUEL_TIME.dawn];
+/** Where it comes from, low in the mist behind the heap. The rims and shafts of the maps were worked out for a light a little higher (`light` in `duel/traced.toml`), which cannot be told. */
+const SUN = [23, 35] as const;
 /** The red light sets out from the gorge and runs over the canyon. It goes the other way round: the gorge is the last to lose it. */
 const DUSK = `
 ${constants({ comes: COMES, fades: FADES, lasts: GONE - FADES })}
-/** Where it comes from, low in the mist behind the heap. */
-const SUN = vec2f(23., 35.);
+const SUN = ${vector(...SUN)};
 fn dusk(p: vec2f) -> f32 {
   let far = length((p - SUN) * vec2f(1., 1.25)) / 170.;
   return smoothstep(0., 1., (its.since - COMES - .7 * far) / 1.05) * (1. - smoothstep(0., 1., (its.since - FADES - (LASTS - 1.5) * (1. - min(far, 1.))) / 1.5));
@@ -35,6 +38,10 @@ fn veils(p: vec2f, age: f32) -> f32 {
 /** Where the ground lies on which dust can run: not on the faces of the cliffs to both sides. */
 const FOOT = `
 fn foot(p: vec2f) -> f32 { return (1. - smoothstep(-6., 6., p.y + .10 * (p.x + 60.)) * smoothstep(-22., -34., p.x)) * (1. - smoothstep(-4., 8., p.y) * smoothstep(42., 54., p.x)); }`;
+/** The ring of the wall of dust that the two great weapons drive out: its middle, how flat it lies, and how wide it is so long after their blow. */
+const RING = `
+const MIDDLE = ${vector(...BLAST.middle)}; const FLAT = ${float(BLAST.flat)};
+fn driven(age: f32) -> f32 { return ${float(BLAST.begins)} + ${float(BLAST.widens)} * (1. - exp(-${float(BLAST.slows)} * age)); }`;
 /** What the maps of the dusk know of a spot: what stands before the light, what an edge catches of it, and how far all of it goes. */
 const KNOWN = `
 fn known(at: vec2f) -> vec3f { return apart(picture, at, max(0., log2(f32(textureDimensions(picture).y) / abs(its.area.w)))); }`;
@@ -48,7 +55,7 @@ fn off(p: vec2f, a: vec2f, b: vec2f) -> f32 { let d = b - a; return length(p - a
  * A light that slides up the great blade as it leans there: along both of its edges and its ridge, over the guard and up to the pommel. It only lifts what is painted there. `runs` is how far it has come, from the ground at 0 to the
  * pommel at 1, how bright it is and how much of it stays behind; `rings` how brightly it stands on the pommel.
  */
-export const GLEAMING = `
+const GLEAMING = `
 ${LUMA}
 ${EDGES}
 ${GREAT_BLADE}
@@ -68,11 +75,11 @@ ${GREAT_BLADE}
 }`;
 
 /** The ground where a sword stood. */
-export const BARED = `
+const BARED = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f { return textureSample(picture, clamped, its.cell.xy + in.at * its.cell.zw) * its.opacity; }
 `;
 
-export const AFTERGLOW = `
+const AFTERGLOW = `
 ${FIELD}
 ${DUSK}
 ${KNOWN}
@@ -100,23 +107,34 @@ fn gear(p: vec2f, wheel: vec4f) -> f32 {
 }
 /** Where each of them hangs: its middle, its radius, below 0 if it turns the other way, and how many teeth it has, with how far these are ahead. */
 const GREAT = vec4f(6., 64., -34., 28.); const UNDER = vec4f(23.4, 3.3, 29.1, 24.55); const RIGHT = vec4f(66.2, 72.5, 26.7, 22.32);
-/** How much of the light gets through between the two of them that hang before it, on its way from there to a spot. */
+/** How much of the light gets through between the two of them that hang before it, on its way from there to a spot. Farther off than both of them reach the direction alone tells that. */
+const BEHIND = 33.;
 fn lets(p: vec2f) -> f32 {
   let way = p - SUN; let far = length(way); var open = 0.;
   for (var i = 0; i < 7; i++) {
-    let q = SUN + way / max(far, .01) * min(far, 33.) * (f32(i) + .75) / 7.;
+    let q = SUN + way / max(far, .01) * min(far, BEHIND) * (f32(i) + .75) / 7.;
     open += 1. - smoothstep(-1.1, 1.1, max(gear(q, GREAT), gear(q, UNDER)));
   }
   return open / 7.;
 }`;
 
-export const SUNDOWN = `
-${FIELD}
+/** The farthest corner of the ground of the dusk from there, with a little to spare. */
+const REACH = Math.ceil(1.01 * Math.max(...[CANYON[0], CANYON[2]].flatMap((east) => [CANYON[1], CANYON[3]].map((north) => Math.hypot(east - HEAP[0] - SUN[0], north - HEAP[1] - SUN[1])))));
+/** Rays around the sun, as far as the dusk goes and on beyond its ground. What gets through the gears is worked out along each of them, which is less than for every pixel by far, and only close to the sun, in the inner half of the rows, once more in every pixel. */
+const RAYS = `
 ${DUSK}
-${KNOWN}
 ${GEARS}
+struct Between { @builtin(position) position: vec4f, @location(0) gap: f32 }
+@vertex fn vertex(@location(0) corner: vec2f) -> Between {
+  let turn = 6.2831853 * corner.x; let p = SUN + vec2f(cos(turn), sin(turn)) * select(2. * corner.y * BEHIND, ${float(REACH)}, corner.y > .75);
+  return Between(clip(its.origin + p * frame.scale), lets(p));
+}`;
+const SUNDOWN = `
+${FIELD}
+${KNOWN}
 ${VEILS}
 ${FOOT}
+${RING}
 ${GREAT_BLADE}
 /** Where the clouds hang, east and up from the top of the heap, and how wide and high they are. */
 const SKY = ${vector(CLOUDS.over[0] - HEAP[0], CLOUDS.over[1] - HEAP[1], CLOUDS.over[2] - CLOUDS.over[0], CLOUDS.over[3] - CLOUDS.over[1])};
@@ -127,9 +145,9 @@ fn burns(v: f32) -> vec3f {
   c = mix(c, vec3f(.895, .500, .290), smoothstep(.60, .80, v)); return mix(c, vec3f(1., .780, .560), smoothstep(.78, 1., v));
 }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let pixel = pixelOf(in.position); let p = placed(pixel); let at = pixel / frame.pixels;
-  let much = dusk(p); if (much <= 0.) { return vec4f(0.); }
-  let m = known(in.at); let reaches = m.b * much; if (reaches <= .002) { return vec4f(0.); }
+  let pixel = pixelOf(in.position); let p = placed(pixel); let at = pixel / frame.pixels; let here = (pixel - its.area.xy) / its.area.zw;
+  let much = dusk(p); if (much <= 0. || any(here < vec2f(0.)) || any(here > vec2f(1.))) { return vec4f(0.); }
+  let m = known(here); let reaches = m.b * much; if (reaches <= .002) { return vec4f(0.); }
   let own = textureSampleLevel(scene, clamped, at, 0.).rgb; let bright = dot(own, LUMA);
   let around = dot(textureSampleLevel(scene, clamped, at, clamp(log2(1.1 * frame.scale), 0., 6.)).rgb, LUMA);
   let away = p - SUN; let far = length(away); let near = exp(-pow(length(away / vec2f(66., 54.)), 1.35));
@@ -145,7 +163,7 @@ fn burns(v: f32) -> vec3f {
   }
 
   // The light comes through between the turning teeth and past the blades of the heap, and stands in the dusty air.
-  let spreads = textureSampleLevel(home, clamped, in.at, 0.).r; let gap = lets(p); let t = its.since;
+  let spreads = textureSampleLevel(home, clamped, here, 0.).r; var gap = in.gap; if (far < BEHIND) { gap = lets(p); } let t = its.since;
   // It does not lie on the swords of the heap, but is lost close behind their crest.
   let below = inside(p);
   let ray = spreads * smoothstep(.10, .85, gap) * exp(-far / 92. - max(below, 0.) / 5.) * smoothstep(1., 26., far) * (.72 + .9 * slow.b + .25 * fine.r);
@@ -172,11 +190,11 @@ fn burns(v: f32) -> vec3f {
     stirred = veils(p, bursts) * smoothstep(.02, .42, rolls + .16 * fine.g) * (1. - .72 * smoothstep(-3., 7., inside(p)));
   }
   if (blast > 0. && blast < 2.4) {
-    let ground = (p - vec2f(12., 0.)) / vec2f(1., .52); let front = 22. + 103. * (1. - exp(-2.4 * blast)); let turn = atan2(ground.y, ground.x) / 6.2832; let reach = length(ground);
+    let ground = (p - MIDDLE) / vec2f(1., FLAT); let front = driven(blast); let turn = atan2(ground.y, ground.x) / 6.2832; let reach = length(ground);
     // It is drawn out along its way like dry paint under a brush.
     let broad = grain(vec2f(turn * 3., reach * .0035)); let hair = grain(vec2f(turn * 11., reach * .009 + .4)); let behind = front * (1.04 + .16 * broad.r + .05 * hair.r) - reach;
-    var driven = smoothstep(0., 6., behind) * exp(-max(behind, 0.) / (12. + 36. * blast)) * (1. - smoothstep(.6, 2.3, blast)) * clamp(.55 + 1.3 * hair.g + .9 * broad.b + .5 * fine.b, 0., 1.);
-    driven *= foot(p); driven *= 1. - smoothstep(-26., -4., ground.y) * smoothstep(-1., 1.5, inside(p)); stirred = max(stirred, driven);
+    var wall = smoothstep(0., 6., behind) * exp(-max(behind, 0.) / (12. + 36. * blast)) * (1. - smoothstep(.6, 2.3, blast)) * clamp(.55 + 1.3 * hair.g + .9 * broad.b + .5 * fine.b, 0., 1.);
+    wall *= foot(p); wall *= 1. - smoothstep(-26., -4., ground.y) * smoothstep(-1., 1.5, inside(p)); stirred = max(stirred, wall);
   }
   // What has just been thrown up glows, so that whatever flies before it stands out dark.
   let lit = mix(vec3f(.200, .130, .152), vec3f(.62, .255, .175), clamp(near * 1.2 + .06 + .3 * slow.r + 1.5 * ray + .52 * stirred, 0., 1.)) * (.75 + .6 * mix(around, .55, stirred));
@@ -217,7 +235,7 @@ fn burns(v: f32) -> vec3f {
 }`;
 
 /** Each weapon is turned in space. Its box is seen as a rectangle that lies along it. */
-export const ARMS = `
+const ARMS = `
 const FINE = ${float(SHEET.fine)}; const HIGH = ${float(SHEET.high)};
 struct Between {
   @builtin(position) position: vec4f, @location(0) p: vec2f, @location(1) @interpolate(flat) at: vec2f,
@@ -235,7 +253,7 @@ struct Between {
   return Between(clip(its.origin + (place.xy + p * how.y) * frame.scale), p, place.xy, along, across, front, cell, how, state, ring);
 }`;
 
-export const STEEL = `
+const STEEL = `
 ${FIELD}
 ${DUSK}
 const SHEET = ${vector(...SHEET.size)};
@@ -327,7 +345,7 @@ fn gild(v: f32) -> vec3f {
   c = mix(c, vec3f(1., .77, .31), smoothstep(.48, .70, v)); c = mix(c, vec3f(1., .94, .67), smoothstep(.68, .88, v)); return mix(c, vec3f(1., 1., .93), smoothstep(.86, 1., v));
 }`;
 /** Where each ring hangs. It is worked out along the way that it faces and across that, as shares of its own radius. */
-export const GATES = `
+const GATES = `
 struct Between { @builtin(position) position: vec4f, @location(0) p: vec2f, @location(1) spot: vec2f, @location(2) @interpolate(flat) state: vec4f, @location(3) @interpolate(flat) own: vec4f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) place: vec4f, @location(2) state: vec4f, @location(3) more: vec2f) -> Between {
   let p = (corner * 2. - 1.) * vec2f(1.30, 1.55); let way = vec2f(cos(state.x), sin(state.x));
@@ -338,7 +356,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) p: vec2f, @loc
  * A gate in the air: the surface of a pool of gold, seen at an angle. Ripples run outward over it from the shaft that comes through, broken as a brush would break them, and it bulges out around that. Behind it another surface shows,
  * so that one sees into it. Towards its edge it comes apart into strokes.
  */
-export const GATE_OF_GOLD = `
+const GATE_OF_GOLD = `
 ${FIELD}
 ${DUSK}
 ${GOLDEN}
@@ -384,11 +402,11 @@ fn ripples(r: f32, around: f32, many: f32, t: f32, seed: f32, size: f32) -> vec2
 }`;
 
 /** What a weapon leaves on its way: from the middle of that to both sides, when it passed there, how far that is from its beginning, and 1 and more for gold, with how strong it is behind the point. It is below 0 for a swing, the point of which is at the far side. */
-export const WAKES = `
+const WAKES = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec4f, @location(1) p: vec2f }
 @vertex fn vertex(@location(0) spot: vec4f, @location(1) more: vec4f) -> Between { let p = spot.xy + spot.zw * more.x; return Between(clip(its.origin + p * frame.scale), more, p); }`;
 /** One stroke of the brush: loaded and hot where the weapon has just been, and dry where it came from. Which stroke it is stands before the length, in thousands. */
-export const WAKE = `
+const WAKE = `
 ${FIELD}
 ${DUSK}
 ${BRUSHED}
@@ -415,9 +433,9 @@ ${BRUSHED}
 
 /** `strike` is where edge meets edge, along which line and how hard; `goes` is how long ago, for how many seconds they slide along each other then, and how far. */
 const STRUCK = `
-fn slid(age: f32) -> vec2f { return its.strike.xy + its.goes.zw * clamp((age - .12) / max(its.goes.y, .01), 0., 1.) * step(.01, its.goes.y); }
+fn slid(age: f32) -> vec2f { return its.strike.xy + its.goes.zw * clamp((age - ${float(HOLDS.slides)}) / max(its.goes.y, .01), 0., 1.) * step(.01, its.goes.y); }
 fn luck(n: f32) -> f32 { return fract(sin(n * 91.7 + its.strike.x * 3.1) * 4375.85); }`;
-export const STRIKE = `
+const STRIKE = `
 ${STRUCK}
 struct Between { @builtin(position) position: vec4f, @location(0) p: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
@@ -425,7 +443,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) p: vec2f }
   return Between(clip(its.origin + (slid(its.goes.x) + way * p.x + vec2f(-way.y, way.x) * p.y) * frame.scale), p / its.strike.w);
 }`;
 /** The contact: a blade of light across both weapons and a longer one along them. It stands still for an instant, then it is sheared off along the line in streaks. It is never round. */
-export const CONTACT = `
+const CONTACT = `
 ${EDGES}
 ${BRUSHED}
 fn needle(p: vec2f, from_: f32, to_: f32, wide: f32) -> f32 {
@@ -436,10 +454,10 @@ fn needle(p: vec2f, from_: f32, to_: f32, wide: f32) -> f32 {
 }
 fn turned(p: vec2f, angle: f32) -> vec2f { let c = cos(angle); let s = sin(angle); return vec2f(p.x * c + p.y * s, p.y * c - p.x * s); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let age = its.goes.x; let slides = its.goes.y; let holds = .13 + slides; let kind = i32(its.kind + .5);
+  let age = its.goes.x; let slides = its.goes.y; let holds = ${float(HOLDS.lets)} + slides; let kind = i32(its.kind + .5);
   let comes = smoothstep(-.012, .035, age); let flies = max(age - holds, 0.); let dims = 1. - smoothstep(0., .30, flies);
   if (dims <= 0. || comes <= 0.) { return vec4f(0.); }
-  let shut = 1. - smoothstep(0., .10, flies); let beat = mix(1., .55 + .45 * luck(floor(age * 30.)), step(.01, slides) * step(.13, age));
+  let shut = 1. - smoothstep(0., .10, flies); let beat = mix(1., .55 + .45 * luck(floor(age * 30.)), step(.01, slides) * step(${float(HOLDS.lets)}, age));
   // No stroke of a brush is quite straight.
   let p = in.p + vec2f(0., (luck(3.) - .5) * .016 * in.p.x * in.p.x);
   // White in the middle, gold along the way of the gold and cool across it.
@@ -474,7 +492,7 @@ fn turned(p: vec2f, angle: f32) -> vec2f { let c = cos(angle); let s = sin(angle
   return vec4f(c, clamp(max(c.r, c.b) * .72, 0., 1.)) * edged(pixelOf(in.position) / frame.pixels);
 }`;
 /** Sparks that shoot off both ways along the line, slow down in the air and fall, and a few cool splinters across it. */
-export const SPARKS_FLY = `
+const SPARKS_FLY = `
 ${STRUCK}
 struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @location(1) @interpolate(flat) hue: vec4f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) seed: vec4f) -> Between {
@@ -492,17 +510,16 @@ struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @loc
   let hot = mix(mix(vec3f(.62, .13, .03), vec3f(1., .53, .13), smoothstep(0., .45, left)), vec3f(1., .93, .68), smoothstep(.45, .95, left)); let cold = mix(vec3f(.36, .50, .66), vec3f(.92, .97, 1.), abs(cos(spin * 1.7)));
   return Between(clip(its.origin + p * frame.scale), q, vec4f(mix(hot, cold, splinter), smoothstep(0., .30, left) * .98 + splinter * 1.002));
 }`;
-export const SPARK_FLIES = `
-/** How much of a pixel a stroke covers that is so wide to both sides of its middle. */
-fn drawn(off: f32, wide: f32, pixel: f32) -> f32 { return clamp((wide - abs(off)) / pixel + .5, 0., 1.) * clamp(2. * wide / pixel, 0., 1.); }
+const SPARK_FLIES = `
+${COVERS}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let one = max(fwidth(in.q.y), .001); let splinter = step(1.001, in.hue.a);
-  let streak = drawn(in.q.y, (.5 + .5 * in.q.x) * .62, one) * smoothstep(1., .72, in.q.x); let sliver = drawn(in.q.y, (1. - abs(in.q.x + .25) / 1.25) * .78, one);
+  let streak = covers(in.q.y, (.5 + .5 * in.q.x) * .62, one) * smoothstep(1., .72, in.q.x); let sliver = covers(in.q.y, (1. - abs(in.q.x + .25) / 1.25) * .78, one);
   let a = mix(streak * in.hue.a, sliver * (in.hue.a - 1.) * .8, splinter); return vec4f(in.hue.rgb * a, a * .55);
 }`;
 
 /** Dust thrown up, as it was painted. `place` is where its foot stands, half its width and when it comes; `form` how long it lasts, a number of its own, which of the twelve it is, and how thick it is, below 0 if it is turned round. */
-export const BILLOWS = `
+const BILLOWS = `
 const ROWS = ${vector(...DUST.rows)}; const SHEET = ${vector(...DUST.size)};
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) p: vec2f,
@@ -526,7 +543,7 @@ fn dusted(light: f32, near: f32, d: f32) -> vec3f {
   let sand = mix(mix(vec3f(.50, .50, .48), vec3f(.62, .61, .58), mid), mix(vec3f(.75, .73, .69), vec3f(.89, .87, .82), peak), high);
   return mix(sand, red, d);
 }`;
-export const BILLOW = `
+const BILLOW = `
 ${FIELD}
 ${DUSK}
 ${DUST_TONES}
@@ -554,13 +571,13 @@ ${DUST_TONES}
  * The blow of the two great weapons drives a wall of dust out over the ground. It is the painted front, laid around a ring that widens, so its rolls grow with it: `blast` is how long ago that was. Of a spot the eye meets first the near side
  * of the ring and then the far one, and there are two rings, one close behind the other, so that no gap goes through.
  */
-export const ROLLING = `
+const ROLLING = `
 ${FIELD}
 ${DUSK}
 ${DUST_TONES}
 ${FOOT}
+${RING}
 const ROWS = ${vector(...DUST.rows)}; const SHEET = ${vector(...DUST.size)};
-const MIDDLE = vec2f(12., 0.); const FLAT = .52;
 fn wall(p: vec2f, round: f32, high: f32, side: f32, ahead: f32, age: f32, row: vec2f) -> vec2f {
   let d = p - MIDDLE; var u = clamp(d.x / round, -1., 1.); var up = (d.y - side * FLAT * round * sqrt(1. - u * u)) / high;
   // Its crest leans outwards and is torn, and so is what one sees of it from the end.
@@ -579,7 +596,7 @@ fn wall(p: vec2f, round: f32, high: f32, side: f32, ahead: f32, age: f32, row: v
   return vec2f(max(paint, .92 * low) * smoothstep(gone, gone + .34, worn + .25 * low) * smoothstep(0., .16, up + .08 * small.g) * smoothstep(1., .95, abs(u)), mix(.42 + .5 * small.b + .3 * up, mix(.60, toned(ink), .78), paint) + .16 * drifts.g);
 }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let pixel = pixelOf(in.position); let p = placed(pixel); let age = its.blast; let round = 22. + 103. * (1. - exp(-2.4 * age)); let high = 9. + 19. * smoothstep(0., .8, age);
+  let pixel = pixelOf(in.position); let p = placed(pixel); let age = its.blast; let round = driven(age); let high = 9. + 19. * smoothstep(0., .8, age);
   let far = length((p - MIDDLE) / vec2f(1., FLAT)); if (far > round * 1.2 + high / FLAT + 2. || far < round * .7 - high / FLAT - 2.) { return vec4f(0.); }
   let d = dusk(p); let near = exp(-length(SUN - p) / 85.); let hides = smoothstep(-1., 1.5, inside(p));
   var c = vec4f(0.);
@@ -595,7 +612,7 @@ fn wall(p: vec2f, round: f32, high: f32, side: f32, ahead: f32, age: f32, row: v
 }`;
 
 /** The rest of the fight, far off: a stroke of gold and one of silver that meet, and the glint where they do. Where that happens moves with the fortunes of the fight. */
-export const EXCHANGES = `
+const EXCHANGES = `
 struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @location(1) @interpolate(flat) how: vec3f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) way: vec4f, @location(2) when: vec4f) -> Between {
   let t = its.since - when.x; let kind = when.z; let q = corner * 2. - 1.; let path = way.zw - way.xy; let long = length(path); let u = path / max(long, .01); let v = vec2f(-u.y, u.x);
@@ -608,19 +625,18 @@ struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @loc
   let wide = max(when.w * mix(.34, .24, kind), .7 * frame.ratio / frame.scale); let p = way.xy + u * mix(tail - .3, head + .3, corner.x) + v * q.y * wide;
   return Between(clip(its.origin + p * frame.scale), vec2f(corner.x, q.y), vec3f(kind, 1. - smoothstep(0., dies, t), when.w));
 }`;
-export const EXCHANGE = `
+const EXCHANGE = `
 ${BRUSHED}
-/** How much of a pixel a line covers that is so wide to both sides of its middle. */
-fn line(off: f32, wide: f32, pixel: f32) -> f32 { return clamp((wide - abs(off)) / pixel + .5, 0., 1.) * clamp(2. * wide / pixel, 0., 1.); }
+${COVERS}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let q = in.q; let one = fwidth(q.y);
   if (in.how.x > 1.5) {
-    let bow = q.y + .22 * q.x * q.x - .08; let dash = line(bow, .20 * (1. - abs(q.x)), one); let second = .8 * line(q.y + .55 * q.x - .1, .10 * (1. - 1.5 * abs(q.x + .15)), one); let a = clamp(dash + second, 0., 1.);
+    let bow = q.y + .22 * q.x * q.x - .08; let dash = covers(bow, .20 * (1. - abs(q.x)), one); let second = .8 * covers(q.y + .55 * q.x - .1, .10 * (1. - 1.5 * abs(q.x + .15)), one); let a = clamp(dash + second, 0., 1.);
     return vec4f(mix(vec3f(1., .82, .50), vec3f(.94, .97, 1.), second) * a, a * .7);
   }
   // A blade with its trail: pointed, widest behind the point, and running dry.
   let wide = min((1. - q.x) * 5., 1.); let hairs = stroke(picture, floor(in.how.z * 5.), 1. - q.x, q.y / max(wide, .02), max(0., log2(32. * one)));
-  let a = mix(line(q.y, wide * q.x, one), hairs, smoothstep(.5, .1, one)) * smoothstep(.0, .5, q.x) * in.how.y;
+  let a = mix(covers(q.y, wide * q.x, one), hairs, smoothstep(.5, .1, one)) * smoothstep(.0, .5, q.x) * in.how.y;
   let gold = mix(vec3f(.80, .34, .07), vec3f(1., .86, .50), q.x * q.x); let silver = mix(vec3f(.40, .47, .56), vec3f(.88, .95, 1.), q.x * q.x);
   return vec4f(mix(gold, silver, in.how.x) * a, a * .6);
 }`;
@@ -629,21 +645,21 @@ fn line(off: f32, wide: f32, pixel: f32) -> f32 { return clamp((wide - abs(off))
  * The ranks of the counter. Each comes out of the sand with its point first, flies to its place beside the open lane and goes on with the line of the fight. It hangs there while the two great weapons are in contact. When all is over it turns
  * over and strikes the ground from which it came, stands there quivering, and then the sand takes it. `rank` is where that is, how long it is and how far off; `flies` when it comes and when it goes home, and its place in the air.
  */
-export const RANKS = `
+const RANKS = `
 const FINE = ${float(SHEET.fine)};
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) p: vec2f, @location(2) @interpolate(flat) cell: vec4f, @location(3) @interpolate(flat) ground: vec4f, @location(4) @interpolate(flat) how: vec4f }
-@vertex fn vertex(@location(0) corner: vec2f, @location(1) rank: vec4f, @location(2) flies: vec4f, @location(3) own: vec2f) -> Between {
+@vertex fn vertex(@location(0) corner: vec2f, @location(1) rank: vec4f, @location(2) flies: vec4f, @location(3) own: vec3f) -> Between {
   let t = its.since; let stops = ${float(DUEL_TIME.meets)}; let goes = ${float(DUEL_TIME.parts)}; let clock = select(max(stops, t - (goes - stops)), t, t < stops);
   let gone = ${float(0.7)} + .25 * own.x; let rises = clamp((clock - flies.x) / gone, 0., 1.); let falls = clamp((t - flies.y) / ${float(RANK_TIME.falls)}, 0., 1.);
   let landed = max(t - flies.y - ${float(RANK_TIME.falls)}, 0.); if (rises <= 0. || landed >= ${float(RANK_TIME.stands + RANK_TIME.sinks)} || rank.z * frame.scale < its.least) { return Between(vec4f(2., 2., 2., 1.), vec2f(0.), vec2f(0.), vec4f(0.), vec4f(0.), vec4f(0.)); }
   // It comes out steeply and bends over towards the enemy, as rankAt in life/duel.ts has it.
-  let to = flies.zw - rank.xy; let share = pow(rises, 1.7); let aside = vec2f(-to.y, to.x); let bends = tan(clamp(atan2(to.y, to.x) - ${float(HEADS)} - ${float(ASTRAY)} * (own.y - .5), -.9, .9));
-  let runs = to + aside * bends * (1. - 2. * share); let heads = atan2(runs.y, runs.x); let first = to + aside * bends;
-  let on = ${float(GOES_ON)} * smoothstep(0., 1., (clock - flies.x - gone) / 1.6) + .5 * sin(3. * clock + 20. * own.x) * step(1., rises);
+  let to = flies.zw - rank.xy; let share = pow(rises, 1.7); let aside = vec2f(-to.y, to.x) * own.z;
+  let runs = to + aside * (1. - 2. * share); let heads = atan2(runs.y, runs.x); let first = to + aside;
+  let on = 9. * smoothstep(0., 1., (clock - flies.x - gone) / 1.6) + .5 * sin(3. * clock + 20. * own.x) * step(1., rises);
   // The blow reaches the nearest first. It throws each of them back, and from there it tumbles down.
-  let struck = max(t - goes - length(flies.zw - vec2f(24., 44.)) / 260., 0.); let shaken = 1. - exp(-3.2 * struck); let away = normalize(flies.zw - vec2f(24., 44.) + vec2f(.01, 0.));
+  let off = flies.zw - ${vector(...LANE.through)}; let struck = max(t - goes - length(off) / 260., 0.); let shaken = 1. - exp(-3.2 * struck); let away = normalize(off + vec2f(.01, 0.));
   // At first all of it is still in the ground.
-  var at = rank.xy + to * share + aside * bends * share * (1. - share) + vec2f(cos(heads), sin(heads)) * (on - ${float(AHEAD)} * rank.z * (1. - smoothstep(0., .25, rises))) + away * shaken * (9. + 17. * own.x) - vec2f(0., 7. * struck * struck); let turn = smoothstep(0., .62, falls);
+  var at = rank.xy + to * share + aside * share * (1. - share) + vec2f(cos(heads), sin(heads)) * (on - ${float(AHEAD)} * rank.z * (1. - smoothstep(0., .25, rises))) + away * shaken * (9. + 17. * own.x) - vec2f(0., 7. * struck * struck); let turn = smoothstep(0., .62, falls);
   let stuck = -1.5708 - .3 * (own.x - .5) + .09 * sin(44. * landed) * exp(-7. * landed); let deep = .32 + .8 * smoothstep(${float(RANK_TIME.stands)}, ${float(RANK_TIME.stands + RANK_TIME.sinks)}, landed);
   at = mix(at, rank.xy - vec2f(cos(stuck), sin(stuck)) * (${float(AHEAD)} - deep) * rank.z, falls * falls * falls) + vec2f(0., 6. * falls * (1. - falls)); let tip = mix(heads + (own.x - .5) * 5.5 * shaken * (1. + .6 * struck), stuck, turn);
   let kind = own.y * 4.; let cell = select(select(select(${vector(...SHEET.cells.olive)}, ${vector(...SHEET.cells.grey)}, kind > 1.), ${vector(...SHEET.cells.brown)}, kind > 2.), ${vector(...SHEET.cells.tassel)}, kind > 3.3);
@@ -654,7 +670,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
   let home = select(vec4f(rank.xy, normalize(first)), vec4f(rank.xy, 0., 1.), falls > .3);
   return Between(clip(its.origin + p * frame.scale), vec2f(corner.x, 1. - corner.y), p, cell, home, vec4f(rank.w, tip, speed, 0.));
 }`;
-export const RANK = `
+const RANK = `
 ${FIELD}
 ${DUSK}
 ${VEILS}
@@ -679,11 +695,11 @@ const SHEET = ${vector(...SHEET.size)};
  * Sand that the wind carried over the canyon and that stops in the air, still in the long streaks in which it blew. `own` is where a grain hangs, how large it is and a number of its own. `blows` is how far it has still to go. The blast
  * sweeps it out, and with the daylight it comes down.
  */
-export const HANGING = `
+const HANGING = `
 struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @location(1) p: vec2f, @location(2) @interpolate(flat) shows: vec3f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) own: vec4f) -> Between {
   let t = its.since; let floats = vec2f(sin(t * .7 + own.w * 40.), cos(t * .6 + own.w * 71.)) * .22; let luck = fract(own.w * 17.3); let wisp = step(own.z, 0.);
-  let blast = its.blast; let off = own.xy - vec2f(12., 4.); let far = length(off * vec2f(1., 1.7)); let swept = smoothstep(far - 14., far + 10., blast) * step(.1, blast);
+  let blast = its.blast; let off = own.xy - vec2f(${float(BLAST.middle[0])}, 4.); let far = length(off * vec2f(1., 1.7)); let swept = smoothstep(far - 14., far + 10., blast) * step(.1, blast);
   let drops = max(t - ${float(DUEL_TIME.dawn[0] + .4)} - 1.2 * luck, 0.);
   let p = own.xy - vec2f(1., -.16) * its.blows * (.8 + .4 * own.w) + floats + normalize(off + vec2f(.01)) * swept * (26. + 30. * luck) * vec2f(1., .6) - vec2f(0., 5. * drops * drops) * (1. - wisp);
   let moves = its.speed * (.8 + .4 * own.w); let q = corner * 2. - 1.; let way = vec2f(.988, -.156);
@@ -691,7 +707,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f, @loc
   let shows = smoothstep(0., .5, t) * (1. - smoothstep(.2, 1., drops)) * (1. - mix(.8, 1., wisp) * swept) * mix(min(1., own.z * frame.scale / (.55 * frame.ratio)), 1., wisp);
   return Between(clip(its.origin + p * frame.scale + way * q.x * long + vec2f(-way.y, way.x) * q.y * size), q, p, vec3f(shows, luck, wisp));
 }`;
-export const HANGS = `
+const HANGS = `
 ${FIELD}
 ${DUSK}
 ${BRUSHED}
@@ -703,3 +719,9 @@ ${BRUSHED}
   }
   let a = smoothstep(1., .3, dot(in.q, in.q)) * in.shows.x * mix(.40, .34 + .62 * near, d); return vec4f(c, 1.) * a;
 }`;
+
+export const STAGES = {
+  sundown: [RAYS, SUNDOWN], afterglow: [RECTANGLE, AFTERGLOW], arms: [ARMS, STEEL], bared: [THROUGH, BARED], gleaming: [RECTANGLE, GLEAMING],
+  gates: [GATES, GATE_OF_GOLD], wakes: [WAKES, WAKE], billows: [BILLOWS, BILLOW], rolling: [RECTANGLE, ROLLING], exchanges: [EXCHANGES, EXCHANGE],
+  ranks: [RANKS, RANK], hanging: [HANGING, HANGS], strike: [STRIKE, CONTACT], scatter: [SPARKS_FLY, SPARK_FLIES],
+} satisfies Stages;

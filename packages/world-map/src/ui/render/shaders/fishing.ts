@@ -1,5 +1,8 @@
+import { BRUSH } from './brush';
+import type { Stages } from './source';
+
 /** Edge of the willow over the stone, and the broken waterline through which a catch passes. */
-export const FISHING = `
+const FISHING = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let pixel = pixelOf(in.position);
   let p = (pixel - its.origin) / frame.scale;
@@ -16,3 +19,7 @@ export const FISHING = `
   let colour = mix(ink.rgb, vec3f(.1, .26, .29) * ink.a, .044 + .21 * shade);
   return vec4f(colour, ink.a) * (its.amount * show);
 }`;
+
+export const STAGES = {
+  fishing: [BRUSH, FISHING],
+} satisfies Stages;

@@ -1,19 +1,24 @@
-import { CALABASH, GOURD_SHEET, TILT } from '../../art/gourd';
+import { CALABASH, GOURD_SHEET, STRANDS, TILT } from '../../art/gourd';
 import { constants, float, LUMA, POOL, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 const { bulb, upper, waist, neck, rim, hat, worn } = CALABASH;
 
+/** The colour of every shadow here. */
+const SHADE = 'const SHADE = vec4f(.030, .105, .115, 1.);';
 /** A shadow as it lies under everything here: two flat washes of blue green with dry borders, as under the dragons. */
 const DUSK = `
 ${POOL}
+${SHADE}
 fn washed(shade: f32, spot: vec2f) -> vec4f {
   let grain = textureSampleLevel(grainMap, tiled, spot * vec2f(.34, .9), 0.).rg - .5;
   let s = shade + (.30 * grain.x + .14 * grain.y) * smoothstep(.02, .20, shade);
-  return vec4f(.030, .105, .115, 1.) * (.25 * smoothstep(.04, .17, s) + .33 * smoothstep(.24, .44, s));
+  return SHADE * (.25 * smoothstep(.04, .17, s) + .33 * smoothstep(.24, .44, s));
 }`;
 
 /** What is turned on a lathe, plaited or carved is worked out for every pixel, so that it can truly roll, and gets its tones as a painter would lay them. */
-export const TURNED = `
+const TURNED = `
 /** How far each kind of thing reaches from its middle. That of the gourd is where its upper bulb begins. */
 const REACH = array<f32, 4>(.92, .26, .72, .19);
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
@@ -25,7 +30,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
   return Between(clip(its.foot + q * its.unit), q);
 }`;
 
-export const CALABASHES = `
+const CALABASHES = `
 ${DUSK}
 ${constants({ sine: Math.sin(TILT), cosine: Math.cos(TILT), bulb, rise: worn })}
 const UPPER = ${vector(...upper)}; const WAIST = ${vector(...waist)}; const NECK = ${vector(...neck)}; const RIM = ${vector(...rim)}; const HAT = ${vector(...hat)};
@@ -216,52 +221,60 @@ fn painted(p: vec2f) -> vec4f {
   return (c + washed(shade, p) * (1. - c.a)) * over_ * its.opacity;
 }`;
 
+/** The drawing that lies in a box of the sheet: by pixels from the corner of that, and by how far to the right of its spot on the ground and down from that, in 亿里. `fineness` is how many pixels the sheet as it was loaded has for one that was drawn. */
+const DRAWN = `
+fn sampled(p: vec2f, level: f32) -> vec4f {
+  return textureSampleLevel(picture, clamped, (its.box.xy + clamp(p, vec2f(.5), its.box.zw - .5)) / its.sheet, level);
+}
+fn drawing(q: vec2f, level: f32) -> vec4f {
+  let p = q * FINE + its.sole;
+  if (any(p < vec2f(0.)) || any(p > its.box.zw)) { return vec4f(0.); }
+  return sampled(p, level);
+}
+fn fineness() -> f32 { return f32(textureDimensions(picture).x) / its.sheet.x; }
+/** The level at which it is as fine as the canvas. */
+fn levelOf(fine: f32) -> f32 { return clamp(log2(fine * frame.grain.x * FINE / frame.scale), 0., 3.); }`;
+
 /** A drawing over its spot on the ground, to the right and down from that, with room for the shadow that it casts. */
-export const BEAST = `
-${constants({ fine: GOURD_SHEET.scale })}
+const { scale, cell, foot } = GOURD_SHEET;
+const BEAST = `
+${constants({ fine: scale })}
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
-  let q = mix(-its.cell.zw / FINE - vec2f(.2, .2 + max(its.high, 0.)), (its.cell.xy - its.cell.zw) / FINE + vec2f(1.25, .54), corner);
+  let q = mix(${vector(...foot.map((far) => -far / scale))} - vec2f(.2, .2 + max(its.high, 0.)), ${vector(...cell.map((far, way) => (far - foot[way]) / scale))} + vec2f(1.25, .54), corner);
   return Between(clip(its.foot + q * vec2f(1., -1.) * frame.scale), q);
 }`;
 
-export const PELT = `
+const PELT = `
 /** The middle of the ball, over the spot. */
 const MIDDLE = vec2f(0., ${float(-GOURD_SHEET.middle)});
 /** Half the width of the hat's brim, and half its height as the map looks down on it. */
 const BRIM = ${vector(hat[1], hat[1] * Math.sin(TILT))};
 ${DUSK}
 ${LUMA}
-fn sampled(p: vec2f, level: f32) -> vec4f {
-  let row = floor(its.pose / its.grid.x);
-  return textureSampleLevel(picture, clamped, (vec2f(its.pose - row * its.grid.x, row) + clamp(p, vec2f(.004), vec2f(.996))) / its.grid, level);
-}
-fn drawing(q: vec2f, level: f32) -> vec4f {
-  let p = (q * FINE + its.cell.zw) / its.cell.xy;
-  if (any(p < vec2f(0.)) || any(p > vec2f(1.))) { return vec4f(0.); }
-  return sampled(p, level);
-}
+${DRAWN}
+/** How far the fur comes down over what lies in it, where it ends in tufts, by how many of them the spot is along that border and how long the shortest and the longest are. */
+fn tufts(along: f32, least: f32, most: f32) -> f32 { return mix(least, most, fract(sin(floor(along) * 12.99) * 4375.85)) * (1. - pow(abs(2. * fract(along) - 1.), 1.25)); }
 /** An enlarged drawing whose outlines stay as smooth and as sharp as the brush left them: evened out over the pixels of the sheet, then drawn together again. */
 fn inked(q: vec2f, fine: f32) -> vec4f {
-  let cell = its.cell.xy * fine;
-  let spot = (q * FINE + its.cell.zw) * fine - .5;
-  if (any(spot < vec2f(-1.)) || any(spot > cell)) { return vec4f(0.); }
+  let spot = (q * FINE + its.sole) * fine - .5;
+  if (any(spot < vec2f(-1.)) || any(spot > its.box.zw * fine)) { return vec4f(0.); }
   let f = fract(spot); let i = floor(spot) + .5;
   let before = (1. - f) * (1. - f) * (1. - f) / 6.; let here = (4. - 6. * f * f + 3. * f * f * f) / 6.; let next = (1. + 3. * f + 3. * f * f - 3. * f * f * f) / 6.;
   let first = before + here; let second = 1. - first;
   let low = i - 1. + here / first; let high = i + 1. + (1. - before - here - next) / second;
-  let one = sampled(low / cell, 0.); let two = sampled(vec2f(high.x, low.y) / cell, 0.); let three = sampled(vec2f(low.x, high.y) / cell, 0.); let four = sampled(high / cell, 0.);
+  let one = sampled(low / fine, 0.); let two = sampled(vec2f(high.x, low.y) / fine, 0.); let three = sampled(vec2f(low.x, high.y) / fine, 0.); let four = sampled(high / fine, 0.);
   let even = first.y * (first.x * one + second.x * two) + second.y * (first.x * three + second.x * four);
   let e = 1.35;
-  let around = .25 * (sampled((spot + .5 + vec2f(e, e)) / cell, 0.) + sampled((spot + .5 + vec2f(-e, e)) / cell, 0.) + sampled((spot + .5 + vec2f(e, -e)) / cell, 0.) + sampled((spot + .5 - vec2f(e, e)) / cell, 0.));
+  let around = .25 * (sampled((spot + .5 + vec2f(e, e)) / fine, 0.) + sampled((spot + .5 + vec2f(-e, e)) / fine, 0.) + sampled((spot + .5 + vec2f(e, -e)) / fine, 0.) + sampled((spot + .5 - vec2f(e, e)) / fine, 0.));
   let sharp = clamp(even + 1.7 * (even - around), min(min(one, two), min(three, four)), max(max(one, two), max(three, four)));
   return vec4f(min(sharp.rgb, sharp.aaa), sharp.a);
 }
 fn turned(v: vec2f) -> vec2f { return MIDDLE + mat2x2f(its.turn.x, its.turn.y, -its.turn.y, its.turn.x) * (v - MIDDLE); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let q = in.at;
-  let fine = f32(textureDimensions(picture).x) / (its.grid.x * its.cell.x);
-  let level = clamp(log2(fine * frame.grain.x * FINE / frame.scale), 0., 3.);
+  let fine = fineness();
+  let level = levelOf(fine);
   let v = q + vec2f(0., its.high);
   let at = turned(v);
   var body: vec4f;
@@ -302,7 +315,7 @@ fn turned(v: vec2f) -> vec2f { return MIDDLE + mat2x2f(its.turn.x, its.turn.y, -
     let d = v - its.brim.xy; let l = dot(d, vec2f(s, -c)); let up = -dot(d, vec2f(c, s));
     let top = .19 + 2.1 * l * l;
     let tuft = (l + .35 * (top - up)) / .16 + 20.6;
-    let long_ = mix(.07, .21, fract(sin(floor(tuft) * 12.99) * 4375.85)) * (1. - pow(abs(2. * fract(tuft) - 1.), 1.25)) * smoothstep(.34, .20, abs(l + .02));
+    let long_ = tufts(tuft, .07, .21) * smoothstep(.34, .20, abs(l + .02));
     let inside = up - top + long_ - .01; let pixel = .7 * frame.grain.x / frame.scale;
     let cover = smoothstep(-pixel, pixel, inside) * smoothstep(.16, .10, up - top) * step(abs(l), .34);
     // Its border is dark only where the gourd lies under it.
@@ -316,7 +329,7 @@ fn turned(v: vec2f) -> vec2f { return MIDDLE + mat2x2f(its.turn.x, its.turn.y, -
     let up = max(edge - p.y, 0.);
     // They part above the brow and lean outwards.
     let tuft = (p.x - (2.2 * up + 6. * up * up) * clamp(4. * p.x + .3, -1., 1.) * .42) / .19 + 40.7;
-    let long_ = mix(.05, .19, fract(sin(floor(tuft) * 12.99) * 4375.85)) * (1. - pow(abs(2. * fract(tuft) - 1.), 1.25)) * smoothstep(.57, .38, abs(p.x));
+    let long_ = tufts(tuft, .05, .19) * smoothstep(.57, .38, abs(p.x));
     let inside = p.y - edge + long_ - .012; let pixel = .7 * frame.grain.x / frame.scale;
     let cover = smoothstep(-pixel, pixel, inside) * smoothstep(.15, .10, p.y - edge) * step(abs(p.x), BRIM.x);
     return vec4f(body.rgb * mix(.66, 1., smoothstep(.0, .035, inside)), body.a) * cover * its.opacity;
@@ -338,10 +351,7 @@ fn turned(v: vec2f) -> vec2f { return MIDDLE + mat2x2f(its.turn.x, its.turn.y, -
 const LIGHT = `
 fn glowing(k: f32) -> vec3f { return mix(mix(vec3f(1., .975, .93), vec3f(1., .76, .64), smoothstep(.26, .42, k)), vec3f(.87, .29, .22), smoothstep(.62, .80, k)); }`;
 
-/** The strands into which the light draws a drawing out: how many there are, how long each is and how wide all of them together, in 亿里, and how far a strip reaches beyond its strand, for they have wavy edges. */
-export const STRANDS = { count: 30, long: 3.7, across: 3.4, room: .22 } as const;
-
-export const UNRAVEL = `
+const UNRAVEL = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) rest: vec2f, @location(1) go: f32, @location(2) @interpolate(flat) own: vec4f, @location(3) @interpolate(flat) along: vec2f,
 }
@@ -363,8 +373,9 @@ ${constants({ long: STRANDS.long, room: STRANDS.room, middle: GOURD_SHEET.middle
   return Between(clip(its.foot + (its.mouth - along * (far - rest.x) * left + across * side) * frame.scale), rest, go, strand, along);
 }`;
 
-export const STROKED = `
+const STROKED = `
 ${LIGHT}
+${DRAWN}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let r = in.rest;
   // The borders between the strands waver. As long as they have hardly set out each lies over the next, or the body would show cracks before it dissolves.
@@ -373,12 +384,8 @@ ${LIGHT}
   if (abs(w) > 1.) { discard; }
   let across = vec2f(-in.along.y, in.along.x);
   let q = in.along * r.x + across * r.y;
-  let v = mat2x2f(its.turn.x, its.turn.y, -its.turn.y, its.turn.x) * vec2f(q.x, -q.y) * FINE + vec2f(0., -MIDDLE * FINE);
-  let p = (v + its.cell.zw) / its.cell.xy;
-  if (any(p < vec2f(0.)) || any(p > vec2f(1.))) { discard; }
-  let row = floor(its.pose / its.grid.x);
-  let fine = f32(textureDimensions(picture).x) / (its.grid.x * its.cell.x);
-  let c = textureSampleLevel(picture, clamped, (vec2f(its.pose - row * its.grid.x, row) + clamp(p, vec2f(.004), vec2f(.996))) / its.grid, clamp(log2(fine * frame.grain.x * FINE / frame.scale), 0., 3.));
+  let c = drawing(mat2x2f(its.turn.x, its.turn.y, -its.turn.y, its.turn.x) * vec2f(q.x, -q.y) - vec2f(0., MIDDLE), levelOf(fineness()));
+  if (c.a <= 0.) { discard; }
   // How far the paint is drawn out here. The farther, the more the bristles show in it, and at last only they leave a trace.
   let stretch = frame.grain.x / frame.scale / max(length(vec2f(dpdx(r.x), dpdy(r.x))), .0001);
   let thin = smoothstep(1.25, 4.5, stretch) * smoothstep(.20, .52, in.go);
@@ -391,7 +398,7 @@ ${LIGHT}
   return vec4f(lit * a, a) * its.opacity;
 }`;
 
-export const COILS = `
+const COILS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec4f, @location(1) near: f32, @location(2) @interpolate(flat) own: vec4f }
 fn spot(u: f32, seed: vec4f) -> vec3f {
   let far = length(its.reach); let along = its.reach / far; let across = vec2f(-along.y, along.x);
@@ -420,7 +427,7 @@ fn spot(u: f32, seed: vec4f) -> vec3f {
   return Between(clip(its.mouth + q * frame.scale), vec4f(u, corner.y * 2. - 1., ends, u - head * (1. - stands)), here.z, seed);
 }`;
 
-export const BANDS = `
+const BANDS = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let front_ = smoothstep(-.05, .05, in.near);
   let side = mix(front_, 1. - front_, its.behind);
@@ -445,14 +452,14 @@ export const BANDS = `
 }`;
 
 /** Light that bursts out in the middle of the clump, two flat tones in strokes that all begin there. The blades before it stand dark. */
-export const GLIMPSE = `
+const GLIMPSE = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let q = corner * 2. - 1.;
   return Between(clip(its.foot + q * its.half_), q);
 }`;
 
-export const GAPING = `
+const GAPING = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   // It stays in the clump, so that the blades before it give it its shape, and only its dry end is seen above them.
   let q = (in.at + vec2f(0., .60)) * vec2f(1.05, .80);
@@ -466,7 +473,7 @@ export const GAPING = `
   return vec4f(c, 1.) * a * its.opacity;
 }`;
 
-export const SHINE = `
+const SHINE = `
 ${LUMA}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let pixel = pixelOf(in.position);
@@ -484,7 +491,7 @@ ${LUMA}
 }`;
 
 /** A blade keeps its length however it bends: its way up is added together from the root on. */
-export const REEDS = `
+const REEDS = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) own: vec4f, @location(2) @interpolate(flat) look: vec4f, @location(3) @interpolate(flat) size: vec4f, @location(4) sun: vec3f,
 }
@@ -511,7 +518,7 @@ const STEPS = 14;
   return Between(clip(root.xy + q * frame.scale), vec2f(s, side), own, look, vec4f(root.xy / frame.pixels, root.zw), vec3f(cos(a + .75), shown, wide / shown));
 }`;
 
-export const REED = `
+const REED = `
 ${LUMA}
 const STRANDS = 24;
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -595,7 +602,7 @@ const STRANDS = 24;
 }`;
 
 /** Two strands of silk laid round each other. The line of the cord is bent by handles, so that one length runs on into the next. Its last number is 1 for a shadow and -1 for a cord that comes out of fur where it begins. */
-export const CORD = `
+const CORD = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) own: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) from_: vec4f, @location(2) to: vec4f, @location(3) own: vec4f) -> Between {
   let t = corner.x; let u = 1. - t;
@@ -607,11 +614,12 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
   return Between(clip(its.origin + p * frame.scale + vec2f(-way.y, way.x) * side), vec2f(own.x + own.y * t, side / half_), vec2f(own.w, own.z * frame.scale / half_));
 }`;
 
-export const TWIST = `
+const TWIST = `
+${SHADE}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   if (pixelOf(in.position).y < its.least) { discard; }
   let w = in.at.y;
-  if (in.own.x > .5) { return vec4f(.030, .105, .115, 1.) * exp(-2.6 * w * w) * .55 * in.own.y * its.opacity; }
+  if (in.own.x > .5) { return SHADE * exp(-2.6 * w * w) * .55 * in.own.y * its.opacity; }
   let pixel = fwidth(w);
   let a = (1. - smoothstep(1. - .5 * pixel, 1. + .5 * pixel, abs(w))) * in.own.y * smoothstep(-.02, .16, in.at.x + step(-.5, in.own.x));
   let silk = textureSampleLevel(grainMap, tiled, vec2f(in.at.x * 1.3, w * .12), 0.).rg - .5;
@@ -623,7 +631,7 @@ export const TWIST = `
   return vec4f(c, 1.) * a * its.opacity;
 }`;
 
-export const STARS = `
+const STARS = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) star: vec4f, @location(2) @interpolate(flat) size: f32,
 }
@@ -633,7 +641,7 @@ struct Between {
 }`;
 
 /** Torn out of gold leaf by hand and laid on flat: five blunt points, no two alike, dull, without a line around them. In the end it crumbles where it is. */
-export const STRUCK = `
+const STRUCK = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let turn = in.star.y; let crumbles = in.star.z;
   let p = mat2x2f(cos(turn), -sin(turn), sin(turn), cos(turn)) * in.at;
@@ -660,7 +668,7 @@ export const STRUCK = `
 }`;
 
 /** A picture divided by its own coarser self says for each colour how much of what lies there is too much, and how much is missing. */
-export const finer = (part: 'shade' | 'light') => `
+const finer = (part: 'shade' | 'light') => `
 fn paint(at: vec2f, level: f32) -> vec4f { let c = textureSampleLevel(picture, clamped, at, level); return vec4f(c.rgb / max(c.a, .02), c.a); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   // The flank has risen as in the cutout, so each of its spots is looked up lower down.
@@ -678,3 +686,9 @@ fn paint(at: vec2f, level: f32) -> vec4f { let c = textureSampleLevel(picture, c
   let kept = mix(1., least, shown);
   ${part === 'shade' ? 'return vec4f(0., 0., 0., 1. - kept);' : 'return vec4f(mix(vec3f(1.), ratio, shown) / kept - 1., 0.);'}
 }`;
+
+export const STAGES = {
+  fineShade: [RECTANGLE, finer('shade')], fineLight: [RECTANGLE, finer('light')], calabash: [TURNED, CALABASHES], beast: [BEAST, PELT],
+  unravel: [UNRAVEL, STROKED], coils: [COILS, BANDS], glimpse: [GLIMPSE, GAPING], shine: [RECTANGLE, SHINE], reeds: [REEDS, REED], cord: [CORD, TWIST],
+  goldStars: [STARS, STRUCK],
+} satisfies Stages;

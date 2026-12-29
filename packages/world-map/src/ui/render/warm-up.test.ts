@@ -23,6 +23,32 @@ function warmed(names: Parameters<ReturnType<typeof createWarmUp>['ask']>[0], { 
 }
 
 describe('createWarmUp', () => {
+  it('rests for a moment only after the page was out of sight', () => {
+    const { drawn: [first, second] } = warmed(['arms', 'wakes'], { stall: 600_000, frames: 100 });
+    expect(second.at - first.at - 600_000).toBeLessThan(1000);
+  });
+
+  it('gives up what nobody asks for any longer', () => {
+    const drawn: string[] = [];
+    const warmUp = createWarmUp({ ready: () => true, mesh: () => ({ kind: 'mesh' }) }, {}, BLANK);
+    const frame = (now: number, names: Parameters<typeof warmUp.ask>[0]) => {
+      warmUp.ask(names);
+      warmUp.turn(now);
+      if (warmUp.on) warmUp.paint(warmUp.on, ((call) => { drawn.push(call.pipeline); }) as Draw, now);
+    };
+    frame(0, ['kun', 'tide', 'water']);
+    for (const now of [100, 300, 500, 700]) frame(now, ['arms', 'wakes']);
+    expect(drawn).toEqual(['kun', 'arms', 'wakes']);
+  });
+
+  it('asks the driver nothing more once all is warm', () => {
+    let asked = 0;
+    const names = ['arms', 'wakes'] as const;
+    const { drawn } = warmed(names, { frames: 40, ready: () => { asked += 1; return true; } });
+    const { drawn: later } = warmed(names, { frames: 400, ready: () => { asked -= 1; return true; } });
+    expect([drawn.length, later.length, asked]).toEqual([2, 2, 0]);
+  });
+
   it('draws with each shader once, in the order in which they are needed, on what it is made for', () => {
     const { drawn } = warmed(['arms', 'bared', 'loginVoid']);
     expect(drawn.map(({ pipeline, on }) => [pipeline, on])).toEqual([['arms', 'canvas'], ['bared', 'ground'], ['loginVoid', 'signs']]);

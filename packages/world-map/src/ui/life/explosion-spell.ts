@@ -1,7 +1,8 @@
 import type { Point } from '@daoyuan/world-map/atlas';
+import { EXPLOSION } from '../art/explosion';
 import { RISE } from '../art/kun';
 import { along, clamp, mix, smooth, type Keys } from '../math';
-import { EXPLODES as T, waveAt } from './explosion';
+import { EXPLODES as T, EXPLOSION_COURSE, waveAt } from './explosion';
 
 /** The spell before it goes off and the light in which it does. Lengths are 亿里 on the picture, from the spot of the blast, and times seconds since the press. */
 
@@ -22,7 +23,7 @@ const TOWER = [
   { high: 178, wide: 118, turns: -.14, style: 4, takes: .90 },
 ] as const;
 /** The seals that the river shows: the one on the ground, one in the middle and the crown. */
-const MIRRORED = [0, 6, 9] as const;
+export const MIRRORED = [0, 6, 9] as const;
 
 /** A thing that swings into its place and is held there with a jerk: a little too far, and back. */
 const locked = (share: number) => (share <= 0 ? 0 : 1 - Math.exp(-6.5 * share) * Math.cos(9.5 * share));
@@ -118,13 +119,18 @@ export function shaftAt(since: number) {
   return { from: 330 * (1 - clamp(age / .1)), wide: along(wide, age), shine: 1 - smooth((age - .75) / .7) };
 }
 
-/** Where it cuts the land in two: a line from beyond one edge of the picture to beyond the other. */
+/** Where it cuts the land in two: a line from beyond one edge of the picture to beyond the other, unless that is very wide. */
 export const CUT: readonly Point[] = [[-430, 2], [-260, 1], [-120, -.6], [0, 0], [120, .6], [260, -.6], [430, 1]];
-/** How far to both sides the line has run, as a share of it, and how strongly it shines. */
-export function cutAt(since: number) {
+/** How many times as long the line has to be to reach beyond a picture that is wider than that. Shortly before it is gone the picture shows most of the land. */
+function reachesIn(aspect: number): number {
+  const [west, , east] = EXPLOSION_COURSE.shot.view(T.line + .8, aspect).bounds;
+  return Math.max(1, 1.05 * Math.max((west - EXPLOSION.impact[0]) / CUT[0][0], (east - EXPLOSION.impact[0]) / CUT[CUT.length - 1][0]));
+}
+/** How far to both sides the line has run, as a share of it, how strongly it shines and how many times as long it is. */
+export function cutAt(since: number, aspect: number) {
   const age = since - T.line;
   if (age < 0 || age > 1.1) return undefined;
-  return { ran: 1 - (1 - clamp(age / .24)) ** 2.6, shine: smooth(age / .05) * (1 - smooth((age - .40) / .4)) };
+  return { ran: 1 - (1 - clamp(age / .24)) ** 2.6, shine: smooth(age / .05) * (1 - smooth((age - .40) / .4)), long: reachesIn(aspect) };
 }
 
 /** The red air around it, which is there with the line and shrinks into the blast. */

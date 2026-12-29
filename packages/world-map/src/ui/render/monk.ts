@@ -4,10 +4,11 @@ import type { Picture } from '../art/index';
 import { MONK_PICTURES } from '../art/pictures';
 import { monkAt, sweptAt } from '../life/monk';
 import { smooth } from '../math';
+import { layBeds } from './beds';
 import { fitted } from './contents';
 import type { Mesh } from './device';
 import type { Drawing } from './encounter';
-import { areaOf, latest, type Look } from './look';
+import { latest, type Look } from './look';
 import { QUAD, seedsOf } from './meshes';
 import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
@@ -22,8 +23,8 @@ export function createMonk({ mesh, quad, rectangle, show, surroundings }: Palett
   const visible = latest((look: Look) => {
     const { ground, scale: pixels, view } = look;
     const monk = view.scale > FIGURE && overlap(ground, PAVING) ? fitted(MONK_PICTURES.monk, pixels, 2) : undefined;
-    const gate = pixels > STONE && overlap(ground, MONK.gate) ? fitted(MONK_PICTURES.gate, pixels) : undefined;
-    return { monk, gate, pictures: [monk, gate].filter((picture) => picture !== undefined) };
+    const beds = pixels > STONE && overlap(ground, MONK.gate) ? [{ picture: fitted(MONK_PICTURES.gate, pixels), ground: MONK.gate, shown: smooth((pixels - STONE) / 8) }] : [];
+    return { monk, beds, pictures: [...monk ? [monk] : [], ...beds.map(({ picture }) => picture)] };
   });
   let [near, stirred] = [false, -Infinity];
   /** What showed when he was woken. It is kept while the camera draws back from him. */
@@ -37,13 +38,7 @@ export function createMonk({ mesh, quad, rectangle, show, surroundings }: Palett
       if (!awake.monk) kept = visible(look).pictures;
       return awake.monk === undefined ? undefined : { pictures: kept, waits: true };
     },
-    ground(draw, { look, now }) {
-      const { gate } = visible(look);
-      const stone = gate && show(gate, now);
-      if (!stone) return;
-      const opacity = paintOpacity(now - stone.since) * smooth((look.scale - STONE) / 8);
-      draw({ pipeline: 'gate', mesh: rectangle, textures: { picture: stone.texture }, numbers: { area: areaOf(look, MONK.gate), opacity } });
-    },
+    ground(draw, frame) { layBeds(draw, frame, { rectangle, show }, visible(frame.look).beds); },
     paint(draw, { look, now, clock, pointed, awake: { monk: since } }) {
       // The leaves finish their flight even when the pointer has already left.
       if (pointed === 'monk' && !near && clock - stirred > 2) stirred = clock;

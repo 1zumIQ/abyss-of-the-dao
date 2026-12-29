@@ -1,8 +1,9 @@
 import { AIRED } from './explosion-spell';
 import { EDGES } from './numbers';
+import type { Stages } from './source';
 
 /** A strand through its joints, as wide as it is there. */
-export const STRANDS = `
+const STRANDS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) across: vec2f }
 fn joint(index: i32) -> vec2f { let i = clamp(index, 0, i32(its.count) - 1); let pair = its.joints[i / 2]; return select(pair.zw, pair.xy, i % 2 == 0); }
 fn spot(s: f32) -> vec2f {
@@ -16,7 +17,7 @@ fn spot(s: f32) -> vec2f {
   return Between(clip(its.origin + (spot(s) + across * side * wide * 1.25) * its.size), vec2f(s, side * 1.25), across);
 }`;
 /** Hair, or cloth where `cloth` is 1. The end of the one runs out into points, and the other has a hem and turns over in the wind, or as it lies there with `folds`. */
-export const STRAND = `
+const STRAND = `
 ${EDGES}
 ${AIRED}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -42,13 +43,13 @@ ${AIRED}
 }`;
 
 /** A leather pouch on its cord, full to bursting, and heavier than it looks. */
-export const POUCHES = `
+const POUCHES = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let q = (corner * 2. - 1.) * vec2f(1.35, 1.6) + vec2f(0., .15); let down = normalize(its.down);
   return Between(clip(its.origin + (vec2f(-down.y, down.x) * q.x - down * q.y) * its.size), q);
 }`;
-export const POUCH = `
+const POUCH = `
 ${EDGES}
 ${AIRED}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -66,3 +67,7 @@ ${AIRED}
   let shown = max(cover, cord); c = mix(vec3f(.23, .10, .09), c, cover);
   return vec4f(c * edged(pixelOf(in.position) / frame.pixels), 1.) * shown * its.amount;
 }`;
+
+export const STAGES = {
+  strand: [STRANDS, STRAND], pouch: [POUCHES, POUCH],
+} satisfies Stages;

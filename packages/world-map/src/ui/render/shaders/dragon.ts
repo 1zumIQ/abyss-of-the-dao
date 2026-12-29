@@ -1,6 +1,8 @@
 import { EMBERS_SHEET, FIRE_LIGHT, FIRE_REACH, FIRES, sheetOf, type Flipbook } from '../../art/dragon';
 import { COOLS, DIES, WAKING } from '../../life/dragon';
 import { constants, float } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 /** The colour of a fire. Little of its light is dark crimson, more of it vermilion and amber, and only where much of it lies one over the other it is pale gold, never lemon. */
 const HUES = `
@@ -40,7 +42,7 @@ fn fine(shown: f32) -> f32 { return max(0., log2(f32(textureDimensions(picture).
 };
 
 /** The light of the fire in its eyes on the bones around them, as it was painted into the map. It creeps out from the depth of the eye, along the cracks, and is as unsteady as fire. */
-export const LIT = `
+const LIT = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let t = frame.time; let away = (in.at - its.eye) * abs(its.area.zw) / frame.scale;
   let grain = textureSample(grainMap, tiled, away * .011 + vec2f(t * .03, -t * .07)); let far = length(away) / 150. + (grain.r - .5) * .30;
@@ -52,7 +54,7 @@ export const LIT = `
 }`;
 
 /** The fire in the eyes. The bone before and around it hides what the last cell of its sheet says, and is lit by it. As it dies, only what burns most is left. */
-export const BLAZE = `
+const BLAZE = `
 ${HUES}
 ${played(FIRES.eyes)}
 fn paint(at: vec2f) -> vec3f { return textureSampleLevel(scene, clamped, at / frame.pixels, 0.).rgb; }
@@ -74,7 +76,7 @@ fn since(late: f32) -> vec2f { return vec2f(its.since - RUNS_FROM - RUNS_FOR * l
 
 const { light: LIGHT, late: LATE } = EMBERS_SHEET;
 /** Embers in the old bones, and threads of fire where bones are gone. They flare up as the fire gets there, breathe, and cool from gold to crimson. The map says how late that is, and how much of the light belongs to what is gone. */
-export const EMBERS = `
+const EMBERS = `
 ${WAVE}
 ${constants({ light: LIGHT[1] / (LIGHT[1] + LATE[1]), map: LATE[0] / LIGHT[0] })}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -92,10 +94,10 @@ ${constants({ light: LIGHT[1] / (LIGHT[1] + LATE[1]), map: LATE[0] / LIGHT[0] })
 }`;
 
 /** Fire along the edges of the bones, which catches where the wave gets to, and sinks before it dies. */
-export const FLAMES = `
+const FLAMES = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) late: vec2f, @location(2) @interpolate(flat) wide: f32 }
 @vertex fn vertex(@location(0) place: vec4f, @location(1) more: vec3f) -> Between { return Between(clip(its.origin + place.xy * frame.scale), place.zw, more.xy, more.z * frame.scale); }`;
-export const FLAME = `
+const FLAME = `
 ${HUES}
 ${WAVE}
 ${played(FIRES.bones)}
@@ -106,3 +108,7 @@ ${played(FIRES.bones)}
   let left = max(c.r - (1. - burns) * 1.3, 0.) * mix(.5, 1., burns) * smoothstep(0., .7, in.late.y) * smoothstep(.02, .17, up);
   return before(textureSampleLevel(scene, clamped, pixelOf(in.position) / frame.pixels, 0.).rgb, left, c.g * mix(.6, 1., burns)) * its.amount;
 }`;
+
+export const STAGES = {
+  lit: [RECTANGLE, LIT], blaze: [RECTANGLE, BLAZE], embers: [RECTANGLE, EMBERS], flames: [FLAMES, FLAME],
+} satisfies Stages;

@@ -1,5 +1,8 @@
+import { BRUSH } from './brush';
+import type { Stages } from './source';
+
 /** Traced from the ford: the blade across the heap, the lip of the ravine and the swords on the near bank. */
-export const WOODCUTTER = `
+const WOODCUTTER = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let pixel = pixelOf(in.position);
   let p = (pixel - its.origin) / frame.scale;
@@ -50,3 +53,7 @@ export const WOODCUTTER = `
   let colour = mix(cool, haze * ink.a, .116 + .6 * mist + .2 * shade);
   return vec4f(colour, ink.a) * cover;
 }`;
+
+export const STAGES = {
+  woodcutter: [BRUSH, WOODCUTTER],
+} satisfies Stages;

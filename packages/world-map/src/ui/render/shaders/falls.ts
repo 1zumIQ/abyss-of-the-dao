@@ -1,7 +1,10 @@
 import { FALLS as STUDY } from '../../art/falls';
 import { FINEST_LEVEL, scaleOf } from '../../art/scroll';
 import { FALL_TIME } from '../../life/falls';
+import { BRUSH } from './brush';
 import { BELL, constants, EDGES, float, OVER, vector, WASH } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 /** The cliff is behind the water but the pines along the near bank are in front of it. */
 const BANK = `
@@ -10,7 +13,7 @@ fn bank(pixel: vec2f, down: f32) -> f32 {
   return 1. - smoothstep(146., 182., down) * textureSampleLevel(front, clamped, pixel / frame.pixels, 0.).r;
 }`;
 
-export const SPINDRIFT = `
+const SPINDRIFT = `
 ${BANK}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let pixel = pixelOf(in.position);
@@ -18,7 +21,7 @@ ${BANK}
 }`;
 
 /** The sword and both ends of the broken curtain share a single edge, measured down from the glint. */
-export const FALLS = `
+const FALLS = `
 ${EDGES}
 ${BANK}
 ${constants(FALL_TIME)}
@@ -212,3 +215,7 @@ fn mist(p: vec2f, age: f32) -> vec4f {
   let water = over(spray, over(veil * pool, bare));
   return (water * bank(at, p.y) + vec4f(gleam, 0.)) * its.opacity;
 }`;
+
+export const STAGES = {
+  falls: [RECTANGLE, FALLS], spindrift: [BRUSH, SPINDRIFT],
+} satisfies Stages;

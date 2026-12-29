@@ -5,7 +5,7 @@ import { celOf } from './explosion-drawings';
 import { fireAt, MOST_BILLOWS, spillAt } from './explosion-fire';
 import { heldAt, onHer, REACH, shownAt, swordAt, waitingAt, windAt } from './explosion-girl';
 import { CATCHES, lotusAt } from './explosion-lotus';
-import { mirrorAt, sealsAt, shaftAt, threadAt } from './explosion-spell';
+import { CUT, cutAt, mirrorAt, sealsAt, shaftAt, threadAt } from './explosion-spell';
 import { createStrands, WORN } from './explosion-strands';
 import { focusAt, streamsAt } from './explosion-streams';
 
@@ -67,6 +67,22 @@ describe('the explosion', () => {
     const brightest = lights.indexOf(Math.max(...lights));
     expect(lights.slice(1, brightest + 1).every((light, index) => light >= lights[index] - 1e-6)).toBe(true);
     expect(lights.slice(brightest + 1).every((light, index) => light <= lights[brightest + index] + 1e-6)).toBe(true);
+  });
+
+  it('leaves nothing of its blast on the land once she lies in the flower', () => {
+    expect(blastAt(T.bursts + 1).blast[3]).toBeGreaterThan(.5);
+    expect(blastAt(CATCHES)).toEqual(blastAt(undefined));
+  });
+
+  it.each([.46, 1.6, 2.4, 3.6])('cuts the land from one edge of a picture to the other that is %f times as wide as high', (aspect) => {
+    const seen = beats.filter((since) => since > T.line + .24 && (cutAt(since, aspect)?.shine ?? 0) > .01);
+    expect(seen.length).toBeGreaterThan(20);
+    for (const since of seen) {
+      const { long = 0 } = cutAt(since, aspect) ?? {};
+      const [west, , east] = EXPLOSION_COURSE.shot.view(since, aspect).bounds;
+      expect(EXPLOSION.impact[0] + long * CUT[0][0], `to the west at ${since}`).toBeLessThan(west);
+      expect(EXPLOSION.impact[0] + long * CUT[CUT.length - 1][0], `to the east at ${since}`).toBeGreaterThan(east);
+    }
   });
 
   it('crosses the valley as light first, then as a wave, and reaches her last', () => {

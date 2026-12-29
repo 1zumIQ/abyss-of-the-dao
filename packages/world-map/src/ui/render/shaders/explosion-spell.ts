@@ -1,27 +1,30 @@
 import { RISE, TILT } from '../../art/kun';
-import { RELIEVED } from './blast';
-import { constants, EDGES, LUMA } from './numbers';
+import { MIRRORED } from '../../life/explosion-spell';
+import { DUSKED, RELIEVED } from './blast';
+import { constants, EDGES, GRAIN, LOTS, LUMA } from './numbers';
+import type { Stages } from './source';
 
 const LAND = `
 ${constants({ lies: TILT, rises: RISE })}
 ${EDGES}
-fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.); }
+${GRAIN}
 `;
 
 /** What the dusk leaves of a colour on the ridge, and what the light of the fire over the valley adds where it falls. `its.air` has that light and, last, how deep the dusk is. */
 export const AIRED = `
+${LUMA}
+${DUSKED}
 fn aired(c: vec3f, falls: f32) -> vec3f {
-  let light = dot(c, vec3f(.299, .587, .114)); let own = mix(c, mix(vec3f(light), c, .72) * vec3f(.30, .39, .56) * (1. - .30 * light), min(its.air.a, 1.)) * (1. - .97 * max(its.air.a - 1., 0.));
-  return own + (c * .85 + .09) * its.air.rgb * falls;
+  return dusked(c, dot(c, LUMA), min(its.air.a, 1.), max(its.air.a - 1., 0.)) + (c * .85 + .09) * its.air.rgb * falls;
 }`;
 
 /** The talisman script that is cut into the rings and into the sword. */
 export const SCRIPT = `
-fn luck(n: f32) -> vec4f { return fract(sin(n * vec4f(12.9898, 78.233, 37.719, 93.989) + 4.1) * 43758.5453); }
+${LOTS}
 fn segment(p: vec2f, a: vec2f, b: vec2f) -> f32 { let d = b - a; return length(p - a - d * clamp(dot(p - a, d) / max(dot(d, d), 1e-6), 0., 1.)); }
 /** How far a spot of its cell, from -1 to 1, is from the strokes of a rune. */
 fn rune(p: vec2f, number: f32) -> f32 {
-  let a = luck(number); let b = luck(number + 57.); let c = luck(number + 131.);
+  let a = lots(number, 4.1); let b = lots(number + 57., 4.1); let c = lots(number + 131., 4.1);
   var d = 9.;
   for (var i = 0; i < 4; i++) {
     let has = a[i]; if (has < .32) { continue; }
@@ -37,7 +40,7 @@ fn rune(p: vec2f, number: f32) -> f32 {
 }`;
 
 /** A seal lies flat over the ground, so that one looks at it from the side, and it leans a little as it swings into its place. What is told of it is a share of its width, as if one looked at it from above. */
-export const SEALS = `
+const SEALS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let room = 1.14 + .5 * its.ground_ + 1.9 * its.broken; var q = (corner * 2. - 1.) * room;
@@ -70,7 +73,7 @@ fn toned(h: f32, soft: f32) -> vec4f {
  * The figures of the seals. Each is drawn with rings, rows of rings that overlap like petals, stars of thin straight lines and the script of the talismans. A row of rings and a star look the same again after so many parts of a turn, so only
  * the nearest few are looked at.
  */
-export const SEAL = `
+const SEAL = `
 ${LAND}
 ${SCRIPT}
 ${STROKES}
@@ -116,7 +119,7 @@ fn ticks(many: f32, from_: f32, to_: f32, brush: f32, hot: f32) {
   r = length(q); var turn = atan2(q.y, q.x) - its.turned; var gone = 0.;
   if (its.broken > 0.) {
     // It flies apart in arcs, ring by ring, with ragged ends and each at a pace of its own.
-    let ragged = grain(q * 1.3 + its.style * .21); let ring_ = floor(clamp(r - its.broken * 1.15, 0., .99) * 3.4); let many = 7. + 2. * its.style + 3. * ring_; let which = floor(fract(turn / 6.28319 + .31 * ring_ + .035 * (ragged.r - .5)) * many); let own = luck(which + 11. * its.style + 37. * ring_);
+    let ragged = grain(q * 1.3 + its.style * .21); let ring_ = floor(clamp(r - its.broken * 1.15, 0., .99) * 3.4); let many = 7. + 2. * its.style + 3. * ring_; let which = floor(fract(turn / 6.28319 + .31 * ring_ + .035 * (ragged.r - .5)) * many); let own = lots(which + 11. * its.style + 37. * ring_, 4.1);
     r -= its.broken * (.50 + 1.2 * own.x + .30 * ring_); turn -= (own.y - .5) * its.broken * 1.3; gone = smoothstep(.06 + .12 * own.z, .23 + .18 * own.z, its.broken);
   }
   whole = fract(turn / 6.28319); spot = vec2f(cos(turn), sin(turn)) * r; foot = vec2f(1., 1. / LIES) / (w * frame.scale); thick = mix(pow(62. / w, .42), 1.25, its.ground_); heat = 0.; wet = .05; halo = vec2f(0.);
@@ -178,7 +181,7 @@ fn ticks(many: f32, from_: f32, to_: f32, brush: f32, hot: f32) {
 }`;
 
 /** The ray from the tip of the sword to the ring, tight as a string, and trembling like one that was plucked. It is thickest at the sword, and as it flies it has a head that blazes. */
-export const THREADS = `
+const THREADS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) nose: f32 }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let head = min(its.head, 1.); let u = mix(its.tail, head, 1. - pow(1. - corner.x, 1.6)); let chord = its.to - its.from_; let long = max(length(chord), 1.); let side = vec2f(chord.y, -chord.x) / long;
@@ -190,7 +193,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
   let p = its.from_ + chord * u + side * (bow + shakes) + vec2f(-slope.y, slope.x) * (corner.y * 2. - 1.) * room + slope * ahead;
   return Between(clip(p), vec2f(u, (corner.y * 2. - 1.) * 5.), select(-back / thick, 4.5 * its.blaze, last));
 }`;
-export const THREAD = `
+const THREAD = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   // Its head is round. The ray through the tower runs out thin above the crown.
   let d = length(vec2f(in.at.y, max(in.nose, 0.) * .62)) / mix(1., smoothstep(-.01, .16, in.at.x), its.gold); let runs = .5 + .5 * sin(in.at.x * 60. - frame.time * 24.); let head = exp(-90. * abs(in.at.x - min(its.head, 1.))) * step(its.head, 1.);
@@ -201,13 +204,13 @@ export const THREAD = `
 }`;
 
 /** The shaft from the sky down to the ground. */
-export const SHAFTS = `
+const SHAFTS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let p = vec2f((corner.x * 2. - 1.) * (its.wide * 7. + 6.), mix(-its.wide * 2.2 - 4., its.top, corner.y));
   return Between(clip(its.origin + p * frame.scale), p);
 }`;
-export const SHAFT = `
+const SHAFT = `
 ${LAND}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let y = in.at.y; let w = its.wide; let soft = 1. / (w * frame.scale) + .02; let calm = smoothstep(3.4, 1.4, abs(in.at.x) / w);
@@ -228,12 +231,12 @@ ${LAND}
 }`;
 
 /** The line in which it cuts the foothills. It runs out to both sides from where it struck. */
-export const CUTS = `
+const CUTS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) spot: vec4f) -> Between {
-  return Between(clip(its.origin + spot.xy * frame.scale + vec2f(0., spot.w * 26. * frame.ratio)), vec2f(spot.z, spot.w * 26.));
+  return Between(clip(its.origin + spot.xy * vec2f(its.long, 1.) * frame.scale + vec2f(0., spot.w * 26. * frame.ratio)), vec2f(spot.z, spot.w * 26.));
 }`;
-export const CUT_LIGHT = `
+const CUT_LIGHT = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let far = abs(in.at.x) / max(its.ran, .001); if (far > 1.) { discard; }
   // As thin as a hair, and swollen where the shaft has struck.
@@ -244,13 +247,13 @@ export const CUT_LIGHT = `
 }`;
 
 /** The air around it as it strikes, over land that has gone black: red in five flat steps with torn edges, as if printed. */
-export const FLARES = `
+const FLARES = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let p = mix(vec2f(-262., -128.), vec2f(262., 222.), corner);
   return Between(clip(its.origin + p * frame.scale), p);
 }`;
-export const FLARE = `
+const FLARE = `
 ${LAND}
 const REDS = array(vec3f(.100, .010, .018), vec3f(.235, .014, .022), vec3f(.440, .020, .024), vec3f(.690, .030, .028), vec3f(.930, .050, .036));
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -264,7 +267,7 @@ const REDS = array(vec3f(.100, .010, .018), vec3f(.235, .014, .022), vec3f(.440,
 }`;
 
 /** The dust that the wave tears off the ground as it runs. */
-export const SURGES = `
+const SURGES = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let wide = its.gone + 12.; let p = vec2f((corner.x * 2. - 1.) * wide, mix(-wide * LIES, wide * LIES + 150., corner.y));
@@ -274,7 +277,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
  * The front is a stroke of light on the ground, now thicker and now thinner. Wisps of mist trail close behind it and are torn off, few on level ground and more where it climbs a slope, and streaks that point away from the blast lie where it
  * has gone. The wisps are looked through from their tips down to the ground, in a few layers. What a ridge hides of the ground it hides of this as well.
  */
-export const SURGE = `
+const SURGE = `
 ${LAND}
 ${RELIEVED}
 const LAYERS = 3;
@@ -292,7 +295,7 @@ const LAYERS = 3;
   }
   // On a wall that faces us the ground does not go on, and where something floats there is none.
   let steep = vec2f(relieved(in.at + vec2f(3., 0.)).x - relieved(in.at - vec2f(3., 0.)).x, relieved(in.at + vec2f(0., 3.)).x - relieved(in.at - vec2f(0., 3.)).x) / 6.;
-  let whole = smoothstep(.95, .74, steep.y) * smoothstep(-2.6, -1.4, steep.y) * smoothstep(2.6, 1.4, abs(steep.x)) * smoothstep(.006, .018, lies_.z);
+  let whole = smoothstep(.95, .74, steep.y) * smoothstep(-2.6, -1.4, steep.y) * smoothstep(2.6, 1.4, abs(steep.x)) * grounded(lies_);
   // How much the ground rises on the way that the wave takes.
   let way = normalize(in.at + vec2f(.001, 0.)); let climbs = smoothstep(.02, .30, dot(steep, way)); let warm = its.glare * exp(-far / 290.); let rolls = its.gone * .030 + .30 * frame.time;
   for (var i = 0; i < LAYERS; i++) {
@@ -316,14 +319,14 @@ const LAYERS = 3;
 }`;
 
 /** The river below the far bank. */
-export const MIRRORS = `
+const MIRRORS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let p = mix(vec2f(-372., -186.), vec2f(26., 132.), corner);
   return Between(clip(its.origin + p * frame.scale), p);
 }`;
 /** What stands over the water shows in it upside down, straight below. The current breaks it into short strokes that lie across. */
-export const MIRROR = `
+const MIRROR = `
 ${LAND}
 ${LUMA}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -337,7 +340,7 @@ ${LUMA}
   let one = grain(vec2f(p.x * .050 + a.r * .30, p.y * .115 + .13 * t)); let two = grain(vec2f(p.x * .115 + .3, p.y * .290 + .21 * t + .2 * a.g)); let least = mix(.64, .47, clamp(its.fire.x, 0., 1.)) + .00045 * length(p);
   let strokes = smoothstep(least - .045, least + .045, one.g * .60 + two.b * .40 + .16 * (b.r - .5));
   var light = vec3f(0.);
-  for (var i = 0; i < 3; i++) {
+  for (var i = 0; i < ${MIRRORED.length}; i++) {
     let ring = its.rings[i]; if (ring.z <= 0.) { continue; }
     let d = abs(length(vec2f(q.x, (q.y - ring.x) / LIES)) / ring.y - 1.);
     light += vec3f(1., .10, .05) * ring.z * (smoothstep(.16, .05, d) * 1.1 + exp(-9. * d) * .28) * mix(.16, 1.1, strokes);
@@ -353,3 +356,8 @@ ${LUMA}
   let shine = max(light.r, max(light.g, light.b));
   return vec4f(light, min(.75 * shine, .7)) * water * edged(spot);
 }`;
+
+export const STAGES = {
+  seal: [SEALS, SEAL], thread: [THREADS, THREAD], shaft: [SHAFTS, SHAFT], cut: [CUTS, CUT_LIGHT], flare: [FLARES, FLARE], surge: [SURGES, SURGE],
+  mirror: [MIRRORS, MIRROR],
+} satisfies Stages;

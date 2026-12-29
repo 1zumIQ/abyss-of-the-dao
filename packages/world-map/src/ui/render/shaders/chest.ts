@@ -1,10 +1,12 @@
 import { CHEST_SHEET } from '../../art/chest';
 import { float, POOL, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 const { coffer: { cell, foot }, people: { airborne }, quiet: { grid, runs: { fringe } }, scale } = CHEST_SHEET;
 
 /** A drawing over its spot on the ground, in pixels of the sheet to the right and down, with room for the shadow that it casts. */
-export const COFFER = `
+const COFFER = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let low = -its.cell.zw - vec2f(16., 16. + its.high);
@@ -12,7 +14,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
   return Between(clip(its.foot + q * vec2f(1., -1.) * its.unit), q);
 }`;
 
-export const LACQUER = `
+const LACQUER = `
 const PAW = ${vector(...foot)};
 const CELL = ${vector(...cell)};
 const TURF = ${vector(...grid)};
@@ -50,7 +52,7 @@ fn drawing(q: vec2f, level: f32) -> vec4f {
 }`;
 
 /** The light that falls out of the gap: a pool on the turf and a softer one in the air. It is added to what is there. */
-export const GOLD = `
+const GOLD = `
 ${POOL}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = vec2f(in.at.x, in.at.y) * vec2f(9., 7.) - vec2f(3., 5.2);
@@ -61,7 +63,7 @@ ${POOL}
 }`;
 
 /** A coin in two passes: the shadow under it, then the coin. */
-export const COINS = `
+const COINS = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) coin: vec4f, @location(2) @interpolate(flat) turned: vec2f,
 }
@@ -70,7 +72,7 @@ struct Between {
   return Between(clip(place.xy + q * place.z), q, coin, vec2f(cos(coin.y), sin(coin.y)));
 }`;
 
-export const CASH = `
+const CASH = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let face = in.coin.x; let p = in.at;
   if (face == 0.) { return vec4f(.05, .085, .1, 1.) * .5 * in.coin.w * exp(-dot(p * vec2f(.9, 2.6), p * vec2f(.9, 2.6))); }
@@ -93,7 +95,7 @@ export const CASH = `
 }`;
 
 /** Blades, crumbs and a breath of dust where something lands hard. Each flies once and is gone when it is down again. */
-export const TURF = `
+const TURF = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) paint: vec4f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) seed: vec4f) -> Between {
   let side = sign(seed.x - .5);
@@ -118,9 +120,13 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
   return Between(clip(its.foot + (at + blade) * frame.scale), q, vec4f(ink.rgb, ink.a * select(1., -1., dust)) * shown * its.opacity);
 }`;
 
-export const CRUMB = `
+const CRUMB = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let r = dot(in.at, in.at);
   if (in.paint.a < 0.) { return vec4f(in.paint.rgb, -in.paint.a) * exp(-3. * r) * smoothstep(1., .6, r); }
   return in.paint * smoothstep(1., .55, r);
 }`;
+
+export const STAGES = {
+  coffer: [COFFER, LACQUER], gold: [RECTANGLE, GOLD], coins: [COINS, CASH], turf: [TURF, CRUMB],
+} satisfies Stages;
