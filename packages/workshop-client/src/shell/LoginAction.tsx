@@ -39,6 +39,8 @@ export type LoginActionProps = Readonly<{
   returnTo: string;
   /** The page around the action holds work that leaving for Discord would lose. */
   preserveDocument?: boolean;
+  /** Access gates already refresh on every change of session. */
+  refreshOnLogin?: boolean;
   secondaryAction?: ReactNode;
 } & Pick<ComponentProps<typeof Button>, 'size' | 'variant'>>;
 
@@ -73,6 +75,7 @@ export function LoginAction({
   children,
   returnTo,
   preserveDocument,
+  refreshOnLogin = true,
   secondaryAction,
   size,
   variant,
@@ -100,8 +103,8 @@ export function LoginAction({
     setEnded(undefined);
     if (result.kind === 'redirected') return;
     setLegalAccepted(false);
-    if (result.kind === 'authenticated') router.refresh();
-  }), [facade, router]);
+    if (refreshOnLogin && result.kind === 'authenticated') router.refresh();
+  }), [facade, refreshOnLogin, router]);
 
   const cancelOwnLogin = useCallback(() => {
     if (loginGeneration.current === facade.getSnapshot().flow.generation) {

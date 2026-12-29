@@ -34,6 +34,8 @@ import {
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
+import { authenticatedSessionResponse, PROFILE_NAME } from '../../testing/session';
+import { AccessGateState, workshopAccessMessages } from '@daoyuan/workshop-client/access-gate';
 import { DataFailure } from './DataFailure';
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { LoginAction } from './LoginAction';
@@ -53,29 +55,12 @@ const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
 const SETTINGS_SIGN_IN = 'Sign in with Discord';
 const INLINE_SIGN_IN = t('workshoploginaction.signInWithDiscord');
 const CONTINUE_TO_DISCORD = t('workshopaccountsettingsdialog.continueDiscordSignIn');
-const PROFILE_NAME = '道友';
 
 const legalDocument = getDaoyuanWikiLegalDocument('en');
 
 type WorkshopRouter = Pick<ReturnType<typeof useRouter>, 'refresh'>;
 const mockUseRouter = useRouter as unknown as MockedFunction<() => WorkshopRouter>;
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
-
-function authenticatedSessionResponse(): Response {
-  return Response.json({
-    schemaVersion: 2,
-    data: {
-      authenticated: true,
-      profile: {
-        username: 'dao_user',
-        displayName: PROFILE_NAME,
-        avatarUrl: null,
-      },
-      sessionKey: 's'.repeat(24),
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    },
-  });
-}
 
 function unauthenticatedSessionResponse(): Response {
   return Response.json({
@@ -547,6 +532,27 @@ describe('Workshop login surfaces', () => {
       expect(relay.forms).toHaveLength(0);
       expect(relay.navigations).toHaveLength(1);
     });
+  });
+
+  it.each([false, true])('refreshes the access gate once after iframe sign-in (already signed in: %s)', async (signedIn) => {
+    embedInIframe();
+    const refresh = vi.fn();
+    mockUseRouter.mockReturnValue({ refresh });
+    const relay = cookieRelayFixture({ signedIn });
+    denyStorageAccess();
+    await act(async () => {
+      render(
+        <WorkshopBrowserAuthProvider>
+          <AccessGateState allowAccountSwitch homeOrigin={null} returnTo="/workshop" state={signedIn ? 'denied' : 'preparing'} />
+        </WorkshopBrowserAuthProvider>,
+      );
+    });
+    // A session already present on mount is an independent change.
+    refresh.mockClear();
+    await acceptAndLogin(translate(workshopAccessMessages, 'en', signedIn ? 'switchAccount' : 'signIn'));
+    await continueToDiscord();
+    await relay.complete();
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   });
 
   describe('closing a settings continuation', () => {

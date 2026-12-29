@@ -2,40 +2,29 @@
 
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { act, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render as renderView, screen, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { authenticatedSessionResponse } from '../../testing/session';
 import { AccessGateState } from './AccessGateState';
 import { messages } from './messages';
 
 const t = (key: keyof typeof messages.en, locale: Locale = 'en') => translate(messages, locale, key);
 
-const auth = vi.hoisted(() => ({
-  refresh: vi.fn(),
-  emit: undefined as ((session: { sessionKey: string } | undefined) => void) | undefined,
-}));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: auth.refresh }) }));
-vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth')>()),
-  useWorkshopBrowserAuth: () => ({
-    facade: {
-      getSnapshot: () => ({ session: undefined }),
-      subscribeSessionChanges: (listener: NonNullable<typeof auth.emit>) => {
-        auth.emit = listener;
-        return () => { auth.emit = undefined; };
-      },
-    },
-  }),
-}));
-vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({
-  LoginAction: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
-}));
+function render(gate: ReactElement) {
+  return renderView(gate, { wrapper: WorkshopBrowserAuthProvider });
+}
 
 beforeEach(() => {
-  auth.refresh.mockReset();
+  refresh.mockClear();
+  vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
 });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('Workshop access gate', () => {
   const homeOrigin = 'https://daoyuan.example';
@@ -101,11 +90,10 @@ describe('Workshop access gate', () => {
     expect(screen.queryByRole('link', { name: t('home') })).not.toBeInTheDocument();
   });
 
-  it('reloads the gate once a sign-in completes in this browser', () => {
+  it('reloads the gate once when the session check finds a signed-in account', async () => {
+    vi.stubGlobal('fetch', async () => authenticatedSessionResponse());
     render(<AccessGateState state="preparing" returnTo={returnTo} homeOrigin={homeOrigin} />);
 
-    act(() => auth.emit?.({ sessionKey: 'signed-in-session-key' }));
-
-    expect(auth.refresh).toHaveBeenCalledOnce();
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   });
 });

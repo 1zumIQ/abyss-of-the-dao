@@ -64,7 +64,7 @@ export default {
       'monitoring.failure-facts',
       'monitoring.request-failure',
     ],
-    'workshop-client.access-gate': ['i18n.core', 'i18n.react', 'ui.button', 'ui.state-panel', 'workshop-client.shell'],
+    'workshop-client.access-gate': ['i18n.core', 'i18n.react', 'shared-auth.browser', 'ui.button', 'ui.state-panel', 'workshop-client.shell'],
     'workshop-client.browser': ['embed.host', 'ui.plain-primary-click'],
     'workshop-client.data': [
       'effect-kit.ports',

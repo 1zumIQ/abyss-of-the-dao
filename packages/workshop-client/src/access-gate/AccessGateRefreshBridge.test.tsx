@@ -24,17 +24,17 @@ import { AccessGateRefreshBridge } from './AccessGateRefreshBridge';
 
 /** Renders the bridge over a browser session that starts at `initialSessionKey` and can change. */
 function renderBridge(initialSessionKey?: string) {
-  let listener: ((session: { sessionKey: string } | undefined) => void)
-    | undefined;
+  let listener: (() => void) | undefined;
+  let snapshot = {
+    session: initialSessionKey ? { sessionKey: initialSessionKey } : undefined,
+    sessionRevision: 0,
+    flow: { generation: 0, phase: 'idle' },
+  };
   const unsubscribe = vi.fn();
   const facade = {
-    getSnapshot: () => ({
-      session: initialSessionKey
-        ? { sessionKey: initialSessionKey }
-        : undefined,
-    }),
-    subscribeSessionChanges: (nextListener: typeof listener) => {
-      listener = nextListener;
+    getSnapshot: () => snapshot,
+    subscribe: (notify: () => void) => {
+      listener = notify;
       return unsubscribe;
     },
   };
@@ -43,9 +43,16 @@ function renderBridge(initialSessionKey?: string) {
   return {
     ...rendered,
     emitSession(sessionKey?: string) {
-      act(() => listener?.(
-        sessionKey ? { sessionKey } : undefined,
-      ));
+      snapshot = {
+        ...snapshot,
+        session: sessionKey ? { sessionKey } : undefined,
+        sessionRevision: snapshot.sessionRevision + 1,
+      };
+      act(() => listener?.());
+    },
+    emitFlow(phase: string) {
+      snapshot = { ...snapshot, flow: { generation: 1, phase } };
+      act(() => listener?.());
     },
     unsubscribe,
   };
@@ -75,6 +82,24 @@ describe('Workshop access gate auth refresh bridge', () => {
 
     bridge.emitSession('existing-session-key');
 
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it('waits for the embedded Cookie to be confirmed before refreshing', () => {
+    const bridge = renderBridge();
+    bridge.emitFlow('verifying-session');
+    bridge.emitSession('adopted');
+    bridge.emitSession('adopted');
+    expect(mocks.refresh).not.toHaveBeenCalled();
+
+    bridge.emitFlow('authenticated');
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('leaves a consumer-only authorization on the page', () => {
+    const bridge = renderBridge();
+    bridge.emitFlow('establishing-session');
+    bridge.emitFlow('authenticated');
     expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
