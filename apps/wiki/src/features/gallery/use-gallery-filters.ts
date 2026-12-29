@@ -29,7 +29,6 @@ import {
 } from "./filter-characters";
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { WORKSHOP_LIST_PACKAGE_PARAM } from '@daoyuan/content/wiki-dataset/routes';
-import { LOCATION_IDS } from '@daoyuan/world-map/atlas';
 import { buildGalleryFilterBackgroundSearch, GALLERY_FILTER_RESET, galleryFilterSearchParams, hasSameMembers, mergeGalleryFilterSearch, type GalleryFilterValues } from '@/features/gallery/navigation/gallery-filter-search-params';
 import { useGallerySearchIndex } from "./use-gallery-search-index";
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
@@ -40,8 +39,7 @@ type UseGalleryFiltersInput = {
   packages: readonly GalleryPackage[];
   favoriteIds: Set<WikiEntryId>;
   source: GallerySource;
-  /** Whether the gallery offers the world map, and with it the place filter. */
-  hasMap: boolean;
+  map?: typeof import('./components/WorldMapFilter');
   preservedBackgroundSearch?: string;
   onResetModalBackgroundFilters?: (remainingSearch?: string) => void;
 };
@@ -83,7 +81,7 @@ export function useGalleryFilters({
   packages,
   favoriteIds,
   source,
-  hasMap,
+  map,
   preservedBackgroundSearch,
   onResetModalBackgroundFilters,
 }: UseGalleryFiltersInput) {
@@ -144,12 +142,11 @@ export function useGalleryFilters({
     () => selectedPackageIds(packageSelection, packageIds),
     [packageIds, packageSelection],
   );
-  const placeSelection = hasMap ? effectiveFilters.place : null;
-  const locationIds = useMemo(() => {
-    if (!placeSelection) return NO_LOCATIONS;
-    const named = new Set(placeSelection);
-    return new Set(LOCATION_IDS.filter((id) => named.has(id)));
-  }, [placeSelection]);
+  const placeSelection = effectiveFilters.place;
+  const locationIds = useMemo(
+    () => map && placeSelection ? map.selectedPlaces(placeSelection) : NO_LOCATIONS,
+    [map, placeSelection],
+  );
   const setLocation = useCallback((id: string | null) => {
     void setFilters({ place: id === null ? null : [id] });
   }, [setFilters]);
@@ -192,7 +189,7 @@ export function useGalleryFilters({
   const characterFilters = useMemo(() => ({
     facets,
     packageIds: packageIds.length === 0 ? null : effectivePackageIds,
-    locationIds,
+    inPlace: locationIds.size > 0 ? map?.inPlaces(locationIds) : undefined,
     favoritesOnly: effectiveFavoritesOnly,
     favoriteIds: filterFavoriteIds,
   }), [
@@ -201,6 +198,7 @@ export function useGalleryFilters({
     facets,
     filterFavoriteIds,
     locationIds,
+    map,
     packageIds,
   ]);
   const { shown: candidates, options: reach, mapped: mappedCharacters } = useMemo(

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import '../../../../entry.css';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
 

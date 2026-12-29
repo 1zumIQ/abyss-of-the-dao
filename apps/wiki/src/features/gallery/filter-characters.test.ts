@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { inPlaces } from './components/WorldMapFilter';
 import { normalizeRealmTier } from '@daoyuan/content/character/domain';
 import type { BuiltinGalleryCharacter } from '@/features/gallery/gallery';
 import {
@@ -88,7 +89,7 @@ function facets(selection: Selection = {}, options: GalleryFilterOptions = BUILT
 }
 
 function filters(selection: Selection = {}, overrides: Partial<CharacterFilters> = {}): CharacterFilters {
-  return { facets: facets(selection), packageIds: null, locationIds: new Set(), favoritesOnly: false, favoriteIds: new Set(), ...overrides };
+  return { facets: facets(selection), packageIds: null, favoritesOnly: false, favoriteIds: new Set(), ...overrides };
 }
 
 describe('normalizeRealmTier', () => {
@@ -122,7 +123,7 @@ describe('carriedGalleryFilterOptions', () => {
 
 describe('filterCharacters reach', () => {
   it('offers what a filter would show if it were set anew', () => {
-    const { options, mapped } = filterCharacters(characters, filters({ gender: ['女'], realm: ['合体期'] }, { locationIds: new Set(['qianzhen']) }));
+    const { options, mapped } = filterCharacters(characters, filters({ gender: ['女'], realm: ['合体期'] }, { inPlace: inPlaces(new Set(['qianzhen'])) }));
     // Only 乔梦玉 passes every filter; the others fail the place too, so no other option would show them.
     expect([...options.realm]).toEqual(['合体期']);
     expect([...options.gender]).toEqual(['女']);
@@ -164,7 +165,7 @@ describe('filterCharacters shown', () => {
     const [template] = characters;
     const named = (name: string, affiliation: string): BuiltinGalleryCharacter => ({ ...template!, name, affiliation, affiliations: [affiliation] });
     const all = [named('白薇', '蜀山剑门'), named('绯月', '血神宫'), named('霜甄', '守护者'), named('韩立', '散修')];
-    const namesIn = (...ids: string[]) => shownBy(all, filters({}, { locationIds: new Set(ids) })).map(({ name }) => name);
+    const namesIn = (...ids: string[]) => shownBy(all, filters({}, { inPlace: ids.length ? inPlaces(new Set(ids)) : undefined })).map(({ name }) => name);
     expect(namesIn()).toHaveLength(all.length);
     expect(namesIn('shushan')).toEqual(['白薇']);
     expect(namesIn('nanli', 'jianzhong')).toEqual(['绯月', '霜甄']);

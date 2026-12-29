@@ -23,14 +23,10 @@
   -webkit-line-clamp: 2;
 }
 
-.c-character-card__badges,
-.c-info-grid {
+.c-character-card__badges {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3125rem;
-}
-
-.c-character-card__badges {
   margin-top: auto;
 }
 

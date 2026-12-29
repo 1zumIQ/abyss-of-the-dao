@@ -16,7 +16,7 @@ import {
 } from '@/features/modal/navigation/route-path';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { ScopedModalRouteTarget } from '@/features/modal/navigation/route-types';
-import { primeModalPageScrollLock } from '@daoyuan/modal/frame';
+import { primeModalPageScrollLock } from '@daoyuan/modal/frame/page-scroll-lock';
 import { afterNextPaint } from '@daoyuan/modal/frame/after-next-paint';
 import type { ImageSource } from '@daoyuan/ui/image';
 import type { DecodedImageHandoff } from '@/shared/character/portrait';

@@ -10,7 +10,8 @@ import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
 import { portraitStorageCodec } from '@/features/preferences/preference-storage-codecs';
-import { GalleryClient } from "./GalleryClient";
+import { GalleryClient } from './GalleryClient';
+import { VersionGalleryClient } from './VersionGalleryClient';
 import { WORLD_MAP_VISIBILITY_PATH } from './world-map-visibility-path';
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
 import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
@@ -387,10 +388,9 @@ function renderGallery(
         >
           <RouteModalCoordinatorStateProvider>
             <CatalogSearchSessionProvider session={BUILTIN_SEARCH_SESSION}>
-              <GalleryClient
-                initialData={initialData}
-                rankingsHref={LATEST_RANKINGS_HREF}
-              />
+              {'packages' in initialData
+                ? <GalleryClient initialData={initialData} />
+                : <VersionGalleryClient initialData={initialData} rankingsHref={LATEST_RANKINGS_HREF} />}
             </CatalogSearchSessionProvider>
             <ModalSequenceProbe />
             <RouteModalOpeningView />
