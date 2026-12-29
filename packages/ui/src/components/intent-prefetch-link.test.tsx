@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import {
   IntentLink,
   IntentPrefetchLink,
@@ -131,24 +131,25 @@ describe('IntentLink', () => {
     expect(link).toHaveAttribute('data-prefetch', 'null');
   });
 
-  it('does not restore intent when href returns to an earlier target', () => {
+  it('keeps focus on a changing link without restoring intent when the old target returns', () => {
     const { rerender } = render(
       <IntentPrefetchLink href="/first">Target</IntentPrefetchLink>,
     );
     const firstLink = screen.getByRole('link', { name: 'Target' });
 
-    fireEvent.mouseEnter(firstLink);
+    act(() => firstLink.focus());
     expect(firstLink).toHaveAttribute('data-prefetch', 'null');
 
     rerender(<IntentPrefetchLink href="/second">Target</IntentPrefetchLink>);
-    expect(screen.getByRole('link', { name: 'Target' }))
-      .toHaveAttribute('data-prefetch', 'false');
+    expect(firstLink).toHaveFocus();
+    expect(firstLink).toHaveAttribute('href', '/second');
+    expect(firstLink).toHaveAttribute('data-prefetch', 'false');
 
     rerender(<IntentPrefetchLink href="/first">Target</IntentPrefetchLink>);
     const restoredLink = screen.getByRole('link', { name: 'Target' });
     expect(restoredLink).toHaveAttribute('data-prefetch', 'false');
 
-    fireEvent.focus(restoredLink);
+    fireEvent.mouseEnter(restoredLink);
     expect(restoredLink).toHaveAttribute('data-prefetch', 'null');
   });
 
