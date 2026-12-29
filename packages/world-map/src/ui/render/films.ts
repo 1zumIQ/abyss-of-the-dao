@@ -33,10 +33,10 @@ export type Films = Readonly<{
   pace(playing: Playing): Pace;
 }>;
 
-/** How many pixels across a film is worth showing with where an 亿里 has so many of the canvas. On a very fine screen half as many look as good. */
-export function finely(film: FilmId, scale: number, ratio: number): number {
+/** How many pixels of the canvas a film covers across where an 亿里 has so many of them. */
+export function finely(film: FilmId, scale: number): number {
   const [west, , east] = FILMS[film].area;
-  return ((east - west) * scale) / Math.max(1, ratio / 2);
+  return (east - west) * scale;
 }
 
 /** The number of the picture that is due at a time. A film stays on its last one. */

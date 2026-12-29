@@ -620,7 +620,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) v: vec3f }
 
 export const CORE = `${HEAD}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let v = in.v; let d = abs(v.x); var light = smoothstep(v.z * .5 + .8, v.z * .5 - .5, d) * min(1., v.z) + .5 * exp(-d * d / (v.z * v.z + frame.detail * frame.detail / frame.ratio));
+  let v = in.v; let d = abs(v.x); var light = smoothstep(v.z * .5 + .8, v.z * .5 - .5, d) * min(1., v.z) + .5 * exp(-d * d / (v.z * v.z + .5 * frame.detail * frame.detail));
   // It comes out of the cloud, and feels its way down before it burns whole.
   light *= smoothstep(-.02, .05, v.y) * smoothstep(its.struck, its.struck - .06, v.y) * (1. - .45 * v.y);
   return shine(mix(its.hue, vec3f(1.), .72) * light * 2.6 * its.strength) * its.amount;

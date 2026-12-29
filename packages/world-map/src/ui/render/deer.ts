@@ -109,7 +109,7 @@ export function createDeer({ mesh, quad, rectangle, surroundings, show, films }:
       const playing: readonly Playing[] = awake ? filmsAt(awake) : [{ film: `deer-${risesFrom(land)}`, at: -1 }];
       return {
         pictures: risesWith(changed)(look),
-        films: playing.map(({ film, at }) => ({ film, at, width: finely(film, scaleThere(look, land), look.ratio) })),
+        films: playing.map(({ film, at }) => ({ film, at, width: finely(film, scaleThere(look, land)) })),
         waits: awake?.since === 0,
       };
     },

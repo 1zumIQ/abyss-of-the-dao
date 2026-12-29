@@ -34,7 +34,7 @@ fn misty(step: f32) -> f32 {
   return cloudy + hazy + unmapped * pale;
 }
 /**
- * Four smooth fields from -1 to 1 that wander along 'way', at 'pace' CSS pixels a second at the closest zoom. Their heaps are 'size' CSS pixels
+ * Four smooth fields from -1 to 1 that wander along 'way', at 'pace' CSS pixels a second at the closest zoom of a screen with two pixels to each. Their heaps are 'size' CSS pixels
  * wide at the closest zoom and smaller from afar, where the painted ones are as well.
  */
 fn swell(spot: vec2f, size: f32, way: vec2f, pace: f32) -> vec4f {
@@ -42,7 +42,7 @@ fn swell(spot: vec2f, size: f32, way: vec2f, pace: f32) -> vec4f {
   var fields: array<vec4f, 2>;
   for (var i = 0; i < 2; i++) {
     let n = floor(frame.level) + f32(i); let wide = 4. * size * exp2((n - 7.) * .5) * sqrt(frame.ratio);
-    let q = (spot * COARSEST * exp2(n) - way * pace * frame.ratio * exp2((n - 7.) * .5) * frame.time) / wide * 16. + .5; let f = fract(q);
+    let q = (spot * COARSEST * exp2(n) - way * pace * sqrt(2. * frame.ratio) * exp2((n - 7.) * .5) * frame.time) / wide * 16. + .5; let f = fract(q);
     fields[i] = endless((floor(q) + f * f * f * (f * (f * 6. - 15.) + 10.) - .5) / 16., 4.) * 2. - 1.;
   }
   return mix(fields[0], fields[1], part) / length(vec2f(1. - part, part));

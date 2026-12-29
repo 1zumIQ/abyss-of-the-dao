@@ -84,7 +84,7 @@ describe('what it rises with', () => {
 
   // In the coarser files it is 960 pixels wide.
   it.each([
-    ['a phone', { width: 1170, height: 2532, ratio: 3 }, 806], ['a small window', { width: 1280, height: 800, ratio: 1 }, 871], ['a desktop', { width: 1920, height: 1080, ratio: 1 }, 1176], ['a dense laptop', { width: 2880, height: 1800, ratio: 2 }, 1959],
+    ['a phone', { width: 780, height: 1688, ratio: 2 }, 806], ['a small window', { width: 1280, height: 800, ratio: 1 }, 871], ['a desktop', { width: 1920, height: 1080, ratio: 1 }, 1176], ['a dense laptop', { width: 2880, height: 1800, ratio: 2 }, 1959], ['the same laptop with its page zoomed', { width: 2880, height: 1800, ratio: 3 }, 1959],
   ])('has films as fine as one can see on %s', (_, on, width) => {
     const { deer, at } = begin();
     const [film] = deer.needs?.(at(10, { near: true, scale: 0.1, on }), true)?.films ?? [];
