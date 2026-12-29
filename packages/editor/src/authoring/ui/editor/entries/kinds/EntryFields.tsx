@@ -338,6 +338,7 @@ export interface WorldbookFieldsProps {
   character?: boolean;
   /** Extra switch cells after Enabled in the Behavior strip. */
   injectionSwitches?: ReactNode;
+  mvuScopeField?: ReactNode;
   /** The entity's Name field, the first cell of the content grid. */
   nameField?: ReactNode;
   content: WorldbookDraft;
@@ -375,6 +376,7 @@ export const WorldbookFields = forwardRef<
   assets = [],
   character = false,
   injectionSwitches,
+  mvuScopeField,
   nameField,
   variant = 'full',
   content,
@@ -603,7 +605,7 @@ export const WorldbookFields = forwardRef<
         </div>
       </Section>
 
-      {enabledCell || injectionSwitches || full ? (
+      {enabledCell || injectionSwitches || mvuScopeField || full ? (
         <Section title={t('fields.behavior')}>
           {enabledCell || injectionSwitches ? (
             <div className="c-switches">
@@ -611,6 +613,7 @@ export const WorldbookFields = forwardRef<
               {injectionSwitches}
             </div>
           ) : null}
+          {mvuScopeField}
           {full ? (
             <div className="c-grid-4">
               <div className="c-field">

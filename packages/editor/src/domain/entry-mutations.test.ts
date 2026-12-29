@@ -89,8 +89,8 @@ describe('Draft entry mutation contracts', () => {
       schemaVersion: 2,
       data: { expectedRevision: 0, contentVersion: 2, type: 'script', label: '状态栏' },
     }).success).toBe(true);
-    // Entry-content 1 has no scripts; 5 is not a version.
-    for (const contentVersion of [undefined, 1, 5]) {
+    // Entry-content 1 has no scripts. Version 6 is unknown.
+    for (const contentVersion of [undefined, 1, 6]) {
       expect(createDraftEntryBodySchema.safeParse({
         schemaVersion: 2,
         data: { expectedRevision: 0, contentVersion, type: 'script', label: '状态栏' },
@@ -352,7 +352,7 @@ describe('Draft entry mutation contracts', () => {
     })).toThrow(expect.objectContaining({ code: 'ENTRY_CONVERSION_INVALID' }));
   });
 
-  it('preserves complete image metadata while converting between entity kinds', () => {
+  it('preserves shared image metadata and MVU scope while converting between entity kinds', () => {
     const created = createTestEntry(
       createBlankAuthoringDraft('Snow'),
       { type: 'character', label: 'Xiaoguang' },
@@ -370,21 +370,25 @@ describe('Draft entry mutation contracts', () => {
       ...character,
       content: {
         ...character.content,
+        injection: { automaticEncounters: false },
+        mvuScope: 'update',
         images,
       },
     });
     const converted = convertDraftEntry(withImage, characterId, { targetType: 'worldbook' });
+    expect(converted.entries[characterId]).not.toHaveProperty('content.injection');
     expect(converted.entries[characterId]).toMatchObject({
       type: 'worldbook',
       content: {
         displayName: 'Xiaoguang',
+        mvuScope: 'update',
         images,
       },
     });
     expect(convertDraftEntry(converted, characterId, { targetType: 'character' }).entries[characterId]).toEqual({
       type: 'character',
       operation: 'add',
-      content: { ...character.content, images },
+      content: { ...character.content, images, mvuScope: 'update' },
     });
   });
 

@@ -137,6 +137,20 @@ describe('entries of an entry-content version with operations', () => {
 });
 
 describe('tagged entries', () => {
+  it.each(FORMS)('keeps MVU routing optional and confined to EC 5 %s entities', (form) => {
+    const schema = workshopTaggedEntryUnion(form);
+    for (const type of ['worldbook', 'character'] as const) {
+      const entry = { contentVersion: 5, ...addition(type), content: { ...entity, mvuScope: 'plot' } };
+      expect(schema.parse(entry)).toEqual(entry);
+      expect(schema.safeParse({ ...entry, contentVersion: 4 }).success).toBe(false);
+      expect(schema.safeParse({ ...entry, content: { ...entity, mvuScope: 'other' } }).success).toBe(false);
+      expect(schema.parse({ ...entry, content: entity })).toEqual({ ...entry, content: entity });
+    }
+    expect(schema.safeParse({
+      contentVersion: 5, ...addition('regex'), content: { ...regex, mvuScope: 'plot' },
+    }).success).toBe(false);
+  });
+
   it('reads each entry by the operations of its own tag', () => {
     const schema = workshopTaggedEntryUnion('released');
     expect(schema.safeParse({ contentVersion: 4, ...replacement('regex') }).success).toBe(true);
@@ -156,7 +170,7 @@ describe('tagged entries', () => {
     expect(schema.safeParse({ contentVersion: 3, ...addition('regex') }).success).toBe(false);
   });
 
-  it.each([[1, 1], [2, 2], [3, 3], [4, 3]] as const)(
+  it.each([[1, 1], [2, 2], [3, 3], [4, 3], [5, 3]] as const)(
     'stores a body of entry-content %i under body vocabulary %i',
     (version, bodyVersion) => {
       // Stored Regex/script resources carry this tag in their hashed bytes.
@@ -243,6 +257,7 @@ describe('reading and writing operations across versions', () => {
   });
 
   const injected = { type: 'character', operation: 'add', content: { ...entity, injection: { beautyRankings: false } } } as const;
+  const scoped = { ...injected, content: { ...injected.content, mvuScope: 'plot' } } as const;
   it.each([
     ['no entries', [], 1],
     ['a historical Worldbook entry', [{ type: 'worldbook', content: entity }], 1],
@@ -251,6 +266,8 @@ describe('reading and writing operations across versions', () => {
     ['an authored Character switch', [addition('script'), injected], 3],
     ['a replacement before other entries', [replacement('worldbook'), injected], 4],
     ['a replacement after an authored Character switch', [injected, addition('script'), replacement('regex')], 4],
+    ['a replacement before a scoped Character', [replacement('worldbook'), scoped], 5],
+    ['a replacement after a scoped Character', [scoped, replacement('worldbook')], 5],
   ] as const)('represents %s at the lowest version that holds them', (_case, entries, version) => {
     expect(lowestWorkshopEntryContentVersion(entries as never)).toBe(version);
   });

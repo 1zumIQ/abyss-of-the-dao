@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { WorkshopDataError, WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import { DraftMutationRequestError, WorkshopAuthoringApiError } from '../../failures';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -147,7 +148,7 @@ function entryList(
   revision = 1,
   entries: WorkshopAuthoringEntryList['entries'] = initialEntries,
 ): WorkshopAuthoringEntryList {
-  return { draftId, revision, contentVersion: 4, entries };
+  return { draftId, revision, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, entries };
 }
 
 function entryReadModel(
@@ -168,7 +169,7 @@ function entryReadModel(
   if (!entry || entry.type === 'script' || entry.operation !== 'add') {
     throw new TypeError(`Expected a ${type} addition fixture`);
   }
-  return { draftId, revision, contentVersion: 4, entryId, entry };
+  return { draftId, revision, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, entryId, entry };
 }
 
 const characterEntryReadModel = (entryId: string, label: string, revision: number) =>
@@ -656,7 +657,7 @@ describe('EntryWorkspace replacements', () => {
     renderWorkspace({
       initialList: entryList(1, [...initialEntries, { entryId: replacementId, type: 'character', operation: 'replace', target }]),
       initialEntry: {
-        draftId, revision: 1, contentVersion: 4, entryId: replacementId,
+        draftId, revision: 1, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, entryId: replacementId,
         entry: { type: 'character', operation: 'replace', target, patch: [] },
       } as WorkshopAuthoringEntryReadModel,
     });
@@ -710,6 +711,39 @@ describe('EntryWorkspace character switches', () => {
 });
 
 describe('EntryWorkspace entry fields', () => {
+  it.each([
+    ['worldbook', worldbookA, 'fields.mvuScope.update', 'update'],
+    ['character', characterB, 'fields.mvuScope.plot', 'plot'],
+  ] as const)('saves %s MVU delivery without editing names, keywords or content', async (_, fixture, option, mvuScope) => {
+    const user = userEvent.setup();
+    const initialEntry = fixture();
+    renderWorkspace({ initialEntry });
+    const scope = within(screen.getByRole('group', { name: t('fields.mvuScope') }));
+    expect(scope.getByRole('button', { name: t('fields.mvuScope.default') })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(scope.getByRole('button', { name: t(option) }));
+    await user.click(saveNow());
+    const { entry } = initialEntry;
+    if (entry.operation !== 'add' || !('content' in entry)) throw new Error('Expected an entity addition');
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      entry: { ...entry, content: { ...entry.content, mvuScope } },
+    })));
+  });
+
+  it('removes the MVU tag when delivery returns to default', async () => {
+    const user = userEvent.setup();
+    const initialEntry = worldbookA();
+    const { entry } = initialEntry;
+    if (entry.operation !== 'add' || entry.type !== 'worldbook') throw new Error('Expected a worldbook addition');
+    renderWorkspace({ initialEntry: {
+      ...initialEntry, entry: { ...entry, content: { ...entry.content, mvuScope: 'plot' } },
+    } });
+    const scope = within(screen.getByRole('group', { name: t('fields.mvuScope') }));
+    expect(scope.getByRole('button', { name: t('fields.mvuScope.plot') })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(scope.getByRole('button', { name: t('fields.mvuScope.default') }));
+    await user.click(saveNow());
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({ entry })));
+  });
+
   it('returns from content preview and focuses source when its issue is selected', async () => {
     renderWorkspace({
       feedback: [{ entryId: entryA, pointer: '/content/worldbook/content', message: '正文资源引用无效' }],
@@ -1012,6 +1046,7 @@ describe('EntryWorkspace entry fields', () => {
     ['character to a worldbook', 'head.convertToWorldbook', entryB, 'worldbook', () => characterB()],
     ['worldbook to a character', 'head.convertToCharacter', entryA, 'character', () => worldbookA()],
   ] as const)('converts a %s through the discriminant-only command', async (_change, action, entryId, targetType, fixture) => {
+    api.getEntry.mockResolvedValue(entryReadModel(entryId, entryId === entryA ? 'A' : 'B', 2, targetType));
     renderWorkspace({ initialEntry: fixture() });
 
     fireEvent.click(within(openEntryMenu()).getByRole('menuitem', { name: t(action) }));
@@ -1672,6 +1707,7 @@ describe('EntryEditor single character', () => {
     await user.click(content());
     await user.paste('她是一位远行的旅人。');
     await user.click(screen.getByRole('switch', { name: t('fields.automaticEncounters') }));
+    await user.click(screen.getByRole('button', { name: t('fields.mvuScope.plot') }));
     await user.click(screen.getByRole('button', { name: '保存角色' }));
 
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
@@ -1682,6 +1718,7 @@ describe('EntryEditor single character', () => {
         content: expect.objectContaining({
           displayName: '白露',
           injection: { automaticEncounters: false },
+          mvuScope: 'plot',
           worldbook: expect.objectContaining({
             keys: expect.arrayContaining(['白露', '旅人']),
             content: '她是一位远行的旅人。',
@@ -1715,6 +1752,7 @@ describe('EntryEditor single character', () => {
     renderSingleCharacter(false);
     expect(characterName()).toBeDisabled();
     expect(primaryKeywords()).toBeDisabled();
+    expect(screen.getByRole('button', { name: t('fields.mvuScope.plot') })).toBeDisabled();
     expect(content()).toHaveAttribute('aria-readonly', 'true');
     expect(addImage()).toBeDisabled();
   });
@@ -1731,7 +1769,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     return {
       draftId,
       revision,
-      contentVersion: 4,
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entryId: scriptId,
       entry: {
         type: 'script',

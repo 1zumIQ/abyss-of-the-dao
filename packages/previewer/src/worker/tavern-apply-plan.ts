@@ -981,7 +981,7 @@ function createTargetPackage(
   }
 
   const entries: WorkshopTavernPlanTargetPackageV3['entries'][number][] = [];
-  let needsEvidence = installed === null;
+  let needsEvidence = installed?.displayName !== document.package.displayName;
   for (const [entryId, definition] of orderedEntries) {
     const enabled = enabledByEntryId.get(entryId);
     const intent = intentByEntryId.get(entryId);
@@ -998,10 +998,15 @@ function createTargetPackage(
       );
     }
     const body = intent?.body ?? { mode: 'restore-signed' as const };
-    const recorded = installed?.entries[entries.length];
     // Preserved bodies can still need signed display metadata. Inventory order is checked below.
-    if (!needsEvidence && (body.mode === 'restore-signed' || !recorded || recorded.kind !== definition.type
-      || !previewerEntryKind(definition.type).reusesLedgerMetadata(recorded, definition))) needsEvidence = true;
+    if (!needsEvidence && installed) {
+      const recorded = installed.entries[entries.length];
+      const source = physical?.get(entryId)?.sources[0];
+      const kind = previewerEntryKind(definition.type);
+      needsEvidence = body.mode === 'restore-signed' || !recorded || recorded.kind !== definition.type
+        || !source || !kind.reusesLedgerMetadata(recorded, definition, installed,
+          kind.source.projections(input.snapshot)[source.sourceIndex]?.locator?.sourceName);
+    }
     entries.push({ entryId, kind: definition.type, enabled, body });
   }
   if (

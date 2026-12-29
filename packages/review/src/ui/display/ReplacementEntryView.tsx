@@ -99,7 +99,7 @@ function PatchedEntry({
 }>) {
   const translateCopy = useTranslations(messages);
   const detail = reviewEntryKind(entry.type).detail(
-    { entryId: entry.entryId, type: entry.type, content: result },
+    { entryId: entry.entryId, operation: entry.operation, content: result },
     submissionId,
   );
   return (

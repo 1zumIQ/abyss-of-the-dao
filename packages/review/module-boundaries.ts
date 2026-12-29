@@ -220,7 +220,7 @@ export default {
       'ui.badge',
     ],
     'review.ui.client-messages': ['i18n.core'],
-    'review.ui.display-messages': ['i18n.core'],
+    'review.ui.display-messages': ['i18n.core', 'release-presentation.messages'],
     'review.ui.kinds.labels': ['i18n.core', 'review.ui.display-messages'],
     'review.ui.routes': [
       'content.workshop-identity',

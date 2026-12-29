@@ -1,4 +1,4 @@
-import type { WorkshopDraftReplacementEntry } from '@daoyuan/domain/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, type WorkshopDraftReplacementEntry } from '@daoyuan/domain/entry-content';
 import { testTextBody, createTestTextPatch, createDymodTestWorldbook, createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -59,7 +59,7 @@ function harness(dependencies: Record<string, string> = { 'daoyuan.core': '^5.6.
       ownerId: 'daoyuan.core', ownerVersion: '5.6.0', entries: [{ entryId: target.entryId, kind: 'regex', label: 'Workshop slot 1' }],
     })),
     getEntry: vi.fn(async () => ({
-      draftId, revision: server.revision, contentVersion: 4, entryId: replacementId,
+      draftId, revision: server.revision, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, entryId: replacementId,
       entry: server.entry,
     })),
     createEntry: vi.fn(async (input: Readonly<{ expectedRevision: number; entry: WorkshopDraftReplacementEntry }>) => {

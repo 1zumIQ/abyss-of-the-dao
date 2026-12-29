@@ -139,9 +139,9 @@ describe('quick character creation persistence', () => {
     const edit = updateDraftEntryBodySchema.parse({
       schemaVersion: 3,
       data: {
-        expectedRevision: 0, contentVersion: 4,
+        expectedRevision: 0, contentVersion: 5,
         entry: { ...entry, content: {
-          ...entry.content, injection: { beautyRankings: false }, worldbook: { ...entry.content.worldbook, content: '已编辑的角色正文' },
+          ...entry.content, mvuScope: 'plot', injection: { beautyRankings: false }, worldbook: { ...entry.content.worldbook, content: '已编辑的角色正文' },
         } },
       },
     });
@@ -151,7 +151,9 @@ describe('quick character creation persistence', () => {
     const usageBefore = await transaction((tx) => tx.select().from(workshopProfileUsage));
     await expect(create()).resolves.toEqual(created);
     const reread = await transaction((tx) => runPromise(readCurrentDraftSource(tx, created.draftId)));
-    expect(reread?.draft.entries[entryId]).toMatchObject({ content: { injection: { beautyRankings: false }, worldbook: { content: '已编辑的角色正文' } } });
+    expect(reread?.draft.entries[entryId]).toMatchObject({ content: {
+      displayName: '白雪', mvuScope: 'plot', injection: { beautyRankings: false }, worldbook: { keys: ['白雪'], content: '已编辑的角色正文' },
+    } });
     expect(await transaction((tx) => tx.select().from(workshopProfileUsage))).toEqual(usageBefore);
     const packages = await transaction((tx) => tx.select().from(workshopPackages));
     expect(packages).toHaveLength(1);

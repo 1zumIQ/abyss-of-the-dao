@@ -283,7 +283,11 @@ export default {
       'ui.dropdown-menu',
       'ui.tooltip',
     ],
-    'editor.authoring.ui.editor.entries.messages': ['editor.authoring.ui.editor.messages', 'i18n.core'],
+    'editor.authoring.ui.editor.entries.messages': [
+      'editor.authoring.ui.editor.messages',
+      'i18n.core',
+      'release-presentation.messages',
+    ],
     'editor.authoring.ui.editor.messages': ['i18n.core'],
   },
   entryFamilies: {

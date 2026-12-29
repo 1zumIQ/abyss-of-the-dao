@@ -1,7 +1,9 @@
 import { defineMessages } from '@daoyuan/i18n/core';
+import { mvuScopeMessages } from '@daoyuan/release-presentation/messages';
 
 export const messages = defineMessages({
   "en": {
+    ...mvuScopeMessages.en,
     "publicationstatus.publicationStatus": "Publication status",
     "publicationstatus.retryAllowed": "Retry allowed",
     "publicationstatus.targetPackage": "Target package",
@@ -193,6 +195,7 @@ export const messages = defineMessages({
     "relationspanel.historicalCardComponent": "Former card component",
   },
   "zh": {
+    ...mvuScopeMessages.zh,
     "publicationstatus.publicationStatus": "发布状态",
     "publicationstatus.retryAllowed": "允许重试",
     "publicationstatus.targetPackage": "目标作品",

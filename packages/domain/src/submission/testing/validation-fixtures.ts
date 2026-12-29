@@ -365,7 +365,9 @@ export function referenceTestEntries<Entry extends Readonly<{ type: string; oper
   return Object.fromEntries(Object.entries(entries).map(([entryId, entry]): [string, unknown] => {
     if (!isWorkshopEntryResourceKind(entry.type) || 'source' in entry) return [entryId, entry];
     if (entry.operation === 'replace' && 'patch' in entry && 'target' in entry) {
-      const source = store.store(patchResourceSchema.parse({ contentVersion, type: entry.type, patch: entry.patch }));
+      const source = store.store(patchResourceSchema.parse({
+        contentVersion: patchResourceSchema.shape.contentVersion.value, type: entry.type, patch: entry.patch,
+      }));
       return [entryId, { type: entry.type, operation: entry.operation, target: entry.target, source }];
     }
     if (!('content' in entry)) return [entryId, entry];
