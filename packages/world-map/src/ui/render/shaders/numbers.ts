@@ -36,3 +36,34 @@ const MIDDLE = ${vector(ORIGIN.west + TILE_UNITS / 2, ORIGIN.north - TILE_UNITS 
 /** Pixels of an 亿里 at level 0. */
 const COARSEST = ${float(scaleOf(0))};
 `;
+
+/**
+ * The picture of the noise without its end. Laid side by side its repeats are seen as a grid on whatever is wider than one of them. So every repeat of the ground
+ * is a cell that shows another part of the picture, its rows are shifted against each other, and it fades into its neighbours: most pixels need one sample, some two and few four.
+ */
+export const ENDLESS = `
+/** Three numbers from 0 to 1 that follow from a cell of the ground and a count. */
+fn chances(cell: vec2f, count: f32) -> vec3f {
+  var v = vec3u(vec3i(vec3f(cell, count))) * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> vec3u(16u);
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return vec3f(v) / 4294967295.;
+}
+/** How far a spot between two cells belongs to the second. */
+fn merges(part: f32) -> f32 { return smoothstep(.4, .6, part); }
+fn endless(q: vec2f, level: f32) -> vec4f {
+  let row = floor(q.y); let up = merges(q.y - row); var sum = vec4f(0.); var squares = 0.;
+  for (var i = 0; i < 2; i++) {
+    let high = select(up, 1. - up, i == 0); if (high <= 0.) { continue; }
+    let y = row + f32(i); let x = q.x + chances(vec2f(0., y), 1.).x; let column = floor(x); let on = merges(x - column);
+    for (var j = 0; j < 2; j++) {
+      let share = high * select(on, 1. - on, j == 0); if (share <= 0.) { continue; }
+      // Moved by whole cells of even its coarse levels, so that who reads those between their pixels finds these where they were.
+      let part = floor(chances(vec2f(column + f32(j), y), 2.).xy * 16.) / 16.;
+      sum += share * (textureSampleLevel(grainMap, tiled, q + part, level) - .5); squares += share * share;
+    }
+  }
+  // Parts laid over each other are flatter than one alone, which is made up for.
+  return .5 + sum / sqrt(squares);
+}`;

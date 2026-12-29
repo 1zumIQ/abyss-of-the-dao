@@ -1212,10 +1212,14 @@ The shaders are commented text, which no minifier shortens. The Wiki's build tak
 **Zoom.** `render/look.ts` projects the ground once for both the painters and the shaders. Use `scale` for lengths in 亿里.
 For a fine stroke or halo sized in CSS pixels close up, use `detail`. Below the scale of level 6 in CSS pixels it shrinks
 with the painting. The grain of streams, surf and sand takes its size from `patternLevel`, so it shrinks too.
-All noise repeats. Gusts, glades, veils of sand and the light in the wall of heaven take their size from `level`
-to keep the repeats far apart on screen. The waves and glints on open water follow the same scale as the wind
+Gusts, glades, veils of sand and the light in the wall of heaven take their size from `level`, so they are as broad
+on screen at every zoom. The waves and glints on open water follow the same scale as the wind
 that bends the waves. At a whole level a single surface suffices. Between levels the two blend so the waves
-stay visible throughout a zoom. Check whole windows of open sea and desert at every zoom: a small crop hides a grid.
+stay visible throughout a zoom.
+All noise comes from one small picture that repeats. Whatever covers more than two repeats of it reads it with `endless`
+([`shaders/numbers.ts`](src/ui/render/shaders/numbers.ts)), as `grain`, `grainOver` and `noiseAt` do, or its repeats lie
+side by side like tiles. That costs about half as many samples again, so what is narrower reads the picture itself.
+Check whole windows of lava, desert, snow and sea at several zooms with `tooling/kit/repeats.py`: a small crop hides a grid.
 Use `ratio` for things that keep their size on screen, such as names and foreground weather. A distant place's light
 combines a halo on the ground with a small point that stays visible until the mark takes over.
 

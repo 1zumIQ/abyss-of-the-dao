@@ -247,6 +247,7 @@ and so far only ever on Apple silicon.
 | `films.py`, `pops.py` | packs the sheets of a film into the files that the map plays, and compares these with what was packed; and finds what appears or vanishes in a film from one frame to the next |
 | `recording.py` | looks through a film of the stage: how much moves in it from second to second, and where it jumps |
 | `flashes.py` | counts how often a film of the stage flashes in a second. **Run it over every scene that gets bright**: the map allows two, because flashing light can harm readers |
+| `repeats.py` | finds a pattern that lies side by side like tiles in what moves. **Run it over every shader that spreads noise over broad ground**, at several zooms |
 | `sheet.py` | lays pictures side by side, such as the takes of a painting or moments of a scene |
 | `raster.py` | draws painted triangles with a depth of their own |
 | `physics.py` | moves things by their weight, in Blender |

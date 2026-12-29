@@ -142,9 +142,9 @@ fn streams(c_: vec3f, m: vec4f) -> vec3f {
   if (stream <= .01) { return c; }
   let light = dot(c, LUMA); let thread = threads(m.xy / pace, back, on, turn, share); let water = stream * (1. - lava) * mix(1.6, 1., smoothstep(2.4, 5.2, frame.level));
   let fuller = swollen(); let gain = (thread + .22 * fuller) * stream * (.55 + .5 * fuller); let heat = thread * stream * 2.6;
-  // What is bright already gains little, so that mist and foam never burn out. Fire glows up in its own colour and cools to a dark red.
+  // What is bright already gains little, so that mist and foam never burn out. Fire glows up in its own colour and cools to a dark red, but not in its white heat.
   let lit = c * (1. + min(gain, 0.)) + c * 1.4 * (1. - c) * max(gain, 0.);
-  let burns = select(1. - (1. - c) * (1. - vec3f(.80, .34, .07) * light * min(heat, 1.)), c * mix(vec3f(1.), vec3f(.86, .40, .25), min(-heat, 1.)), heat < 0.);
+  let burns = select(1. - (1. - c) * (1. - vec3f(.80, .34, .07) * light * min(heat, 1.)), c * mix(vec3f(1.), vec3f(.86, .40, .25), min(-heat, 1.) * smoothstep(.78, .42, light)), heat < 0.);
   c = mix(lit, burns, lava);
   c += gleam(c) * (1. - light) * smoothstep(.03, .28, thread) * water * .12;
   // Close up the foam that is painted where a river brushes its banks and the rocks in it comes and goes.
@@ -166,14 +166,6 @@ fn spray(c: vec3f) -> vec3f {
   return mix(c, tone, body * mix(.5, .8, near) * smoothstep(.05, .20, lit) * (1. - .75 * smoothstep(.35, .65, lit)));
 }
 
-/** Three numbers from 0 to 1 that follow from a cell of the ground and a count. */
-fn chances(cell: vec2f, count: f32) -> vec3f {
-  var v = vec3u(vec3i(vec3f(cell, count))) * 1664525u + 1013904223u;
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  v ^= v >> vec3u(16u);
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  return vec3f(v) / 4294967295.;
-}
 /** A spark in every cell, each at a spot and a moment of its own, and few of them large. */
 fn spark(p: vec2f, cell: vec2f, beat: f32, grow: f32) -> f32 {
   let id = floor(p / cell);

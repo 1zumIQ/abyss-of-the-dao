@@ -1,14 +1,15 @@
 import { LEG, PINS, WEB_SIZE } from '../../art/web';
 import { WEB_TIME } from '../../life/web';
-import { BELL, constants, float, vector } from './numbers';
+import { BELL, constants, ENDLESS, float, vector } from './numbers';
 
 /** Coordinates of the study, east and down. The same gust crosses the valley, the threads and the drops. */
 const RAIN = `
 ${constants(WEB_TIME)}
 const SIZE = ${vector(...WEB_SIZE)};
+${ENDLESS}
 fn mist(p: vec2f) -> vec4f {
   let wind = vec2f(43., -6.) * frame.time;
-  return textureSampleLevel(grainMap, tiled, (p - wind) * vec2f(.0021, .0042), 0.);
+  return endless((p - wind) * vec2f(.0021, .0042), 0.);
 }
 fn wet(p: vec2f, n: vec4f) -> f32 {
   let windward = p.x + (p.y - 580.) * .32 - its.bank + (n.r - .5) * 147.;
@@ -66,7 +67,7 @@ fn beyond(p: vec2f, n: vec4f, curl: vec4f, tint: vec3f) -> vec4f {
   let air = textureSampleLevel(haze, clamped, pixelOf(in.position) / frame.pixels, 3.);
   let tint = (air.rgb + vec3f(.51, .72, .76) * .15) / (air.a + .15);
   let drift = p - vec2f(73., -9.) * frame.time;
-  let curl = textureSampleLevel(grainMap, tiled, drift * vec2f(.0034, .011) + .1 * n.rb, 0.);
+  let curl = endless(drift * vec2f(.0034, .011) + .1 * n.rb, 0.);
   let wisps = smoothstep(.36, .77, .54 * n.r + .46 * curl.b);
   let streak = vec2f((p.x - .32 * p.y) / 18., (p.y - frame.time * 417.) / 97.);
   let rain = fract(5.7 * textureSampleLevel(grainMap, tiled, floor(streak) * .137, 0.));

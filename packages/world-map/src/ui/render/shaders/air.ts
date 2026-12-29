@@ -43,7 +43,7 @@ fn swell(spot: vec2f, size: f32, way: vec2f, pace: f32) -> vec4f {
   for (var i = 0; i < 2; i++) {
     let n = floor(frame.level) + f32(i); let wide = 4. * size * exp2((n - 7.) * .5) * sqrt(frame.ratio);
     let q = (spot * COARSEST * exp2(n) - way * pace * frame.ratio * exp2((n - 7.) * .5) * frame.time) / wide * 16. + .5; let f = fract(q);
-    fields[i] = textureSampleLevel(grainMap, tiled, (floor(q) + f * f * f * (f * (f * 6. - 15.) + 10.) - .5) / 16., 4.) * 2. - 1.;
+    fields[i] = endless((floor(q) + f * f * f * (f * (f * 6. - 15.) + 10.) - .5) / 16., 4.) * 2. - 1.;
   }
   return mix(fields[0], fields[1], part) / length(vec2f(1. - part, part));
 }

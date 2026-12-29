@@ -23,7 +23,7 @@ fn combedAlong(angle: f32, size: vec2f, speed: f32) -> f32 {
   for (var i = 0; i < 2; i++) {
     let q = p * f32(i + 1);
     // Leaning the rows against each other hides that the noise repeats.
-    found[i] = textureSampleLevel(grainMap, tiled, vec2f((q.x - frame.time * speed) / size.x + q.y * .382 / size.y, q.y / size.y) + angle * vec2f(1.7, 2.9), sharp + f32(i)).r;
+    found[i] = endless(vec2f((q.x - frame.time * speed) / size.x + q.y * .382 / size.y, q.y / size.y) + angle * vec2f(1.7, 2.9), sharp + f32(i)).r;
   }
   return mix(found.x, found.y, fract(frame.patternLevel));
 }
