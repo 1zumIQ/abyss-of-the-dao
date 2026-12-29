@@ -13,7 +13,7 @@ import { createPacking } from './packing';
 import { requestGpu } from './request';
 import { createResizing } from './resizing';
 import { createScreens } from './screens';
-import { createWhenMade } from './when-made';
+import { createMaking } from './when-made';
 
 type Buffer = Readonly<{ stride: number; /** Without one every draw brings its own rows. */ buffer?: GPUBuffer; rows: number }>;
 type Made = Readonly<{ vertices: Buffer; instances?: Buffer }>;
@@ -86,7 +86,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   };
   const layoutsOf = (name: Pipeline) => [frameLayout, texturesLayoutOf(PIPELINES[name].textures.length), numbersLayout];
 
-  const whenMade = createWhenMade(life);
+  const { whenMade, refused } = createMaking(life);
   // Nothing shows before these are there, so the driver begins with them.
   const packing = createPacking(gpu, whenMade);
   const mist = createMist(gpu, layoutsOf('haze'), FORMATS.fine, whenMade);
@@ -114,7 +114,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
       fragment: { module, targets: formats.map((format) => ({ format, blend: BLENDS[blend] })) },
       primitive: { topology: 'triangle-strip' },
     });
-    whenMade(made, (pipeline) => { pipelines.set(name, pipeline); });
+    whenMade(name, made, (pipeline) => { pipelines.set(name, pipeline); });
     return undefined;
   }
   // A compute shader gathers the mist.
@@ -246,7 +246,6 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   return {
     get lost() { return life.closed; },
     software: false,
-    get missing() { return wonders.missing; },
     alignment: gpu.limits.minUniformBufferOffsetAlignment,
     planes,
     resize(width, height, { resting, moving }) {
@@ -259,6 +258,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
     strip,
     // Every one is asked for, even if the first of them is not there yet.
     ready: (...names) => names.map(isReady).every(Boolean) && packing.ready,
+    missing: (...names) => refused('packing') || names.some((name) => refused(name) || (wonders.missing && !stages[name])),
     bytes: PACKED_BYTES,
     *texture(source, keeping = 'exact') {
       const { width, height } = source;

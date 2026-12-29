@@ -119,7 +119,7 @@ export function createKeptScene(gpu: GPUDevice, layouts: readonly GPUBindGroupLa
   };
   const { stage: shown, ...showing } = partsOf('kept scene', SHOWN, own.shown);
   let pipelines: Readonly<{ choice: GPUComputePipeline; work: GPUComputePipeline; shown: GPURenderPipeline }> | undefined;
-  whenMade(Promise.all([
+  whenMade('kept scene', Promise.all([
     computing('choice of tiles', CHOICE, own.choice), computing('scene', WORK, own.work),
     gpu.createRenderPipelineAsync({ ...showing, vertex: shown, fragment: { ...shown, targets: [{ format: canvasFormat }] } }),
   ]), ([choice, work, show]) => { pipelines = { choice, work, shown: show }; });

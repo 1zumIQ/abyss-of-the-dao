@@ -26,7 +26,7 @@ export function createPacking(gpu: GPUDevice, whenMade: WhenMade) {
   const pipelines = new Map<string, GPUComputePipeline>();
   for (const [keeping, packed] of Object.entries(table)) {
     const module = gpu.createShaderModule({ label: 'packing', code: shaderOf(packed) });
-    whenMade(gpu.createComputePipelineAsync({ label: 'packing', layout: 'auto', compute: { module } }), (pipeline) => { pipelines.set(keeping, pipeline); });
+    whenMade('packing', gpu.createComputePipelineAsync({ label: 'packing', layout: 'auto', compute: { module } }), (pipeline) => { pipelines.set(keeping, pipeline); });
   }
 
   return {

@@ -23,7 +23,7 @@ ${PLANES.map((plane) => `  textureStore(${plane}, id.xy, mist.${plane});`).join(
 export function createMist(gpu: GPUDevice, layouts: readonly GPUBindGroupLayout[], format: GPUTextureFormat, whenMade: WhenMade) {
   const own = gpu.createBindGroupLayout({ entries: PLANES.map((_, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, storageTexture: { format } })) });
   let pipeline: GPUComputePipeline | undefined;
-  whenMade(gpu.createComputePipelineAsync({
+  whenMade('haze', gpu.createComputePipelineAsync({
     label: 'haze', layout: gpu.createPipelineLayout({ bindGroupLayouts: [...layouts, own] }), compute: { module: gpu.createShaderModule({ label: 'haze', code: shaderOf(format) }) },
   }), (made) => { pipeline = made; });
 

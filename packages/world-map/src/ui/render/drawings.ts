@@ -108,10 +108,10 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
       if (urgent.length) wanted.unshift(...urgent);
       return wanted;
     },
-    /** Whether a reader can wake one here. Not every browser can decode a film, and what draws it may not be had just now. */
+    /** Whether a reader can wake one here. Not every browser can decode a film, and what draws it may not be had, just now or at all. */
     able(id: EncounterId) {
       const painter = mounted[id]?.painter;
-      return !still && painter?.open !== false && (films.able !== false || !painter?.filmed) && !(device.missing && painter?.draws);
+      return !still && painter?.open !== false && (films.able !== false || !painter?.filmed) && !(painter?.draws && device.missing(...painter.draws));
     },
     /** Whether time goes on for one that is awake, by what the last frame took. It waits for its first frame. */
     pace(id: EncounterId): Pace {
@@ -121,7 +121,7 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
       if (still || !entry) return 'ends';
       const { taken, painter } = entry;
       if (!taken) return 'waits';
-      if (painter.draws && !device.ready(...painter.draws)) return device.missing ? 'ends' : 'waits';
+      if (painter.draws && !device.ready(...painter.draws)) return device.missing(...painter.draws) ? 'ends' : 'waits';
       let waiting = false;
       if (taken.films) {
         for (const film of taken.films) {

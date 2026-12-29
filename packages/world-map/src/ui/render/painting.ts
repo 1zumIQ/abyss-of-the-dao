@@ -24,6 +24,7 @@ import { latest, lookAt, rectangleOf, touches, type Frame, type Look, type Momen
 import { QUAD, WHOLE } from './meshes';
 import { noise } from './noise';
 import { createPictures, paintOpacity } from './pictures';
+import type { Pipeline } from './pipelines';
 import { createRecorder, type Area, type Draw } from './recorder';
 import { beaconsIn, boatsIn, flashesIn, placesIn } from './scene-lights';
 import { createSigns } from './signs';
@@ -31,6 +32,8 @@ import { createSpotlight } from './spotlight';
 
 /** The pictures every view needs. */
 const ALWAYS: readonly Picture[] = [EFFECTS_PICTURE, SEA_PICTURE];
+/** What the map itself is painted with. Until all of it is there nothing shows. */
+const PAINTED_WITH = ['tile', 'window', 'outline', 'bareGround', 'bareMaps', 'bareFronts', 'haze', 'scene', 'inset', 'beacon', 'mark', 'name', 'veil'] as const satisfies readonly Pipeline[];
 /** How much shows of the maps and the outlines of a window so many milliseconds after they came. */
 const cameIn = (milliseconds: number) => smooth(milliseconds / 900);
 /** Steps a second in which pictures go to the graphics card once the map shows, and all else is prepared that a frame has no time to make. */
@@ -233,7 +236,8 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       device.strip();
     },
     letter: signs.letter,
-    able: encounters.able,
+    // Nobody comes near one on a map that is never painted.
+    able: (id) => !device.missing(...PAINTED_WITH) && encounters.able(id),
     hands: encounters,
     pace: encounters.pace,
     prepare(view, on) {
@@ -266,7 +270,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       let free = pictures.take(size, moment, steps, shows ? performance.now() + TAKING : Infinity);
       const until = performance.now() + (shows ? 0 : WAITING);
       while (free) free = !preparations.next().done && performance.now() < until;
-      if (!device.ready('tile', 'window', 'outline', 'bareGround', 'bareMaps', 'bareFronts', 'haze', 'scene', 'inset', 'beacon', 'mark', 'name', 'veil')) return false;
+      if (!device.ready(...PAINTED_WITH)) return false;
 
       const { warmUp } = encounters;
       /** Whether all of the map lies hidden. It goes on loading, but only what hides it is painted. */

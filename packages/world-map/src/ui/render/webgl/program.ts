@@ -4,9 +4,10 @@ import type { Shaders } from './shaders.generated';
 export type Program = Readonly<{
   /**
    * Whether it can draw. Where the driver compiles in the background, asking does not hold up the frame until it is done.
-   * A program the driver refuses throws once and is never ready.
+   * A program the driver refuses throws once, and is `refused` from then on.
    */
   ready(): boolean;
+  readonly refused: boolean;
   use(): void;
 }>;
 
@@ -39,6 +40,7 @@ export function compiled(gl: WebGL2RenderingContext, name: string, { vertex, fra
       made?.(linked);
       return true;
     },
+    get refused() { return state === 'refused'; },
     use: () => { gl.useProgram(linked); },
   };
 }

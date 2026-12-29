@@ -49,7 +49,7 @@ describe('the wonders', () => {
   let missing = (_url: string) => false;
   /** The pictures that are on the graphics card, and those that could not be loaded. */
   const [held, failed] = [new Set<string>(), new Set<string>()];
-  const device = { mesh: () => mesh, screen: () => ({ ...texture, show() {} }), ready: () => true, *texture() { return texture; } } as Partial<Device> as Device;
+  const device = { mesh: () => mesh, screen: () => ({ ...texture, show() {} }), ready: () => true, missing: () => false, *texture() { return texture; } } as Partial<Device> as Device;
 
   function begin({ still = false, knows = ['av01'], cast = createEncounters() }: { still?: boolean; knows?: readonly string[]; cast?: ReturnType<typeof createEncounters> } = {}) {
     browser = createDecoders(knows);
@@ -456,17 +456,14 @@ describe('the wonders', () => {
 
   it('give the map back where their shaders are not to be had, above all the login, which nobody can leave by themselves', () => {
     const wonders = begin();
-    const ready = vi.spyOn(device, 'ready').mockReturnValue(false);
-    const missing = { value: false };
-    Object.defineProperty(device, 'missing', { configurable: true, get: () => missing.value });
+    const [ready, missing] = [vi.spyOn(device, 'ready').mockReturnValue(false), vi.spyOn(device, 'missing').mockReturnValue(false)];
     wonders.needs(over('link', { since: 0 }));
     expect([wonders.pace('link'), wonders.able('link')]).toEqual(['waits', true]);
-    missing.value = true;
+    missing.mockReturnValue(true);
     expect([wonders.pace('link'), wonders.able('link')]).toEqual(['ends', false]);
-    missing.value = false;
+    missing.mockReturnValue(false);
     expect(wonders.able('link')).toBe(true);
-    ready.mockRestore();
-    Reflect.deleteProperty(device, 'missing');
+    for (const spy of [ready, missing]) spy.mockRestore();
   });
 
   describe('of which some are filmed', () => {

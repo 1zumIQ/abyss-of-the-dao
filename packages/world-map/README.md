@@ -915,7 +915,7 @@ is woven again: sea and sky first, then bare land that takes its ink, then the n
   goes to the graphics card, while the title stands still. The sheet is given back as soon as the login is over.
 - While it holds the reader, two streaks of the wall run together in the rift, the wall around it takes a tap as well, and a key can
   touch it once it is in sight. A first login that cannot begin holds nobody, and neither does a map that has lost its graphics
-  for good. On a still map there is no rift.
+  for good or on which the rift cannot be entered, whatever the reason. On a still map there is no rift.
 
 ## Other encounters
 
@@ -1172,6 +1172,7 @@ for it or no way to bring a film into it. A reader loads the code of one of them
   browser has no graphics card and says so (`Device.software`).
 - `shaders` holds the shaders in WGSL: `source.ts` puts together what the map begins with, and `wonders.ts` what only a reader needs who comes close to something.
   Those are loaded once the first of them is asked for (`render/on-demand.ts`), which the first picture never waits for. Where they cannot be had, a scene ends before it has begun and none can be woken until they are asked for anew.
+  A shader that the driver refuses never comes. `Device.missing` tells of both, and a scene that is drawn with it cannot be woken again on that device.
   The GLSL of WebGL is generated from them with
   [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga). After a change to a shader or to `pipelines.ts` run
   `pnpm --filter @daoyuan/world-map generate:webgl-shaders`; a test fails while `shaders.generated.ts` or `wonders.generated.ts` is out of date.

@@ -43,6 +43,8 @@ export function createPacking(gl: WebGL2RenderingContext, { hold, make, forget, 
 
   return {
     get ready() { return [...programs.values()].map((program) => program.ready()).every(Boolean); },
+    /** Whether the driver refused what packs them, so that no picture can be taken. */
+    get refused() { return [...programs.values()].some((program) => program.refused); },
     /** Without a family the channels of a map still stand side by side, and all else is kept as it is. */
     bytes: family ? PACKED_BYTES : { exact: 4, packed: 4, apart: 3, grey: 1 } satisfies Device['bytes'],
     /** Whether a picture has to be packed to be read. */

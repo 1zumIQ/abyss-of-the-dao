@@ -57,6 +57,20 @@ it('gathers the mist in every second frame while the view rests, and in each whi
   expect(gathered(false, true, true, true, true, false, false, true)).toEqual([1, 0, 1, 0, 1, 1, 1, 0]);
 });
 
+it('raises a shader that the driver refuses once, and from then on tells that nobody has to wait for it', async () => {
+  /** The driver takes what the map begins with, and nothing after that. */
+  let refuses = false;
+  const device = open({
+    createProgram: () => ({ refused: refuses }), getShaderInfoLog: () => 'too long',
+    getProgramParameter: (program: Readonly<{ refused: boolean }>, asked: string) => asked === 'LINK_STATUS' && !program.refused,
+  });
+  refuses = true;
+  expect([device.ready('passage'), device.missing('passage')]).toEqual([false, false]);
+  await vi.waitFor(() => { expect(() => device.ready('passage')).toThrow(/passage: .*too long/u); }, 5000);
+  expect([device.ready('passage'), device.missing('passage'), device.missing('tile', 'passage')]).toEqual([false, true, true]);
+  expect([device.ready('tile'), device.missing('tile')]).toEqual([true, false]);
+});
+
 it('begins without the shaders of the scenes, and compiles all of them as soon as they are there where the driver would hold a frame up for each', async () => {
   let compiled = 0;
   const device = open({ createProgram: () => { compiled += 1; return {}; } });

@@ -13,8 +13,6 @@ export type Device = Readonly<{
   readonly lost: boolean;
   /** There is no graphics card, so the processor paints every pixel, far too slowly for a picture that moves. */
   readonly software: boolean;
-  /** The shaders of what is drawn on demand could not be loaded, so whoever waits for one waits in vain. After a while they are asked for anew. */
-  readonly missing: boolean;
   /** So many bytes apart the numbers of two draws have to begin. */
   alignment: number;
   /** What the passes paint for later ones. They live as long as the device, whatever the size of the canvas. */
@@ -25,6 +23,8 @@ export type Device = Readonly<{
   strip(): void;
   /** Whether pictures can be taken and pipelines can draw. What does either is made in the background, so asking never waits, and what is asked for the first time is made then. */
   ready(...pipelines: readonly Pipeline[]): boolean;
+  /** Whether it is in vain to wait until they are ready. The driver has refused one, which is for good, or shaders that are drawn with on demand could not be loaded. Those are asked for anew after a while. */
+  missing(...pipelines: readonly Pipeline[]): boolean;
   /** Takes a picture step by step, each of which leaves a frame room for all else. Of `pairs` only red and green count, and they are never read any coarser. */
   texture(source: ImageBitmap | Pixels, keeping?: Keeping | 'pairs'): Loading;
   /** Makes a texture for the pictures of a film, which is empty until the first of them. */

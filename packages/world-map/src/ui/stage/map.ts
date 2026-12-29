@@ -38,7 +38,7 @@ const [LEAST_RATIO, RATIO_STEP] = [0.75, 0.35];
 const SWIFT = { share: 0.7, late: 1.5, madeUpBy: 10, most: 8 };
 /** So many milliseconds after its last step the map counts as moving still. */
 const LINGERS = 150;
-/** Graphics that the driver took away come back within a moment or not at all. Nobody is held to a rift that has not been drawn for so many seconds, nor to one whose shaders cannot be had. */
+/** Graphics that the driver took away come back within a moment or not at all. Nobody is held to a rift that has not been drawn for so many seconds, nor to one that they cannot enter. */
 const GONE_AFTER = 5;
 /** CSS pixels the tools take at the right of the minimap and of a full screen, beside an inscription and without one. */
 const TOOLS = { mini: 48, full: 68, told: 84 };
@@ -239,7 +239,7 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
     last = now;
     if (!still) clock += seconds;
     lostFor = device?.lost ? lostFor + seconds : 0;
-    if (lostFor > GONE_AFTER || device?.missing) strand();
+    if (lostFor > GONE_AFTER || painting?.able('link') === false) strand();
     const before = drawn ?? camera.view;
     // The camera waits until there is something to see.
     if (ready) camera.step(now, seconds);

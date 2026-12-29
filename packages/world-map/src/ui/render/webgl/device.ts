@@ -172,7 +172,6 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean, life: Lifet
   return {
     get lost() { return gl.isContextLost(); },
     software,
-    get missing() { return wonders.missing; },
     alignment: Number(gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT)),
     planes,
     resize(width, height, { resting, moving }) {
@@ -185,6 +184,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean, life: Lifet
     strip,
     // Every one is asked for, even if the first of them is not there yet.
     ready: (...names) => names.map((name) => programOf(name)?.ready()).every(Boolean) && packing.ready,
+    missing: (...names) => packing.refused || names.some((name) => programs.get(name)?.refused ?? (wonders.missing && !shaders[name])),
     bytes: packing.bytes,
     *texture(source, keeping = 'exact') {
       const { width, height } = source;

@@ -266,7 +266,7 @@ describe('the login behind the rift', () => {
   it.each<readonly [string, Stay, () => void]>([
     ['held, and only a processor is left to paint', 'held', () => { begins({ ...surroundings.device, software: true }, session); }],
     ['held, and the driver never gives the graphics back', 'held', () => { begins({ ...surroundings.device, lost: true }, session); }],
-    ['held, and the shaders of the rift cannot be had', 'held', () => { begins({ ...surroundings.device, missing: true }, session); }],
+    ['held, and the shaders of the rift cannot be had', 'held', () => { begins({ ...surroundings.device, missing: () => true }, session); }],
     ['in a login, and the driver never gives the graphics back', 'leaving', () => {
       begins({ ...surroundings.device, lost: true }, session);
       pace = 'waits';

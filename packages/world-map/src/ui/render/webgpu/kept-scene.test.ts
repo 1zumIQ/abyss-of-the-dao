@@ -14,7 +14,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 function setup(most = 2 ** 27) {
   const gpu = new Proxy({}, { get: (_, name) => (name === 'limits' ? { maxStorageBufferBindingSize: most } : name === 'queue' ? { writeBuffer() {} } : () => ({ destroy() {} })) }) as GPUDevice;
-  const scene = createKeptScene(gpu, [], 'bgra8unorm', (_, take) => { take([{}, {}, {}] as never); });
+  const scene = createKeptScene(gpu, [], 'bgra8unorm', (_, __, take) => { take([{}, {}, {}] as never); });
   scene.resize(1024, 512);
   /** Works out a frame for each of these times, in seconds, and says how often the scene was among it. */
   const follow = (times: readonly number[], watched = false) => {
