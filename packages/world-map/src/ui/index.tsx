@@ -62,7 +62,11 @@ function Tale({ location, resultCount, residents, sealed, onDone, onDeselect }: 
   return (
     <article className="c-world-map__tale" aria-label={location.name} data-overlay="tale">
       <div className="c-world-map__tale-title" data-length={location.name.length}>
-        <h3 aria-label={location.name}>{Array.from(location.name).map((character, index) => <span key={index} aria-hidden="true" style={strokeDelay(index)}>{character}</span>)}</h3>
+        <h3 aria-label={location.name}>
+          {Array.from(location.name).map((character, index) => (
+            <span key={index} aria-hidden="true" data-wash={character} style={strokeDelay(index)}><span>{character}</span></span>
+          ))}
+        </h3>
         <p className="c-world-map__tale-seat">{seatOf(location)}</p>
       </div>
       <div className="c-world-map__tale-body">

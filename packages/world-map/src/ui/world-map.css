@@ -120,17 +120,26 @@
 /* The minimap keeps it out of sight, and it is written anew each time the map fills the screen. */
 .c-world-map[data-size='mini'] .c-world-map__tale * { animation: none; }
 .c-world-map__tale-title { display: flex; flex-direction: row-reverse; gap: 1rem; }
-.c-world-map__tale h3 { writing-mode: vertical-rl; font: 900 min(8rem, 15vh) / 1 var(--font-serif); letter-spacing: 0.04em; white-space: nowrap; }
+.c-world-map__tale h3 { font: 900 min(8rem, 15vh) / 1 var(--font-serif); letter-spacing: 0.04em; white-space: nowrap; }
 .c-world-map__tale-title[data-length='4'] h3 { font-size: min(7rem, 14vh); }
 .c-world-map__tale-title[data-length='5'] h3 { font-size: min(6rem, 12.5vh); }
 .c-world-map__tale-title[data-length='6'] h3 { font-size: min(5.25rem, 11vh); }
-.c-world-map__tale h3 span { display: inline-block; animation: c-world-map-ink 900ms var(--ease-out) both; }
+/* The small horizontal title only fades. A stable transform avoids a layout as each letter settles. */
+.c-world-map__tale [data-wash] span { display: inline-block; transform: scale(1); animation: c-world-map-appear 900ms var(--ease-out) backwards; animation-delay: inherit; }
+@media (width > 60rem) {
+  /* Stack upright letters so each fixed shadow and its glyph share the same baseline in WebKit. */
+  .c-world-map__tale h3 { display: flex; flex-direction: column; letter-spacing: 0; }
+  .c-world-map__tale [data-wash] { display: grid; place-items: center; width: 1em; height: 1.04em; }
+  .c-world-map__tale [data-wash] span { grid-area: 1 / 1; animation-name: c-world-map-ink; }
+  .c-world-map[data-size='full'] .c-world-map__tale [data-wash]::after { content: attr(data-wash); grid-area: 1 / 1; color: transparent; text-shadow: 0 0 0.12em var(--map-cream); opacity: 0; animation: c-world-map-wash 360ms ease-in-out; animation-delay: inherit; }
+}
 .c-world-map__tale-seat { align-self: flex-end; margin-bottom: 0.375rem; writing-mode: vertical-rl; color: #d9bd7c; font: 500 0.9375rem / 1 var(--font-serif); letter-spacing: 0.28em; white-space: nowrap; animation: c-world-map-appear 900ms var(--ease-out) 520ms both; }
 .c-world-map__tale-body { display: flex; flex-direction: column; justify-content: flex-end; width: 19rem; pointer-events: auto; }
 .c-world-map__tale-scene { font: 400 1.0625rem / 2 var(--font-serif); letter-spacing: 0.04em; text-wrap: pretty; animation: c-world-map-rise 800ms var(--ease-out) 360ms both; }
-/* Residents stand in ruled columns, as names do in an old printed register; a pointer inks the column. */
-.c-world-map__residents { display: flex; align-self: flex-start; margin-top: 1.75rem; border-block: 1px solid rgb(247 240 222 / 0.32); border-inline-start: 1px solid rgb(247 240 222 / 0.2); }
-.c-world-map__residents li { border-inline-end: 1px solid rgb(247 240 222 / 0.2); animation: c-world-map-rise 700ms var(--ease-out) both; }
+/* Each name fades in with its own rules. Adjacent columns share a single edge. */
+.c-world-map__residents { display: flex; align-self: flex-start; margin-top: 1.75rem; }
+.c-world-map__residents li { border: 1px solid rgb(247 240 222 / 0.2); border-block-color: rgb(247 240 222 / 0.32); animation: c-world-map-appear 700ms var(--ease-out) both; }
+.c-world-map__residents li + li { border-inline-start: 0; }
 .c-world-map__resident { display: flex; align-items: center; width: 2.875rem; height: 7.75rem; padding-top: 0.875rem; font: 500 1.0625rem / 2.875rem var(--font-serif); letter-spacing: 0.2em; white-space: nowrap; writing-mode: vertical-rl; transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out); }
 .c-world-map__resident:is(:hover, :focus-visible) { background: #efe4c8; color: var(--map-accent-ink); text-shadow: none; }
 .c-world-map__tale-actions { display: flex; align-items: flex-start; gap: 2.25rem; margin-top: 1.75rem; }
@@ -180,13 +189,14 @@
 @keyframes c-world-map-turn { to { transform: rotate(1turn); } }
 @keyframes c-world-map-breathe { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
 @keyframes c-world-map-rise { from { opacity: 0; transform: translateY(0.875rem); } }
-@keyframes c-world-map-ink { from { opacity: 0; filter: blur(14px); transform: scale(1.12); } }
+@keyframes c-world-map-ink { from { opacity: 0; transform: scale(1.12); } 12% { opacity: 0; } }
+@keyframes c-world-map-wash { 35% { opacity: 0.65; } }
 
 /* Where the inscription finds no room beside the map, it lies along the bottom with its name on a line. */
 @media (max-width: 60rem) {
   .c-world-map__tale { top: auto; right: 5rem; bottom: max(1.25rem, env(safe-area-inset-bottom)); left: 1.25rem; flex-direction: column; gap: 0.875rem; translate: none; }
   .c-world-map__tale-title { flex-flow: row wrap; align-items: baseline; gap: 0.25rem 0.875rem; }
-  .c-world-map__tale h3, .c-world-map__tale-title[data-length] h3 { writing-mode: horizontal-tb; font-size: 2.25rem; }
+  .c-world-map__tale h3, .c-world-map__tale-title[data-length] h3 { font-size: 2.25rem; }
   .c-world-map__tale-seat { align-self: auto; margin: 0; writing-mode: horizontal-tb; letter-spacing: 0.08em; }
   .c-world-map__tale-body { width: auto; max-width: 32rem; }
   .c-world-map__tale-scene { font-size: 0.9375rem; line-height: 1.8; }
