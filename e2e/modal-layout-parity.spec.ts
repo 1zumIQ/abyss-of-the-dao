@@ -89,7 +89,8 @@ test('a Wiki embed keeps the Workshop backdrop steady as the dialog takes focus'
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto(`${fixture.origin}/?frame-host&name=${encodeURIComponent(title)}`);
   await page.addStyleTag({
-    content: 'html { background: linear-gradient(to right, red 50%, blue 50%); } body { background: transparent; }',
+    // Keep the opener's keyboard focus ring below the sampled strip.
+    content: 'html { background: linear-gradient(to right, red 50%, blue 50%); } body { background: transparent; padding-top: 2rem; }',
   });
   // Sample the same strip above the dialog before and after the frame takes over.
   const { width } = page.viewportSize()!;
@@ -103,7 +104,8 @@ test('a Wiki embed keeps the Workshop backdrop steady as the dialog takes focus'
     await held;
     await route.continue();
   });
-  await page.getByRole('button', { name: title }).click();
+  const opener = page.getByRole('button', { name: title });
+  await opener.press('Enter');
   await expect(page.getByRole('status')).toBeVisible();
   const loading = await backdrop();
   release();
@@ -123,6 +125,10 @@ test('a Wiki embed keeps the Workshop backdrop steady as the dialog takes focus'
   const right = Math.floor(width * 3 / 4) * 3;
   expect(pixels[left]! - pixels[left + 2]!, 'red host background').toBeGreaterThan(100);
   expect(pixels[right + 2]! - pixels[right]!, 'blue host background').toBeGreaterThan(100);
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTitle(title)).toHaveCount(0);
+  await expect(opener).toBeFocused();
 });
 
 test('a long Lore title stays still while the entry scrolls on a phone', async ({ page }) => {

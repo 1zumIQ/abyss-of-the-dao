@@ -57,11 +57,14 @@ export function EmbedFrameHost({ src, title, loading, onClose, onUnavailable }: 
   const unavailable = useEffectEvent(onUnavailable);
   const readyDeadline = useTimerSlot();
 
+  // The child can focus its own close button before announcing readiness.
   useEffect(() => {
-    if (pending) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    frameRef.current?.focus({ preventScroll: true });
     return () => opener?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (!pending) frameRef.current?.focus({ preventScroll: true });
   }, [pending]);
 
   // The focus request must reach a visible, interactive document. The ready
