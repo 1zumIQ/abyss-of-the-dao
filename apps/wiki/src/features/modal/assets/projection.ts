@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { characterNavigationEntry } from '@daoyuan/content/character/domain';
-import { loreIndexEntry } from '@daoyuan/content/lore/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { DatasetIndex } from '@daoyuan/data/artifacts';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
@@ -81,7 +80,7 @@ export function projectModalLinksAsset(
     return createWikiCatalogProjectionResource(modalLinksAssetCodec, {
       sourceVersion: version,
       charactersForNavigation: index.characters.map(characterNavigationEntry),
-      loreEntriesForLinks: loreIndex.entries.map(loreIndexEntry),
+      loreEntriesForLinks: loreIndex.entries,
     });
   }));
 }

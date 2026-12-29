@@ -5,7 +5,7 @@ import {
   findCharacterByNameOrAlias,
 } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
-import { LORE_CATEGORIES, loreIndexEntry, type LoreIndexData, type LoreRecord } from '@daoyuan/content/lore/domain';
+import { LORE_CATEGORIES, type LoreIndexData, type LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey, VersionKey } from '@daoyuan/content/versioning';
 import { characterTermRecordId, loreTermRecordId } from '@daoyuan/content/wiki-dataset/identity';
 import type {
@@ -79,7 +79,7 @@ export function loadLoreCatalogIndex(
 ): Promise<LoreIndexData> {
   return runPromise(Effect.gen(function* () {
     const index = yield* portStep(() => source.loadLoreIndex(version));
-    const entries = index.entries.map(loreIndexEntry);
+    const { entries } = index;
     const groups = LORE_CATEGORIES.map((category) => {
       const categoryEntries = entries.filter((entry) => entry.category === category);
       return { category, count: categoryEntries.length, entries: categoryEntries };

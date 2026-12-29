@@ -10,7 +10,7 @@ import {
   WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
-  wikiEntryDocumentCodec,
+  wikiStoredEntryCodec,
   type WikiDatasetEntrySummary,
   type WikiDatasetManifest,
   type WikiDatasetResourceReference,
@@ -133,7 +133,7 @@ function addDocument(
   document: WikiEntryDocument,
   source: WikiEntryOwnSource,
 ): WikiDatasetEntrySummary {
-  const { canonicalJson, sha256: revision } = canonicalJsonIdentity(wikiEntryDocumentCodec.encode(document));
+  const { canonicalJson, sha256: revision } = canonicalJsonIdentity(wikiStoredEntryCodec.encode(document));
   producer.add(wikiDatasetKeys.entry(revision), canonicalJson);
   return {
     id: document.id,

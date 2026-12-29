@@ -11,7 +11,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 | Dataset index | v3 | Current-only fully rebuilt generated tree. data/artifacts |
 | Builtin gallery in Wiki Dataset KV | v1 | Optional named `gallery` resource with card and ranking portraits. Older manifests omit the resource, so the reader derives the same cards from their character documents. A referenced but unreadable resource fails the read. |
 | Character artifact | v5 ordered images | Current-only; reject v1–v4. No temporary source locators enter artifact |
-| Lore detail/index | v3/v2 | Current-only; detail owns full managed ordered images, index does not duplicate them |
+| Lore detail/index | v3/v3 | Detail owns ordered managed images. The v3 directory keeps only ID, category, title and keys for each entry. Read retained v2 KV indexes and discard their redundant search text until no catalog or retention window reaches them. |
 | Fortune/Changelog | v3/v3 | Current-only rebuilt tree. Fortune adds companion categories and their spirit roots. Changelog canonical portrait/oldPortrait/newPortrait includes URL/dimensions/LQIP |
 | Catalog Image Manifest | v6 | Current-only Git state regenerated/synchronized with branch-matching reader; usage is version/name/index, reject v1–v5; physical namespace remains characters/images/v1 |
 | Public applause registry | v2 | Read flat v1; permanent identity owner unchanged |

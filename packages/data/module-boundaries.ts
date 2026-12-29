@@ -104,7 +104,6 @@ export default {
       'data.paths',
       'data.term-summaries',
       'search.resource',
-      'search.substring',
       'effect-kit.ports',
       'effect-kit.run',
     ],

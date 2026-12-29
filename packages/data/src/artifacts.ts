@@ -1,6 +1,8 @@
 import {
   createCurrentVersionedEnvelopeCodec,
+  createEnvelopeSchema,
   createSingleVersionEnvelopeCodec,
+  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
   characterAffiliations,
@@ -23,7 +25,7 @@ import * as z from 'zod';
 
 export const DATASET_INDEX_SCHEMA_VERSION = 3 as const;
 export const DATASET_CHARACTER_SCHEMA_VERSION = 5 as const;
-export const DATASET_LORE_INDEX_SCHEMA_VERSION = 2 as const;
+export const DATASET_LORE_INDEX_SCHEMA_VERSION = 3 as const;
 export const DATASET_LORE_FILE_SCHEMA_VERSION = 3 as const;
 export const DATASET_FORTUNE_INDEX_SCHEMA_VERSION = 3 as const;
 export const CATALOG_CHANGELOG_SCHEMA_VERSION = 3 as const;
@@ -150,7 +152,7 @@ const datasetLoreIndexDataBaseSchema = z.object({
   sourceVersion: concreteVersionSchema,
   generatedAt: canonicalIsoTimestampSchema,
   stats: loreStatsSchema,
-  entries: z.array(loreIndexEntrySchema.extend({ searchText: z.string() })),
+  entries: z.array(loreIndexEntrySchema),
 });
 
 function addLoreIndexIssues(
@@ -167,9 +169,18 @@ function addLoreIndexIssues(
 }
 
 const datasetLoreIndexDataSchema = datasetLoreIndexDataBaseSchema.superRefine(addLoreIndexIssues);
-export const datasetLoreIndexCodec = createCurrentVersionedEnvelopeCodec({
+// Retained Wiki Datasets still point at v2. The v3 projection drops its search text.
+const datasetLoreIndexV2 = datasetLoreIndexDataBaseSchema.extend({
+  entries: z.array(loreIndexEntrySchema.extend({ searchText: z.string() })),
+}).superRefine(addLoreIndexIssues);
+export const datasetLoreIndexCodec = createVersionedEnvelopeCodec({
   schemaVersion: DATASET_LORE_INDEX_SCHEMA_VERSION,
   dataSchema: datasetLoreIndexDataSchema,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    createEnvelopeSchema(2, datasetLoreIndexV2),
+    createEnvelopeSchema(DATASET_LORE_INDEX_SCHEMA_VERSION, datasetLoreIndexDataSchema),
+  ]),
+  migrate: ({ data }) => data,
 });
 
 const datasetLoreFileDataSchema = z.object({

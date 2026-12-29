@@ -39,7 +39,7 @@ function addLoreEntry(values: Map<string, string>, revision: string) {
     return sha256;
   };
 
-  index.entries.push({ ...newLore, keys: [], searchText: newLore.title });
+  index.entries.push({ ...newLore, keys: [] });
   index.stats.loreCount++;
   index.stats.sourceEntries++;
   index.stats.byCategory[newLore.category]++;

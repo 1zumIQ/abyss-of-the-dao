@@ -8,7 +8,8 @@ import {
   parseWikiDatasetKey,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
-  wikiEntryDocumentCodec,
+  wikiEntryFromStorage,
+  wikiStoredEntryCodec,
   type WikiDatasetManifest,
 } from '@daoyuan/content/wiki-dataset';
 import { builtinWikiEntryNumber } from '@daoyuan/content/wiki-dataset/identity';
@@ -56,9 +57,9 @@ function dataset(version: string): ProducedBuiltinWikiDataset {
 function documentOf(produced: ProducedBuiltinWikiDataset, id: string) {
   const entry = manifestOf(produced).entries.find((candidate) => candidate.id === id);
   const value = produced.resources.find(({ key }) => key === wikiDatasetKeys.entry(entry?.document ?? ''))?.value;
-  const decoded = wikiEntryDocumentCodec.safeDecodeJson(value ?? '');
+  const decoded = wikiStoredEntryCodec.safeDecodeJson(value ?? '');
   if (!decoded.success) throw new Error(`${produced.datasetId} has no document for ${id}`);
-  return decoded.data.data;
+  return wikiEntryFromStorage(decoded.data.data);
 }
 
 beforeAll(async () => {
@@ -105,7 +106,7 @@ describe('produceBuiltinWikiDatasets', () => {
       expect(new Set(produced.resources.map(({ key }) => key))).toEqual(reached);
       for (const { document } of manifest.entries) {
         const value = produced.resources.find(({ key }) => key === wikiDatasetKeys.entry(document))?.value;
-        expect(wikiEntryDocumentCodec.safeDecodeJson(value ?? '').success).toBe(true);
+        expect(wikiStoredEntryCodec.currentSchema.safeParse(JSON.parse(value ?? 'null')).success).toBe(true);
       }
     }
   });

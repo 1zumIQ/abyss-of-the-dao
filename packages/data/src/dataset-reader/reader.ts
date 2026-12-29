@@ -11,6 +11,8 @@ import {
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiEntryFromStorage,
+  wikiStoredEntryCodec,
   wikiWorkshopCharacterIndexCodec,
   wikiWorkshopCitationIndexCodec,
   wikiWorkshopEntryIndexCodec,
@@ -431,7 +433,9 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
           documents,
           key,
           'referenced',
-          () => readImmutable(key).pipe(Effect.flatMap((text) => decode(wikiEntryDocumentCodec, key, text))),
+          () => readImmutable(key).pipe(Effect.flatMap((text) => manifest.presentation.kind === 'builtin'
+            ? Effect.map(decode(wikiStoredEntryCodec, key, text), wikiEntryFromStorage)
+            : decode(wikiEntryDocumentCodec, key, text))),
         ))!;
         if (document.id !== id || document.kind !== kind) {
           return yield* Effect.fail(new WikiDatasetUnavailableError(

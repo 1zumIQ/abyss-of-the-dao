@@ -60,9 +60,10 @@ category belong to their respective variants. Workshop output does not invent
 builtin-only fields or reuse `rawText` to mean generated prose. Keep authored
 languages; filter choices come from the values entries actually carry.
 
-A builtin document also carries the complete generated record in an optional
-`builtin` field of its variant (the character record or the Lore record), so a
-builtin page renders exactly what the generated catalog gives today. Its common
+The builtin KV writer stores the body and images once in the document's common
+fields. The v2 reader reconstructs the complete generated `builtin` record with
+those values for the page and accepts retained v1 documents that carried both
+copies. Workshop documents and editorial history keep their v1 format. Common
 fields are derived from that record: the name or title, aliases, Lore keys as
 keywords, images, the validated term summary, `rawText` as the body, the
 character's facets (the record's fields of the same names, empty ones left out)

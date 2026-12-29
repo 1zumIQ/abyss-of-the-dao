@@ -77,13 +77,6 @@ export function createSubstringSearchProviderOf<
   });
 }
 
-export function buildSearchText(parts: readonly (string | null | undefined)[]): string {
-  return parts
-    .filter((part): part is string => Boolean(part))
-    .join('\n')
-    .toLocaleLowerCase('zh-CN');
-}
-
 /**
  * Each document's aliases and keywords as one text, by index. A provider
  * searches the same immutable document list on every keystroke, so each list

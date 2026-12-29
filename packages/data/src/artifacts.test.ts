@@ -154,7 +154,6 @@ const datasetLoreIndexData: DatasetLoreIndex = {
     category: '境界体系',
     title: '境界',
     keys: [],
-    searchText: '境界',
   }],
 };
 const datasetLoreFileData: DatasetLoreFile = {
@@ -172,6 +171,18 @@ const datasetLoreFileData: DatasetLoreFile = {
 };
 
 describe('Lore managed image artifact contract', () => {
+  it('reads retained v2 indexes and discards their redundant search text', () => {
+    const v2 = {
+      schemaVersion: 2,
+      data: {
+        ...datasetLoreIndexData,
+        entries: [{ id: 0, category: '境界体系', title: '境界', keys: [], searchText: '境界资料' }],
+      },
+    };
+    expect(datasetLoreIndexCodec.decode(v2)).toEqual({ schemaVersion: 3, data: datasetLoreIndexData });
+    expect(datasetLoreIndexCodec.safeDecode({ schemaVersion: 2, data: datasetLoreIndexData }).success).toBe(false);
+  });
+
   it('round-trips complete managed image metadata in Lore detail only', () => {
     const loreWithManagedImage = {
       ...datasetLoreFileData,

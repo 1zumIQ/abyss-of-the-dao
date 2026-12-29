@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
-import type { LoreRecord } from '@daoyuan/content/lore/domain';
+import { loreIndexEntry, type LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey as VersionKey } from '@daoyuan/content/versioning';
 import {
   datasetCharacterCodec,
@@ -204,13 +204,7 @@ function writeDataset(
       loreCount: loreEntries.length,
       byCategory,
     },
-    entries: loreEntries.map((entry) => ({
-      id: entry.id,
-      category: entry.category,
-      title: entry.title,
-      keys: entry.keys,
-      searchText: [entry.category, entry.title, ...entry.keys, entry.rawText].join(' '),
-    })),
+    entries: loreEntries.map(loreIndexEntry),
   }), null, 2)}\n`);
   for (const entry of loreEntries) {
     fs.writeFileSync(
