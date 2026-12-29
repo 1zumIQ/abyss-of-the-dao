@@ -437,8 +437,8 @@ const ON_DEMAND = {
   bleach: { ...LOGIN, textures: ['scene', 'grainMap'], numbers: { source: 4, reach: 3, line: 1 } },
   /** The middle and the size of a text, its cell on the sheet in shares of that, its ink, and how far from half height it is uncovered. */
   legend: { ...LOGIN, textures: ['picture'], numbers: { area: 4, cell: 4, ink: 4, within: 1 } },
-  /** How far the weft has gone in and the land has taken its ink, and how much light there is on fresh threads. */
-  woven: { ...LOGIN, textures: ['scene', 'grainMap', 'sea'], numbers: { weft: 1, ink: 1, lit: 1, line: 1 } },
+  /** How far the weft has gone in and the colours have soaked into the land, and how much light there is on fresh threads. */
+  woven: { ...LOGIN, textures: ['scene', 'grainMap', 'sea'], numbers: { weft: 1, soaks: 1, lit: 1, line: 1 } },
 } as const satisfies Readonly<Record<string, Layout>>;
 
 /** Every way of drawing. A device makes most of them at once. The rest it makes when they are first asked for, since many a reader never comes to a wonder. */

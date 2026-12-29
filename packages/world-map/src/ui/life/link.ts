@@ -1,7 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import type { Legend } from '../art/legend';
 import { besideRift, LINK } from '../art/link';
-import { clamp, smooth } from '../math';
+import { along, clamp, smooth, type Keys } from '../math';
 import type { Course } from './course';
 import type { Press } from './interaction';
 import { stayAfter, type Stay } from './stay';
@@ -10,8 +10,8 @@ import { stayAfter, type Stay } from './stay';
 export const LINK_TIME = {
   /** The light has washed the last of the painting off the silk. From here on nobody sees where the camera goes, and what the reader logs in with has the whole screen. */
   bare: .6,
-  /** That has left a level line of light on white silk. From there the weft goes in, sea and sky first. The land takes its ink, and at the last the names come up. */
-  weaves: 5.8, inks: 6.2, woven: 6.5, names: 6.62,
+  /** That has left a level line of light on white silk. From there the weft goes in, sea and sky first. The land takes its colours, and at the last the names come up. */
+  weaves: 5.8, colours: 6.2, woven: 6.5, names: 6.62,
   end: 7,
 } as const;
 
@@ -75,8 +75,10 @@ export function lightAt(since: number, wide: number, high: number) {
 }
 /** How much of the level line of light there is. The login leaves it on the silk, and it burns between sky and sea until both have come. */
 export const lineAt = (since: number) => smooth(part(since, LINK_TIME.weaves - .3, LINK_TIME.weaves)) * (1 - smooth(part(since, LINK_TIME.weaves + .16, LINK_TIME.weaves + .5)));
+/** How far the colours have soaked into the land. Most of it takes them in the middle of that stretch, so there they go more slowly. */
+const SOAKS: Keys = [[LINK_TIME.colours, -.05], [LINK_TIME.colours + .18, .32], [LINK_TIME.end - .1, .9], [LINK_TIME.end, 1.24]];
 /** The world as it is woven: how far the weft has gone in, how far the land has taken its colours, and how fresh the threads still are. */
 export function weavingAt(since: number) {
   const gone = (since - LINK_TIME.weaves) / (LINK_TIME.woven - LINK_TIME.weaves);
-  return { weft: smooth(gone) * .4 + gone * .6, ink: part(since, LINK_TIME.inks, LINK_TIME.end), lit: 1 - smooth(part(since, LINK_TIME.woven - .12, LINK_TIME.woven + .24)) };
+  return { weft: smooth(gone) * .4 + gone * .6, soaks: along(SOAKS, since), lit: 1 - smooth(part(since, LINK_TIME.woven - .12, LINK_TIME.woven + .24)) };
 }
