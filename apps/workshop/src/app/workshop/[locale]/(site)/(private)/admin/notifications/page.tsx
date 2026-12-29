@@ -11,7 +11,7 @@ import { WorkshopNotificationAdministration } from './_components/WorkshopNotifi
 export default function NotificationsPage() {
   return runPromise(Effect.gen(function* () {
     requireWorkshopZone();
-    const request = yield* portStep(() => createPrivateWorkshopPageRequest('/workshop/admin/notifications'));
+    const request = yield* portStep(() => createPrivateWorkshopPageRequest());
     const refusal = yield* portStep(() => requireNotificationAdministrationAccess(request, workshopPageRequestIdentity)).pipe(
       Effect.as(null),
       Effect.catchIf(isAuthenticWorkshopIdentityError, (error) => Effect.succeed(error)),

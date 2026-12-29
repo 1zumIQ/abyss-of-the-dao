@@ -15,7 +15,7 @@ import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from '.
 
 export const loadAuthoringCreatePermissions = privateWorkshopPageLoader(
   cache(() => runPromise(Effect.gen(function* () {
-    const request = yield* portStep(() => createPrivateWorkshopPageRequest('/workshop/create'));
+    const request = yield* portStep(() => createPrivateWorkshopPageRequest());
     const [actor, hasSession] = yield* Effect.all([portStep(() => workshopPageRequestIdentity.readActor(request)), portStep(() => hasWorkshopSession(request))], { concurrency: 'unbounded' });
     return {
       canCreateMod: actor

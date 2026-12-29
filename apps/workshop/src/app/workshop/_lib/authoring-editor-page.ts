@@ -49,11 +49,10 @@ function editorRender(_draftId: string) {
 
 const currentEditorRender = cache(editorRender);
 const readEditorRender = cache((draftId: string, render: ReturnType<typeof editorRender>) => runPromise(Effect.gen(function* () {
-  const request = yield* portStep(() => createPrivateWorkshopPageRequest(
-    `/workshop/drafts/${encodeURIComponent(draftId)}`,
-  ));
+  const identityRequest = yield* portStep(() => createPrivateWorkshopPageRequest());
+  const request = new Request(new URL(`/workshop/drafts/${encodeURIComponent(draftId)}`, identityRequest.url), identityRequest);
   const outcome = yield* portStep(() => workshopPageRequestIdentity.withReadOnlyActor(
-    request,
+    identityRequest,
     (actor, transaction) => runFailurePhase('draft_read', () => {
       render.started = true;
       return readAuthoringEditorPages(transaction, actor, draftId, render.pages, {

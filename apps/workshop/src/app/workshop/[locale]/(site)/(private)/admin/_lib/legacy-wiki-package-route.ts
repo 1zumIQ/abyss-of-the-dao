@@ -33,9 +33,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
  */
 export function legacyWikiPackageDestination(packageId: string): Promise<Route> {
   return runPromise(Effect.gen(function* () {
-    const request = yield* portStep(() => createPrivateWorkshopPageRequest(
-      `/workshop/admin/wiki/packages/${encodeURIComponent(packageId)}`,
-    ));
+    const request = yield* portStep(() => createPrivateWorkshopPageRequest());
     const destination = yield* Effect.gen(function* () {
       yield* portStep(() => requireWikiContentAdministrationAccess(request, workshopPageRequestIdentity));
       const outcome = yield* portStep(() => workshopPageRequestIdentity.withReadOnlyActor(
