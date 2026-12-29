@@ -1,4 +1,5 @@
 import * as Cause from 'effect/Cause';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 
@@ -199,7 +200,11 @@ export type WorkshopAuthenticatedResourceReadOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
+/** A transfer this old may have stalled, so a retry opens its own. */
+const SHARED_TRANSFER_MAX_AGE_MS = 30_000;
+
 type PendingResource = {
+  startedAt: number;
   fiber: Fiber.Fiber<Uint8Array, unknown>;
   readers: number;
 };
@@ -257,15 +262,16 @@ export const readAuthenticatedExactResource = Effect.fn('registry.read-authentic
       pending = new Map();
       pendingByTransport.set(transport, pending);
     }
+    const now = yield* Clock.currentTimeMillis;
     const known = pending.get(key);
-    if (known) {
+    if (known && now - known.startedAt < SHARED_TRANSFER_MAX_AGE_MS) {
       known.readers++;
       return known;
     }
     const fiber = yield* Effect.forkDetach(fetchResourceBytes(resource, fetchResource), {
       startImmediately: true, uninterruptible: false,
     });
-    const read = { fiber, readers: 1 };
+    const read = { startedAt: now, fiber, readers: 1 };
     pending.set(key, read);
     fiber.addObserver(() => { if (pending.get(key) === read) pending.delete(key); });
     return read;

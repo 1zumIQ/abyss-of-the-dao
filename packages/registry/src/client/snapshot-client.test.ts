@@ -481,17 +481,21 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     expect(headers.get('if-modified-since')).toBeNull();
   });
 
-  it('requests the current descriptor without waiting for the cached copy', async () => {
+  it('requests the descriptor immediately and skips the Index if disposed during the cache read', async () => {
     const chain = await createSignedChain();
     const fetchRegistry = chainFetch(chain);
-    const client = createClient(chain, { fetch: fetchRegistry, storage: new StalledRegistryCacheStorage() });
+    const storage = new StalledRegistryCacheStorage();
+    const open = vi.spyOn(storage, 'open');
+    const client = createClient(chain, { fetch: fetchRegistry, storage });
     const loading = client.load();
     const cancelled = expect(loading).rejects.toMatchObject({ reason: 'SNAPSHOT_ABORTED' });
 
-    await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(open).toHaveBeenCalled());
 
     client.dispose?.();
     await cancelled;
+    expect(fetchRegistry).toHaveBeenCalledTimes(1);
+    expect(fetchRegistry.mock.calls[0]![0].toString()).toBe(currentUrl);
   });
 
   it('does not read the old Index body when current names another one', async () => {
@@ -523,6 +527,18 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     const changed = await createSignedChain({ generation: '43' }, otherIndexBytes(), chain.keyPair);
     const clock = virtualClock();
     const cache = storage.onlyCache();
+    const heldLocks = { held: false, refused: 0 };
+    const lockedStorage: WorkshopRegistryCacheStorage = {
+      open: (name) => storage.open(name),
+      async runExclusive(_name, task) {
+        if (heldLocks.held) {
+          heldLocks.refused += 1;
+          throw new Error('lock held');
+        }
+        heldLocks.held = true;
+        try { return await task(); } finally { heldLocks.held = false; }
+      },
+    };
     const match = cache.match.bind(cache);
     const recoveryRead = deferred<void>();
     const interrupted = deferred<void>();
@@ -535,7 +551,7 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     const newIndex = deferred<Response>();
     const fetching = deferred<void>();
     const loading = createClient(chain, {
-      clock, storage,
+      clock, storage: lockedStorage,
       fetch: async url => {
         if (url.toString() === currentUrl) return bodyResponse(changed.descriptorBytes);
         fetching.resolve();
@@ -548,6 +564,33 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     newIndex.resolve(bodyResponse(changed.indexBytes));
     await expect(loading).resolves.toMatchObject({ source: 'current', handle: { identity: { generation: '43' } } });
     await interrupted.promise;
+    expect(clock.pending()).toBe(0);
+    // The write waits for the interrupted read, which held the cache lock.
+    await vi.waitFor(() => expect(cachedPointer(cache)).toMatchObject({ indexSha256: changed.descriptor.indexSha256 }));
+    expect(heldLocks.refused).toBe(0);
+  });
+
+  it.each([
+    ['serves', false],
+    ['reports a corrupt', true],
+  ] as const)('%s cached copy when both timers are overdue after a suspended load', async (_, corrupt) => {
+    const chain = await createSignedChain();
+    const storage = new MemoryRegistryCacheStorage();
+    await createClient(chain, { storage }).load();
+    await awaitLkgPersisted(storage);
+    const cache = storage.onlyCache();
+    if (corrupt) cache.replaceBody([...cache.entries.keys()].find((url) => url.includes('/indexes/'))!, otherIndexBytes());
+    const clock = virtualClock();
+    const onCacheFailure = vi.fn();
+    const fetchRegistry = vi.fn<WorkshopRegistryFetch>(() => new Promise<Response>(() => undefined));
+    const loading = createClient(chain, { clock, storage, fetch: fetchRegistry, onCacheFailure }).load()
+      .then(({ source }) => source, () => 'failed');
+    await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalled());
+
+    clock.advance(NETWORK_DEADLINE_MS);
+
+    await expect(loading).resolves.toBe(corrupt ? 'failed' : 'last-known-good');
+    expect(onCacheFailure.mock.calls.map(([failure]) => failure.reason)).toEqual(corrupt ? ['cache-unverified'] : []);
     expect(clock.pending()).toBe(0);
   });
 
@@ -611,6 +654,9 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     }).load();
     const failed = expect(loading).rejects.toMatchObject({ reason: 'DESCRIPTOR_SOURCE_UNAVAILABLE' });
     await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalled());
+
+    // The failed load gives the cached copy a grace period of its own.
+    await vi.waitFor(() => expect(clock.pending()).toBe(3));
 
     clock.advance(NETWORK_DEADLINE_MS);
 

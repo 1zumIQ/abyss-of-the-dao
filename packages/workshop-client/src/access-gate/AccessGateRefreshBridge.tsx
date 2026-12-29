@@ -13,8 +13,10 @@ export function AccessGateRefreshBridge() {
   useEffect(() => facade.subscribe(() => {
     const next = facade.getSnapshot();
     // Storage Access can publish a Cookie twice before sign-in finishes. Wait for its final
-    // confirmation, but always withdraw a lost session immediately.
-    if (next.session && isBrowserAuthLoginPending(next.flow)) return;
+    // confirmation, but always withdraw a lost session immediately. A flow that waits for a click
+    // to confirm already has a readable session, so the gate can open without that click.
+    if (next.session && isBrowserAuthLoginPending(next.flow)
+      && next.flow.continuation !== 'confirm-session') return;
     const last = previous.current;
     previous.current = next;
     const confirmed = next.session && next.flow.phase === 'authenticated'

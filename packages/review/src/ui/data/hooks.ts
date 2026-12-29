@@ -165,8 +165,6 @@ export function useReviewSubmissionEntry(
   >(
     key,
     () => getReviewSubmissionEntry(submissionId, entryId!),
-    // The report can still show its stored excerpts when optional source lines are unavailable.
-    surface === 'analysis' ? { shouldRetryOnError: false } : {},
   );
   const retryOnOpen = useEffectEvent(() => {
     // SWR skips an initial retry when the report is still subscribed to a failed read.

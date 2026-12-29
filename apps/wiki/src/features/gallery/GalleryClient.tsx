@@ -135,6 +135,8 @@ function GalleryPageRoot({
 type GalleryViewProps = GalleryClientProps & {
   CardApplause?: CardApplause;
   map?: typeof import('./components/WorldMapFilter');
+  /** The map module did not load, so a linked place cannot narrow the gallery. */
+  mapFailed?: boolean;
 };
 
 export function GalleryClient(props: GalleryViewProps) {
@@ -149,6 +151,7 @@ export function GalleryClient(props: GalleryViewProps) {
 function GalleryClientContent({
   CardApplause,
   map,
+  mapFailed = false,
   initialData,
   rankingsHref,
   initialShareToastMessage,
@@ -207,6 +210,7 @@ function GalleryClientContent({
     setSearchMode,
     filterGroups,
     locationIds,
+    placeLinked,
     setLocation,
     mappedCharacters,
     favoritesOnly,
@@ -557,6 +561,9 @@ function GalleryClientContent({
         <div
           className={`l-results-panel c-app-entrance__main${hasResultsState ? ' l-results-panel--empty' : ''}`}
         >
+          {mapFailed && placeLinked ? (
+            <GalleryResultsState state="place-unavailable" onReload={() => window.location.reload()} />
+          ) : null}
           {searchIndexState.status === 'error' ? (
             <GalleryResultsState
               state="error"

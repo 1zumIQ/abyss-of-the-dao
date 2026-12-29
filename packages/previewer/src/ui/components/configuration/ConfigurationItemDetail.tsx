@@ -897,6 +897,7 @@ export function ConfigurationItemDetail({
                       <ConfigurationReplacementChanges
                         key={`body:${visible.requestKey}`}
                         loadDetail={entryContent.loadReplacementBody}
+                        checking={checking}
                         reportFailure={entryContent.reportFailure}
                         onClose={() => setOpenDiff(null)}
                         providers={providers.map(({ name: provider, version }) => `${provider} ${version}`)}
@@ -910,6 +911,7 @@ export function ConfigurationItemDetail({
                       <ConfigurationReplacementChanges
                         key={`restore:${visible.requestKey}`}
                         loadDetail={entryContent.loadRestoreChanges}
+                        checking={checking}
                         reportFailure={entryContent.reportFailure}
                         note={t(replacement ? 'restore.patchedNote' : 'restore.note')}
                         onClose={() => setOpenDiff(null)}
@@ -922,6 +924,7 @@ export function ConfigurationItemDetail({
                     <div className={styles.ent__diff}>
                       <LocalPreviewEntryContentDiff
                         loadDetail={entryContent.loadEntryContent}
+                        checking={checking}
                         reportFailure={entryContent.reportFailure}
                         onClose={() => setOpenDiff(null)}
                         key={visible.requestKey}

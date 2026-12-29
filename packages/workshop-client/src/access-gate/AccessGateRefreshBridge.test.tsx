@@ -28,7 +28,7 @@ function renderBridge(initialSessionKey?: string) {
   let snapshot = {
     session: initialSessionKey ? { sessionKey: initialSessionKey } : undefined,
     sessionRevision: 0,
-    flow: { generation: 0, phase: 'idle' },
+    flow: { generation: 0, phase: 'idle' } as { generation: number; phase: string; continuation?: string },
   };
   const unsubscribe = vi.fn();
   const facade = {
@@ -50,8 +50,8 @@ function renderBridge(initialSessionKey?: string) {
       };
       act(() => listener?.());
     },
-    emitFlow(phase: string) {
-      snapshot = { ...snapshot, flow: { generation: 1, phase } };
+    emitFlow(phase: string, continuation?: string) {
+      snapshot = { ...snapshot, flow: { generation: 1, phase, continuation } };
       act(() => listener?.());
     },
     unsubscribe,
@@ -93,6 +93,14 @@ describe('Workshop access gate auth refresh bridge', () => {
     expect(mocks.refresh).not.toHaveBeenCalled();
 
     bridge.emitFlow('authenticated');
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('opens for a committed session while its confirmation waits for a click', () => {
+    const bridge = renderBridge();
+    bridge.emitFlow('verifying-session');
+    bridge.emitSession('adopted');
+    bridge.emitFlow('verifying-session', 'confirm-session');
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 

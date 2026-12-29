@@ -94,15 +94,20 @@ it('reads a published builtin gallery v1 with no optional portraits', () => {
   expect(datasetGalleryCodec.decodeJson(frozen).data.characters).toMatchObject([{ id: 2, cardSummary: '玉灵宫圣女' }]);
 });
 
-it('accepts only ordered gallery cards, without full documents, in the supported envelope', () => {
+it('accepts only ordered gallery cards, dropping unknown fields, in the supported envelope', () => {
   const card = projectDatasetGalleryCharacter(character);
   const gallery = { sourceVersion: 'v52' as const, characters: [card] };
   const wire = datasetGalleryCodec.encode(gallery);
   expect(datasetGalleryCodec.decode(wire).data).toEqual(gallery);
   expect(datasetGalleryCodec.safeDecode({ ...wire, schemaVersion: 2 }).success).toBe(false);
-  for (const invalid of [[card, card], [{ ...card, rawText: 'extra' }], [{ ...card, portrait: { url: 'bad' } }]]) {
+  for (const invalid of [[card, card], [{ ...card, portrait: { url: 'bad' } }]]) {
     expect(datasetGalleryCodec.safeDecode({ ...wire, data: { ...gallery, characters: invalid } }).success).toBe(false);
   }
+  const portrait = { url: 'https://images.example/2.webp', width: 1, height: 1, added: true };
+  const later = [{ ...card, rawText: 'extra', femalePortrait: portrait }];
+  const { added: _added, ...known } = portrait;
+  expect(datasetGalleryCodec.decode({ ...wire, data: { ...gallery, characters: later } }).data.characters)
+    .toEqual([{ ...card, femalePortrait: known }]);
 });
 
 describe('Dataset index ordering and realm validation', () => {

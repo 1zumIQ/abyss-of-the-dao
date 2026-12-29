@@ -583,6 +583,22 @@ describe('GalleryClient', () => {
     expect(screen.queryByRole('region', { name: galleryComponents('worldMap') })).not.toBeInTheDocument();
   });
 
+  it.each(['?place=qinghua', ''])('says so only when a linked place cannot be filtered (%s)', async (search) => {
+    const reported = vi.fn();
+    vi.stubGlobal('reportError', reported);
+    vi.doMock('./components/WorldMapFilter', () => { throw new TypeError('chunk unavailable'); });
+    vi.resetModules();
+    try {
+      window.history.replaceState(null, '', `/v51${search}`);
+      renderGallery();
+      await waitFor(() => expect(reported).toHaveBeenCalled());
+      expect(characterNames()).toHaveLength(data.characters.length);
+      const notice = screen.queryByRole('alert', { name: galleryComponents('placeFilterUnavailable') });
+      if (search) expect(within(notice!).getByRole('button', { name: galleryComponents('refreshPage') })).toBeEnabled();
+      else expect(notice).toBeNull();
+    } finally { vi.doUnmock('./components/WorldMapFilter'); }
+  });
+
   it('offers no map and ignores a linked place while the map is switched off', async () => {
     const user = userEvent.setup();
     stubWorldMap(200);

@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { MobileShellDock } from '@daoyuan/ui/mobile-shell';
 import {
   useWorkshopPreview,
-  type WorkshopPreviewContextValue,
+  useWorkshopPreviewDockMemory,
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { useEmbedMode } from '@daoyuan/workshop-client/shell/use-embed-mode';
 
@@ -19,18 +19,18 @@ const LazyTavernSnapshotPicker = dynamic(
   { ssr: false },
 );
 
-type PanelState = Readonly<{
-  expanded: boolean;
-  observedPreviewState: WorkshopPreviewContextValue['state'];
-}>;
-
 export function PreviewPanel() {
   const preview = useWorkshopPreview();
   const embedMode = useEmbedMode();
-  const [panelState, setPanelState] = useState<PanelState>(() => ({
+  const memory = useWorkshopPreviewDockMemory();
+  const [panelState, setPanelState] = useState(() => memory?.last ?? {
     expanded: preview.state.packageIntentDirection === 'install',
     observedPreviewState: preview.state,
-  }));
+  });
+
+  useEffect(() => {
+    if (memory) memory.last = panelState;
+  }, [memory, panelState]);
 
   useEffect(() => {
     // The directory has no file picker to start the session. Never restart a

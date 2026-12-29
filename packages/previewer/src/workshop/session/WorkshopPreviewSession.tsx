@@ -2,6 +2,7 @@
 
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext, WorkshopPreviewMigrationContext,
+  WorkshopPreviewDockContext, type WorkshopPreviewDockMemory,
   type WorkshopPreviewMigration, type WorkshopPreviewMigrationOutcome,
   type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
@@ -986,6 +987,8 @@ export function WorkshopPreviewSessionBoundary({
     store.getServerSnapshot,
   );
 
+  const [dock] = useState<WorkshopPreviewDockMemory>(() => ({ last: null }));
+
   useEffect(() => store.connect(), [store]);
 
   const presentMessage = useCallback<WorkshopPreviewContextValue['presentMessage']>(
@@ -1012,7 +1015,9 @@ export function WorkshopPreviewSessionBoundary({
       <WorkshopPreviewMigrationContext.Provider value={store.migration}>
         <WorkshopPreviewClientContext.Provider value={client}>
           <WorkshopPreviewContext.Provider value={value}>
-            {children}
+            <WorkshopPreviewDockContext.Provider value={dock}>
+              {children}
+            </WorkshopPreviewDockContext.Provider>
           </WorkshopPreviewContext.Provider>
         </WorkshopPreviewClientContext.Provider>
       </WorkshopPreviewMigrationContext.Provider>
@@ -1038,6 +1043,11 @@ export function useWorkshopPreviewClient(): WorkshopPreviewClient {
     );
   }
   return value;
+}
+
+/** Null outside a Preview session, where the dock keeps only its own state. */
+export function useWorkshopPreviewDockMemory(): WorkshopPreviewDockMemory | null {
+  return useContext(WorkshopPreviewDockContext);
 }
 
 /** Null outside a Preview session, where no migration can be consumed. */

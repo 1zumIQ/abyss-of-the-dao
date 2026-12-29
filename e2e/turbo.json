@@ -182,7 +182,7 @@
         "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-{bootstrap,controller,registration}.ts",
         "$TURBO_ROOT$/apps/workshop/{package.json,tsconfig.json}",
-        "$TURBO_ROOT$/apps/workshop/src/app/globals.css",
+        "$TURBO_ROOT$/apps/workshop/src/app/*.css",
         "$TURBO_ROOT$/apps/workshop/src/app/workshop/**/configurations/local-preview-workspace.module.css",
         "$TURBO_ROOT$/pnpm-lock.yaml"
       ],
@@ -277,7 +277,7 @@
         "$TURBO_ROOT$/packages/release-presentation/src/ui/workshop-modal.css",
         "$TURBO_ROOT$/apps/wiki/tooling/testing/browser-fixtures/**",
         "$TURBO_ROOT$/apps/workshop/package.json",
-        "$TURBO_ROOT$/apps/workshop/src/app/globals.css"
+        "$TURBO_ROOT$/apps/workshop/src/app/*.css"
       ],
       "outputs": []
     },
@@ -486,7 +486,7 @@
         "$TURBO_ROOT$/packages/release-presentation/src/ui/workshop-modal.css",
         "$TURBO_ROOT$/apps/wiki/{.env,.env.local,.env.development*,.env.preview*,.env.cloudflare.preview,.dev.vars*}",
         "$TURBO_ROOT$/apps/workshop/package.json",
-        "$TURBO_ROOT$/apps/workshop/src/app/globals.css"
+        "$TURBO_ROOT$/apps/workshop/src/app/*.css"
       ],
       "outputs": []
     },

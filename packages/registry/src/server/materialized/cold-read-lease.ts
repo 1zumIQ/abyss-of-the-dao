@@ -4,10 +4,10 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 
-export const REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS = 30_000;
-
 // A request which disappears can leave an expiry behind, never its I/O.
 const COLD_READ_LEASE_MILLISECONDS = 3_000;
+/** How long one live read may hold the others back, well below the object timeout. */
+const COLD_READ_MAX_HOLD_MILLISECONDS = 10_000;
 const COLD_READ_POLL_MILLISECONDS = 25;
 
 type ColdReadLease = { expiresAt: number };
@@ -53,9 +53,9 @@ export function createColdReadLeases(): ColdReadLeases {
         }
         const lease = { expiresAt: now + COLD_READ_LEASE_MILLISECONDS };
         leases.set(key, lease);
-        // Only a live request can renew. Even if its provider hangs, the
-        // object deadline bounds how long it may hold off other requests.
-        const deadline = now + REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS;
+        // Only a live request can renew, and only for a slow read: one that
+        // hangs lets the next request try before its own timeout.
+        const deadline = now + COLD_READ_MAX_HOLD_MILLISECONDS;
         const interval = COLD_READ_LEASE_MILLISECONDS / 2;
         yield* Effect.forkScoped(Clock.currentTimeMillis.pipe(
           Effect.map((at) => {
