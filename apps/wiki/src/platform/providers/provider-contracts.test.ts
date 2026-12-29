@@ -201,10 +201,10 @@ describe('Wiki provider leaf contracts', () => {
     expect(shareRoute).toBeNull();
   });
 
-  it('canonicalizes public modal RSC without removing credentials or locale', () => {
+  it.each(['/modal/v53/characters/example', '/zh/modal/v53/characters/example'])('canonicalizes %s RSC without removing credentials or locale', (path) => {
     const cookie = 'daoyuan.locale=zh; session=private';
     const normalized = normalizeModalRscRequest(new Request(
-      'https://wiki.example/modal/v53/characters/example?_rsc=background',
+      `https://wiki.example${path}?_rsc=background`,
       { headers: {
         RSC: '1', Cookie: cookie, Authorization: 'Bearer private',
         'X-Vinext-Mounted-Slots': 'slot:modal:/[locale]/(route-modal)',
@@ -212,7 +212,9 @@ describe('Wiki provider leaf contracts', () => {
       } },
     ));
 
-    expect(new URL(normalized.url).searchParams.get('_rsc')).toBe('');
+    const url = new URL(normalized.url);
+    expect(url.pathname).toBe(path);
+    expect(url.searchParams.get('_rsc')).toBe('');
     expect(normalized.headers.get('Cookie')).toBe(cookie);
     expect(normalized.headers.get('Authorization')).toBe('Bearer private');
     expect(normalized.headers.get('X-Vinext-Mounted-Slots')).toBeNull();

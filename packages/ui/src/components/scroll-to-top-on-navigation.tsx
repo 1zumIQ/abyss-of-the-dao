@@ -2,6 +2,8 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { publicPathname } from '@daoyuan/i18n/routing';
+import { windowNavigation } from '@daoyuan/ui/return-navigation';
 
 export type ScrollToTopOnNavigationProps = {
   /** Skip scrolling if either endpoint matches these prefixes. Supports explicit scroll:false navigation such as Wiki /modal/* routes, where opening, switching and closing preserve background scroll. */
@@ -10,14 +12,12 @@ export type ScrollToTopOnNavigationProps = {
   skipWhenSelector?: string;
 };
 
-// TypeScript 5.9 lib.dom lacks the Navigation interface; declare only the subset used here.
-type NavigationLike = {
-  readonly currentEntry: { readonly key: string } | null;
-  entries(): ReadonlyArray<{ readonly key: string }>;
-};
-
-function windowNavigation(): NavigationLike | undefined {
-  return (window as Window & { navigation?: NavigationLike }).navigation;
+function rememberEntries(keys: Set<string>, entries: readonly NavigationHistoryEntry[]) {
+  // A new push after Back drops forward entries. Do not retain their keys for the document's lifetime.
+  keys.clear();
+  for (const entry of entries) {
+    if (entry.key) keys.add(entry.key);
+  }
 }
 
 /**
@@ -29,7 +29,7 @@ export function ScrollToTopOnNavigation({
   skipPathnamePrefixes,
   skipWhenSelector,
 }: ScrollToTopOnNavigationProps) {
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname());
   const previousPathnameRef = useRef(pathname);
   const historyLengthRef = useRef(0);
   const seenEntryKeysRef = useRef(new Set<string>());
@@ -38,11 +38,7 @@ export function ScrollToTopOnNavigation({
     historyLengthRef.current = window.history.length;
     // Include all existing session history keys at mount. Returning to entries created before mount or refresh is traversal and must not scroll.
     const navigation = windowNavigation();
-    if (navigation) {
-      for (const entry of navigation.entries()) {
-        if (entry.key) seenEntryKeysRef.current.add(entry.key);
-      }
-    }
+    if (navigation) rememberEntries(seenEntryKeysRef.current, navigation.entries());
   }, []);
 
   // Hash navigation changes history.length without changing pathname and can shift the baseline. Synchronize it after traversal to avoid interpreting a later return as push. This only calibrates the baseline; length changes still identify pushes.
@@ -70,9 +66,7 @@ export function ScrollToTopOnNavigation({
       const key = navigation.currentEntry.key;
       const seenKeys = seenEntryKeysRef.current;
       isNewHistoryEntry = !seenKeys.has(key);
-      for (const entry of navigation.entries()) {
-        if (entry.key) seenKeys.add(entry.key);
-      }
+      if (isNewHistoryEntry) rememberEntries(seenKeys, navigation.entries());
     } else {
       const historyLength = window.history.length;
       isNewHistoryEntry = historyLength !== historyLengthRef.current;

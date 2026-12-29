@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import type { Route } from 'next';
 import { usePathname, useRouter } from 'next/navigation';
 import { publicPathname } from '@daoyuan/i18n/routing';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type { ManagedImage } from '@daoyuan/content/images';
 import type { LoreCategory, LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
 import {
@@ -242,15 +242,17 @@ function workshopLoreEntryIdOf(pathname: string): string | null {
  */
 export function useOpenWorkshopLoreHref(): (href: string, history: 'push' | 'replace') => void {
   const router = useRouter();
+  const { localizeHref } = useLocale();
   const pathname = publicPathname(usePathname() ?? '');
   return useCallback((href, history) => {
+    const target = localizeHref(href);
     if (pathname !== workshopListPath('lore')) {
-      router[history](href as Route);
+      router[history](target as Route);
       return;
     }
-    navigateCatalogLocation(href, history);
+    navigateCatalogLocation(target, history);
     window.scrollTo({ top: 0 });
-  }, [pathname, router]);
+  }, [localizeHref, pathname, router]);
 }
 
 /** The entries of the source's package; a builtin list and an unnarrowed Workshop list keep every entry. */

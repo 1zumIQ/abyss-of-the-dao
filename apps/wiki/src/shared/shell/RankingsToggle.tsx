@@ -2,6 +2,7 @@
 
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { returnToEarlierEntry } from '@daoyuan/ui/return-navigation';
 import { Trophy } from 'lucide-react';
 import type { Route } from 'next';
 
@@ -27,6 +28,7 @@ export function RankingsToggle<RouteType extends string = string>({
   return (
     <WikiMainNavigationLink<RouteType>
       href={href}
+      onClick={current ? returnToEarlierEntry : undefined}
       className="c-topbar__icon c-rankings-toggle"
       aria-label={t('rankings')}
       aria-current={current ? 'page' : undefined}

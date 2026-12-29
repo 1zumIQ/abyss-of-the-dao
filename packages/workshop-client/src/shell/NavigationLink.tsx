@@ -1,5 +1,5 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
@@ -24,12 +24,14 @@ const NavigationContext = createContext<Navigate | null>(null);
 /** A React transition stays mounted when the topbar menu closes. */
 export function NavigationProgress({ children }: { children: ReactNode }) {
   const translateCopy = useTranslations(messages);
+  const { localizeHref } = useLocale();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const navigate = useCallback<Navigate>((href, { replace, scroll }) => startTransition(() => {
-    if (replace) router.replace(href, { scroll });
-    else router.push(href, { scroll });
-  }), [router]);
+    const target = localizeHref(href) as Route;
+    if (replace) router.replace(target, { scroll });
+    else router.push(target, { scroll });
+  }), [localizeHref, router]);
   return <NavigationContext.Provider value={navigate}>
     {children}
     {pending ? <div className="c-workshop-navigation-progress" role="status" aria-live="polite">

@@ -11,6 +11,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 
 import { AdministrationCoverMark, type AdministrationCover } from './administration-list';
 import { messages } from './shared-messages';
@@ -99,7 +100,7 @@ export function AdministrationCrumbs({
       <ol className="c-admin-crumbs">
         {crumbs.map((crumb) => (
           <li key={crumb.href}>
-            <NavigationLink href={crumb.href}>{crumb.label}</NavigationLink>
+            <ReturnLink href={crumb.href}>{crumb.label}</ReturnLink>
           </li>
         ))}
         <li aria-current="page"><span>{current}</span></li>

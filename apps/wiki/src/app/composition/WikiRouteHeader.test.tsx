@@ -1,10 +1,16 @@
+import { stubNavigationHistory } from '@daoyuan/config/testing/next-navigation';
 import { chromeMessages } from '@/app/composition/chrome-messages';
-import { describe, expect, it, vi } from 'vitest';
+import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
+import { RankingsMobileChrome } from '@/features/rankings/RankingsMobileChrome';
+import { messages as rankingsMessages } from '@/features/rankings/messages';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import type { ReactNode } from 'react';
 
 import { RankingsSearchMode, RankingsVersionControl } from './RankingsHeaderControls';
+import { WikiMobileShell } from './WikiMobileShell';
 import { WikiRouteHeader } from './WikiRouteHeader';
 
 const mockUsePathname = vi.fn(() => '/v51');
@@ -38,6 +44,11 @@ function topbar(): HTMLElement {
 }
 
 describe('WikiRouteHeader leading slot and rankings view', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it.each([
     { section: 'changelog' as const, pathname: '/changelog' },
     { section: 'character' as const, pathname: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0' },
@@ -86,6 +97,30 @@ describe('WikiRouteHeader leading slot and rankings view', () => {
     fireEvent.click(within(topbar()).getByRole('button', { name: 'Switch section: Character list' }));
     expect(screen.getByRole('link', { name: 'Character list', current: 'page' })).toHaveAttribute('href', '/v51');
     expect(screen.getAllByRole('link', { name: 'Rankings' })).toEqual([trophy]);
+  });
+
+  it.each([
+    ['Back', chromeMessages.zh.returnToCharacters],
+    ['trophy', chromeMessages.zh.rankings],
+    ['mobile Back', rankingsMessages.zh.returnToCharacterCatalog],
+  ])('returns from rankings via %s to the sorted gallery of the selected version', async (control, name) => {
+    const board = '/zh/applause/rankings/weekly/2026-W46';
+    mockUsePathname.mockReturnValue(board);
+    const go = stubNavigationHistory(['/zh/v51?sort=ranked&q=lan', '/zh/v52?sort=legacy', board]);
+    render(
+      <LocaleProvider initialLocale="zh" localeAddress="">
+        <UserPreferencesProvider initialVersion="v51">
+          {control === 'mobile Back' ? (
+            <WikiMobileShell>
+              <RankingsMobileChrome periods={{ weekly: ['2026-W46'], monthly: [], yearly: [] }} />
+            </WikiMobileShell>
+          ) : <WikiRouteHeader section="rankings" version="v52" />}
+        </UserPreferencesProvider>
+      </LocaleProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('link', { name }));
+    expect(go).toHaveBeenCalledWith(-2);
   });
 
   it('submits the search mode chosen in the rankings view', () => {

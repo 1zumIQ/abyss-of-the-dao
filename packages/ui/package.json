@@ -80,6 +80,7 @@
     "./plain-primary-click": "./src/lib/plain-primary-click.ts",
     "./popover": "./src/components/popover.tsx",
     "./reduced-motion": "./src/lib/reduced-motion.ts",
+    "./return-navigation": "./src/lib/return-navigation.ts",
     "./refresh-action-button": "./src/components/refresh-action-button.tsx",
     "./reveal": "./src/components/reveal.ts",
     "./reveal.css": "./src/styles/reveal.css",

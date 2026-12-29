@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { timerSleep } from '@daoyuan/effect-kit/timers';
 import { isRootModalSlotPath } from "./canonical-modal-route";
-import { cleanModalRoutePath, currentModalAddress, parseModalRoutePath } from '@/features/modal/navigation/route-path';
+import { currentModalAddress, isSameModalRoute, modalRouteKey, parseModalRoutePath } from '@/features/modal/navigation/route-path';
 import { modalNavigationHistoryState } from './modal-history';
 
 export function resolveModalRoutePrefetchHref(path: string): import('next').Route {
@@ -26,7 +26,7 @@ function replaceModalHistoryUrl(path: import('next').Route) {
 
 export function restoreModalRouterHistoryPath(routerPath: import('next').Route) {
   if (typeof window === 'undefined') return;
-  if (currentModalAddress() === cleanModalRoutePath(routerPath)) return;
+  if (isSameModalRoute(currentModalAddress(), routerPath)) return;
 
   // A route modal projects its canonical detail URL into the address bar while
   // the framework still owns a hidden `/modal/**` route. Before adding another
@@ -48,8 +48,8 @@ export function scheduleModalDisplayPath(
   if (typeof window === 'undefined' || !displayPath) return;
 
   const scheduledFromPath = currentModalAddress();
-  const cleanDisplayPath = cleanModalRoutePath(displayPath);
-  const expectedActivePath = activePath ? cleanModalRoutePath(activePath) : undefined;
+  const displayKey = modalRouteKey(displayPath);
+  const activeKey = modalRouteKey(activePath);
   let cancelled = false;
   let cancelScheduled: (() => void) | undefined;
   // Let the router's History integration retain the current modal tree for
@@ -67,19 +67,15 @@ export function scheduleModalDisplayPath(
   const replacePath = (attempt = 0) => {
     if (cancelled) return;
     const currentPath = currentModalAddress();
-    if (currentPath === cleanDisplayPath || currentPath === expectedActivePath) {
+    const currentKey = modalRouteKey(currentPath);
+    if (currentKey === displayKey || currentKey === activeKey) {
       replaceDisplayPath();
       return;
     }
-    if (expectedActivePath && currentPath === scheduledFromPath && attempt < 30) {
+    if (currentPath !== scheduledFromPath) return;
+    if (activeKey && attempt < 30) {
       scheduleNext(() => replacePath(attempt + 1));
-      return;
-    }
-    if (!expectedActivePath && currentPath === scheduledFromPath) {
-      replaceDisplayPath();
-      return;
-    }
-    if (expectedActivePath && currentPath === scheduledFromPath) {
+    } else {
       replaceDisplayPath();
     }
   };

@@ -19,7 +19,7 @@ import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@dao
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
-import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { workshopDataFailureDetails, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
@@ -345,9 +345,9 @@ function WikiEntryEditor({
   return (
     <div className="l-stack">
       <Button asChild variant="outline">
-        <NavigationLink href={wikiPackageAdministrationRoute(view.packageRecordId)}>
+        <ReturnLink href={wikiPackageAdministrationRoute(view.packageRecordId)}>
           {t('editor.backToPackage')}
-        </NavigationLink>
+        </ReturnLink>
       </Button>
       <EntryStatus base={base} view={view} />
       {stale ? (
