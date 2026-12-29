@@ -21,7 +21,7 @@ import {
 import {
   type LocalPreviewResolutionReasonV1,
 } from '@daoyuan/previewer/domain/resolution-reason';
-import { releaseSelection, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import { pinnedRegistryLookupV1, releaseSelection, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
   analyzeSelectedDependencyGraph,
   type SelectedResolutionNode,
@@ -85,11 +85,6 @@ type CatalogNode = Readonly<{
   ineligible: readonly IneligibleVersion[];
   packageRecord: RegistryAvailablePackageV6 | null;
   packageVersions?: ReadonlyMap<string, number>;
-}>;
-
-type CompiledCatalog = Readonly<{
-  packageNodes: ReadonlyMap<string, CatalogNode>;
-  cards: ReadonlyMap<string, RegistryIndex['cardManifests'][number]>;
 }>;
 
 type CompiledSolverInput = Readonly<{
@@ -181,17 +176,27 @@ function createCardCatalogNode(coreVersion: string, packageId?: string): Catalog
   });
 }
 
-function compileCatalog(index: RegistryIndex, coreVersion: string | null): CompiledCatalog {
+// Resolve relations only when the traversal reaches their owner. The pinned
+// lookup is shared with hydration, and only the active card keeps compiled nodes.
+function createCatalog(index: RegistryIndex, coreVersion: string | null) {
+  const lookup = pinnedRegistryLookupV1(index);
   const packageNodes = new Map<string, CatalogNode>();
-  for (const pkg of index.packages) {
-    if (reservedPackageRecord(pkg.packageId, pkg.availability === 'withdrawn') === 'retired') continue;
-    packageNodes.set(pkg.packageId, createPackageCatalogNode(pkg, coreVersion));
-  }
-  return Object.freeze({
-    packageNodes,
-    cards: new Map(index.cardManifests.map(card => [card.coreVersion, card])),
-  });
+  return {
+    coreVersion,
+    card: coreVersion === null ? undefined : lookup.manifest(coreVersion),
+    packageNode(id: string) {
+      const known = packageNodes.get(id);
+      if (known) return known;
+      const pkg = lookup.registryPackage(id);
+      if (!pkg || reservedPackageRecord(id, pkg.availability === 'withdrawn') === 'retired') return undefined;
+      const node = createPackageCatalogNode(pkg, coreVersion);
+      packageNodes.set(id, node);
+      return node;
+    },
+  };
 }
+
+type CompiledCatalog = ReturnType<typeof createCatalog>;
 
 function unknownCatalogNode(nodeId: string): CatalogNode {
   return Object.freeze({
@@ -217,19 +222,18 @@ function rootPackageIds(
 
 function collectReachableCatalogNodes(
   catalog: CompiledCatalog,
-  coreVersion: string | null,
   roots: readonly string[],
 ): ReadonlyMap<string, CatalogNode> {
-  const card = coreVersion && catalog.cards.get(coreVersion);
+  const { card, coreVersion } = catalog;
   const cardNodes = new Map<string, CatalogNode>();
   if (card) {
     cardNodes.set(DAOYUAN_CORE_ID, createCardCatalogNode(card.coreVersion));
     for (const { packageId } of cardDlcs(card.coreVersion)) {
-      if (catalog.packageNodes.has(packageId)) throw new ResolverAdapterInputError('Ambiguous package owner');
+      if (catalog.packageNode(packageId)) throw new ResolverAdapterInputError('Ambiguous package owner');
       cardNodes.set(packageId, createCardCatalogNode(card.coreVersion, packageId));
     }
   }
-  const availableNode = (nodeId: string) => cardNodes.get(nodeId) ?? catalog.packageNodes.get(nodeId) ?? unknownCatalogNode(nodeId);
+  const availableNode = (nodeId: string) => cardNodes.get(nodeId) ?? catalog.packageNode(nodeId) ?? unknownCatalogNode(nodeId);
   const nodes = new Map<string, CatalogNode>();
   const pending = new Set([
     ...(coreVersion === null ? [] : [DAOYUAN_CORE_ID]),
@@ -284,13 +288,13 @@ function compileSolverInput(
   request: LocalPreviewResolutionRequestV1,
   limits: Readonly<{ maxSolverIterations: number; maxDurationMs: number }>,
 ): CompiledSolverInput {
-  if (request.coreVersion !== null && !catalog.cards.has(request.coreVersion)) {
+  if (request.coreVersion !== null && !catalog.card) {
     throw new ResolverAdapterInputError('Pinned Index has no matching CardManifest');
   }
   const requestPackages = new Map(request.packages.map((pkg) => [pkg.packageId, pkg] as const));
   const excludedNodeIds = new Set(request.hardExclusions);
   const roots = rootPackageIds(request, excludedNodeIds);
-  const nodes = collectReachableCatalogNodes(catalog, request.coreVersion, roots);
+  const nodes = collectReachableCatalogNodes(catalog, roots);
 
   const relationRanges = new Map<string, readonly string[]>();
   const candidateIdsByRange = new Map<string, readonly number[]>();
@@ -871,7 +875,7 @@ export function createLocalPreviewResolverV1(input: Readonly<{
   reportIncompleteCheck?: (error: LocalPreviewIncompleteCheckError) => void;
 }>): LocalPreviewResolverPortV1 {
   const registryIndex = input.registryIndex.current;
-  const catalogs = new Map<string | null, CompiledCatalog>();
+  let catalog: CompiledCatalog | undefined;
   const limits = Object.freeze({
     maxSolverIterations: input.maxSolverIterations ?? DEFAULT_MAX_SOLVER_ITERATIONS,
     maxDurationMs: input.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
@@ -897,8 +901,7 @@ export function createLocalPreviewResolverV1(input: Readonly<{
     let compiled: CompiledSolverInput;
     try {
       const version = request.data.coreVersion;
-      const catalog = catalogs.get(version) ?? compileCatalog(registryIndex, version);
-      catalogs.set(version, catalog);
+      if (catalog?.coreVersion !== version) catalog = createCatalog(registryIndex, version);
       compiled = compileSolverInput(
         catalog,
         request.data,

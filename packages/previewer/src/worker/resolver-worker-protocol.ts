@@ -1,7 +1,6 @@
 import * as z from 'zod';
 
 import { localPreviewSolverFailureStages } from '@daoyuan/previewer/domain/resolver/kernel';
-import type { LocalPreviewSolverInputV1 } from '@daoyuan/previewer/domain/resolver/wire';
 
 import { workshopWorkerExceptionSchema } from './worker-exception';
 
@@ -14,15 +13,15 @@ const solverFailureStageSchema = z.enum(localPreviewSolverFailureStages);
 const resolverWorkerRequestSchema = z.strictObject({
   kind: z.literal('solve'),
   requestId: requestIdSchema,
-  // The WASM solver validates the graph. Its schema here would repeat that and bring the domain into this Worker.
-  input: z.custom<LocalPreviewSolverInputV1>((value) => typeof value === 'object' && value !== null),
+  // Carry the WASM JSON unchanged. The solver validates its input and the parent validates its result.
+  input: z.string(),
 });
 
 const resolverWorkerResponseSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('result'),
     requestId: requestIdSchema,
-    output: z.unknown(),
+    output: z.string(),
   }),
   z.strictObject({
     kind: z.literal('error'),

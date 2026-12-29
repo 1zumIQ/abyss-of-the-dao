@@ -1,13 +1,13 @@
 import {
   asLocalPreviewSolverFailureError,
   LocalPreviewSolverFailureError,
-  type LocalPreviewSolverKernelV1,
 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
   decodeWorkshopResolverWorkerRequest,
   encodeWorkshopResolverWorkerResponse,
   readWorkshopResolverWorkerRequestId,
 } from './resolver-worker-protocol';
+import type { createDirectBrowserLocalPreviewSolverKernelV1 } from './direct-wasm-resolver-kernel';
 import { projectWorkshopWorkerException } from './worker-exception';
 
 type ResolverWorkerMessageListener = (event: MessageEvent<unknown>) => void;
@@ -22,7 +22,7 @@ export type WorkshopResolverWorkerHost = Readonly<{
 
 export function attachWorkshopResolverWorker(
   host: WorkshopResolverWorkerHost,
-  kernel: LocalPreviewSolverKernelV1,
+  kernel: Pick<ReturnType<typeof createDirectBrowserLocalPreviewSolverKernelV1>, 'solveJson'>,
 ): () => void {
   const replyWithFailure = (requestId: number, failure: LocalPreviewSolverFailureError): void => {
     host.postMessage(encodeWorkshopResolverWorkerResponse({
@@ -49,7 +49,7 @@ export function attachWorkshopResolverWorker(
       }
       return;
     }
-    void kernel.solve(request.input).then(
+    void kernel.solveJson(request.input).then(
       (output) => {
         host.postMessage(encodeWorkshopResolverWorkerResponse({
           kind: 'result',
