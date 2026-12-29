@@ -613,6 +613,11 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
   });
 
   describe('an item’s details', () => {
+    async function openItemActions() {
+      fireEvent.click(screen.getByRole('button', { name: t('inspector.actions') }));
+      return within(await screen.findByRole('dialog', { name: t('inspector.actions') }));
+    }
+
     async function renderItem() {
       const graph = heavyConfigurationGraph();
       const applySwitchAction = vi.fn(async () => true);
@@ -742,6 +747,38 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
       function selectXuantian() {
         fireEvent.click(within(coreContents()).getByRole('button', { name: /玄天/u }));
       }
+
+      it.each([
+        [true, 'default_off'],
+        [false, 'default_on'],
+      ] as const)('distinguishes the original default from a saved switch set to %s', async (enabled, label) => {
+        const entry = detailEntry(CONTROLLER, '玄天总控', enabled, {
+          enabled: { installed: enabled, next: enabled, default: !enabled },
+          canResetSwitchDefault: true,
+        });
+        const { entries } = await renderCore(coreDetail({ entries: [entry], entryGroups: [] }));
+        expect(within(entries).getByRole('switch')).toHaveAttribute('aria-checked', String(enabled));
+        expect(within(entries).getByText(graphT(label))).toBeVisible();
+      });
+
+      it('keeps a content-only edit in Adjusted and marks it separately from a switch change', async () => {
+        const edited = detailEntry(CONTROLLER, '玄天总控', true);
+        const toggled = detailEntry(POOL, '角色池', false, {
+          enabled: { installed: true, next: false, default: true },
+        });
+        const { entries, panel } = await renderCore(coreDetail({
+          entries: [
+            { ...edited, content: { ...edited.content, installedStatus: 'modified', nextStatus: 'modified' } },
+            toggled,
+          ],
+          entryGroups: [],
+        }));
+        fireEvent.click(within(panel).getByRole('button', { name: t('inspector.entriesAdjusted', { count: 2 }) }));
+        const label = graphT('local_content_modified');
+        const hint = within(entries).getByRole('button', { name: new RegExp(literal(label), 'u') });
+        expect(hint.closest('li')).toHaveTextContent('玄天总控');
+        expect(entries).not.toHaveTextContent(label);
+      });
 
       it('shows group counts on the map and reserves the batch actions for the selected group', async () => {
         const { panel } = await renderCore();
@@ -977,9 +1014,10 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         fireEvent.click(within(row).getByRole('button', { name: t('replacement.showChanges') }));
         await screen.findByRole('group', { name: 'Line changes' });
         expect(loadReplacementBody).toHaveBeenCalledWith({ target }, expect.anything());
-        for (const button of screen.getAllByRole('button', { name: t('replacement.restoreLocalEdits') })) {
-          await act(async () => { fireEvent.click(button); });
-        }
+        const restore = { name: t('replacement.restoreLocalEdits') };
+        await act(async () => { fireEvent.click(within(row).getByRole('button', restore)); });
+        const actions = await openItemActions();
+        await act(async () => { fireEvent.click(actions.getByRole('button', restore)); });
         expect(restoreReplacementTargets.mock.calls).toEqual([[[target]], [[target]]]);
       });
 
@@ -1085,7 +1123,7 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
       });
 
       it('restores local edits to a patched built-in entry, by entry and for the core', async () => {
-        const { entries, panel, restoreReplacementTargets } = await renderCore();
+        const { entries, restoreReplacementTargets } = await renderCore();
         const pool = within(entries).getAllByRole('listitem')[0]!;
         expect(pool).toHaveTextContent(t('replacement.state.merged'));
         expect(pool).toHaveTextContent('工坊角色池v5.6.0角色美化v1.2.0');
@@ -1095,7 +1133,8 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           fireEvent.click(within(pool).getByRole('button', { name: t('replacement.restoreLocalEdits') }));
         });
         expect(restoreReplacementTargets).toHaveBeenLastCalledWith([{ packageId: 'daoyuan.core', entryId: POOL }]);
-        const all = within(panel).getAllByRole('button', { name: t('replacement.restoreLocalEdits') })[0]!;
+        const actions = await openItemActions();
+        const all = actions.getByRole('button', { name: t('replacement.restoreLocalEdits') });
         await act(async () => {
           fireEvent.click(all);
         });
@@ -1103,10 +1142,11 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
       });
 
       it('disables restoring local edits when the content matches what the patches expect', async () => {
-        const { entries, panel } = await renderCore(coreDetail({}, { observation: 'expected', canRestore: false }));
+        const { entries } = await renderCore(coreDetail({}, { observation: 'expected', canRestore: false }));
         expect(within(within(entries).getAllByRole('listitem')[0]!).queryByRole('button', { name: t('replacement.restoreLocalEdits') }))
           .not.toBeInTheDocument();
-        expect(within(panel).getByRole('button', { name: t('replacement.restoreLocalEdits') })).toBeDisabled();
+        const actions = await openItemActions();
+        expect(actions.getByRole('button', { name: t('replacement.restoreLocalEdits') })).toBeDisabled();
       });
 
       it('marks an entry whose owner version changes as rewritten from the new original, with no restore', async () => {
