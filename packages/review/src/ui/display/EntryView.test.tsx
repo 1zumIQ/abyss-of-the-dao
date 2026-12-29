@@ -28,7 +28,6 @@ function worldbookEntity(
     comment?: string;
     constant?: boolean;
     enabled?: boolean;
-    keys?: readonly string[];
     selective?: boolean;
   }> = {},
 ) {
@@ -36,7 +35,7 @@ function worldbookEntity(
     displayName: '雪原',
     worldbook: {
       ...validWorldbook(),
-      keys: overrides.keys ?? ['snow', 'field'],
+      keys: ['snow', 'field'],
       secondary_keys: ['quiet'],
       comment: overrides.comment ?? '覆盖雪原场景',
       content: 'A quiet field of snow.\n<script>alert(1)</script>',
@@ -44,7 +43,7 @@ function worldbookEntity(
       selective: overrides.selective ?? true,
       enabled: overrides.enabled ?? true,
     },
-    images: [{ assetId, theme: '雪原立绘', tags: [], comment: undefined }],
+    images: [{ assetId, theme: '雪原立绘', tags: [] }],
   };
 }
 
@@ -72,9 +71,9 @@ const regex = {
 
 function entryOf(
   type: ReviewSubmissionEntryRawTransport['type'],
-  content: unknown,
+  content: JSONType,
 ): ReviewSubmissionEntryRawTransport {
-  return { entryId, type, operation: 'add', content } as ReviewSubmissionEntryRawTransport;
+  return { entryId, type, operation: 'add', contentVersion: 5, content };
 }
 
 const scriptOriginal = {
@@ -347,8 +346,7 @@ describe('EntryView', () => {
       '',
     ].join('\n');
     const baseHash = 'sha256:' + createHash('sha256').update(body).digest('hex');
-    // As JSON, the shape a review read carries.
-    const original = JSON.parse(JSON.stringify(worldbookEntity())) as Record<string, JSONType> & { worldbook: Record<string, JSONType> };
+    const original = worldbookEntity();
     const withBody = (content: string) => ({ ...original, worldbook: { ...original.worldbook, content } });
 
     function textReplacementOf(

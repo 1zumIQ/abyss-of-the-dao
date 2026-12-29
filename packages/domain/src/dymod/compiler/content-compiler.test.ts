@@ -978,6 +978,22 @@ describe('dymod content compiler', () => {
     }
   });
 
+  it.each([
+    ['worldbook', worldbookEntryId, 'update'],
+    ['character', characterEntryId, 'plot'],
+  ] as const)('publishes the %s MVU scope separately from the name and Worldbook body', (kind, id, mvuScope) => {
+    const content = asEntryContentV2(createImagelessContent());
+    const entry = content.entries[id];
+    if (entry?.type !== kind || entry.operation !== 'add') throw new Error('Expected an entity');
+    const expected = { ...entry.content, mvuScope };
+    entry.content.mvuScope = mvuScope;
+    const compiled = compileDymodContent({ submissionContent: content, verifiedPublicBlobs: [] });
+    expect(compiled.manifestPayloadSource).toMatchObject({ contentVersion: 5 });
+    const body: unknown = JSON.parse(fileSource(compiled, `${kind}s/${id}.json`));
+    expect(dymodEntryDocumentSchema(kind, 5).parse(body)).toEqual(expected);
+    expect(dymodEntryDocumentSchema(kind, 4).safeParse(body).success).toBe(false);
+  });
+
   it('publishes each character opt-out verbatim and requires a reader of EC 3', () => {
     for (const injection of [{ beautyRankings: false }, { automaticEncounters: false }]) {
       const content = asEntryContentV2(createImagelessContent());

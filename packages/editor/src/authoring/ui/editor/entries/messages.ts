@@ -1,9 +1,11 @@
 import { defineMessages } from '@daoyuan/i18n/core';
+import { mvuScopeMessages } from '@daoyuan/release-presentation/messages';
 import { messages as editorMessages } from '../messages';
 
 /** Messages for entry editing. */
 export const messages = defineMessages({
   "en": {
+    ...mvuScopeMessages.en,
     ...editorMessages.en,
     "replacemententry.theDraftVersionForDependencySettingsHasChanged": "Draft updated. Reload dependencies.",
     "resourceentry.name": "Name",
@@ -347,6 +349,8 @@ export const messages = defineMessages({
     "fields.contentStats": "{value1} lines · {value2} characters",
     "fields.contentStatsOne": "1 line · {value1} characters",
     "fields.behavior": "Behavior",
+    "fields.mvuScopeHelp": "When MVU uses a separate model for variable updates, choose which model receives this entry. Workshop adds the tag only to the installed Worldbook title. Default adds no tag.",
+    "fields.mvuScope.default": "Default",
     "fields.enabled": "Enabled",
     "fields.enabledTip": "Tavern can insert this entry.",
     "fields.beautyRankings": "Join beauty rankings",
@@ -532,6 +536,7 @@ export const messages = defineMessages({
     "diff.unset": "Not set",
   },
   "zh": {
+    ...mvuScopeMessages.zh,
     ...editorMessages.zh,
     "replacemententry.theDraftVersionForDependencySettingsHasChanged": "草稿已更新，请重新加载依赖。",
     "resourceentry.name": "名称",
@@ -875,6 +880,8 @@ export const messages = defineMessages({
     "fields.contentStats": "{value1} 行 · {value2} 个字符",
     "fields.contentStatsOne": "1 行 · {value1} 个字符",
     "fields.behavior": "行为",
+    "fields.mvuScopeHelp": "当 MVU 使用额外模型解析时，选择哪个模型接收此条目。工坊只在安装时给世界书条目标题添加标记，默认不加标记。",
+    "fields.mvuScope.default": "默认",
     "fields.enabled": "启用",
     "fields.enabledTip": "酒馆可以插入此条目。",
     "fields.beautyRankings": "加入绝色榜",

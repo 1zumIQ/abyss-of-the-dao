@@ -269,6 +269,9 @@ export const characterInjectionSchema = z.strictObject({
 export const characterFieldsV3 = { injection: characterInjectionSchema.optional() };
 export const characterEntrySchemaV3 = characterEntrySchemaV1.extend(characterFieldsV3);
 
+/** Absent keeps the installed title unmarked and lets MVU use its default routing. */
+export const mvuScopeSchema = z.enum(['plot', 'update']);
+
 type Injection = z.infer<typeof characterInjectionSchema>;
 
 export function participatesInPool(injection: Injection | undefined, pool: keyof Injection): boolean {

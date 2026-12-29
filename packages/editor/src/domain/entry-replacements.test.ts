@@ -7,7 +7,7 @@ import type { WorkshopEntryPatchJson, WorkshopEntryPatchOperation } from '@daoyu
 import { replacementDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import { createBlankAuthoringDraft } from './blank-draft';
 import { WorkshopAuthoringError } from './contracts';
-import { createDraftEntry, createDraftEntryBodySchema } from './entry-mutations';
+import { createDraftEntry, createDraftEntryBodySchema, updateDraftEntryBodySchema } from './entry-mutations';
 import {
   createDraftReplacement,
   draftReplacementEdits,
@@ -240,14 +240,20 @@ describe('replacement Draft mutations', () => {
     expect(authoringDraftDataSchema.safeParse(draft).success).toBe(true);
   });
 
-  it('accepts a V4 replacement command and rejects a tag predating replacements', () => {
+  it.each([
+    ['create', createDraftEntryBodySchema],
+    ['update', updateDraftEntryBodySchema],
+  ] as const)('requires a replacement version and its exact owner on %s', (_action, schema) => {
     const data = {
-      expectedRevision: 0, contentVersion: 4, ownerVersion: '5.6.0',
+      expectedRevision: 0, ownerVersion: '5.6.0',
       entry: { operation: 'replace', type: 'regex', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.slot' }, patch: [] },
     };
-    expect(createDraftEntryBodySchema.safeParse({ schemaVersion: 3, data }).success).toBe(true);
-    expect(createDraftEntryBodySchema.safeParse({ schemaVersion: 3, data: { ...data, contentVersion: 3 } }).success)
-      .toBe(false);
+    for (const contentVersion of [4, 5]) {
+      const command = { schemaVersion: 3, data: { ...data, contentVersion } };
+      expect(schema.parse(command)).toEqual(command);
+      expect(schema.safeParse({ ...command, data: { ...command.data, ownerVersion: undefined } }).success).toBe(false);
+    }
+    expect(schema.safeParse({ schemaVersion: 3, data: { ...data, contentVersion: 3 } }).success).toBe(false);
   });
 
   it('rejects a target of another kind and a patch that does not apply', () => {

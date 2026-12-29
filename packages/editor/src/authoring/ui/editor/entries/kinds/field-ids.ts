@@ -94,6 +94,7 @@ export function entityFieldId(
   content: Pick<DraftWorldbookEntityV1, 'worldbook'>,
 ): string | null {
   if (path[0] === 'displayName') return `${prefix}-display-name`;
+  if (path[0] === 'mvuScope') return `${prefix}-mvu-scope`;
   if (path[0] === 'images' && /^\d+$/u.test(path[1] ?? '')) {
     const field = path[2] ?? 'assetId';
     return `${prefix}-image-${path[1]}-${field}`;

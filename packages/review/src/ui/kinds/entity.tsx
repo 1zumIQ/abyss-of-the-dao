@@ -8,14 +8,14 @@ import {
 } from '@daoyuan/modal/portrait-controls';
 import { ArrowRight } from 'lucide-react';
 
-import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
-import { worldbookRecursionDisabled, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import {
-  characterEntrySchemaV3,
-  worldbookEntitySchemaV1,
-  type WorldbookEntityV1,
-} from '@daoyuan/domain/entry-content/kind-content';
-import type { ReviewSubmissionEntryRawTransport } from '@daoyuan/review/domain';
+  workshopEntryContentSchemaAt,
+  workshopPatchedEntryContentSchema,
+  type WorkshopEntryContent,
+  type WorkshopPatchedEntryContent,
+} from '@daoyuan/domain/entry-content';
+import { worldbookRecursionDisabled, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import type { ReviewAddedEntryRawTransport } from '@daoyuan/review/domain';
 import { reviewSubmissionAssetPreviewApiPath, reviewSubmissionEntryApiPath } from '@daoyuan/review/ui/routes';
 import { worldbookPositionLabels } from '@daoyuan/release-presentation/domain/worldbook-positions';
 import { EntryModalSummaryHead } from '@daoyuan/release-presentation/ui/EntryModalSummaryHead';
@@ -35,28 +35,8 @@ import { messages as detailMessages } from '../display/messages';
 import type { ReviewEntryKind, ReviewEntryModalProps } from './behavior';
 import { reviewEntryKindLabel } from './labels';
 
-/**
- * An entity image as Review shows it: one of the submission's own assets, or
- * an image a patched target keeps from its published original, which Review
- * names but never loads.
- */
-type ReviewEntityImage = Readonly<{
-  theme: string;
-  tags: readonly string[];
-  comment?: string;
-}> & (Readonly<{ assetId: string }> | Readonly<{ url: string }>);
-
-/** An entity body whose images may include a patched target's published images. */
-type ReviewEntity = Omit<WorldbookEntityV1, 'images'> & Readonly<{ images: readonly ReviewEntityImage[] }>;
-
-type ReviewModalImage = Readonly<{
-  url: string;
-  theme: string;
-  tags: readonly string[];
-  comment?: string;
-  width?: number;
-  height?: number;
-}>;
+type SubmittedEntity = WorkshopEntryContent<WorkshopEntityEntryKind, 'released'>;
+type ReviewEntity = WorkshopPatchedEntryContent<WorkshopEntityEntryKind, 'authored'>;
 
 function KeywordRow({
   label,
@@ -77,6 +57,16 @@ function KeywordRow({
       </dd>
     </div>
   );
+}
+
+function MvuScopeFact({ scope }: Readonly<{ scope: SubmittedEntity['mvuScope'] }>) {
+  const translateCopy = useTranslations(detailMessages);
+  return scope ? (
+    <div className="c-facts__row">
+      <dt>{translateCopy("fields.mvuScope")}</dt>
+      <dd>{translateCopy(`fields.mvuScope.${scope}`)}</dd>
+    </div>
+  ) : null;
 }
 
 function WorldbookEntryContent({
@@ -110,6 +100,7 @@ function WorldbookEntryContent({
       </div>
 
       <dl className="c-facts">
+        <MvuScopeFact scope={entity.mvuScope} />
         <KeywordRow keywords={worldbook.keys} label={translateCopy("worldbookentrycontent.primaryKeywords")} />
         <KeywordRow keywords={worldbook.secondary_keys} label={translateCopy("worldbookentrycontent.secondaryKeywords")} />
         {worldbook.comment === '' ? null : (
@@ -190,7 +181,7 @@ function WorldbookEntryContent({
   );
 }
 
-function EntrySummaryBadges({ entity }: Readonly<{ entity: WorldbookEntityV1 }>) {
+function EntrySummaryBadges({ entity }: Readonly<{ entity: SubmittedEntity }>) {
   const translateCopy = useTranslations(modalMessages);
   const { worldbook } = entity;
   const recursionSafe = worldbookRecursionDisabled(worldbook.extensions);
@@ -210,7 +201,7 @@ function EntrySummaryBadges({ entity }: Readonly<{ entity: WorldbookEntityV1 }>)
   );
 }
 
-function EntrySettings({ entity }: Readonly<{ entity: WorldbookEntityV1 }>) {
+function EntrySettings({ entity }: Readonly<{ entity: SubmittedEntity }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(modalMessages);
   const { worldbook } = entity;
@@ -218,6 +209,7 @@ function EntrySettings({ entity }: Readonly<{ entity: WorldbookEntityV1 }>) {
     <details className="c-pub-entry-detail__settings">
       <summary>{translateCopy("entrysettings.detailedSettings")}</summary>
       <dl className="c-facts">
+        <MvuScopeFact scope={entity.mvuScope} />
         {worldbook.secondary_keys.length > 0 ? (
           <div className="c-facts__row">
             <dt>{translateCopy("entrysettings.secondaryKeywords")}</dt>
@@ -258,8 +250,8 @@ function EntryModalBody({
   raw,
   submissionId,
 }: Readonly<{
-  entity: WorldbookEntityV1;
-  raw: ReviewSubmissionEntryRawTransport;
+  entity: SubmittedEntity;
+  raw: ReviewAddedEntryRawTransport;
   submissionId: string;
 }>) {
   const translateCopy = useTranslations(modalMessages);
@@ -304,10 +296,10 @@ function EntityModal({
   onClose,
   raw,
   submissionId,
-}: ReviewEntryModalProps & EntityPresentation & Readonly<{ entity: WorldbookEntityV1 }>) {
+}: ReviewEntryModalProps & EntityPresentation & Readonly<{ entity: SubmittedEntity }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(modalMessages);
-  const images: readonly ReviewModalImage[] = entity.images.map((image) => {
+  const images = entity.images.map((image) => {
     const dimensions = assetPreviewById.get(image.assetId);
     return {
       comment: image.comment,
@@ -387,24 +379,8 @@ function EntityModal({
   );
 }
 
-function parseEntity(content: unknown, kind: string): WorldbookEntityV1 | null {
-  const schema = kind === 'character'
-    ? characterEntrySchemaV3
-    : worldbookEntitySchemaV1;
-  const result = schema.safeParse(content);
-  return result.success ? result.data : null;
-}
-
-/**
- * A submitted entity body, or the patched result of an in-place replacement,
- * whose images may still be its target's published images.
- */
-function parseEntityBody(content: unknown, kind: WorkshopEntityEntryKind): ReviewEntity | null {
-  const submitted = parseEntity(content, kind);
-  if (submitted !== null) return submitted;
-  const patched = workshopPatchedEntryContentSchema(kind, 'authored')
-    .safeParse(content);
-  return patched.success ? patched.data as ReviewEntity : null;
+function parseSubmittedEntity(entry: ReviewAddedEntryRawTransport, kind: WorkshopEntityEntryKind) {
+  return workshopEntryContentSchemaAt(entry.contentVersion, 'released', kind).safeParse(entry.content);
 }
 
 /** Worldbook and Character entries share the entity body, media gallery and Markdown. */
@@ -413,12 +389,14 @@ export function entityReviewKind(
 ): ReviewEntryKind {
   return {
     detail(entry, submissionId) {
-      const entity = parseEntityBody(entry.content, presentation.kind);
-      return entity === null ? null : <WorldbookEntryContent entity={entity} submissionId={submissionId} />;
+      const entity = entry.operation === 'add'
+        ? parseSubmittedEntity(entry, presentation.kind)
+        : workshopPatchedEntryContentSchema(presentation.kind, 'authored').safeParse(entry.content);
+      return entity.success ? <WorldbookEntryContent entity={entity.data} submissionId={submissionId} /> : null;
     },
     modal(props) {
-      const entity = parseEntity(props.raw.content, props.raw.type);
-      return entity === null ? null : <EntityModal {...props} {...presentation} entity={entity} />;
+      const entity = parseSubmittedEntity(props.raw, presentation.kind);
+      return entity.success ? <EntityModal {...props} {...presentation} entity={entity.data} /> : null;
     },
   };
 }

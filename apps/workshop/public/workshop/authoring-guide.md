@@ -39,6 +39,12 @@ Give each entry a clear responsibility and keep identities, relationships and wo
 
 Split entries by responsibility and activation conditions. Choose scan depth for the required chat context; choose recursion for linked activation needs and cycle risk, then inspect the actual prompt. Preserve existing settings when they still apply.
 
+### Choose which model receives an entry
+
+For a new Character or Worldbook entry, **MVU delivery** controls routing when MVU runs a separate variable-update model. Leave the default to add no marker, or set `content.mvuScope` to `plot` for the story model or `update` for the variable-update model. Remove the field to restore the default.
+
+Keep names and keywords plain. Remove any manual MVU markers from the package and entry names before selecting a scope. Workshop appends `[mvu_plot]` or `[mvu_update]` only to the installed Worldbook title, for example `[MOD][Example][1.0.0][小明][mvu_plot]`. The character pool still draws `小明`. Normal activation conditions apply to each model's request.
+
 ### Control content through state
 
 When existing location, affection or story-stage state should filter an entire entry, use `@@if` in that entry itself; a separate routing entry is usually unnecessary.
@@ -110,7 +116,7 @@ To change a built-in card entry or another package's entry, replace it in place 
 
 Use the CardManifest for each supported card version to find the owner. The 70 Worldbook and 9 Character entries moved into built-in DLCs in 5.7.0 belong to `daoyuan.core` on 5.4.2 through 5.6.0. From 5.7.0, use the DLC whose `memberEntryIds` contains the entry ID. Entry groups do not establish ownership. Declare a direct dependency on that owner and use its exact package ID in the replacement target. Publish separate compatible versions when ownership changes across your supported range.
 
-Identifying fields (names, Worldbook comments, Regex and script names) stay fixed. New images must come from this Draft's own assets. Several MODs may change the same entry: changes to different fields combine, while different values for the same field block installation.
+Identifying fields (names, Worldbook comments, MVU delivery, Regex and script names) stay fixed. New images must come from this Draft's own assets. Several MODs may change the same entry: changes to different fields combine, while different values for the same field block installation.
 
 ## Validate and deliver
 

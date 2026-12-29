@@ -43,9 +43,8 @@ type LocalSourceProjection =
 
 type CapturedTavern = NonNullable<LocalSnapshotV1['tavern']>;
 
-type CapturedLedgerEntry = NonNullable<
-  CapturedTavern['installation']
->['packages'][number]['entries'][number];
+type CapturedLedgerPackage = NonNullable<CapturedTavern['installation']>['packages'][number];
+type CapturedLedgerEntry = CapturedLedgerPackage['entries'][number];
 
 type ManagedSourceMarker = NonNullable<
   | CapturedTavern['worldbookSources'][number]['managed']
@@ -134,9 +133,11 @@ export type PreviewerEntryKind<Kind extends WorkshopInstallableEntryKind> = Read
       expected: WorkshopEntryPatchJson,
     ): Readonly<{ observed: unknown; expected: unknown }> | null;
   }>;
-  /** Whether the Ledger's recorded metadata equals the signed entry, so a plan may omit evidence. */
+  /** Whether the metadata retained from the Ledger and physical entry matches the signed entry. */
   reusesLedgerMetadata(
     entry: Extract<CapturedLedgerEntry, { kind: Kind }>,
     definition: PreviewerReleaseEntry<Kind>,
+    installed: CapturedLedgerPackage,
+    sourceName: string | undefined,
   ): boolean;
 }>;

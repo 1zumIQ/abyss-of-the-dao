@@ -22,6 +22,7 @@ function fixedCharacterFields(draft: ReadonlyAuthoringDraftData, allowRelations:
         content: {
           ...entry.content,
           injection: null,
+          mvuScope: null,
           displayName: '',
           images: [],
           worldbook: { ...entry.content.worldbook, keys: [], content: '' },

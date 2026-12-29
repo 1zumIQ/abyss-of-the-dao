@@ -1,3 +1,4 @@
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import type {
   WorkshopAuthoringEditorReadModelV1,
   WorkshopAuthoringEntryList,
@@ -32,7 +33,7 @@ export function createReleaseLayoutEntryList(size: ReleaseLayoutFixtureSize): Wo
   return {
     draftId: RELEASE_LAYOUT_DRAFT_IDS[size],
     revision: RELEASE_LAYOUT_REVISION,
-    contentVersion: 4,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     entries: Array.from({ length: RELEASE_LAYOUT_ENTRY_COUNTS[size] }, (_, index) => ({
       entryId: releaseLayoutEntryId(index),
       type: 'worldbook' as const,

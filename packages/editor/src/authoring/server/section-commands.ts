@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { isResourceReplacement, type patchResourceSchema } from '@daoyuan/domain/entry-content/resource';
+import { isResourceReplacement, patchResourceSchema } from '@daoyuan/domain/entry-content/resource';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { requireReplacementEvaluation } from '@daoyuan/editor/domain/entry-replacements';
 import type { preparePatchUpload } from '@daoyuan/assets/server/entry-content-operations';
@@ -171,7 +171,7 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
         const effective = { type: entry.type, content };
         requireWorkshopAuthoringEntrySize(effective);
         const resource = {
-          type: entry.type, contentVersion: command.data.contentVersion, patch: entry.patch,
+          type: entry.type, contentVersion: patchResourceSchema.shape.contentVersion.value, patch: entry.patch,
         } satisfies z.output<typeof patchResourceSchema>;
         const upload = ports.uploadPatch;
         if (!upload) throw new Error('Replacement resource storage is unavailable');

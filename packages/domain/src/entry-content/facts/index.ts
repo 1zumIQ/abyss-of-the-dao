@@ -2,6 +2,7 @@ import type { WorkshopEntryContent, WorkshopNativeBody } from '@daoyuan/domain/e
 import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
+  ENTITY_PATCH_IDENTITY_POINTERS,
   WORKSHOP_ENTRY_KIND_FACTS,
   WORKSHOP_ENTRY_KINDS,
   type WorkshopEntityEntryKind,
@@ -157,7 +158,8 @@ export function requiresExactReplacementOwner(entry: Readonly<{
 
 /** The fields that identify an entry of a kind and stay fixed under every patch. */
 export function workshopEntryIdentityPointers(kind: WorkshopEntryKind): readonly string[] {
-  return WORKSHOP_ENTRY_KIND_FACTS[kind].identityPointers;
+  const facts = WORKSHOP_ENTRY_KIND_FACTS[kind];
+  return facts.entity ? ENTITY_PATCH_IDENTITY_POINTERS : facts.identityPointers;
 }
 
 /** The native switch of a kind's content that states the author default. */

@@ -1,3 +1,4 @@
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets';
 import { createDymodTestWorldbook, createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
@@ -91,7 +92,7 @@ function createCommand(draftId: string, expectedRevision: number, patch: Worksho
   return {
     schemaVersion: 3 as const,
     data: {
-      draftId, expectedRevision, contentVersion: 4 as const, ownerVersion: '5.6.0',
+      draftId, expectedRevision, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, ownerVersion: '5.6.0',
       entry: { operation: 'replace' as const, type: 'regex' as const, target, patch },
     },
   };
@@ -228,7 +229,7 @@ describe('replacement commands', () => {
     } as const;
     const saveAt = async (ownerVersion: string) => {
       const save = await entries.createEntry.prepare({
-        schemaVersion: 3, data: { draftId, expectedRevision: 0, contentVersion: 4, ownerVersion, entry },
+        schemaVersion: 3, data: { draftId, expectedRevision: 0, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, ownerVersion, entry },
       }, checkAccess);
       return transaction(tx => save(actor, tx));
     };
