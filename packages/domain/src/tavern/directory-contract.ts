@@ -1,4 +1,5 @@
 import { hasFullBuiltinDlcs } from '@daoyuan/content/workshop-identity';
+import { workshopTextHash } from '@daoyuan/domain/entry-patch';
 
 const names = {
   factions: '玄天界主要势力与组织',
@@ -18,7 +19,7 @@ const fallbackNotice = {
 const warn = 'window.parent.toastr?.warning?.(window.parent.navigator?.language?.startsWith("zh") ? '
   + JSON.stringify(fallbackNotice.zh) + ' : ' + JSON.stringify(fallbackNotice.en) + ', undefined, {preventDuplicates:true})';
 
-function controller(entryId: string, keys: WorkshopDirectory[], start: number, baseHash: string) {
+function controller<const EntryId extends string>(entryId: EntryId, keys: WorkshopDirectory[], start: number, baseHash: string) {
   const reads = keys.map(key => {
     const original = "await getwi(null, '" + names[key] + "')";
     return {
@@ -30,6 +31,8 @@ function controller(entryId: string, keys: WorkshopDirectory[], start: number, b
   const diff = ['@@ -' + range + ' +' + range + ' @@', ...reads.map(read => '-' + read.before), ...reads.map(read => '+' + read.after), ''].join('\n');
   return { entryId, keys, reads, textPatch: { baseHash, diff } };
 }
+
+type DirectoryController = ReturnType<typeof controller>;
 
 /** The reviewed controller reads shared by the publisher, preview and host. */
 export const workshopDirectoryController = {
@@ -46,15 +49,36 @@ export function directoryControllersFor(version: string) {
   return hasFullBuiltinDlcs(version) ? workshopDirectoryController.controllers : [];
 }
 
-/** Whether an entry holds a signed controller read, so its directories come from the Tavern runtime. */
+/** Whether an entry holds a signed controller read, which proves neither that its controller works nor who wrote it. */
 export function readsWorkshopDirectories(content: string): boolean {
   return workshopDirectoryController.controllers.some(({ reads }) => reads.some(({ after }) => content.includes(after)));
 }
 
-export function hasWorkshopDirectoryReads(content: unknown, reads: ReturnType<typeof controller>['reads']) {
+function hasDirectoryReads(body: string, reads: DirectoryController['reads']) {
+  const lines = body.split(/\r?\n/u);
+  return reads.every(({ before, after }) => !lines.includes(before) && lines.filter(line => line === after).length === 1);
+}
+
+export function hasWorkshopDirectoryReads(content: unknown, reads: DirectoryController['reads']) {
   if (!content || typeof content !== 'object' || !('worldbook' in content)) return false;
   const book = content.worldbook;
-  if (!book || typeof book !== 'object' || !('content' in book) || typeof book.content !== 'string') return false;
-  const lines = book.content.split(/\r?\n/u);
-  return reads.every(({ before, after }) => !lines.includes(before) && lines.filter(line => line === after).length === 1);
+  return !!book && typeof book === 'object' && 'content' in book && typeof book.content === 'string'
+    && hasDirectoryReads(book.content, reads);
+}
+
+/**
+ * What a controller's body proves. `injected` and `edited` both hold every
+ * signed read exactly once, so the directories come from the Tavern runtime;
+ * only `injected` is otherwise the card's own body. `original` is that body
+ * without any read, `incomplete` holds some read, and `changed` holds none.
+ * The published body is known by the hash each signed patch states for it.
+ */
+export type DirectoryControllerState = 'injected' | 'edited' | 'original' | 'incomplete' | 'changed';
+
+export function directoryControllerState(body: string, { reads, textPatch }: DirectoryController): DirectoryControllerState {
+  const original = reads.reduce((text, { before, after }) => text.replace(after, () => before), body);
+  const published = workshopTextHash(original) === textPatch.baseHash;
+  if (hasDirectoryReads(body, reads)) return published ? 'injected' : 'edited';
+  if (published && original === body) return 'original';
+  return readsWorkshopDirectories(body) ? 'incomplete' : 'changed';
 }

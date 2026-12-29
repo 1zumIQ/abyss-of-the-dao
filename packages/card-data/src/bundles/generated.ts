@@ -26,6 +26,11 @@ export const directoryUids = {
   immortalCharacters: 5,
 } as const;
 
+export const directoryControllerUids = {
+  "daoyuan.worldbook.内容控制开关_玄天界_二选一": 93,
+  "daoyuan.worldbook.内容控制开关_仙界_二选一": 155,
+} as const;
+
 export const directoryRows = {
   factions: [
     ["万宝楼",273],

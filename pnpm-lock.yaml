@@ -1971,6 +1971,9 @@ importers:
       '@daoyuan/effect-kit':
         specifier: workspace:*
         version: link:../effect-kit
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@daoyuan/rules':
         specifier: workspace:*
         version: link:../rules
