@@ -1176,6 +1176,11 @@ asks for one. Where the device cannot keep up while the map moves, the painting 
 (`SWIFT` in `stage/map.ts`); shaders go on counting in pixels of the canvas, and `frame.grain` says how many of them one of the painting stands
 for. While the map changes its size only the part that shows is painted.
 
+**Sharpness.** The canvas has every pixel of the screen, and the page lays each on one of those: `stage/scene.ts` sends the pixels to a CSS pixel along with the layout,
+again whenever the reader zooms the page or takes the window to another screen, and moves the canvas by the part of a pixel that its corner is off. What a finger is used on gets
+two to a CSS pixel at most. A denser screen shows the same view, only sharper: `finestRatio` in `stage/camera.ts` keeps a reader from having to stay farther away there, and a shader
+has to give the same picture for every `ratio`. Compare one at 1, 2 and 3 with `testing/stage/stage.ts`, which takes sizes such as `960x600x3`. Safari before 26.4 does not tell a page how far it is zoomed, so there the map stays softer while it is.
+
 **Memory.** Pictures take most of it. `Picture.keeping` says how each may lie on the graphics card. The card itself packs it
 there, with all its levels, into blocks that it reads directly: `render/packing.ts` says what a block holds and `shaders/packing.ts` works it out, in a compute shader for
 `webgpu/packing.ts`, and for `webgl/packing.ts` as a drawing whose pixels are the blocks. The painting is `packed` into a quarter of its size

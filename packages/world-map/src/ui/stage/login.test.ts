@@ -51,9 +51,9 @@ describe('the login behind the rift', () => {
       for (const each of due) each(now);
     }
   };
-  const layoutOf = (size: Readonly<{ width: number; height: number }>) => ({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map<string, never>(), course: null });
+  const layoutOf = (size: Readonly<{ width: number; height: number }>) => ({ size, ratio: 1, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map<string, never>(), course: null });
   function open({ size = FULL, still = false, stay }: { size?: Readonly<{ width: number; height: number }>; still?: boolean; stay?: Beginning['stay'] } = {}) {
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, stay }, {
+    const map = runMap({ canvas: {} as OffscreenCanvas, still, stay }, {
       onReady() {}, onStill() {}, onBare, onSight() {}, onSpots: (all) => { spots = all; }, onOpen() {}, onPress: (...press) => { pressed.push(press); }, onStay: (next) => { stays.push(next); },
     }, life.current);
     map.arrange(layoutOf(size));

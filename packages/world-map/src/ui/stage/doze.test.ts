@@ -24,11 +24,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('gives back what it is painted on while the page is out of sight, and goes on in the same view without loading that again', async () => {
-  const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still: false }, {
+/** Opens the map. Its stage keeps its size, whatever screen it is on. */
+function open() {
+  const map = runMap({ canvas: {} as OffscreenCanvas, still: false }, {
     onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress() {}, onStay() {},
   }, life.current);
-  map.arrange({ size: { width: 800, height: 500 }, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+  const arrange = (ratio: number) => { map.arrange({ size: { width: 800, height: 500 }, ratio, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null }); };
+  arrange(1);
+  return { map, arrange };
+}
+
+it('gives back what it is painted on while the page is out of sight, and goes on in the same view without loading that again', async () => {
+  const { map } = open();
   map.visit('shushan');
   // It has all that it shows once it has asked for nothing new for some frames.
   let [before, quiet] = [0, 0];
@@ -49,4 +56,31 @@ it('gives back what it is painted on while the page is out of sight, and goes on
   expect(easel).toBe(400_000);
   expect(map.view).toEqual(view);
   expect(surroundings.asked).toHaveLength(before);
+});
+
+it('is painted anew with the pixels of another screen, in the same view', async () => {
+  const { map, arrange } = open();
+  await vi.waitFor(() => {
+    surroundings.frame();
+    expect(easel).toBe(400_000);
+  }, { interval: 1 });
+  const { view } = map;
+  arrange(2);
+  surroundings.frame();
+  expect(easel).toBe(1_600_000);
+  expect(map.view).toEqual(view);
+});
+
+it('lets a reader come as close to the painting on a denser screen, which only shows it sharper', () => {
+  const { map, arrange } = open();
+  const closest = [1, 2, 3].map((ratio) => {
+    arrange(ratio);
+    map.zoom(1e6, undefined, false);
+    map.zoom(1e6, undefined, false);
+    const { scale } = map.view;
+    map.zoom(1e-6, undefined, false);
+    return scale;
+  });
+  expect(closest[1] * 2).toBeCloseTo(closest[0], 6);
+  expect(closest[2]).toBeCloseTo(closest[1], 6);
 });

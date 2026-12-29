@@ -20,6 +20,7 @@ import type { View } from '../../../src/ui/render/look';
 import views from '../../../tooling/studies/views.toml?raw';
 import { createSequence } from '../sequence';
 import { SCENES, type Setting } from '../setting';
+import { finestRatio } from '../../../src/ui/stage/camera';
 
 const details = ['ghosts', 'footprints'] as const;
 const untouched = changedBy([]);
@@ -66,12 +67,12 @@ function framing(id: SceneId, { width, height, ratio }: Size): View | undefined 
   if (path) {
     const [east, north] = middleOf(path);
     const [west, south, right, top] = path;
-    return { east, north, scale: Math.min(width / (right - west + 14), height / (top - south + 14), closestAt(untouched, [east, north]) / ratio) };
+    return { east, north, scale: Math.min(width / (right - west + 14), height / (top - south + 14), closestAt(untouched, [east, north]) / finestRatio(ratio)) };
   }
   const at = studyFor(id)?.at;
   if (!at) return;
   const [x, y, scale] = at;
-  const zoom = Math.min(scale, closestAt(untouched, [x, y])) / ratio;
+  const zoom = Math.min(scale, closestAt(untouched, [x, y])) / finestRatio(ratio);
   // These walks only start when the meeting point is on screen, even in a narrow viewport.
   const start = id === 'practice' ? LEDGE : id === 'woodcutter' ? FORD : undefined;
   const fit = (centre: number, point: number, side: number) => centre + Math.sign(point - centre) * Math.max(0, Math.abs(point - centre) - side * .36 / zoom);

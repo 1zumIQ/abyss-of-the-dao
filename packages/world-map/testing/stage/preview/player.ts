@@ -61,9 +61,9 @@ function reel(scene: Scene, device: Device, life: Lifetime, state: Frame, legend
 
 /** Use the same map, hit testing and gestures as the gallery. Only the CSS scale of the preview is different. */
 function explore(canvas: HTMLCanvasElement, scene: Scene, life: Lifetime, state: Frame, report: (state: Frame) => void) {
-  const { stage: { ratio, webgl, changed }, id } = scene;
+  const { stage: { webgl, changed }, id } = scene;
   const fallbackWoken = changed && changesLand(id) ? [id] : [];
-  const map = runMap({ canvas, ratio, still: false, fallbackWoken }, {
+  const map = runMap({ canvas, still: false, fallbackWoken }, {
     onReady() { if (state.phase === 'loading') state.phase = 'ready'; },
     onBare() { state.phase = 'failed'; },
     onStill(still) { if (still) state.phase = 'still'; },
@@ -73,8 +73,8 @@ function explore(canvas: HTMLCanvasElement, scene: Scene, life: Lifetime, state:
   let current = scene;
   const resize = (next: Scene) => {
     current = next;
-    const { width, height } = current.stage;
-    map.arrange({ size: { width, height }, labels: new Map(), overlays: { mini: false, tools: [], tale: null }, course: null });
+    const { width, height, ratio } = current.stage;
+    map.arrange({ size: { width, height }, ratio, labels: new Map(), overlays: { mini: false, tools: [], tale: null }, course: null });
   };
   const locate = () => {
     const { home } = current;

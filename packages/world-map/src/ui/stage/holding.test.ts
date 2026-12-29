@@ -61,8 +61,8 @@ describe('something on the map that can be held', () => {
 
   /** Opens a map with the stone in its middle. */
   function begin(stay?: Beginning['stay']): Orders {
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still: false, stay }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress: pressed, onStay() {} }, life);
-    map.arrange({ size: SIZE, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+    const map = runMap({ canvas: {} as OffscreenCanvas, still: false, stay }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress: pressed, onStay() {} }, life);
+    map.arrange({ size: SIZE, ratio: 1, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map(), chosen: new Set() });
     pass(.1);
     for (let step = 0; step < 6; step += 1) {

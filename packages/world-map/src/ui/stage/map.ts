@@ -67,10 +67,12 @@ function shareOf({ begun, milliseconds, shares }: Resize): number {
  * The map itself: one loop moves the camera, finds the names their places and paints all of it. It knows no page, but hears from one what
  * the reader does and tells it what comes of that. Without graphics it goes on telling where everything lies, so that the page can show the names by itself.
  */
-export function runMap({ canvas, ratio, still: asked, fallbackWoken, stay }: Beginning, page: Reports, life: Lifetime, graphics = openGraphics): Orders & Pick<Moment, 'awake' | 'changed'> & { readonly view: View } {
+export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning, page: Reports, life: Lifetime, graphics = openGraphics): Orders & Pick<Moment, 'awake' | 'changed'> & { readonly view: View } {
   /** Whether nothing moves by itself: the reader asked for it, or there is no graphics card to paint that with. */
   let still = asked;
-  const camera = createCamera(ratio, () => runtime.changed);
+  /** Pixels of the canvas to a CSS pixel. */
+  let ratio = 1;
+  const camera = createCamera(() => ratio, () => runtime.changed);
   const names = createNames(camera);
   const runtime = createEncounterRuntime(camera, fallbackWoken, stay);
   /** Nothing while the graphics are being opened, and null where there are none. */
@@ -296,6 +298,11 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken, stay }: Beg
       // It begins at the size of what opened it.
       if (!layout && course) camera.resize(course.from, mountOf({ ...next, size: course.from }));
       layout = next;
+      if (next.ratio !== ratio) {
+        // The canvas has as many pixels to paint as the screen has now, and whether the device keeps up with those is not known yet.
+        ({ ratio } = next);
+        [shares, slow, behind, sheet] = [{ resting: 1, moving: 1 }, 0, 0, null];
+      }
       camera.resize(size, mountOf(next), course?.from ?? size);
       if (camera.growing) prepare();
       names.arrange(next);

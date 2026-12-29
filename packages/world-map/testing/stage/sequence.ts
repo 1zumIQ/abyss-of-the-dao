@@ -28,7 +28,7 @@ import type { Encounter } from '../../src/ui/render/encounter';
 import { createEncounters } from '../../src/ui/render/encounters';
 import { groundOf, type Moment, type View } from '../../src/ui/render/look';
 import type { Painting } from '../../src/ui/render/painting';
-import { createCamera } from '../../src/ui/stage/camera';
+import { createCamera, finestRatio } from '../../src/ui/stage/camera';
 import type { Hand, Setting } from './setting';
 
 /** What the scene clock shows on the first press. */
@@ -58,7 +58,7 @@ export function createSequence(setting: Setting, fly = false) {
   let since = -1;
   let active: TargetId | undefined;
   // The way into the rift begins wherever the reader stands.
-  const camera = (fly && !setting.view) || setting.wonder === 'link' ? createCamera(setting.ratio, () => initial) : undefined;
+  const camera = (fly && !setting.view) || setting.wonder === 'link' ? createCamera(() => setting.ratio, () => initial) : undefined;
   camera?.resize(setting);
   const dragAt = (t: number) => smooth((t - .28) / .42) - smooth((t - 1.06) / .38);
   /** Whether a frame is the one that comes to a moment. */
@@ -131,7 +131,7 @@ export function createSequence(setting: Setting, fly = false) {
   let opened: View | undefined;
   const opening = () => {
     if (opened) return opened;
-    const shown = createCamera(setting.ratio, () => initial);
+    const shown = createCamera(() => setting.ratio, () => initial);
     shown.resize(setting);
     shown.open();
     opened = shown.view;
@@ -143,7 +143,7 @@ export function createSequence(setting: Setting, fly = false) {
     // Under the bare silk the login goes to the whole of the mortal world, and stays there.
     if (wonder === 'link' && since >= LINK_TIME.bare) return opening();
     if (view && (wonder !== 'link' || since < 0)) return view;
-    const closest = (at: Point) => closestAt(initial, at) / ratio;
+    const closest = (at: Point) => closestAt(initial, at) / finestRatio(ratio);
     if (wonder === 'footprints') return { east: CLIFF[0] + 91, north: CLIFF[1], scale: closest(CLIFF) };
     if (wonder === 'caravan') return { east: PASS[0] - 3, north: PASS[1] + 1.4, scale: Math.min(width / 62, closest(PASS)) };
     if (wonder === 'peak') return { east: -540, north: -253, scale: Math.min(width / 142, height / 82, closest(PEAK_ROOT)) };
@@ -159,7 +159,7 @@ export function createSequence(setting: Setting, fly = false) {
       const [x, y] = middleOf(shown);
       return { east: x, north: y, scale: Math.min(width / (east - west), height / (north - south), most) };
     };
-    if (wonder === 'market') return fit(MARKET, scaleOf(FINEST_LEVEL) / ratio);
+    if (wonder === 'market') return fit(MARKET, scaleOf(FINEST_LEVEL) / finestRatio(ratio));
     if (wonder === 'wedding') return fit(BRIDGE, Infinity);
     // Its skull is touched, and all of it burns.
     if (wonder === 'dragon') return fit(DRAGON.body, Infinity);
@@ -169,13 +169,13 @@ export function createSequence(setting: Setting, fly = false) {
     const centre = middleOf(bounds);
     const after = landAfter(changed, wonder);
     if (shot && at >= shot.times[0] && at < shot.times[3]) {
-      const most = closestAt(after, centre, shot.paint) / ratio;
+      const most = closestAt(after, centre, shot.paint) / finestRatio(ratio);
       if (!camera) return fit(shot.view(at, width / height).bounds, most);
       const frame = shotAt(shot, at, camera.aspect);
       camera.frame(home, frame.bounds, frame.share, most);
       return camera.view;
     }
-    return fit(bounds, closestAt(after, centre, camera ? undefined : shot?.paint) / ratio);
+    return fit(bounds, closestAt(after, centre, camera ? undefined : shot?.paint) / finestRatio(ratio));
   }
 
   /** Watch the first flinch, leave, then come back for three quick taps. */

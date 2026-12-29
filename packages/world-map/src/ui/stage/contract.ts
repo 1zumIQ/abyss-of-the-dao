@@ -18,7 +18,7 @@ const fallbackWoken = z.readonly(z.array(z.enum(TARGET_IDS)));
 /** A map worker owns the transferred canvas. The same map can run directly on an HTML canvas. */
 export const beginning = z.object({
   canvas: z.custom<OffscreenCanvas>((value) => value instanceof OffscreenCanvas),
-  ratio: number, still: flag,
+  still: flag,
 });
 export type WorkerBeginning = Readonly<z.output<typeof beginning>>;
 export type Beginning = Omit<WorkerBeginning, 'canvas'> & Readonly<{
@@ -28,9 +28,9 @@ export type Beginning = Omit<WorkerBeginning, 'canvas'> & Readonly<{
   stay?: Stay;
 }>;
 
-/** Layout at rest, and the page's progress through a resize from the previous layout. */
+/** Layout at rest, with `ratio` pixels of the canvas to a CSS pixel, and the page's progress through a resize from the previous layout. */
 const layout = z.object({
-  size, labels: z.readonly(z.map(id, size)),
+  size, ratio: number, labels: z.readonly(z.map(id, size)),
   overlays: z.object({ mini: flag, tools: z.readonly(z.array(box)), tale: z.nullable(box) }),
   course: z.nullable(z.object({ from: size, begun: number, milliseconds: number, shares: z.readonly(z.array(number)) })),
 });

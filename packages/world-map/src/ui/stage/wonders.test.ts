@@ -87,8 +87,8 @@ describe('a wonder', () => {
   function begin(size = FULL, still = false, about?: Point, closer = 1, fallbackWoken?: Beginning['fallbackWoken']) {
     const onBare = vi.fn<Reports['onBare']>();
     const page: Reports = { onReady() {}, onStill() {}, onBare, onSight() {}, onSpots() {}, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); }, onStay() {} };
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, fallbackWoken }, page, life.current);
-    map.arrange({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
+    const map = runMap({ canvas: {} as OffscreenCanvas, still, fallbackWoken }, page, life.current);
+    map.arrange({ size, ratio: 1, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['nanli', 1]]), chosen: new Set() });
     play(6);
     const shownIn = ({ east: middle, north: height, scale }: View = { east: NaN, north: NaN, scale: NaN }) => ([east, north]: Point): Point => [size.width / 2 + (east - middle) * scale, size.height / 2 - (north - height) * scale];
@@ -269,7 +269,7 @@ describe('a wonder', () => {
     pace = 'waits';
     map.press(at(EYE), true);
     play(3);
-    map.arrange({ size: { ...FULL, height: FULL.height - 56 }, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+    map.arrange({ size: { ...FULL, height: FULL.height - 56 }, ratio: 1, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
     play(3);
     const resized = view;
     // The smaller stage frames the world anew.
@@ -286,7 +286,7 @@ describe('a wonder', () => {
   it.each([['has the whole world before them', false], ['has moved the map', true]] as const)('goes on with the camera when the stage is resized under way, and brings a reader back who %s', (_, moved) => {
     const { map, atNow } = begin();
     const seenOn = (size: typeof FULL) => {
-      map.arrange({ size, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+      map.arrange({ size, ratio: 1, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
       play(1);
       return view;
     };
@@ -598,7 +598,7 @@ describe('a wonder', () => {
     const { map, atNow } = begin(FULL, false, [0, -250], 8);
     map.heed({ people: new Map([['luoyang', 1]]), chosen: new Set(['luoyang']) });
     const tale = { x: 270, y: 450, width: 540, height: 610 };
-    map.arrange({ size: FULL, overlays: { mini: false, tools: [], tale }, labels: new Map(), course: null });
+    map.arrange({ size: FULL, ratio: 1, overlays: { mini: false, tools: [], tale }, labels: new Map(), course: null });
     play(3);
     const ridge = atNow([-132, -180]);
     map.hover(ridge);

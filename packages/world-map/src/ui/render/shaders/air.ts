@@ -259,7 +259,7 @@ fn clouds(c_: vec3f, ground: vec2f, open: f32) -> vec3f {
   let sea = textureSampleLevel(regions, clamped, (ground - SCROLL.xw) / (SCROLL.zy - SCROLL.xw), 3.6).r;
   c *= 1. - .22 * smoothstep(.55, .78, cloud(ground + vec2f(420., -520.), frame.camera.z)) * open * (1. - smoothstep(3., 5., frame.level)) * (1. - sea * .8);
   // The nearer the camera comes the faster they part before it.
-  let near = 1. - 1.25 * frame.ratio / 2. / frame.camera.z; let over = smoothstep(.10, .45, near) * open;
+  let near = 1. - 2.5 / frame.ratio / frame.camera.z; let over = smoothstep(.10, .45, near) * open;
   if (over <= .01) { return c; }
   let spot = frame.camera.xy + (ground - frame.camera.xy) * near;
   let dense = cloud(spot, frame.camera.z * near); let thick = smoothstep(.58, .86, dense + its.rush * .10 - (1. - sea) * .09);

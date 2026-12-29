@@ -7,10 +7,12 @@ import { carryOut, receiveReport, sending, type Beginning, type Call, type Choic
 import { listenToGestures } from './gestures';
 import { createLegend, type Sayings } from './legend';
 import { createLetters, type Named } from './letters';
-import { atRest, isGrowing, overlaysOf, sizeOf } from './overlays';
+import { atRest, cornerOf, isGrowing, overlaysOf, sizeOf } from './overlays';
 
-/** The most pixels of the canvas to a CSS pixel. */
-const MOST_RATIO = 2;
+/** The most pixels of the canvas to a CSS pixel on what is held in the hand, whose own are too small to be told apart. */
+const MOST_IN_HAND = 2;
+/** The most pixels of a letter to a CSS pixel: all names lie on one sheet, which grows with the square of it. */
+const MOST_OF_LETTERS = 4;
 /** After so long out of sight the map gives its memory back. Who only looks at another page for a moment does not make it begin anew. */
 const DOZES_AFTER = '10 seconds';
 
@@ -63,7 +65,9 @@ function runHere(beginning: Beginning, reports: Reports, life: Lifetime): Orders
 export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onStay }: Pick<Reports, 'onReady' | 'onPress' | 'onSight' | 'onStay'>, { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {}): Scene {
   const life = createLifetime(runner);
   const still = prefersReducedMotion();
-  const ratio = Math.min(MOST_RATIO, window.devicePixelRatio || 1);
+  const inHand = window.matchMedia('(pointer: coarse)').matches;
+  /** It changes as the reader zooms the page or takes the window to another screen. */
+  const ratioNow = () => Math.min(inHand ? MOST_IN_HAND : Infinity, window.devicePixelRatio || 1);
   const host = stage.parentElement ?? stage;
   const buttons = [...stage.querySelectorAll<HTMLElement>('[data-mark], [data-land]')].map((button) => {
     const { mark, land = '' } = button.dataset;
@@ -72,6 +76,7 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onS
   const rift = stage.querySelector<HTMLElement>('[data-rift]');
 
   let run: Lifetime | undefined;
+  let canvas: HTMLCanvasElement;
   let orders: Orders;
   let choice: Choice | undefined;
   /** The location the view was last sent to. */
@@ -85,16 +90,20 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onS
   const inscribe = () => {
     if (!near || !sayings) return;
     const faces = { plain: getComputedStyle(stage).getPropertyValue('--font-sans') || 'sans-serif', serif: getComputedStyle(buttons[0]?.label ?? stage).fontFamily };
-    legend.write(sayings, faces, Math.round(Math.min(window.innerWidth, window.innerHeight) * ratio));
+    legend.write(sayings, faces, Math.round(Math.min(window.innerWidth, window.innerHeight) * ratioNow()));
   };
 
   const arrange = () => {
     const { width, height } = sizeOf(stage);
     if (width === 0 || height === 0) return;
-    const { found, course } = atRest(host, () => ({ size: sizeOf(stage), overlays: overlaysOf(stage) }));
+    const ratio = ratioNow();
+    const { found: { corner, ...found }, course } = atRest(host, () => ({ size: sizeOf(stage), overlays: overlaysOf(stage), corner: cornerOf(stage) }));
+    canvas.style.scale = String(1 / ratio);
+    // Between two pixels of the screen each of its own would be spread over both.
+    canvas.style.translate = corner.map((edge) => `${Math.round(edge * ratio) / ratio - edge}px`).join(' ');
     const names = buttons.map(({ id, kind, label }): Named => ({ id, kind, element: label, size: { width: label.offsetWidth, height: label.offsetHeight } }));
-    orders.arrange({ ...found, course, labels: new Map(names.map(({ id, size }) => [id, size])) });
-    letters.write(names, ratio);
+    orders.arrange({ ...found, ratio, course, labels: new Map(names.map(({ id, size }) => [id, size])) });
+    letters.write(names, Math.min(MOST_OF_LETTERS, ratio));
     inscribe();
   };
   const reports: Reports = {
@@ -139,16 +148,15 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onS
   function begin(fallbackWoken?: Beginning['fallbackWoken']) {
     run?.close();
     run = life.child();
-    const canvas = run.acquire(() => {
+    canvas = run.acquire(() => {
       const made = document.createElement('canvas');
       made.setAttribute('aria-hidden', 'true');
       stage.prepend(made);
       return made;
     }, (made) => { made.remove(); });
-    canvas.style.scale = String(1 / ratio);
     orders = fallbackWoken === undefined && 'transferControlToOffscreen' in canvas
-      ? runAside({ canvas: canvas.transferControlToOffscreen(), ratio, still }, { ...reports, onBare: begin }, run)
-      : runHere({ canvas, ratio, still, fallbackWoken, stay: stayResumed(stay) }, reports, run);
+      ? runAside({ canvas: canvas.transferControlToOffscreen(), still }, { ...reports, onBare: begin }, run)
+      : runHere({ canvas, still, fallbackWoken, stay: stayResumed(stay) }, reports, run);
     if (stay !== stayResumed(stay)) reports.onStay(stayResumed(stay));
     if (choice) orders.heed(choice);
     letters.forget();
@@ -162,6 +170,17 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onS
   observer.observe(stage);
   // The window may change while the stage is still on its way to fill it.
   life.listen(window, 'resize', arrange);
+  // On another screen the window may keep its size in CSS pixels.
+  let screen = life.child();
+  const watchScreen = () => {
+    screen.close();
+    screen = life.child();
+    screen.listen(window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`), 'change', () => {
+      watchScreen();
+      arrange();
+    });
+  };
+  watchScreen();
   const away = life.slot();
   life.listen(document, 'visibilitychange', () => {
     if (document.hidden) away.arm(DOZES_AFTER, () => { orders.doze(); });
