@@ -80,6 +80,13 @@ describe('opening draft application', () => {
     expect(result.draft.opening).toEqual({ kind: 'fixed', text: '山门初见。' });
     expect(result.previous?.opening).toEqual({ kind: 'generated', scene: '' });
   });
+  it('keeps the current draft when selecting the same opening with reordered properties', () => {
+    const current = createOpeningDraft();
+    current.opening = { text: '山门初见。', kind: 'fixed' };
+    const result = applyOpeningAtom(current, 'opening', { kind: 'fixed', text: '山门初见。' });
+    expect(result.draft).toBe(current);
+    expect(result.previous).toBeNull();
+  });
 });
 
 describe('mode and start rules', () => {

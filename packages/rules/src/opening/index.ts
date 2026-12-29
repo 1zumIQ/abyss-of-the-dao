@@ -1,8 +1,7 @@
 import { CARD_MANIFEST_CORE_VERSIONS, getCardManifestCoreVersionLineage } from '@daoyuan/content/versioning/cards';
 import {
-  companionFieldsSchema, companionSchema, fortuneSchema,
-  openingPartialValuesSchema, openingPresetDataSchema, openingSchema, openingUniqueNames,
-  protagonistFieldsSchema, techniqueSchema,
+  companionFieldsSchema, companionSchema,
+  openingPresetDataSchema, openingUniqueNames, protagonistFieldsSchema,
   type Companion, type Fortune, type Mode, type OpeningPartialValues,
   type OpeningPresetData, type Technique,
   validateOpeningFirstText,
@@ -13,6 +12,7 @@ import {
   type OpeningDraft,
 } from '@daoyuan/domain/opening/draft';
 import { OpeningRuleError, openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/domain/opening/issues';
+import { sameParsedJson } from '@daoyuan/schema/canonical-json';
 
 type ModeRules = Readonly<{
   spiritRootRolls: number;
@@ -103,13 +103,16 @@ function realmAllowed(mode: Mode, realm: string): boolean {
 
 function finish(current: OpeningDraft, next: OpeningDraft, applied: string[], skipped: OpeningIssue[], conflicts: OpeningConflict[], options: OpeningApplyOptions): OpeningApplyResult {
   const unresolved = conflicts.some((conflict) => !options.resolutions?.[conflict.id]);
-  const changed = !unresolved && JSON.stringify(current) !== JSON.stringify(next);
+  const changed = !unresolved && !sameParsedJson(current, next);
   return { draft: changed ? next : current, changed, previous: changed ? clone(current) : null, applied: changed ? applied : [], skipped, conflicts };
 }
 
 /** Build an atomic proposal. Pending conflicts never change the returned current draft. */
 export function applyOpeningPreset(current: OpeningDraft, input: OpeningPresetData, options: OpeningApplyOptions = {}): OpeningApplyResult {
-  const preset = openingPresetDataSchema.parse(input);
+  return applyParsedPreset(current, openingPresetDataSchema.parse(input), options);
+}
+
+function applyParsedPreset(current: OpeningDraft, preset: OpeningPresetData, options: OpeningApplyOptions): OpeningApplyResult {
   const complete = preset.scope === 'complete';
   const next = complete ? createOpeningDraft(preset.values.mode) : clone(current);
   const values = preset.values;
@@ -182,26 +185,26 @@ export const OPENING_SHARED_PROFILE_FIELDS: ReadonlySet<string> = new Set(
 
 /** Takes an already-resolved value, never a URL or a directory index. */
 export function applyOpeningAtom(current: OpeningDraft, field: AtomicField, value: unknown, options: OpeningApplyOptions & { target?: OpeningAtomicTarget } = {}): OpeningApplyResult {
-  let patch: OpeningPartialValues;
-  if (field === 'opening') patch = { opening: openingSchema.parse(value) };
-  else if (field === 'companions') patch = { companions: [companionSchema.parse(value)] };
-  else if (field === 'protagonist.fortunes') patch = { protagonist: { fortunes: [fortuneSchema.parse(value)] } };
-  else if (field === 'protagonist.techniques') patch = { protagonist: { techniques: [techniqueSchema.parse(value)] } };
+  let patch: Partial<Record<keyof OpeningPartialValues, unknown>>;
+  if (field === 'opening') patch = { opening: value };
+  else if (field === 'companions') patch = { companions: [value] };
+  else if (field === 'protagonist.fortunes') patch = { protagonist: { fortunes: [value] } };
+  else if (field === 'protagonist.techniques') patch = { protagonist: { techniques: [value] } };
   else if (field === 'protagonist') {
+    // Validate the whole profile before discarding the two separate item lists.
     const profile = protagonistFieldsSchema.parse(value);
     delete profile.fortunes;
     delete profile.techniques;
     patch = { protagonist: profile };
-  } else if (field === 'companion') patch = { companion: companionFieldsSchema.parse(value) };
+  } else if (field === 'companion') patch = { companion: value };
   else {
     const [source, key] = field.split('.');
     const target = options.target ?? (source === 'protagonist' ? 'protagonist' : 'companion');
     if (!key || (target !== (source === 'protagonist' ? 'protagonist' : 'companion') && !OPENING_SHARED_PROFILE_FIELDS.has(key))) throw new OpeningRuleError('fieldTargetMismatch');
-    patch = target === 'protagonist'
-      ? { protagonist: protagonistFieldsSchema.parse({ [key]: value }) }
-      : { companion: companionFieldsSchema.parse({ [key]: value }) };
+    patch = { [target]: { [key]: value } };
   }
-  return applyOpeningPreset(current, { ...atomicPresetIdentity, values: openingPartialValuesSchema.parse(patch) }, options);
+  const preset = openingPresetDataSchema.parse({ ...atomicPresetIdentity, values: patch });
+  return applyParsedPreset(current, preset, options);
 }
 
 export function switchOpeningMode(current: OpeningDraft, mode: Mode): OpeningApplyResult {

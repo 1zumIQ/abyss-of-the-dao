@@ -1,6 +1,7 @@
 import {
   getOpeningBuiltinData,
   getOpeningEroFortunePool,
+  openingFortuneCandidates,
   openingRootGrades,
   toOpeningFortuneCandidate,
   validateOpeningRandomState,
@@ -117,22 +118,32 @@ export function drawOpeningFortunes(draft: OpeningDraft, coreVersion: string, rn
   return next;
 }
 
+// A creator displays one pool at a time. Picks change the draft, but only
+// these two switches change which of the card's original fortunes it offers.
+let lastPool: (Pick<OpeningDraft['random'], 'cheat' | 'ero'> & {
+  coreVersion: string;
+  candidates: readonly OpeningFortuneCandidate[];
+}) | undefined;
+
 /** The original simple-mode panel includes every ero pool; heavy is not a strict filter. */
-export function getOpeningSelectableFortunes(draft: OpeningDraft, coreVersion: string): OpeningFortuneCandidate[] {
+export function getOpeningSelectableFortunes(draft: OpeningDraft, coreVersion: string): readonly OpeningFortuneCandidate[] {
   if (draft.mode !== 'simple') return [];
-  const data = getOpeningBuiltinData(coreVersion);
-  return [
-    ...(draft.random.cheat ? data.trueFortunePresets.map((fortune) => toOpeningFortuneCandidate(fortune, 'normal', true)) : []),
-    ...data.restrictedFortunePresets.map((fortune) => toOpeningFortuneCandidate(fortune, 'normal')),
-    ...(draft.random.ero ? getOpeningEroFortunePool(data).map((fortune) => toOpeningFortuneCandidate(fortune, 'ero')) : []),
-  ];
+  const { cheat, ero } = draft.random;
+  if (lastPool?.coreVersion === coreVersion && lastPool.cheat === cheat && lastPool.ero === ero) {
+    return lastPool.candidates;
+  }
+  const candidates = Object.freeze(openingFortuneCandidates(coreVersion).filter(
+    (item) => (!item.isTrue || cheat) && (item.kind !== 'ero' || ero),
+  ));
+  lastPool = { coreVersion, cheat, ero, candidates };
+  return candidates;
 }
 
 export function selectOpeningFortune(draft: OpeningDraft, input: OpeningFortuneCandidate, coreVersion: string): OpeningDraft {
+  const pool = draft.random.customSelection ? getOpeningSelectableFortunes(draft, coreVersion) : draft.random.candidates;
+  if (!pool.includes(input) && !pool.some((entry) => sameOpeningFortuneCandidate(entry, input))) throw new OpeningRuleError('fortuneUnavailable');
   const next = structuredClone(draft);
   const item = structuredClone(input);
-  const pool = next.random.customSelection ? getOpeningSelectableFortunes(next, coreVersion) : next.random.candidates;
-  if (!pool.some((entry) => sameOpeningFortuneCandidate(entry, item))) throw new OpeningRuleError('fortuneUnavailable');
   const { selected, customSelection, ero } = next.random;
   if (selected.some((entry) => sameOpeningFortuneCandidate(entry, item))) {
     next.random.selected = selected.filter((entry) => !sameOpeningFortuneCandidate(entry, item));
