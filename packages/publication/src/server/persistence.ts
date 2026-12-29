@@ -213,10 +213,6 @@ export type PublicationFinalizationLock = Readonly<{
   publishedAt: string;
 }>;
 
-export type PublicationCurrentEligibilityLock = Readonly<{
-  state: 'eligible';
-}>;
-
 /**
  * `finalization` is the readFinalization result of the same transaction (it
  * holds the package/publication/build locks). Immutable identities are
@@ -308,35 +304,19 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     record: PublicationObjectPublicationRecord,
   ): Promise<PublicationPersistenceResult<PublicationObjectLedger>>;
+  /** Read and lock the frozen facts after pointer CAS, without mutable eligibility checks. */
   readFinalization(
     transaction: Transaction,
     fence: PublicationFence,
   ): Promise<PublicationPersistenceResult<PublicationFinalizationRead>>;
-  /**
-   * Rechecks mutable publication facts under the global
-   * profile -> packages -> releases lock order.
-   *
-   * This is a pre-publication gate. It must run while preparing a Registry
-   * request and again in the transaction that seals its snapshot ready, but
-   * never after the external current-pointer CAS has committed.
-   */
-  lockCurrentEligibility(
-    transaction: Transaction,
-    fence: PublicationFence,
-    read: PublicationFinalizationFacts,
-  ): Promise<PublicationPersistenceResult<PublicationCurrentEligibilityLock>>;
-  /**
-   * Locks source and dependency packages before renewing the publication
-   * fence, preserving the global package -> publication -> attempt order.
-   */
+  /** Lock the source and check current eligibility before Registry publication. */
   lockFinalization(
     transaction: Transaction,
     fence: PublicationFence,
-    read: PublicationFinalizationFacts,
-  ): Promise<PublicationPersistenceResult<PublicationFinalizationLock>>;
+  ): Promise<PublicationPersistenceResult<PublicationFinalizationRead & PublicationFinalizationLock>>;
   /**
-   * Re-takes readFinalization's locks in the same order and rechecks the fence
-   * and every immutable identity with narrow locked reads. It never transfers a
+   * Re-takes readFinalization's locks in the same order and rechecks the fence,
+   * current eligibility and every immutable identity with narrow locked reads. It never transfers a
    * frozen payload. `build` must come from a readFinalization of this
    * invocation (or its checkpoint). Callers compare
    * publicationFinalizationIdentity(result) with the identity they hold.
@@ -345,7 +325,7 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     fence: PublicationFence,
     build: PublicationBuildFacts,
-  ): Promise<PublicationPersistenceResult<PublicationFinalizationIdentityFacts>>;
+  ): Promise<PublicationPersistenceResult<PublicationFinalizationIdentityFacts & PublicationFinalizationLock>>;
   /** Internal: call only after the exact public Registry CAS has committed. */
   /**
    * Materialize core -> finalize Registry -> complete core under one transaction.
