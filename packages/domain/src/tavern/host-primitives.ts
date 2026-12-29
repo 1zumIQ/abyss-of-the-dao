@@ -53,6 +53,17 @@ const positiveFiniteSafeNumberSchema = finiteSafeNumberSchema.positive();
 export const nullablePositiveFiniteSafeNumberSchema =
   positiveFiniteSafeNumberSchema.nullable();
 
+/** Open vocabulary, so a reader keeps the code of a newer writer. */
+export const workshopTavernSnapshotNoticeCodeSchema = z.string().max(64).regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u);
+
+/** One Registry release coordinate: a package version, not its exact bytes. */
+export function workshopTavernReleaseCoordinateKeyV1(
+  packageId: string,
+  version: string,
+): string {
+  return `${packageId}\u0000${version}`;
+}
+
 export function isNativeRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

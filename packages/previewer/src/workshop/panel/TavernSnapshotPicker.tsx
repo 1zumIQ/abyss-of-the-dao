@@ -24,7 +24,7 @@ import {
 import {
   type WorkshopPreviewContextValue,
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
-import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
+import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern/apply-status';
 
 import { TavernApplyFeedback } from './TavernApplyFeedback';
 

@@ -219,6 +219,7 @@
     "packages/domain/src/resolution/pre-publication-candidate.ts",
     "packages/domain/src/resolution/replacement-targets.ts",
     "packages/domain/src/resolution/solver.ts",
+    "packages/domain/src/tavern/apply-status.ts",
     "packages/domain/src/tavern/artifact-identity.ts",
     "packages/domain/src/tavern/character-pool.ts",
     "packages/domain/src/tavern/character-regex-contract.ts",

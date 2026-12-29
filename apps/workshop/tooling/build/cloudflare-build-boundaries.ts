@@ -50,6 +50,8 @@ export function workshopCloudflareClientBoundaries(): Plugin {
       if (!browserEntry) throw new Error('Workshop Vinext browser entry is missing');
       for (const [root, route, packages, modules] of [
         [registry, 'page.tsx', ['react-markdown', '@codemirror', '@sentry'], [
+          // The session reads action status. Only a loaded bridge needs the snapshot and plan codecs.
+          tavernProtocol,
           // The directory's Preview dock loads its configuration workbench and model only when it needs them.
           '/previewer/src/workshop/panel/PreviewDockWorkbench',
           '/previewer/src/view-model/contracts.',

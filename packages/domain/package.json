@@ -89,6 +89,7 @@
     "./submission/testing/validation-fixtures": "./src/submission/testing/validation-fixtures.ts",
     "./submission/validation-snapshot": "./src/submission/validation-snapshot.ts",
     "./tavern": "./src/tavern/contracts.ts",
+    "./tavern/apply-status": "./src/tavern/apply-status.ts",
     "./tavern/artifact-identity": "./src/tavern/artifact-identity.ts",
     "./tavern/character-pool": "./src/tavern/character-pool.ts",
     "./tavern/character-regex-contract": "./src/tavern/character-regex-contract.ts",
