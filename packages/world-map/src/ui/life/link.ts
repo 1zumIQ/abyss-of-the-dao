@@ -11,7 +11,7 @@ export const LINK_TIME = {
   /** The light has washed the last of the painting off the silk. From here on nobody sees where the camera goes, and what the reader logs in with has the whole screen. */
   bare: .6,
   /** That has left a level line of light on white silk. From there the weft goes in, sea and sky first. The land takes its ink, and at the last the names come up. */
-  weaves: 5.8, inks: 6.16, woven: 6.5, names: 6.62,
+  weaves: 5.8, inks: 6.2, woven: 6.5, names: 6.62,
   end: 7,
 } as const;
 
@@ -62,18 +62,21 @@ export type Login = ReturnType<typeof createLogin>;
 /** What has gone by of a stretch, from 0 to 1. */
 const part = (since: number, from: number, to: number) => clamp((since - from) / (to - from));
 
-/** How far the light has come from the rift, and how high and how long it stands in the middle, where it is calm and white from the first frame on. In shares of the shorter side, half of the picture is `high` of these. */
-export function lightAt(since: number, high: number) {
+/**
+ * How far the light has come from the rift, and how high and how long it stands in the middle, where it is calm and white from the first frame on. In shares of the shorter side, half of the picture is `wide`
+ * and `high` of these. At first its threads end inside the picture.
+ */
+export function lightAt(since: number, wide: number, high: number) {
   const gone = clamp(since / LINK_TIME.bare);
   const comes = (gone * (2 - gone) + smooth(gone)) / 2;
   // At the last it takes in what the threads have left open along the edges.
   const rest = .6 * smooth((gone - .55) / .4);
-  return [.05 + 1.5 * comes + rest, .28 + (1.2 * high - .24) * comes + rest, 1.5 + 2.2 * comes] as const;
+  return [.05 + 1.5 * comes + rest, .3 + (1.2 * high - .24) * comes + rest, 1.24 * wide + 1.1 * comes ** 1.5 + rest] as const;
 }
-/** How much of the level line of light there is. The login leaves it on the silk, and it goes under as the first threads are laid along it. */
-export const lineAt = (since: number) => smooth(part(since, LINK_TIME.weaves - .3, LINK_TIME.weaves)) * (1 - smooth(part(since, LINK_TIME.weaves, LINK_TIME.weaves + .3)));
-/** The world as it is woven: how far the weft has gone in, how far the land has taken its ink, and how fresh the threads still are. */
+/** How much of the level line of light there is. The login leaves it on the silk, and it burns between sky and sea until both have come. */
+export const lineAt = (since: number) => smooth(part(since, LINK_TIME.weaves - .3, LINK_TIME.weaves)) * (1 - smooth(part(since, LINK_TIME.weaves + .16, LINK_TIME.weaves + .5)));
+/** The world as it is woven: how far the weft has gone in, how far the land has taken its colours, and how fresh the threads still are. */
 export function weavingAt(since: number) {
-  const gone = part(since, LINK_TIME.weaves, LINK_TIME.woven);
+  const gone = (since - LINK_TIME.weaves) / (LINK_TIME.woven - LINK_TIME.weaves);
   return { weft: smooth(gone) * .4 + gone * .6, ink: part(since, LINK_TIME.inks, LINK_TIME.end), lit: 1 - smooth(part(since, LINK_TIME.woven - .12, LINK_TIME.woven + .24)) };
 }

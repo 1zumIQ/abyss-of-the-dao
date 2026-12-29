@@ -12,7 +12,7 @@ const [COS, SIN] = [Math.cos(LEANS), Math.sin(LEANS)];
 /** How far a spot lies along the rift from its middle, and how far beside it. */
 export const besideRift = ([x, y]: Point): Point => [(x - east) * COS + (y - north) * SIN, (y - north) * COS - (x - east) * SIN];
 /** Half the length of the rift, and how far around it the wall is drawn anew, in 亿里. */
-const [REACH, AROUND] = [92, 620];
+const [REACH, AROUND] = [92, 1080];
 /** The wall that takes a tap of a reader who is held here: so far beyond either end, and so far to each side. */
 const [BEYOND, BESIDE] = [60, 84];
 
@@ -30,3 +30,8 @@ export const LINK = {
   meantFrom: 26,
   ...outlineOf([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([along, across]) => spotAt(along * (REACH + BEYOND), across * BESIDE))),
 } as const;
+
+/** The lakes inside the land, east, north and how far they reach from there. As the world is woven again they lie bare with the land around them. */
+export const LAKES = [
+  [524, -972, 480], [-491, -710, 172], [1743, -1678, 200], [-1626, 2984, 122], [-3485, 1572, 80], [4846, 1090, 82], [-4013, -322, 84], [-1579, -178, 30],
+] as const;

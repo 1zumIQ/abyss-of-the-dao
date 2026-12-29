@@ -1,4 +1,4 @@
-import { LINK } from '../../art/link';
+import { LAKES, LINK } from '../../art/link';
 import { SEA_SHORE } from '../../art/motion';
 import { float, GEOGRAPHY, vector } from './numbers';
 import { WHOLE } from './scene';
@@ -29,14 +29,17 @@ fn lightOf(c: vec3f) -> f32 { return dot(c, vec3f(.299, .587, .114)); }
   // The wall on either side has slipped the other way.
   let slip = side * exp(-max(away, 0.) / 46.) * smoothstep(0., .4, inside);
   let moved = STRANDS * slip * 17. + vec2f(-STRANDS.y, STRANDS.x) * slip * 3.2;
-  let here = textureSampleLevel(scene, clamped, at / frame.pixels, 0.).rgb; let there = textureSampleLevel(scene, clamped, (at + moved * frame.scale) / frame.pixels, 0.).rgb;
+  let wall = lightOf(textureSampleLevel(scene, clamped, at / frame.pixels, clamp(4.5 + log2(css), 3., 7.)).rgb); let woven = smoothstep(.075, .135, wall);
+  // From so close the painting would show its grain. It is made smooth and in the end painted over, and the strands are drawn upon that.
+  let calm = smoothstep(.9, 2.6, css) * mix(2.8, 4.4, woven);
+  let here = textureSampleLevel(scene, clamped, at / frame.pixels, 0.).rgb; let there = textureSampleLevel(scene, clamped, (at + moved * frame.scale) / frame.pixels, calm).rgb;
   let light = lightOf(there);
   var c = vec4f(max(there - here, vec3f(0.)), clamp(1. - light / max(lightOf(here), .004), 0., 1.));
+  c = mix(c, vec4f(there, 1.), smoothstep(1.3, 2.4, css) * woven);
 
   // The strands of the wall.
   let q = p + moved; let s = dot(q, STRANDS); let v = dot(q, vec2f(-STRANDS.y, STRANDS.x));
-  let wall = lightOf(textureSampleLevel(scene, clamped, at / frame.pixels, clamp(4.5 + log2(css), 3., 7.)).rgb);
-  let close = smoothstep(.75, 2.4, css) * smoothstep(.075, .135, wall); let drift = vec2f(0., t * .011);
+  let close = smoothstep(.75, 2.4, css) * woven; let drift = vec2f(0., t * .011);
   let broad = noise(vec2f(v * .0105, s * .0011) + drift * .7); let fine = noise(vec2f(v * .043 + broad.g * .06, s * .0021) + drift);
   let hair = 1. - abs(fract(v * .31 + broad.r * 3. + fine.b * 1.6) * 2. - 1.); let strand = (fine.r - .5) * 1.1 + (broad.b - .5) * .7 + (smoothstep(.72, .98, hair) - .16) * .36 * smoothstep(1.4, 3.4, css);
   c = c * (1. - max(-strand, 0.) * .62 * close) + vec4f(vec3f(.40, .56, .98) * max(strand, 0.) * (.10 + 1.15 * light) * close, max(-strand, 0.) * .62 * close);
@@ -50,32 +53,29 @@ fn lightOf(c: vec3f) -> f32 { return dot(c, vec3f(.299, .587, .114)); }
   let pixel = away * frame.scale; let edge = smoothstep(0., .1, inside);
   let lip = clamp(1.6 - abs(pixel - .8 * frame.ratio) / (.7 * frame.ratio), 0., 1.) * edge * smoothstep(1., 3., half_ * css);
   c = mix(c, select(vec4f(.01, .025, .07, .72), vec4f(.42, .62, .93, .85), side > 0.), lip * .8);
-  // Behind it hangs white silk, with level threads of light.
+  // Behind it hangs white silk. Strands of light run through it against the current of the wall.
   let cover = clamp(.5 - pixel, 0., 1.) * edge;
   if (cover > 0.) {
-    let room = smoothstep(1.5, 6., half_ * css); let deep = b + half_;
-    let line = p.y / 3.1 + .13 * sin(p.y * 1.7); let row = floor(line);
-    let runs = noise(vec2f(p.x * .004 - t * mix(.02, .06, fract(row * .618)) + row * .37, row * .173)).r;
-    let thread = clamp((.12 - abs(fract(line) - .5)) * 3.1 * frame.scale + .5, 0., 1.) * smoothstep(.3, .56, runs);
-    var silk = mix(vec3f(.957, .974, .988), vec3f(.35, .63, .91), thread * .8 * smoothstep(1.6, 3., css));
+    let room = smoothstep(1.5, 6., half_ * css);
+    let runs = noise(vec2f(b * .034 + .2, a * .0038 - t * .045)); let strands = .5 * smoothstep(.5, .68, runs.r) + .35 * smoothstep(.52, .7, runs.b);
     // The lip shades it.
-    silk = mix(silk, vec3f(.60, .78, .95), .8 * smoothstep(3.2, 0., deep));
+    let silk = mix(mix(vec3f(.957, .974, .988), vec3f(.66, .83, .97), strands), vec3f(.60, .78, .95), .8 * smoothstep(3.2, 0., b + half_));
     c = c * (1. - cover) + vec4f(mix(vec3f(.93, .97, 1.), silk, room), 1.) * cover;
   }
 
-  // Beyond either end three threads bend into the current of the wall. Light runs in along them.
-  let far = abs(a) - REACH * .96;
-  if (its.held > 0. && far > 0. && far < 470.) {
-    let bent = sign(a) * TURNS * (far - 105. * (1. - exp(-far / 105.))); let gone = far / 470.;
+  // Beyond either end three threads bend into the current of the wall and go round with it, farther for a reader who sees them from afar. Light runs in along them.
+  let far = abs(a) - REACH * .96; let distant = smoothstep(.7, .14, css); let long = mix(470., 940., distant);
+  if (its.held > 0. && far > 0. && far < long) {
+    let bent = sign(a) * TURNS * (far - 105. * (1. - exp(-far / 105.))) - far * far * .00008; let gone = far / long;
     var threads = 0.;
     for (var i = -1; i <= 1; i++) {
       let beside = abs(b - bent - f32(i) * 17. * pow(gone, 1.1));
       // Each comes to a point where it goes into the slit, and thins out the other way.
-      let thin = max(1.5 * smoothstep(0., .22, gone) * (1. - .75 * gone), .5 / css);
+      let thin = max(1.5 * smoothstep(0., .22, gone) * (1. - .75 * gone), mix(.5, .8, distant) / css);
       threads = max(threads, clamp((thin - beside) * frame.scale + .5, 0., 1.) * mix(1., .55, f32(i * i)) * min(1., thin * css * 1.6));
     }
-    let run = pow(.5 + .5 * sin(far * .021 + t * 2.4), 4.);
-    c += vec4f(mix(vec3f(.80, .92, 1.), vec3f(.33, .52, .95), smoothstep(0., .7, gone)) * threads * pow(1. - gone, 1.3) * (.5 + .5 * run) * its.held * .9, 0.);
+    let run = pow(.5 + .5 * sin(far * mix(.021, .009, distant) + t * 2.4), 4.);
+    c += vec4f(mix(vec3f(.80, .92, 1.), vec3f(.33, .52, .95), smoothstep(0., .7, gone) * mix(1., .6, distant)) * threads * pow(1. - gone, 1.3) * (.5 + .5 * run) * its.held * mix(.9, 1.5, distant), 0.);
   }
   return c * shown;
 }`;
@@ -95,7 +95,7 @@ export const GUIDE = `
   let tail = exp(-max(behind, 0.) * 4.2) * (1. - smoothstep(.8, 1., its.run) * .9);
   let half_ = mix(.55, 1.5, exp(-max(behind, 0.) * 26.)) * frame.ratio;
   let thread = clamp(half_ - abs(in.at.x) + .5, 0., 1.) * step(0., behind);
-  let head = length(vec2f(behind * long * select(.32, 1., behind < 0.), in.at.x)) / (2.3 * frame.ratio);
+  let head = length(vec2f(behind * long * select(.075, .5, behind < 0.), in.at.x)) / (1.5 * frame.ratio);
   let bead = smoothstep(1.25, .75, head) * (1. - smoothstep(.86, 1., its.run));
   let ink = mix(vec3f(.84, .27, .18), vec3f(.95, .985, 1.), exp(-max(behind, 0.) * 9.));
   return vec4f(ink, 1.) * max(thread * tail, bead);
@@ -147,7 +147,7 @@ fn litAt(p: vec2f, edge: f32, broad: f32, ahead: f32, seed: f32) -> Lit {
   // It breaks out along all of the rift, and runs faster along the threads than across them.
   let run = vec2f(.62, 1.); let rift = (its.source.zw - its.source.xy) * run; let from_ = (p - its.source.xy) * run;
   let along = clamp(dot(from_, rift) / dot(rift, rift), 0., 1.); let burst = length(from_ - rift * along) - its.reach.x * (1. - 1.6 * (along - .5) * (along - .5));
-  let lens = abs(p.y) - its.reach.y * (1. - pow(abs(p.x) / its.reach.z, 2.));
+  let lens = abs(p.y) - its.reach.y * (1. - pow(abs(p.x) / its.reach.z, 2.6));
   // Where the two meet they run together.
   let k = clamp(.5 + .5 * (lens - burst) / .2, 0., 1.);
   let edge = mix(lens, burst, k) - .2 * k * (1. - k) + (noise(p * vec2f(.13, .8) + .3).r - .5) * .16;
@@ -179,7 +179,7 @@ export const LEGEND = `
 
 /**
  * The world is woven again from the level line outwards: what is above it from the west and what is below it from the east, so that the two halves close like a taiji. The threads are azure at their tips, and
- * then sea and sky as they are painted. The land is bare silk for a moment, with nothing but its coast on it. Then it takes its ink from the north on: strokes first, then tones, and colours last.
+ * then sea and sky as they are painted. The land is bare silk for a moment, its lakes as well. Its strokes come in behind the threads, and from the north on the colours soak into it.
  */
 export const WOVEN = `
 ${WHOLE}
@@ -187,14 +187,16 @@ ${GEOGRAPHY}
 ${SPACE}
 ${NOISE}
 ${SILK}
+const LAKES = array(${LAKES.map((lake) => vector(...lake)).join(', ')});
 fn lightOf(at: vec2f, level: f32) -> f32 { return dot(textureSampleLevel(scene, clamped, at, level).rgb, vec3f(.299, .587, .114)); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = spotOf(in.at); let half_ = .5 * frame.pixels / short();
   // Its thread, which runs a little ahead of its neighbours or behind them, as the hairs of a brush do.
   let line = (p.y + .006 * sin(p.y * 83.)) * short() / (3. * frame.ratio); let row = floor(line); let aside = abs(fract(line) - .5);
   let lead = .2 * noise(vec2f(.17, p.y * .9)).r + .12 * noise(vec2f(.61, p.y * 3.7)).g + .13 * pow(own(row + 5.), 2.4);
-  let way = select(.5 - .5 * p.x / half_.x, .5 + .5 * p.x / half_.x, p.y > 0.);
-  let into = its.weft * 2.5 - .9 * abs(p.y) / half_.y - .5 + lead - way;
+  // Each half comes from its own side, and reaches a little way across the level line into the other one.
+  let way = select(.5 - .5 * p.x / half_.x, .5 + .5 * p.x / half_.x, p.y > 0.); let high = abs(p.y) / half_.y;
+  let into = its.weft * 2.5 - .5 + lead + max(-.9 * high - way, -5. * high - 1. + way);
   let pixels = 3. * frame.ratio;
   let laid = select(0., clamp(((.5 + 1. / pixels) * sqrt(clamp(into / .05, 0., 1.)) - aside) * pixels + .5, 0., 1.), into > 0.);
   let white = dithered(linedSilk(in.at), in.at);
@@ -205,28 +207,32 @@ fn lightOf(at: vec2f, level: f32) -> f32 { return dot(textureSampleLevel(scene, 
   let shore = apart(sea, vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z, 0.).g - ${float(SEA_SHORE.at)};
   let world = all(ground > vec2f(WORLD.x, WORLD.y - WORLD.z)) && all(ground < vec2f(WORLD.x + WORLD.z, WORLD.y));
   // No map tells what is land in the immortal realm, but there it is lighter than the sky, and so are the clouds that carry it.
-  let land = select(smoothstep(.05, .14, lightOf(in.at, 3.3)) * smoothstep(150., 500., ground.y - WORLD.y), smoothstep(.034, .016, shore), world);
+  let realm = max(smoothstep(.07, .11, lightOf(in.at, 2.)), smoothstep(.15, .2, lightOf(in.at, 5.))) * smoothstep(150., 500., ground.y - WORLD.y);
+  var lake = 0.;
+  for (var i = 0; i < ${LAKES.length}; i++) { lake = max(lake, smoothstep(LAKES[i].z + 14., LAKES[i].z - 14., distance(ground, LAKES[i].xy))); }
+  let land = max(select(realm, smoothstep(.034, .016, shore), world), lake);
 
   // What is left of the thread: its tip, and its round back for as long as it is fresh.
-  let tip = exp(-into * 13.) * its.lit; let round_ = sqrt(max(0., 1. - aside * aside * 3.4)); let fresh = its.lit * exp(-into * 2.2);
+  let tip = exp(-into * 13.) * its.lit; let round_ = sqrt(max(0., 1. - aside * aside * 3.4)); let fresh = its.lit * exp(-into * 4.);
   var over_ = vec4f(AZURE, 1.) * tip * .85 + vec4f(0., .01, .03, 1.) * (1. - round_) * fresh * .8 * (1. - tip);
 
   if (land > 0. && its.ink < 1.) {
-    let paint = textureSampleLevel(scene, clamped, in.at, 0.).rgb; let light = dot(paint, vec3f(.299, .587, .114));
-    let order = .5 * (.5 - .5 * p.y / half_.y) + .5 * noise(p * .55 + .2).r;
-    let come = clamp(its.ink * 1.75 - .75 * order, 0., 1.);
-    // Strokes are what is darker than all around it.
-    let stroke = smoothstep(.016, .1, lightOf(in.at, 3.4) - lightOf(in.at, .6)) * smoothstep(0., .3, come);
-    let coast = select(0., smoothstep(.006, .016, shore) * smoothstep(.034, .022, shore), world);
-    let folds = noise(p * vec2f(.5, 1.3) + .4).b;
-    var c = bareSilk(in.at) * (.905 + .05 * round_ + .06 * folds);
+    // Strokes are what is darker than all around it. They follow a little behind the threads.
+    let around = lightOf(in.at, 3.4);
+    let darker = around - lightOf(in.at, .6);
+    let stroke = max(smoothstep(.016, .1, darker), .8 * smoothstep(.07, .34, darker / max(around, .05))) * smoothstep(.2, .95, into);
+    let coast = select(0., smoothstep(.006, .016, shore) * smoothstep(.034, .022, shore), world) * (1. - lake);
+    var c = bareSilk(in.at) * (.95 + .08 * (noise(p * vec2f(.5, 1.3) + .4).b - .5) - .1 * (1. - round_) * fresh);
     c = mix(c, vec3f(.10, .15, .25), max(stroke * .8, coast * .5));
-    // The tones soak in from the strokes, soft at first.
-    let soaked = smoothstep(.12, .8, come); let tone = mix(lightOf(in.at, 4. * (1. - soaked)), light, soaked);
-    c = mix(c, vec3f(tone) * vec3f(.90, .98, 1.10), soaked);
-    c = mix(c, paint, smoothstep(.45, 1., come));
-    let kept = land * (1. - smoothstep(.86, 1., come));
+    // The colours soak in from the north, and stand darker for a moment where the silk is just taking them up.
+    let field = .5 * (.5 - .5 * p.y / half_.y) + .36 * clamp((noise(p * .55 + .2).r - .3) * 2.5, 0., 1.) + .1 * noise(p * 2.6).g + .04 * noise(p * 9.).b;
+    let behind = its.ink * 1.3 - .08 - field; let soaked = smoothstep(0., .03, behind); let wet = exp(-pow((behind - .022) / .022, 2.));
+    c = mix(c, textureSampleLevel(scene, clamped, in.at, 0.).rgb, soaked) * (1. - .24 * wet);
+    let kept = land * (1. - smoothstep(.09, .2, behind));
     over_ = over_ * (1. - kept) + vec4f(mix(c, AZURE, tip * .5), 1.) * kept;
   }
+  // The line of light burns between the two until both have come.
+  let level = abs(p.y) * short() / frame.ratio; let core = its.line * exp(-level * level / 1.4);
+  over_ = over_ * (1. - core) + vec4f(vec3f(core), core) + vec4f(vec3f(.62, .84, 1.) * its.line * .34 * exp(-level / 5.), 0.);
   return mix(vec4f(white, 1.), over_, laid);
 }`;

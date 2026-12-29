@@ -31,7 +31,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
     const { width, height } = look;
     const short = Math.min(width, height);
     const source = LINK.ends.flatMap((end) => { const [east, north] = look.on(end); return [(east - width / 2) / short, (north - height / 2) / short]; });
-    draw({ pipeline: 'bleach', mesh: whole, numbers: { source, reach: lightAt(since, height / short / 2), line: lineAt(since) }, textures });
+    draw({ pipeline: 'bleach', mesh: whole, numbers: { source, reach: lightAt(since, width / short / 2, height / short / 2), line: lineAt(since) }, textures });
   }
 
   /** The world is woven from the level line outwards. */
