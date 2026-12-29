@@ -33,7 +33,6 @@ import {
   SearchArtifactBytesError,
   verifyCatalogSearchArtifactBytes,
   type CatalogSearchArtifactKind,
-  type CatalogSearchResource,
 } from '@daoyuan/search/resource';
 
 import type {
@@ -52,8 +51,8 @@ const utf8 = new TextEncoder();
  * One published search in the builtin formats: a builtin Dataset's, or a
  * Workshop search. `owner` keys its verified manifest: for a Dataset's or a
  * catalog's search it is the pinned value that references it, so the manifest
- * is kept as long as that value; for a search a URL names it is an object of
- * that request alone, so nothing outlives the request.
+ * is kept as long as that value. The Workshop URL locator keeps just its most
+ * recently verified manifest, shared by the shards it describes.
  */
 type PublishedSearch = Readonly<{
   owner: object;
@@ -97,7 +96,7 @@ function builtinDatasetSearch(dataset: PinnedWikiDataset): PublishedSearch {
   };
 }
 
-type VerifiedSearchManifest = Readonly<{ manifest: CatalogSearchManifest; resource: CatalogSearchResource }>;
+type VerifiedSearchManifest = Effect.Success<ReturnType<typeof decodeCatalogSearchManifestResource>>;
 
 const searchManifests = new WeakMap<object, VerifiedSearchManifest | null>();
 
@@ -333,35 +332,28 @@ export function createDatasetSearchResourceLocator(reader: WikiDatasetReader): C
 }
 
 /**
- * The Workshop search a URL token names: the manifest stored under that
- * revision. `410` when the key holds no value (past retention, or never
- * published); `404` when the bytes are another kind of resource. Bytes that
- * do not hash to the token are unusable: the retryable reader error, as on
- * the page that handed the token out.
- */
-const locateWorkshopSearch = Effect.fn('wiki.catalog-search.locate-workshop-search')(function* (
-  reader: WikiDatasetReader,
-  token: string,
-) {
-  const text = yield* portStep(() => reader.resourceAt(token));
-  if (text === null) return 410 as const;
-  // The revision is checked first, so unusable bytes never answer 404.
-  const verification = yield* verifyManifestBytes(WORKSHOP_SEARCH_SOURCE, token, utf8.encode(text));
-  if (!verification.verified) return 404 as const;
-  // A fresh owner: URL-named text is never kept beyond its request.
-  const owner = {};
-  searchManifests.set(owner, verification.manifest);
-  return workshopSearch(reader, owner, token, () => Effect.succeed(text));
-});
-
-/**
  * Workshop search resources named by a search manifest revision. Every
  * resource comes from that manifest, whatever the pointer names now and
  * whichever catalogs still reference it.
  */
 export function createWorkshopSearchResourceLocator(reader: WikiDatasetReader): SearchResourceLocator {
+  let recent: { text: string; search: PublishedSearch } | undefined;
+  const locate = Effect.fn('wiki.catalog-search.locate-workshop-search')(function* (token: string) {
+    // Check retention on every request. Only the exact text already verified
+    // under this revision can skip decoding, hashing and descriptor validation.
+    const text = yield* portStep(() => reader.resourceAt(token));
+    if (text === null) return 410 as const;
+    if (recent?.search.manifestRevision === token && recent.text === text) return recent.search;
+    const verification = yield* verifyManifestBytes(WORKSHOP_SEARCH_SOURCE, token, utf8.encode(text));
+    if (!verification.verified) return 404 as const;
+    const owner = {};
+    searchManifests.set(owner, verification.manifest);
+    const search = workshopSearch(reader, owner, token, () => Effect.succeed(text));
+    recent = { text, search };
+    return search;
+  });
   return (token, scope) => runPromise(Effect.gen(function* () {
-    const search = yield* locateWorkshopSearch(reader, token);
+    const search = yield* locate(token);
     if (search === 404 || search === 410) return search;
     if (scope !== undefined && !Object.hasOwn((yield* requiredSearchManifest(search)).manifest.data.scopes, scope)) return 404 as const;
     return publishedSearchResources(search);

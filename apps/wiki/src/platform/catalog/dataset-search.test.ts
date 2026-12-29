@@ -367,8 +367,9 @@ describe('Workshop search resources', () => {
   ])('fails with the retryable reader error for $unusable', async ({ tamper, key }) => {
     publish();
     const artifact = search.artifacts[0]!;
-    tamper(artifact);
     const locate = createWorkshopSearchResourceLocator(reader());
+    await getSearchResourceResponse(locate, isWorkshopSearchShard, `manifest.${manifestRevision()}.json`);
+    tamper(artifact);
     const kind = artifact.kind === 'documents' ? 'legacy' : 'orama';
     await expect(getSearchResourceResponse(locate, isWorkshopSearchShard, `${artifact.scope}.${kind}.${manifestRevision()}.json`))
       .rejects.toMatchObject({ name: 'WikiDatasetUnavailableError', key: key(artifact) });

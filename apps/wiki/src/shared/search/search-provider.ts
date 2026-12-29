@@ -66,6 +66,7 @@ export function getWikiCatalogSearchProvider(
   return getArtifactSearchProvider({
     identity,
     revision: session.searchRevision,
+    token: session.token,
     expectedKeys,
     policy,
     resources: decodeSearchArtifactResources(
@@ -80,5 +81,5 @@ export function resetWikiCatalogSearchProvider(
   identity: CatalogSearchIdentity,
   session: SearchResourceSession,
 ): void {
-  resetArtifactSearchProvider(identity, session.searchRevision);
+  resetArtifactSearchProvider(identity, session.searchRevision, session.token);
 }

@@ -89,38 +89,45 @@ type ArtifactSearchProviderOptions = Readonly<{
   forget?(): void;
 }>;
 
-/**
- * A provider that loads its resources on the first search. The loads belong to
- * whoever starts them, so a server request shares it only once it has settled.
- */
-export function createArtifactSearchProvider({
-  identity,
-  expectedKeys: expectedKeysInput,
-  revision,
-  resources,
-  policy,
-  onDegrade,
-  forget,
-}: ArtifactSearchProviderOptions): ArtifactSearchProvider {
-  const expectedKeys = new Set(expectedKeysInput);
-  if (expectedKeys.size !== expectedKeysInput.length) {
-    throw new TypeError('Catalog search expected keys must be unique');
-  }
-  const ensureManifest = sharedSearchLoad(() => Effect.gen(function* () {
+function manifestLoader({ identity, revision, resources }: ArtifactSearchProviderOptions, forget?: () => void) {
+  return sharedSearchLoad(() => Effect.gen(function* () {
     const manifest = yield* portStep(() => resources.loadManifest());
     if (manifest.data.sourceVersion !== identity.sourceVersion || manifest.data.searchRevision !== revision) {
       return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Catalog search manifest revision mismatch'));
     }
     return manifest;
   }), forget);
-  function leaf(scope: string, keys: ReadonlySet<string>): ArtifactSearchProvider {
-    return createArtifactLeaf(scope, keys, ensureManifest, resources, policy, forget, onDegrade);
+}
+
+type ManifestLoader = ReturnType<typeof manifestLoader>;
+type ProviderOptions = ArtifactSearchProviderOptions & {
+  ensureManifest: ManifestLoader;
+  track<A>(load: Effect.Effect<A, unknown>): Effect.Effect<A, unknown>;
+};
+
+/**
+ * A provider that loads its resources on the first search. The loads belong to
+ * whoever starts them, so a server request shares it only once it has settled.
+ */
+export function createArtifactSearchProvider(options: ArtifactSearchProviderOptions): ArtifactSearchProvider {
+  return createProvider({
+    ...options,
+    ensureManifest: manifestLoader(options, options.forget),
+    track: (load) => load,
+  }).provider;
+}
+
+function createProvider(options: ProviderOptions): CachedArtifactSearchProvider {
+  const { identity, expectedKeys: expectedKeysInput, policy, forget, ensureManifest, track } = options;
+  const expectedKeys = new Set(expectedKeysInput);
+  if (expectedKeys.size !== expectedKeysInput.length) {
+    throw new TypeError('Catalog search expected keys must be unique');
   }
-  return policy.documentScope ? createPartitionedProvider(() => Effect.gen(function* () {
+  const provider = policy.documentScope ? createPartitionedProvider(() => track(Effect.gen(function* () {
     const manifest = yield* Fiber.join(ensureManifest());
     const parts = searchShardPrefixes(identity.scope, Object.keys(manifest.data.scopes));
     if (parts.length === 0) return yield* Effect.fail(new SearchResourceUnavailableError('provider-failed', 'Missing search scope'));
-    if (parts.length === 1 && parts[0] === '') return [leaf(identity.scope, expectedKeys)];
+    if (parts.length === 1 && parts[0] === '') return [createArtifactLeaf(identity.scope, expectedKeys, options)];
     const buckets = new Map(parts.map((prefix) => [prefix, new Set<string>()]));
     const depth = Math.max(...parts.map((part) => part.length));
     yield* Effect.forEach(expectedKeysInput, (key) => Effect.gen(function* () {
@@ -134,36 +141,98 @@ export function createArtifactSearchProvider({
       }
       return yield* Effect.fail(new TypeError('A search key has no published shard'));
     }), { concurrency: 'unbounded', discard: true });
-    return Array.from(buckets, ([prefix, keys]) => leaf(searchShardName(identity.scope, prefix), keys));
-  }), forget) : leaf(identity.scope, expectedKeys);
+    return Array.from(buckets, ([prefix, keys]) => createArtifactLeaf(searchShardName(identity.scope, prefix), keys, options));
+  })), forget) : createArtifactLeaf(identity.scope, expectedKeys, options);
+  return { provider, keys: expectedKeys };
 }
 
 /** A cached provider, usable again only for the document keys it was verified against. */
 export type CachedArtifactSearchProvider = Readonly<{ provider: ArtifactSearchProvider; keys: ReadonlySet<string> }>;
 
+function revisionKey(identity: SearchArtifactIdentity, revision: `sha256:${string}`): string {
+  return `${identity.sourceVersion}:${revision}`;
+}
+
 export function artifactSearchCacheKey(identity: SearchArtifactIdentity, revision: `sha256:${string}`): string {
-  return `${identity.sourceVersion}:${revision}:${identity.scope}`;
+  return `${revisionKey(identity, revision)}:${identity.scope}`;
 }
 
 export function answersExpectedKeys(cached: CachedArtifactSearchProvider, expectedKeys: readonly string[]): boolean {
   return cached.keys.size === expectedKeys.length && expectedKeys.every((key) => cached.keys.has(key));
 }
 
-const browserProviders = new Map<string, CachedArtifactSearchProvider>();
+// A version's three restored indexes retain about 19 MiB in Chromium. Keep
+// the last three scopes, including a whole version when browsed together.
+const BROWSER_PROVIDER_LIMIT = 3;
+type BrowserProvider = CachedArtifactSearchProvider & {
+  manifestKey: string;
+  ensureManifest: ManifestLoader;
+  loading: number;
+};
+const browserProviders = new Map<string, BrowserProvider>();
+
+// A changed Dataset can still publish the same search. Retrying an expired
+// URL must leave the replacement token's provider and manifest alone.
+function browserSearchKeys(identity: SearchArtifactIdentity, revision: `sha256:${string}`, token: string) {
+  const manifestKey = `${revisionKey(identity, revision)}:${token}`;
+  return { manifestKey, cacheKey: `${manifestKey}:${identity.scope}` };
+}
+
+function trimBrowserProviders() {
+  if (browserProviders.size <= BROWSER_PROVIDER_LIMIT) return;
+  const settled: string[] = [];
+  for (const [key, entry] of browserProviders) {
+    if (entry.loading === 0) settled.push(key);
+  }
+  for (const key of settled.slice(0, -BROWSER_PROVIDER_LIMIT)) browserProviders.delete(key);
+}
+
+// The manifest belongs to the revision, while each scope must still prove
+// its own document closure. Keep no separate cache after the last scope leaves.
+function browserManifest(key: string, options: ArtifactSearchProviderOptions): ManifestLoader {
+  for (const entry of browserProviders.values()) {
+    if (entry.manifestKey === key) return entry.ensureManifest;
+  }
+  const load = manifestLoader(options, () => {
+    for (const [cacheKey, entry] of browserProviders) {
+      if (entry.ensureManifest === load) browserProviders.delete(cacheKey);
+    }
+  });
+  return load;
+}
 
 /** The page's one provider of these resources, its loads in flight included. */
-export function getArtifactSearchProvider(options: Omit<ArtifactSearchProviderOptions, 'forget'>): ArtifactSearchProvider {
-  const cacheKey = artifactSearchCacheKey(options.identity, options.revision);
+export function getArtifactSearchProvider(
+  options: Omit<ArtifactSearchProviderOptions, 'forget'> & { token: string },
+): ArtifactSearchProvider {
+  const { cacheKey, manifestKey } = browserSearchKeys(options.identity, options.revision, options.token);
   const cached = browserProviders.get(cacheKey);
-  if (cached && answersExpectedKeys(cached, options.expectedKeys)) return cached.provider;
-  const provider = createArtifactSearchProvider({
+  if (cached) {
+    browserProviders.delete(cacheKey);
+    if (answersExpectedKeys(cached, options.expectedKeys)) {
+      browserProviders.set(cacheKey, cached);
+      return cached.provider;
+    }
+  }
+  const ensureManifest = browserManifest(manifestKey, options);
+  const scoped = createProvider({
     ...options,
+    ensureManifest,
+    track: (load) => Effect.suspend(() => {
+      entry.loading++;
+      return Effect.ensuring(load, Effect.sync(() => {
+        entry.loading--;
+        trimBrowserProviders();
+      }));
+    }),
     forget: () => {
-      if (browserProviders.get(cacheKey)?.provider === provider) browserProviders.delete(cacheKey);
+      if (browserProviders.get(cacheKey) === entry) browserProviders.delete(cacheKey);
     },
   });
-  browserProviders.set(cacheKey, { provider, keys: new Set(options.expectedKeys) });
-  return provider;
+  const entry: BrowserProvider = { ...scoped, manifestKey, ensureManifest, loading: 0 };
+  browserProviders.set(cacheKey, entry);
+  trimBrowserProviders();
+  return entry.provider;
 }
 
 /** Keep one query lifecycle across shards. Each leaf owns its verified Orama/substring fallback. */
@@ -232,17 +301,13 @@ function searchShards(
 function createArtifactLeaf(
   scope: string,
   expectedKeys: ReadonlySet<string>,
-  ensureManifest: () => Fiber.Fiber<CatalogSearchManifest, unknown>,
-  resources: VerifiedSearchArtifacts,
-  policy: SearchArtifactPolicy,
-  forget: (() => void) | undefined,
-  onDegrade: ((error: unknown) => void) | undefined,
+  { ensureManifest, resources, policy, forget, onDegrade, track }: ProviderOptions,
 ): ArtifactSearchProvider {
   const primary = createOramaSearchProvider({
     provider: 'orama',
     documentCount: expectedKeys.size,
     matchDocuments: matchCatalogSearchDocumentsSubstring,
-    loadIndex: () => Effect.gen(function* () {
+    loadIndex: () => track(Effect.gen(function* () {
       const manifest = yield* Fiber.join(ensureManifest());
       yield* assertFormat(isCurrentCatalogSearchFormat(manifest.data.format), 'Catalog Orama format mismatch');
       const descriptor = manifest.data.scopes[scope];
@@ -266,9 +331,9 @@ function createArtifactLeaf(
           expectedKeys,
         ),
       });
-    }),
+    })),
   });
-  const ensureLegacy = sharedSearchLoad(() => Effect.gen(function* () {
+  const ensureLegacy = sharedSearchLoad(() => track(Effect.gen(function* () {
     const manifest = yield* Fiber.join(ensureManifest());
     yield* assertFormat(
       manifest.data.format.documentSchemaVersion === CATALOG_SEARCH_FORMAT.documentSchemaVersion,
@@ -280,7 +345,7 @@ function createArtifactLeaf(
     const documents = resource.value.data.documents;
     yield* Effect.try({ try: () => validateSearchDocumentClosure(documents, expectedKeys), catch: (cause) => cause });
     return documents;
-  }), forget);
+  })), forget);
   const fallback = createSubstringSearchProviderOf({
     provider: 'substring',
     search: (query, options) => Fiber.join(ensureLegacy()).pipe(
@@ -290,6 +355,6 @@ function createArtifactLeaf(
   return createFallbackSearchProvider({ primary, fallback, onDegrade });
 }
 
-export function resetArtifactSearchProvider(identity: SearchArtifactIdentity, revision: `sha256:${string}`): void {
-  browserProviders.delete(artifactSearchCacheKey(identity, revision));
+export function resetArtifactSearchProvider(identity: SearchArtifactIdentity, revision: `sha256:${string}`, token: string): void {
+  browserProviders.delete(browserSearchKeys(identity, revision, token).cacheKey);
 }
