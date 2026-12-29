@@ -39,6 +39,7 @@ export default {
       'ui.cn',
       'ui.diagnostics',
       'ui.diagnostics-upload',
+      'ui.diagnostics-upload-availability',
       'ui.dialog',
       'ui.document-link',
       'ui.error-reporting-settings',

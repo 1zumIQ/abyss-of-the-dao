@@ -12,10 +12,10 @@ import { useToast } from '@daoyuan/ui/toast';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
 import {
   FailureUploadSwitch,
-  useDiagnosticsUploadAvailable,
   type DiagnosticsUpload,
   type DiagnosticsUploadOutcome,
 } from '@daoyuan/ui/diagnostics-upload';
+import { useDiagnosticsUploadAvailable } from '@daoyuan/ui/diagnostics-upload-availability';
 import {
   formatWorkshopLocalPreviewFailureDetails,
   type WorkshopLocalPreviewFailureDetails,

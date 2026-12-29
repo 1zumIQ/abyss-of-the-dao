@@ -11,7 +11,7 @@ import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/br
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { diagnosticsMessages, uiMessages } from '@daoyuan/ui/messages';
 import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';

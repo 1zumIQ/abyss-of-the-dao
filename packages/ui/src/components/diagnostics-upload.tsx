@@ -10,11 +10,12 @@ import {
 } from '@daoyuan/monitoring/error-reporting-preference';
 import { Check, CircleAlert } from 'lucide-react';
 import * as Effect from 'effect/Effect';
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork } from '@daoyuan/effect-kit/run';
 
+import { useDiagnosticsUploadAvailable } from '@daoyuan/ui/diagnostics-upload-availability';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 
@@ -22,20 +23,6 @@ import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 export type DiagnosticsUploadOutcome = BrowserFailureUpload;
 
 export type DiagnosticsUpload = () => Promise<DiagnosticsUploadOutcome>;
-
-/** Whether this deployment can send diagnostics; false until an app says so. */
-const DiagnosticsUploadAvailableContext = createContext(false);
-
-/**
- * Declares, once near an app's root, whether its deployment can send
- * diagnostics. Failure surfaces below offer the upload switch only when it can.
- */
-export function DiagnosticsUploadAvailability({ available, children }: Readonly<{
-  available: boolean;
-  children?: ReactNode;
-}>) {
-  return <DiagnosticsUploadAvailableContext.Provider value={available}>{children}</DiagnosticsUploadAvailableContext.Provider>;
-}
 
 /**
  * Error-screen shortcut to the origin-wide diagnostics opt-in that the settings
@@ -110,11 +97,6 @@ export function DiagnosticsUploadSwitch({ upload }: Readonly<{ upload: Diagnosti
   );
 }
 
-/** Whether the deployment can send diagnostics, as the nearest availability declares. */
-export function useDiagnosticsUploadAvailable(): boolean {
-  return useContext(DiagnosticsUploadAvailableContext);
-}
-
 /**
  * The upload switch for one failure a surface shows, when the deployment can
  * send diagnostics and the failure has an upload; otherwise nothing. Keep
@@ -125,6 +107,6 @@ export function FailureUploadSwitch({ upload, available }: Readonly<{
   upload: DiagnosticsUpload | null | undefined;
   available?: boolean;
 }>) {
-  const declared = useContext(DiagnosticsUploadAvailableContext);
+  const declared = useDiagnosticsUploadAvailable();
   return (available ?? declared) && upload ? <DiagnosticsUploadSwitch upload={upload} /> : null;
 }

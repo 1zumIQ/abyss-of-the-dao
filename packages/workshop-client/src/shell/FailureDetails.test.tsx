@@ -2,7 +2,7 @@
 import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';

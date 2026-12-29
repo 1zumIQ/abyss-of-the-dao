@@ -2,7 +2,7 @@
 
 import { CircleAlert } from 'lucide-react';
 import * as Effect from 'effect/Effect';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork } from '@daoyuan/effect-kit/run';
@@ -10,8 +10,17 @@ import { fork } from '@daoyuan/effect-kit/run';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { Button } from '@daoyuan/ui/button';
 import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
-import { DiagnosticsUploadSwitch, type DiagnosticsUploadOutcome } from '@daoyuan/ui/diagnostics-upload';
+import type { DiagnosticsUploadOutcome } from '@daoyuan/ui/diagnostics-upload';
+import { lazyWithFallback } from '@daoyuan/ui/lazy-with-fallback';
 import { StatePanel } from '@daoyuan/ui/state-panel';
+
+// The global error boundary loads with every document. Its retry and copy actions
+// stay usable even when the optional upload control cannot load.
+const DiagnosticsUploadSwitch = lazyWithFallback(
+  () => import('@daoyuan/ui/diagnostics-upload'),
+  (module) => module.DiagnosticsUploadSwitch,
+  () => () => null,
+);
 
 /**
  * How an app reports the failure a route error screen shows. Each app
@@ -89,7 +98,11 @@ export function RouteErrorScreen({
         action={<Button type="button" onClick={retry}>{actionLabel}</Button>}
         details={(
           <DiagnosticsDisclosure report={diagnostics}>
-            {upload ? <DiagnosticsUploadSwitch upload={upload} /> : null}
+            {upload ? (
+              <Suspense fallback={null}>
+                <DiagnosticsUploadSwitch upload={upload} />
+              </Suspense>
+            ) : null}
           </DiagnosticsDisclosure>
         )}
       />
