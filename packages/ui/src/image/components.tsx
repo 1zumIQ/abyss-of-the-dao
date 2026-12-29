@@ -190,6 +190,8 @@ export function createImageComponents(
       ...imageProps
     }, ref) {
       const [failedSource, setFailedSource] = useState<string>();
+      // Other sizes would have the browser fetch an image anew that is already there, as its card moves into the first row.
+      const [beganLazy] = useState(imageProps.loading === 'lazy');
       const sourceUrl = source?.url.trim();
 
       if (!source || !sourceUrl || failedSource === sourceUrl) return fallback;
@@ -201,7 +203,7 @@ export function createImageComponents(
           {...placeholderFor(source)}
           ref={ref}
           src={sourceUrl}
-          sizes={coverAdjustedSizes(sizes, source, coverAspectRatio, imageProps.loading === 'lazy')}
+          sizes={coverAdjustedSizes(sizes, source, coverAspectRatio, beganLazy)}
           onError={(event) => {
             setFailedSource(sourceUrl);
             onError?.(event);

@@ -94,6 +94,14 @@ describe('shared image components', () => {
     expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('sizes', sizes);
   });
 
+  it('keeps the sizes of an image that is there as its card moves into the first row', () => {
+    const image = (loading: 'lazy' | 'eager') => <ThumbnailImage source={portrait} sizes="12rem" coverAspectRatio={2 / 3} alt="林若悠" loading={loading} />;
+    const { rerender } = render(image('lazy'));
+    const before = screen.getByRole('img', { name: '林若悠' }).getAttribute('sizes');
+    rerender(image('eager'));
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('sizes', before);
+  });
+
   it('loads thumbnail and original in parallel, then reports the original load', () => {
     const onLoad = vi.fn();
     const onPresentationReady = vi.fn();
