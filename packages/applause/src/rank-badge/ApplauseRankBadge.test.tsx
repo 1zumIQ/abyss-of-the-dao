@@ -21,17 +21,19 @@ describe('ApplauseRankBadge', () => {
     expect(resolveApplauseRankBadgeVisual(undefined, 'failed')).toEqual({ state: 'failed' });
   });
 
-  it('serves the 2x glyph set for hero placements', () => {
+  it('lets the browser take the glyph set that suits its slot and screen', () => {
     render(
       <ApplauseRankBadge
         visual={{ state: 'ranked', tier: 'rank-1', rank: 1 }}
-        resolution="2x"
+        size="3.5rem"
       />,
     );
 
-    expect(screen.getByAltText('')).toHaveAttribute(
-      'src',
-      '/rank-logos/runtime/2x/rank-1.webp',
+    const image = screen.getByAltText('');
+    expect(image).toHaveAttribute('sizes', '3.5rem');
+    expect(image).toHaveAttribute(
+      'srcset',
+      '/rank-logos/runtime/rank-1.webp 64w, /rank-logos/runtime/2x/rank-1.webp 128w, /rank-logos/runtime/4x/rank-1.webp 256w',
     );
   });
 

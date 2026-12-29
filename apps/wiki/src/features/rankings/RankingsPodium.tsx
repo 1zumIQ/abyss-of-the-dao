@@ -56,7 +56,7 @@ export function RankingsPodium({
             </span>
             <ApplauseRankBadge
               className="c-rankings-board__podium-badge"
-              resolution="2x"
+              size="3.5rem"
               shadow="lg"
               visual={{
                 state: 'ranked',

@@ -77,7 +77,7 @@ describe('RankingsPodium', () => {
     );
 
     const firstLink = screen.getByRole('link', { name: /甲/ });
-    expect(container.querySelector('img[src*="rank-logos/runtime/2x/rank-1.webp"]')).not.toBeNull();
+    expect(container.querySelector('img[srcset*="rank-logos/runtime/4x/rank-1.webp"][sizes="3.5rem"]')).not.toBeNull();
     expect(firstLink).toHaveAttribute(
       'href',
       `/v53/characters/${encodeURIComponent('甲')}`,

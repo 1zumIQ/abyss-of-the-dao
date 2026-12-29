@@ -14,22 +14,13 @@ export type ApplauseRankBadgeVisual =
   | { state: 'loading' }
   | { state: 'failed' };
 
-/** Pre-sized glyph sets: 64px for pill-scale slots, 128px for hero placements. */
-export type ApplauseRankBadgeResolution = '1x' | '2x';
-
 /** Drop-shadow intensity on top of the default soft depth. */
 export type ApplauseRankBadgeShadow = 'none' | 'md' | 'lg';
 
-const RANK_LOGO_SIZE: Record<ApplauseRankBadgeResolution, number> = {
-  '1x': 64,
-  '2x': 128,
-};
+/** Pre-sized glyph sets by their width. The browser takes the one that suits its screen and page zoom. */
+const RANK_LOGO_SETS = [['', 64], ['2x/', 128], ['4x/', 256]] as const;
 
-function rankLogoSrc(tier: ApplauseBadgeTier, resolution: ApplauseRankBadgeResolution): string {
-  return resolution === '2x'
-    ? `/rank-logos/runtime/2x/${tier}.webp`
-    : `/rank-logos/runtime/${tier}.webp`;
-}
+const rankLogoSrc = (tier: ApplauseBadgeTier, set: typeof RANK_LOGO_SETS[number][0]) => `/rank-logos/runtime/${set}${tier}.webp`;
 
 export function resolveApplauseRankBadgeVisual(
   rankedCount: ApplauseRankedCount | undefined,
@@ -64,13 +55,14 @@ export function applauseRankBadgeLabel(visual: ApplauseRankBadgeVisual, locale: 
 export function ApplauseRankBadge({
   visual,
   compact = false,
-  resolution = '1x',
+  size = '2.125rem',
   shadow,
   className = '',
 }: {
   visual: ApplauseRankBadgeVisual;
   compact?: boolean;
-  resolution?: ApplauseRankBadgeResolution;
+  /** The widest that its slot shows it, as a CSS length. */
+  size?: string;
   shadow?: ApplauseRankBadgeShadow;
   className?: string;
 }) {
@@ -89,9 +81,11 @@ export function ApplauseRankBadge({
       {visual.state === 'ranked' ? (
         <img
           className="c-applause-rank-badge__image"
-          src={rankLogoSrc(visual.tier, resolution)}
-          width={RANK_LOGO_SIZE[resolution]}
-          height={RANK_LOGO_SIZE[resolution]}
+          srcSet={RANK_LOGO_SETS.map(([set, width]) => `${rankLogoSrc(visual.tier, set)} ${width}w`).join(', ')}
+          sizes={size}
+          src={rankLogoSrc(visual.tier, '')}
+          width={64}
+          height={64}
           alt=""
           draggable="false"
           decoding="async"
