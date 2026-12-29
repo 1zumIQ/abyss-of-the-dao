@@ -1,10 +1,11 @@
 'use client';
 
 import * as Effect from 'effect/Effect';
+import type { Fiber } from 'effect/Fiber';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
+import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 import { fork } from '@daoyuan/effect-kit/run';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryEditionPath } from '@daoyuan/content/wiki-dataset/routes';
 import { useTranslations } from '@daoyuan/i18n/react';
@@ -48,9 +49,9 @@ function fetchEdition<Kind extends WikiEntryKind>(
   view: WorkshopEntryView<Kind>,
   version: string,
 ): Effect.Effect<WorkshopEntryEdition<Kind>, WikiCatalogDataError> {
-  return Effect.gen(function* () {
+  return withExchangeSignal((signal) => Effect.gen(function* () {
     const response = yield* Effect.mapError(
-      portStep(() => fetch(workshopEntryEditionPath(view.document.kind, view.document.id, version))),
+      portStep(() => fetch(workshopEntryEditionPath(view.document.kind, view.document.id, version), { signal })),
       (cause) => new WikiCatalogDataError('request-failed', 'Workshop entry edition request failed', null, { cause }),
     );
     const refuse = (reason: WikiCatalogDataErrorReason, options?: ErrorOptions) => {
@@ -67,7 +68,7 @@ function fetchEdition<Kind extends WikiEntryKind>(
       return yield* Effect.fail(refuse('identity-mismatch'));
     }
     return edition;
-  });
+  }));
 }
 
 /**
@@ -86,39 +87,51 @@ export function useWorkshopEntryRelease<Kind extends WikiEntryKind>(
   const own = workshopEntryRelease(view);
   const [shown, setShown] = useState<Shown<Kind> | null>(null);
   const [pending, setPending] = useState<Readonly<{ entryId: string; version: string }> | null>(null);
-  const editions = useRef(new Map<string, WorkshopEntryEdition<Kind>>());
-  /** The latest choice: a fetch that another choice has followed changes nothing. */
+  const editions = useRef(new Map<string, WorkshopEntryEdition<Kind> | Fiber<void>>());
+  /** The latest choice within this entry. Reselecting a pending version joins its existing read. */
   const choice = useRef<string | null>(null);
+  if (pending && pending.entryId !== entryId) setPending(null);
+  useEffect(() => {
+    const reads = editions.current;
+    return () => {
+      for (const edition of reads.values()) {
+        if (!('document' in edition)) edition.interruptUnsafe();
+      }
+      reads.clear();
+    };
+  }, [entryId]);
 
   const select = useCallback((version: string) => {
-    const identity = `${entryId}:${version}`;
-    choice.current = identity;
+    choice.current = version;
     if (version === own) {
       setShown(null);
       setPending(null);
       return;
     }
-    const known = editions.current.get(identity);
-    if (known) {
+    const known = editions.current.get(version);
+    if (known && 'document' in known) {
       setShown({ entryId, version, edition: known });
       setPending(null);
       return;
     }
     setPending({ entryId, version });
-    fork(fetchEdition(view, version).pipe(Effect.match({
+    if (known) return;
+    const read = fork(fetchEdition(view, version).pipe(Effect.match({
       onSuccess: (edition) => {
-        editions.current.set(identity, edition);
-        if (choice.current !== identity) return;
+        editions.current.set(version, edition);
+        if (choice.current !== version) return;
         setShown({ entryId, version, edition });
         setPending(null);
       },
       onFailure: (error) => {
+        editions.current.delete(version);
         reportWikiCatalogReadFailure(error, { resource: 'workshop-entry-edition', kind: view.document.kind, entryId, version });
-        if (choice.current !== identity) return;
+        if (choice.current !== version) return;
         setPending(null);
         showToast({ message: t('releaseLoadFailed', { p0: version }), tone: 'error' });
       },
     })));
+    editions.current.set(version, read);
   }, [entryId, own, showToast, t, view]);
 
   // State of another entry is not this entry's: a Modal steps between entries in place.
