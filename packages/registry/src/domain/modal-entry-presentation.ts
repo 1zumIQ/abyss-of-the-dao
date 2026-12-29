@@ -6,12 +6,25 @@ import {
 import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-document';
 import type { WorkshopAddedEntry, WorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
-type ReleaseImage = Readonly<{ url: string; width: number; height: number }>;
+import type { PublicReleaseAssetsV1 } from './contracts';
 
-export type ReleaseImagesByUrl = ReadonlyMap<string, ReleaseImage>;
+type ReleaseImage = Pick<PublicReleaseAssetsV1['assets'][number], 'url' | 'width' | 'height'>;
 
-export function indexReleaseImages(assets: readonly ReleaseImage[]): ReleaseImagesByUrl {
-  return new Map(assets.map(asset => [asset.url, asset]));
+/** Share the verified release's image allowlist and measurements across in-page views. */
+export class ReleaseImagesByUrl {
+  readonly #images = new Map<string, Readonly<ReleaseImage>>();
+
+  constructor(assets: readonly ReleaseImage[]) {
+    for (const asset of assets) this.#images.set(asset.url, Object.freeze(asset));
+  }
+
+  has(url: string) {
+    return this.#images.has(url);
+  }
+
+  get(url: string) {
+    return this.#images.get(url);
+  }
 }
 
 /**

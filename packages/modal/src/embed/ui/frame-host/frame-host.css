@@ -10,3 +10,8 @@
   background: transparent;
   color-scheme: normal;
 }
+
+/* Keep the frame loading without painting its initial document above the host. */
+.c-embed-frame-host[inert] {
+  visibility: hidden;
+}

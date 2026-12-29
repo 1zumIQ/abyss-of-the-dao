@@ -1,7 +1,6 @@
 /* A transparent iframe and its document root need the same used color scheme. */
 html:is([data-embed], :has(.c-embed-modal-root, .c-applause-embed)) {
   --bg: transparent;
-  --modal-backdrop: rgb(5 6 4 / 30%);
   background: transparent;
   color-scheme: normal !important;
   scrollbar-gutter: auto;
@@ -11,6 +10,19 @@ html:is([data-embed], :has(.c-embed-modal-root, .c-applause-embed)) body {
   background: transparent;
 }
 
-:root[data-theme='light']:where([data-embed], :has(.c-embed-modal-root, .c-applause-embed)) {
+/* Match the host's loading surface to the backdrop inside the frame. */
+html:is([data-embed], :has(.c-embed-modal-root, .c-applause-embed)),
+.c-embed-frame-loading {
+  --modal-backdrop: rgb(5 6 4 / 30%);
+}
+
+:root[data-theme='light']:where([data-embed], :has(.c-embed-modal-root, .c-applause-embed)),
+:root[data-theme='light'] .c-embed-frame-loading {
   --modal-backdrop: rgb(36 35 31 / 30%);
+}
+
+/* The host has already dimmed the page. Replaying a Lore or character
+   backdrop animation inside the frame would briefly uncover it. */
+.c-embed-modal-root .c-modal-frame__backdrop-surface {
+  animation: none !important;
 }

@@ -84,20 +84,41 @@ async function expectPortraitPreviewPaint(dialog: Locator, visible: boolean) {
   ))).toBe(visible);
 }
 
-test('a Wiki embed leaves the dark Workshop page visible behind the backdrop', async ({ page }) => {
+test('a Wiki embed keeps the Workshop backdrop steady as the dialog takes focus', async ({ page }) => {
   const title = 'Embedded release entry';
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto(`${fixture.origin}/?frame-host&name=${encodeURIComponent(title)}`);
   await page.addStyleTag({
     content: 'html { background: linear-gradient(to right, red 50%, blue 50%); } body { background: transparent; }',
   });
-  await page.getByRole('button', { name: title }).click();
-  await expect(page.getByTitle(title).contentFrame().getByRole('dialog', { name: title })).toBeVisible();
-
-  // Sample the top edge outside the dialog. Both colors must show through the dimmer.
+  // Sample the same strip above the dialog before and after the frame takes over.
   const { width } = page.viewportSize()!;
-  const strip = await page.screenshot({ clip: { x: 0, y: 0, width, height: 1 }, scale: 'css' });
-  const pixels = await sharp(strip).removeAlpha().raw().toBuffer();
+  const backdrop = async () => {
+    const strip = await page.screenshot({ clip: { x: 0, y: 0, width, height: 1 }, scale: 'css' });
+    return sharp(strip).removeAlpha().raw().toBuffer();
+  };
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route((url) => url.searchParams.has('embedded'), async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: title }).click();
+  await expect(page.getByRole('status')).toBeVisible();
+  const loading = await backdrop();
+  release();
+
+  const dialog = page.getByTitle(title).contentFrame().getByRole('dialog', { name: title });
+  await expect(dialog).toBeFocused();
+  // Inspect the first painted state even when the test runner observed focus late.
+  await dialog.evaluate((element) => {
+    for (const animation of element.ownerDocument.getAnimations()) {
+      animation.pause();
+      animation.currentTime = 0;
+    }
+  });
+  const pixels = await backdrop();
+  expect(pixels.equals(loading), 'no second backdrop fade in the frame').toBe(true);
   const left = Math.floor(width / 4) * 3;
   const right = Math.floor(width * 3 / 4) * 3;
   expect(pixels[left]! - pixels[left + 2]!, 'red host background').toBeGreaterThan(100);

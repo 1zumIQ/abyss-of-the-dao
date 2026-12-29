@@ -19,10 +19,10 @@ import { EmbedFrameHost } from './index';
 const src = '/embed/vws/characters/0198c0de-0000-7000-8000-000000000001';
 const clock = installEffectTestClock();
 
-function renderHost() {
+function renderHost(loading?: string) {
   const onClose = vi.fn();
   const onUnavailable = vi.fn();
-  render(<EmbedFrameHost src={src} title="林雪" onClose={onClose} onUnavailable={onUnavailable} />, { wrapper: clock.Provider });
+  render(<EmbedFrameHost src={src} title="林雪" loading={loading} onClose={onClose} onUnavailable={onUnavailable} />, { wrapper: clock.Provider });
   const frame = screen.getByTitle<HTMLIFrameElement>('林雪');
   return { frame, onClose, onUnavailable };
 }
@@ -32,7 +32,7 @@ function post(
   source: MessageEventSource | null,
   origin = window.location.origin,
 ): void {
-  window.dispatchEvent(new MessageEvent('message', { data: encodeDaoyuanEmbedMessage(message), origin, source }));
+  fireEvent(window, new MessageEvent('message', { data: encodeDaoyuanEmbedMessage(message), origin, source }));
 }
 
 describe('EmbedFrameHost', () => {
@@ -97,8 +97,11 @@ describe('EmbedFrameHost', () => {
   });
 
   it('keeps showing an entry route and asks the ready frame to focus its dialog', () => {
-    const { frame, onUnavailable } = renderHost();
-    const postMessage = vi.spyOn(frame.contentWindow!, 'postMessage');
+    const { frame, onUnavailable } = renderHost('Loading');
+    const postMessage = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {
+      expect(frame).toHaveFocus();
+    });
+    expect(frame).not.toHaveFocus();
 
     post(createEmbedReadyMessage(), frame.contentWindow);
     post(createEmbedRouteChangeMessage('/vws/characters/0198c0de-0000-7000-8000-000000000001'), frame.contentWindow);

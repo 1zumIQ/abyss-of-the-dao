@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Route } from '@playwright/test';
 import { compileFixtureStyles, startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
 import {
   bounds,
@@ -6,10 +6,12 @@ import {
   expectContained,
   expectNoOverflow,
   expectNoPageOverflow,
+  expectSameBounds,
 } from '@daoyuan/config/testing/browser-geometry';
 import { translate } from '@daoyuan/i18n/core';
 import { registryMessages } from '@daoyuan/registry/messages';
-import { coreDependencies, fixtureInstallLabel, summaries } from './fixtures/package-layout/values';
+import { workshopModalTestIds } from '../testing/modal-asset-fixture';
+import { coreDependencies, coverUrl, fixtureInstallLabel, summaries } from './fixtures/package-layout/values';
 
 let fixture: StaticReactSpa;
 test.beforeAll(async () => {
@@ -40,6 +42,31 @@ test('mobile worldbook preview gives the title and status badges their own rows'
   expect(enabled.y).toBeGreaterThanOrEqual(titleBounds.y + titleBounds.height);
   expect(selective.y).toBeLessThan(enabled.y + enabled.height);
 });
+
+for (const width of [390, 1280]) {
+  test(`worldbook preview reserves body image space before decoding at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    let hold!: (route: Route) => void;
+    const request = new Promise<Route>((resolve) => { hold = resolve; });
+    await page.route(workshopModalTestIds.imageUrl, hold);
+    await page.goto(`${fixture.origin}/?image`);
+    const name = '铸魂之材 · 工匠遗留的一箱手制器具';
+    await page.getByRole('button', { name }).click();
+    const dialog = page.getByRole('dialog', { name });
+    const image = dialog.getByRole('img', { name: '附图' });
+    const settings = dialog.getByText(translate(registryMessages, 'zh', 'detailed_settings'));
+    const route = await request;
+    const before = await bounds(dialog);
+    const belowImage = await bounds(settings);
+
+    await route.fulfill({ contentType: 'image/webp', body: Buffer.from(coverUrl.split(',')[1]!, 'base64') });
+    await image.evaluate((element: HTMLImageElement) => element.decode());
+
+    await expectSameBounds(dialog, before);
+    await expectSameBounds(settings, belowImage);
+  });
+}
 
 test('tablet package panel contains its artwork when text makes the panel taller', async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 1100 });

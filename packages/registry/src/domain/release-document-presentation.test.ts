@@ -1,5 +1,5 @@
 import { zodIssues } from '../../testing/zod-issues';
-import { indexReleaseImages } from './modal-entry-presentation';
+import { ReleaseImagesByUrl } from './modal-entry-presentation';
 import { regexIndexRelease } from '../../testing/index-release';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
@@ -256,7 +256,7 @@ describe('consumer ReleaseDocument presentation', () => {
     }
 
     const detail = projectConsumerReleaseEntryDetailPage(
-      indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, scripted)),
+      new ReleaseImagesByUrl(projectOrderedReleaseAssets(contentBaseUrl, scripted)),
       packageId,
       version,
       scripted,
@@ -468,7 +468,7 @@ describe('consumer ReleaseDocument presentation', () => {
       },
     });
     const detail = projectConsumerReleaseEntryDetailPage(
-      indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, detailDocument)),
+      new ReleaseImagesByUrl(projectOrderedReleaseAssets(contentBaseUrl, detailDocument)),
       packageId,
       version,
       detailDocument,
@@ -633,9 +633,10 @@ describe('consumer ReleaseDocument presentation', () => {
       },
     });
 
+    const images = new ReleaseImagesByUrl(projectOrderedReleaseAssets(contentBaseUrl, document));
     for (const selectedEntryId of [worldbookEntryId, characterEntryId]) {
       const detail = projectConsumerReleaseEntryDetailPage(
-        indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)),
+        images,
         packageId,
         version,
         document,
@@ -643,8 +644,8 @@ describe('consumer ReleaseDocument presentation', () => {
         0,
       );
       if (detail.presentation !== 'modal') throw new Error('Expected modal presentation');
-      expect(detail.allowedImageUrls).toHaveLength(51);
-      expect(detail.allowedImageUrls).toContain(matchingImageUrl);
+      expect(detail.imagesByUrl).toBe(images);
+      expect(detail.imagesByUrl.get(matchingImageUrl)).toMatchObject({ width: 64, height: 96 });
 
       const decodedAsset = workshopModalAssetCodecV4.decode(detail.asset).data;
       expect(decodedAsset).toMatchObject({
@@ -666,7 +667,7 @@ describe('consumer ReleaseDocument presentation', () => {
     }
 
     const modalDetail = projectConsumerReleaseEntryDetailPage(
-      indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)),
+      new ReleaseImagesByUrl(projectOrderedReleaseAssets(contentBaseUrl, document)),
       packageId,
       version,
       document,
@@ -697,7 +698,7 @@ describe('consumer ReleaseDocument presentation', () => {
       let pages = 0;
       for (;;) {
         const detail = projectConsumerReleaseEntryDetailPage(
-          indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)),
+          new ReleaseImagesByUrl(projectOrderedReleaseAssets(contentBaseUrl, document)),
           packageId,
           version,
           document,
@@ -889,7 +890,7 @@ describe('selected source pages', () => {
 
   it('cuts every page of an addition, replacement or style from one formatted source', () => {
     const document = sourceDocument();
-    const images = indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document));
+    const images = new ReleaseImagesByUrl(projectOrderedReleaseAssets(contentBaseUrl, document));
     const entryPage = (id: string, read?: ConsumerReleaseTextSourceReader) => (offset: number) => {
       const detail = projectConsumerReleaseEntryDetailPage(images, packageId, version, document, id, offset, undefined, read);
       if (detail.presentation !== 'source') throw new TypeError('Expected a source page');
@@ -934,7 +935,7 @@ describe('selected source pages', () => {
 
   it('keeps the modal presentation of a bounded entity with any source reader', () => {
     const document = sourceDocument();
-    const images = indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document));
+    const images = new ReleaseImagesByUrl(projectOrderedReleaseAssets(contentBaseUrl, document));
     const reader = retainingReader();
     expect(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 0, undefined, reader.read))
       .toEqual(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 0));
@@ -1045,7 +1046,7 @@ describe('entry replacement presentation', () => {
       [characterReplacementId, packageTarget, characterPatch],
       [regexReplacementId, coreTarget, regexPatch],
     ] as const) {
-      const detail = projectConsumerReleaseEntryDetailPage(indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)), packageId, version, document, selectedId, 0);
+      const detail = projectConsumerReleaseEntryDetailPage(new ReleaseImagesByUrl(projectOrderedReleaseAssets(contentBaseUrl, document)), packageId, version, document, selectedId, 0);
       if (detail.presentation !== 'source' || detail.operation !== 'replace') {
         throw new TypeError('Expected a replacement source page');
       }
@@ -1098,7 +1099,7 @@ describe('opening preset consumer projection', () => {
       releases: workshopPackage.releases.map((release) => ({ ...release, counts: { ...release.counts, openingPresets: 2 } })),
     });
     const assets = projectOrderedReleaseAssets(contentBaseUrl, document);
-    const images = indexReleaseImages(assets);
+    const images = new ReleaseImagesByUrl(assets);
     const overview = projectConsumerReleaseContent(assets, currentPackage.releases[0], document);
     expect(overview.openingPresets).toEqual([
       { entryId: otherId, displayName: '旧友', scope: 'partial' },

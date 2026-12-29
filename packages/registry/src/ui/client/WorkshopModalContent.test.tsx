@@ -2,7 +2,7 @@
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { decodeIframeToParentEmbedMessage } from '@daoyuan/embed/protocol/messages';
@@ -22,11 +22,6 @@ const modalT = (key: keyof typeof modalMessages.en, parameters?: MessageParamete
 /** The accessible name of the numbered control for one image, e.g. "portrait 2". */
 const numbered = (kind: 'portrait' | 'image', index: number) =>
   modalT('numberedImage', { kind: modalT(kind), index });
-
-beforeAll(async () => {
-  // Compile the real Markdown renderer before DOM wait timers start.
-  await import('@daoyuan/release-presentation/ui/SafeMarkdown');
-});
 
 function themedImage(theme: string, comment: string) {
   return {

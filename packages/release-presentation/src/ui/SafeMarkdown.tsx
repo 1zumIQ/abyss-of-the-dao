@@ -1,5 +1,6 @@
 'use client';
 
+import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import { canonicalHttpsUrl } from '@daoyuan/domain/assets/object-url';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
@@ -44,9 +45,12 @@ function OmittedImage({
   );
 }
 
+type ImageDimensions = Partial<Pick<NormalizedPrivateImageMetadataV1, 'width' | 'height'>>;
+type ImageIndex = Pick<ReadonlyMap<string, ImageDimensions>, 'has' | 'get'>;
+
 export function isAllowedReadmeImageUrl(
   source: unknown,
-  allowedImageUrls: ReadonlySet<string>,
+  allowedImageUrls: Pick<ReadonlySet<string>, 'has'>,
 ): source is string {
   // The set lookup is cheap and rejects most sources before any URL is parsed.
   return typeof source === 'string'
@@ -56,7 +60,7 @@ export function isAllowedReadmeImageUrl(
 
 type SafeImageProps = ComponentProps<'img'> & { node?: unknown };
 
-function createSafeImage(allowedImageUrls: ReadonlySet<string>) {
+function createSafeImage(allowedImageUrls: ReadonlySet<string> | ImageIndex) {
   return function SafeImage({
     node: _node,
     src,
@@ -67,11 +71,14 @@ function createSafeImage(allowedImageUrls: ReadonlySet<string>) {
       return <OmittedImage alt={alt} />;
     }
 
+    const dimensions = 'get' in allowedImageUrls ? allowedImageUrls.get(src) : undefined;
     return (
       // The immutable WebP is already published; preserving its exact URL is
       // part of the authenticated ReleaseDocument image allowlist.
       <img
         src={src}
+        width={dimensions?.width}
+        height={dimensions?.height}
         alt={alt ?? ''}
         title={title}
         loading="lazy"
@@ -213,7 +220,7 @@ function remarkLimitMarkdownNodes() {
 
 interface SafeMarkdownProps {
   source: string;
-  allowedImageUrls: readonly string[];
+  allowedImageUrls: readonly string[] | ImageIndex;
   /** Optional contextual layout class; shared Markdown owns element typography. */
   className?: string;
   /** Generate prefixed heading anchors and rewrite local fragments when specified. */
@@ -232,7 +239,7 @@ export const SafeMarkdown = memo(function SafeMarkdown({
 }: SafeMarkdownProps) {
   const components = useMemo<MarkdownComponents>(() => ({
     a: SafeLink,
-    img: createSafeImage(new Set(allowedImageUrls)),
+    img: createSafeImage('has' in allowedImageUrls ? allowedImageUrls : new Set(allowedImageUrls)),
   }), [allowedImageUrls]);
   const remarkPlugins = useMemo<PluggableList>(() => [
     ...(fragmentIdPrefix === undefined ? [] : [createRemarkFragmentIds(fragmentIdPrefix)]),
