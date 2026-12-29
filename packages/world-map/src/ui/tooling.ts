@@ -9,6 +9,7 @@ export { DRAGON, EMBERS_SHEET, FIRE_LIGHT, FIRE_REACH, FIRES, GLOW_WIDTH, sheetO
 export { FILMS, FRAMES_A_SECOND, SHEETS } from './art/films';
 export { GHOST_SHEET } from './art/ghosts';
 export { DUST_SHEET, PROPS_SHEET, REST_SHEET, ROOT_SHEET } from './art/ginseng';
+export { GOURD_SHEET, SLEEPER } from './art/gourd';
 export { KUN, KUN_DEEP, KUN_SHEET, RISE, TILT, WATER_EDGE, WATER_GROUND, WATER_REACH } from './art/kun';
 export { TIMES } from './art/lands';
 export { LAMPS, LIGHT_SPAN, POSES as MARKET_POSES } from './art/market';

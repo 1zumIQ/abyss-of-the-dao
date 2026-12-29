@@ -121,7 +121,7 @@ export function createEncounters(stay?: Stay) {
     chest: { course: CHEST_COURSE, still: true, mount: (palette) => createChest(palette, palette.still) },
     explosion: { course: EXPLOSION_COURSE, mount: createExplosion },
     ginseng: { ...stone, still: true, mount: (palette) => createGinseng(palette, palette.still, stone.story) },
-    gourd: { course: GOURD_COURSE, mount: createGourd },
+    gourd: { course: GOURD_COURSE, still: true, mount: (palette) => createGourd(palette, palette.still) },
     suns: { course: SUNS_COURSE, mount: createSuns },
     duel: { course: DUEL_COURSE, mount: createDuel },
     // Not a copy, which would stay as it is now: the login changes with the reader.

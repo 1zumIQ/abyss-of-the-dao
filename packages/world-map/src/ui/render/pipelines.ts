@@ -131,6 +131,10 @@ export const ROWS = {
    * colour of the label; how much shows of the label's rim, how far the name is written, over how many CSS pixels that thins out, and the strength of the sheen and where it is.
    */
   name: [4, 4, 4, 4, 4, 4, 1],
+  /** Where a blade or a plume of silver grass grows, in pixels, its length and width in 亿里, how far it leans at its root and bends on its way up, a number of its own and whether it is a blade (0), a plume (1) or turf (2), then the light on it, how deep in the clump it stands, how dark it stands before a light behind it and how far it has turned to light. */
+  reed: [4, 4, 4],
+  /** A length of cord in 亿里: both ends, each followed by the handle by which it leaves it, then how far along the cord it begins, how long it is, half its width, and whether it is the shadow of one. */
+  cord: [4, 4, 4],
   /** A recorded distance in pixels: both ends of a line, or the middle and the radius of a circle; then whether it is a circle. */
   rule: [4, 1],
   /** A rectangle by its south-west and its north-east corner, as shares of the canvas. What rests is drawn through one that is all of it, or through those in which something moves over it. */
@@ -313,6 +317,7 @@ const BRUSH = { ...LIVING, vertices: 'corner', instances: 'brush', numbers: { or
 
 /** The login lies over all of the map, the names included. */
 const LOGIN = { on: 'signs', blend: 'over', vertices: 'corner', textures: ['grainMap'] } as const;
+const FINER = { on: 'canvas', vertices: 'corner', textures: ['picture'], numbers: { area: 4, hinge: 2, reach: 2, swell: 1, coarse: 1, opacity: 1 } } as const;
 
 /** Close views and wonders. These are first compiled when the reader can see them. */
 const ON_DEMAND = {
@@ -485,6 +490,51 @@ const ON_DEMAND = {
   charmFlare: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { area: 4, age: 1, opacity: 1 } },
   /** Wet soil that falls from the stone, or is `thrown` up by the root. */
   clods: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: ['picture'], numbers: { foot: 2, age: 1, hard: 1, high: 1, thrown: 1, cell: 4, sheet: 2, opacity: 1 } },
+  /** The finer strokes of a picture over something that shows it coarsely: first what is darker in them, then what is lighter. `hinge` is where the flank of a sleeper begins to rise and `reach` how far it goes up from there, both in shares of the area, `swell` how far it is raised, and `coarse` the level of the picture that is as fine as what lies there. */
+  fineShade: { ...FINER, blend: 'over' }, fineLight: { ...FINER, blend: 'lifts' },
+  /**
+   * What the tamer owns, one at a time: `kind` is 0 for the gourd, 1 for its stopper, 2 for the straw hat and 3 for the berry that he laid out. `foot` is the ground under its middle in pixels, `unit` how many of them an 亿里 has, and `high`
+   * how far above the ground that middle is. `axis` and `front_` say how it is turned: east, north and up. The gourd can be `shut` by its stopper or `hatted`. `droop` is how far the brim hangs, `glow` the light in
+   * the opening, `lamp` that in the bead at its waist, `lift` how far the hat has hopped off it, `hidden` how dark it is under a hat that somebody wears, and `casts` whether it throws a shadow of its own. Nothing of it shows below the height `least` on the canvas, where the grass has its roots.
+   */
+  calabash: {
+    on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'],
+    numbers: { foot: 2, unit: 1, high: 1, axis: 3, kind: 1, front_: 3, shut: 1, hatted: 1, droop: 1, glow: 1, lamp: 1, lift: 1, hidden: 1, casts: 1, least: 1, opacity: 1 },
+  },
+  /**
+   * A drawing of the round beast: its spot on the ground in pixels, its cell on the sheet with the spot in that, and its number there. `turn` is the cosine and the sine by which it has turned over in the air
+   * and `high` how far above the spot it is, in 亿里. `lit` says from where light falls on it, from the same spot to the right and down, and how strongly. `round` is 0 for the sleeve, which has no ball in
+   * it to shade. `casts` is how dark its shadow is, and below 0 there is only that. Drawn once more in `front`, by 1 only the arm shows that
+   * reaches over the gourd, by 2 only the tufts that fall over the `brim` of a hat, and by 3
+   * those of the mane over the waist of the gourd: the middle of that from the same spot, and how it is tipped.
+   */
+  beast: {
+    on: 'canvas', blend: 'over', vertices: 'corner', textures: ['picture', 'grainMap'],
+    numbers: { foot: 2, cell: 4, grid: 2, pose: 1, turn: 2, high: 1, casts: 1, lit: 3, round: 1, front_: 1, brim: 3, opacity: 1 },
+  },
+  /**
+   * The same drawing drawn out into strokes that wind themselves into the opening of the gourd. Each instance is a strand of it along the pull: how far beside the middle of the ball that lies and half its width in 亿里, then two
+   * chance numbers. `foot`, `cell`, `grid`, `pose`, `turn` and `high` as for the beast, `mouth` is the opening seen from the foot, and `gone` how far all of it has got, from 0 to 1.
+   */
+  unravel: {
+    on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: ['picture', 'grainMap'],
+    numbers: { foot: 2, mouth: 2, cell: 4, grid: 2, turn: 2, pose: 1, high: 1, gone: 1, opacity: 1 },
+  },
+  /** Bands of light out of the opening that wind themselves round what they fetch: the `mouth` in pixels, from there to the middle of that and how wide around it in 亿里, from where to where on their way they are `out`, as shares of that, whether each of them `winds` itself round that, how far they have turned, how often each has raced along there (`flow`, or 0 if they stand), how much of the way those have that pass `before` it, and the deep and the `pale` colour of what they fetch. */
+  coils: {
+    on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: ['grainMap'],
+    numbers: { mouth: 2, reach: 2, out: 2, wide: 1, winds: 1, before: 1, turned: 1, flow: 1, tint: 3, pale: 3, behind: 1, opacity: 1 },
+  },
+  /** Light that bursts out in the middle of the silver grass: where that is, half the width and height that it can reach, both in pixels, and how far it has come. */
+  glimpse: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { foot: 2, half_: 2, opens: 1, opacity: 1 } },
+  /** Silver grass, which takes the tone of the ground at its roots. */
+  reeds: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'reed', textures: ['scene', 'grainMap'], numbers: { opacity: 1 } },
+  /** A red silk cord of two strands and its shadow. `least` as for the gourd. */
+  cord: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'cord', textures: ['grainMap'], numbers: { origin: 2, least: 1, opacity: 1 } },
+  /** Three stars of gold leaf, each with its spot and size, a number of its own, how far it has turned and how much of it has crumbled, in the row of a coin. */
+  goldStars: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'coin', textures: ['grainMap'], numbers: {} },
+  /** Light on the grass: the paint that lies there, brighter. `from_` is the opening and `reach` the way of the light over the ground, both in pixels. */
+  shine: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['scene', 'grainMap'], numbers: { area: 4, from_: 2, reach: 2, amount: 1 } },
   market: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'market', textures: ['picture'], numbers: {} },
   wedding: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'wedding', textures: ['picture'], numbers: { origin: 2, opacity: 1 } },
   /** The drawing and its cast shadow on the paving, then the petals shaken loose. */

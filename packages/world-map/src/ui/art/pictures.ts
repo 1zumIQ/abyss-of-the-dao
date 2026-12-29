@@ -13,6 +13,7 @@ import { CELS } from './explosion-cels';
 import { FILMS, type FilmId } from './films';
 import { FOX } from './fox';
 import { DUST_SHEET, GINSENG, PROPS_SHEET, REST_SHEET, ROOT_SHEET } from './ginseng';
+import { GOURD, GOURD_SHEET } from './gourd';
 import type { Keeping, Picture } from './index';
 import { KUN, KUN_DEEP, KUN_SHEET } from './kun';
 import { LAMPS, LIGHT_SPAN } from './market';
@@ -104,6 +105,12 @@ export const GINSENG_PICTURES = {
   props: across('ginseng-props', 'exact', PROPS_SHEET.size[0], PROPS_SHEET.size[0] / PROPS_SHEET.scale),
   /** A puff of dust is about six map units wide. */
   dust: across('ginseng-dust', 'exact', DUST_SHEET.cell[0] * DUST_SHEET.grid[0], 6 * DUST_SHEET.grid[0]),
+} as const;
+
+const tamed = (name: string, { grid: [acrossSheet] }: Readonly<{ grid: readonly number[] }>) => across(name, 'exact', acrossSheet * GOURD_SHEET.cell[0], acrossSheet * GOURD_SHEET.cell[0] / GOURD_SHEET.scale);
+const slope = (name: keyof typeof GOURD.beds) => across(`gourd-${name}`, 'packed', Math.round(wideOf(GOURD.beds[name].ground) * GOURD.beds[name].scale), wideOf(GOURD.beds[name].ground));
+export const GOURD_PICTURES = {
+  quiet: tamed('gourd-quiet', GOURD_SHEET.quiet), play: tamed('gourd', GOURD_SHEET.play), wide: slope('wide'), near: slope('near'), dragon: across('gourd-dragon', 'exact', wideOf(GOURD.dragon.ground) * GOURD.dragon.scale, wideOf(GOURD.dragon.ground)),
 } as const;
 
 /** The scales and translucent fins of the carp on a single sheet. */

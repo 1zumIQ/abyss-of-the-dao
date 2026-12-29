@@ -11,8 +11,8 @@ import { motionOn, tileAt, tilesOver, unhidden, type Picture } from './index';
 import { changedBy } from './lands';
 import { CHANGED_MOTION, MOTION } from './motion';
 import {
-  ALCHEMY_PICTURES, APE_PICTURES, ARMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CARP, CITY_PICTURES, DEER_PICTURES,
-  DESK_PICTURES, DRAGON_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES,
+  ALCHEMY_PICTURES, APE_PICTURES, ARMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CARP, CHEST_PICTURES, CITY_PICTURES, DEER_PICTURES,
+  DESK_PICTURES, DRAGON_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, GOURD_PICTURES, HUNDRED_PICTURE, KUN_PICTURES,
   MARKET_PICTURES, MONK_PICTURES, PEAK_PICTURE, printsOf, RABBIT_PICTURE, SHED_PICTURES, SUNSET_PICTURES,
   TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES, WEDDING_PICTURE,
 } from './pictures';
@@ -156,7 +156,7 @@ describe('the painting', () => {
     web: WEB_PICTURES, tenth: TENTH_PICTURES, sunset: SUNSET_PICTURES, fox: FOX_PICTURES,
     rabbit: { RABBIT_PICTURE }, shed: SHED_PICTURES, market: MARKET_PICTURES, wedding: { WEDDING_PICTURE },
     falls: { FALLS_ROCK }, hundred: { HUNDRED_PICTURE }, bargain: BARGAIN_PICTURES, bottle: BOTTLE_PICTURES,
-    feather: FEATHER_PICTURES, ape: APE_PICTURES, desk: DESK_PICTURES, peak: { PEAK_PICTURE },
+    feather: FEATHER_PICTURES, ape: APE_PICTURES, desk: DESK_PICTURES, peak: { PEAK_PICTURE }, chest: CHEST_PICTURES, gourd: GOURD_PICTURES,
   }))('has every picture that the %s shows, and can pack what is packed at every size it is loaded in', (_, pictures) => {
     for (const { key, url, width, keeping } of Object.values(pictures) as readonly Picture[]) {
       expect(url, key).toBeDefined();

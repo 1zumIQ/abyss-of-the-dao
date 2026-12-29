@@ -209,7 +209,7 @@ The last two are [hidden details](#hidden-details) in the landscape.
 | [`chest`](#the-glutton-coffer-of-陨圣乱墟) | a pair of boots in the mouth of a red chest under the third of the giant ribs in 陨圣乱墟 | the boots stop swinging and fingertips drum under the lid | her sister pulls, gives up and slaps a talisman on it. It spits the girl out, and she cannot leave the gold alone |
 | [`explosion`](#the-explosion-over-the-river-bend) | 苏灿灿 on the ridge west of the pavilion, between 神都洛阳 and the river bend to its north-east | she looks up and points at herself, and the first runes on her sword wake | three scarlet rings lock over the far bank and the whole foothill goes up. The spell takes all her strength, and a lotus catches her |
 | [`ginseng`](#the-stone-by-the-forest-pool) | a flat stone in a ring of pebbles on the left bank below the falls in 东极青木域 | the two leaves under it prick up | hold the stone up and a ginseng spirit thanks its rescuer. Let go and it is back underneath, each time better prepared |
-| [`gourd`](#caught-at-灵墟宗) | a small round beast and a berry on the grass below the stone bridge of 灵墟宗 | a straw hat and a red cord show behind the reeds | a gourd swallows the beast, shakes twice and lets it go. Then the beast turns the gourd round |
+| [`gourd`](#caught-at-灵墟宗) | a small round beast and a berry on the grass below the stone bridge of 灵墟宗 | the beast pricks up its ears, and a straw hat in the silver grass ducks | a gourd takes the beast in, shakes twice and a half and bursts open. The beast turns it round, and this time there are three shakes |
 | [`suns`](#the-pilgrim-of-炎极仙域) | a pilgrim in gold armour on the ledge south of the gate of 炎极仙域, both arms raised | the shadow behind the pilgrim draws a perfect Y | the pilgrim praises whichever sun is touched. After all three, one pair of arms is not enough |
 | [`duel`](#blades-against-gold-at-庚金剑冢) | the great blade that leans against the cliff west of the sword heap | a glint of blue light slides up its edge | the canyon turns to sunset. Gold weapons rain out of rings in the sky, and the buried swords rise to meet them |
 | [`link`](#the-rift-in-the-northwest-wall) | the wall of heaven north-west of 北冥雪原, across the sea | a streak of light lies out of line, and its edges part for a pointer | the map logs its reader in. It cannot be closed after that until the rift is found again |
@@ -740,9 +740,37 @@ another drops it. The answer to being crushed gets better with every try, up to 
 
 ### Caught at 灵墟宗
 
-On the sunlit grass below the stone bridge a round little beast has found a berry. Tap either of them. A red and white
-gourd tumbles out of the reeds and draws the beast in. Count the shakes. The second time the gourd lands on that spot it
-is somebody else who sits in it.
+On the trodden turf below the stone bridge a small round beast sits before a berry and wonders where that has come from. A
+straw hat looks out of the silver grass, and beside it lies the end of a red cord. Tap the berry or the beast, once. A red
+and white gourd tumbles out of the grass, light comes out of its opening, winds the beast into long strokes of the brush
+and swallows them. Count the shakes: left, right, and in the middle of the third the stopper flies. The hat, which has
+jumped up a little with each, droops.
+
+The beast looks at the gourd, then at the hat. One leap, a paw on the base, half a turn, and the same light runs the other
+way: a few blades of grass, a sleeve, and last of all the hat, which sticks. On the same spot the gourd shakes three times.
+Then come three gold stars. The beast parks the hat on its tail, hangs the gourd under its chin, has the tail throw the
+hat over and struts off into the grass. There it lies in wait under the hat, as the tamer did, until the thing at its own
+neck begins to shake: left, right, and the grass with it. Light bursts out between the blades, and up comes a sleeve that
+holds the beast by the scruff beside the hat. It tries a smile. It lands at its berry. All of it takes 20 seconds and
+needs no second tap.
+
+- [`life/gourd-beast.ts`](src/ui/life/gourd-beast.ts) has the timetable by which everything goes, in twenty-fourths of a second, and
+  the exposure of the 136 drawings of the beast and the sleeve. Most are seen for two or three of these, fast ones for one.
+  Nothing is blended. The gourd, the beast that wears it and the grass around both shake by [one curve](src/ui/life/gourd-shake.ts).
+- The [gourd, the stopper, the hat and the berry](src/ui/life/gourd-things.ts) are no drawings. A round base has to roll, so a shader works
+  them out for every pixel and gives them three tones and a line of ink. The smaller they are on the canvas, the more often
+  it looks within each pixel. The bead at the waist lights up as long as a shake lasts. Over what the beast wears its own
+  drawing is laid once more, in tufts, so hat and gourd lie in the fur and not on it.
+- The silver grass is [computed blade by blade](src/ui/life/silver-grass.ts), each bent from the root on. So it can be parted, pulled out
+  and blown apart, and tufts on the turf shiver where something comes down. Each blade belongs to one of five tufts whose
+  tone outweighs its own, so the clump lies on the slope as calmly as a painted bush. Its roots take their tone from the ground.
+- [`shaders/gourd.ts`](src/ui/render/shaders/gourd.ts) draws a drawing out into 30 strands along the pull. What lies nearest to the opening
+  goes in first and pulls the rest out behind it, and the thinner the paint gets the more of its bristles shows. The
+  ribbons of light are single strokes of a full brush in the two colours of what they have got hold of. They race into the
+  opening one after the other, but turn slowly, for up close pale strokes that whirl over dark grass would count as flashing.
+- The slope is [repainted finer](tooling/gourd/README.md), so a reader can come four times as close as elsewhere in the sect. The dragon that
+  sleeps behind the clearing still breathes in its cutout: two draws multiply that by the ratio of the finer painting to a
+  coarser copy of itself.
 
 ### The pilgrim of 炎极仙域
 
