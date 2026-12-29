@@ -436,6 +436,8 @@ export function MarkdownSection({
       selectionRead.arm(0, updateFragmentSelection);
     };
 
+    // A visitor can finish selecting a passage before the sharing probe answers.
+    updateFragmentSelection();
     document.addEventListener('selectionchange', handleSelectionChange);
 
     return () => {
