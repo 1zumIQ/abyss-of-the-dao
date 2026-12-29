@@ -34,6 +34,7 @@ import {
 } from '@daoyuan/publication/domain/attempt';
 import {
   projectValidationSnapshotToSubmissionContent,
+  storedSubmissionContentDataSchema,
 } from '@daoyuan/domain/submission/content';
 import {
   validationSnapshotDataSchemaV3,
@@ -2096,6 +2097,20 @@ describe('Workshop review section reads', () => {
     `,
     snapshot: tamperDisplayName.snapshot,
   } as const;
+
+  it('reuses content verified by the detail until the stored candidate changes', async () => {
+    const detail = await inTransaction(transaction => reads.getSubmission(
+      reviewer, transaction, ids.submission, { includeInitialSections: true },
+    ));
+    const query = { kind: 'entries', offset: 0 } as const;
+    const page = await countSchemaRuns(storedSubmissionContentDataSchema, () => readSection(query));
+    expect(page.result).toEqual(detail.initialSections?.find(section => section.kind === 'entries'));
+    expect(page.runs).toBe(0);
+
+    // The recorded hash stays put. A rewritten source must still fail verification.
+    await replicaQuery(corruptSource.content);
+    await expect(readSection(query)).rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
 
   /** Each section's source, the envelope columns it never reads and the other sources it never verifies. */
   const sectionSources = [

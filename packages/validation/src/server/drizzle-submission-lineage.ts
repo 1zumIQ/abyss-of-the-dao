@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { eq, getTableColumns } from 'drizzle-orm';
+import { eq, getTableColumns, sql } from 'drizzle-orm';
 
 import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
@@ -27,7 +27,13 @@ const snapshotSelection = {
   snapshotSourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
 };
 
+// A maintenance rewrite changes the row version even when it preserves the frozen content hash.
+export const submissionContentRowVersion = sql<string>`
+  ${workshopValidationRuns.validationRunId}::text || ':' || ${workshopValidationRuns}.xmin::text
+`;
+
 const submissionLineageSelection = {
+  contentRowVersion: submissionContentRowVersion,
   ...getTableColumns(workshopSubmissions),
   ...snapshotSelection,
   rulesetVersion: workshopValidationRuns.rulesetVersion,

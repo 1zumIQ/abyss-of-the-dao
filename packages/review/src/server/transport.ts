@@ -78,7 +78,7 @@ type ReviewSubmissionDetail = Readonly<{
   validationReport: ReviewSubmissionRead['validationReportEnvelope'];
   decision: ReviewSubmissionRead['decision'];
   diff: Pick<ReviewDiffDataV1, 'isInitialRelease' | 'baselinePackage' | 'currentPackage' | 'summary'>;
-  resolutionEvidence: PrePublicationCandidateResolutionV1;
+  resolution: ReviewResolutionSummaryTransportV1;
   validationEvidence: ReviewSubmissionDetailTransport['validation']['evidence'];
   initialSections?: ReviewSubmissionSectionTransport[];
 }>;
@@ -288,7 +288,7 @@ function projectAsset(asset: ReviewSubmissionDetail['content']['data']['assets']
  * The historical releases the resolver could not select because they conflict
  * with a card component, once each, in the order the attempts first name them.
  */
-function ineligibleReleases(evidence: ReviewSubmissionDetail['resolutionEvidence']) {
+function ineligibleReleases(evidence: PrePublicationCandidateResolutionV1) {
   const releases = new Map<string, ReviewResolutionSummaryTransportV1['ineligibleReleases'][number]>();
   for (const attempt of evidence.attempts) {
     if (attempt.status !== 'failed') continue;
@@ -307,7 +307,7 @@ function ineligibleReleases(evidence: ReviewSubmissionDetail['resolutionEvidence
 }
 
 export function projectReviewResolutionSummaryTransport(
-  evidence: ReviewSubmissionDetail['resolutionEvidence'],
+  evidence: PrePublicationCandidateResolutionV1,
 ): ReviewResolutionSummaryTransportV1 {
   const ineligible = ineligibleReleases(evidence);
   return {
@@ -406,9 +406,7 @@ export function projectReviewSubmissionDetailTransport(
       ? null
       : decisionTransport(detail.decision),
     diff: projectReviewDiffMetadataTransport(detail.diff),
-    resolution: projectReviewResolutionSummaryTransport(
-      detail.resolutionEvidence,
-    ),
+    resolution: detail.resolution,
   });
 }
 

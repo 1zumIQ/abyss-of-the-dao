@@ -229,23 +229,35 @@ export function resolvePrePublicationCandidate(
   );
 }
 
+function prepareCandidate(candidate: ParsedCandidate, snapshot: TrustedCatalogSnapshotDataV2) {
+  const { resolve } = prepareWorkshopCatalog(catalogWithCandidate(candidate, snapshot));
+  return (coreVersion: ResolverRequest['coreVersion']) => resolve({
+    coreVersion,
+    packages: [{ id: candidate.id, selection: { kind: 'solve' } }],
+    candidateSelections: [],
+    excludedPackageIds: [],
+  });
+}
+
+/** Validation only needs one compatible core. Review and approval use the full evidence below. */
+export function canResolveParsedPrePublicationCandidate(
+  candidate: ParsedCandidate,
+  snapshot: TrustedCatalogSnapshotDataV2,
+): boolean {
+  const solve = prepareCandidate(candidate, snapshot);
+  return snapshot.cardManifests.some(({ coreVersion }) => solve(coreVersion).graph !== null);
+}
+
 /** Both inputs have already passed their owning schemas. */
 export function resolveParsedPrePublicationCandidate(
   candidate: ParsedCandidate,
   snapshot: TrustedCatalogSnapshotDataV2,
 ): PrePublicationCandidateResolutionV1 {
-  const catalog = catalogWithCandidate(candidate, snapshot);
-  const { resolve } = prepareWorkshopCatalog(catalog);
-  const attempts = [...catalog.cardManifests]
+  const solve = prepareCandidate(candidate, snapshot);
+  const attempts = [...snapshot.cardManifests]
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion))
     .map((manifest): PrePublicationCandidateResolutionAttemptV1 => {
-      const request: ResolverRequest = {
-        coreVersion: manifest.coreVersion,
-        packages: [{ id: candidate.id, selection: { kind: 'solve' } }],
-        candidateSelections: [],
-        excludedPackageIds: [],
-      };
-      const { response, graph } = resolve(request);
+      const { response, graph } = solve(manifest.coreVersion);
       if (graph === null) return { coreVersion: manifest.coreVersion, status: 'failed', issues: response.issues };
       const dependencyPath = findSelectedDependencyPathToCore(graph.nodes, candidate.id);
       // The solver accepts only graphs whose every node reaches the core.

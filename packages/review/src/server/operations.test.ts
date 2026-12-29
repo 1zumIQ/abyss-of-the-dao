@@ -78,7 +78,7 @@ const storedReviewContent = (content: Parameters<typeof createStoredSubmissionCo
 /** A frozen content row as stored, with the identity recorded for its value. */
 function storedContentRow(envelope: unknown, recordedValue: unknown = envelope) {
   const { sha256, payloadBytes } = canonicalJsonIdentity(recordedValue);
-  return { envelope, sha256, payloadBytes };
+  return { envelope, sha256, payloadBytes, storedSha256: recordedValue === envelope ? sha256 : canonicalJsonIdentity(envelope).sha256 };
 }
 
 const ids = {

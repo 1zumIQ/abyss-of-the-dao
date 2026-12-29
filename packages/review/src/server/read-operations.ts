@@ -68,6 +68,7 @@ import {
   projectReviewDiffTransport,
   projectReviewFeedbackSectionTransport,
   projectReviewQueueTransport,
+  projectReviewResolutionSummaryTransport,
   projectReviewSubmissionDetailTransport,
   projectReviewSubmissionSectionTransport,
   projectReviewValidationSectionTransport,
@@ -185,6 +186,21 @@ function initialSectionQueries(submission: ReviewSubmissionRead): ReviewSubmissi
 export function createWorkshopReviewReadOperations<Transaction>(
   options: CreateWorkshopReviewReadOperationsOptions<Transaction>,
 ): WorkshopReviewReadOperations<Transaction> {
+  // The same verified content and frozen catalog yield the same summary within this build.
+  // Keep the last summary only. Approval still resolves against the live catalog under its lock.
+  let lastResolution: { key: string; value: ReviewSubmissionDetailTransport['resolution'] } | undefined;
+  function frozenResolution(submission: ReviewSubmissionRead) {
+    const key = `${submission.storedContent.storedSha256}:${submission.validationSnapshot.catalogHash}`;
+    if (lastResolution?.key === key) return lastResolution.value;
+    const catalog = submission.validationSnapshot.trustedCatalog;
+    const value = projectReviewResolutionSummaryTransport(resolveSubmissionPublicationCandidate(
+      submission.content,
+      catalog.schemaVersion === 2 ? catalog.data : trustedCatalogSnapshotCodec.decode(catalog).data,
+    ));
+    lastResolution = { key, value };
+    return value;
+  }
+
   const readVisibleSubmission = Effect.fn('review.read-visible-submission')(function* (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -265,14 +281,9 @@ export function createWorkshopReviewReadOperations<Transaction>(
       return runPromise(Effect.gen(function* () {
         const submission = yield* readVisibleSubmission(actor, transaction, submissionId);
         const currentCatalog = yield* awaitPort(options.catalog.readCurrent(transaction));
-        let resolutionEvidence;
+        let resolution;
         try {
-          resolutionEvidence = resolveSubmissionPublicationCandidate(
-            submission.content,
-            submission.validationSnapshot.trustedCatalog.schemaVersion === 2
-              ? submission.validationSnapshot.trustedCatalog.data
-              : trustedCatalogSnapshotCodec.decode(submission.validationSnapshot.trustedCatalog).data,
-          );
+          resolution = frozenResolution(submission);
         } catch (cause) {
           throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
         }
@@ -290,7 +301,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
           diff: createReviewDiffMetadata((yield* readDiffContent(
             transaction, submission, options.baseline,
           ))),
-          resolutionEvidence,
+          resolution,
           ...(queryOptions?.includeInitialSections ? {
             initialSections: initialSectionQueries(submission).map((query) => (
               projectReviewSubmissionSectionTransport({
