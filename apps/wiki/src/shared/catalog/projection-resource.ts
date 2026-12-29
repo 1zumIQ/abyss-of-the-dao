@@ -44,8 +44,10 @@ export function createWikiCatalogProjectionResource<Data>(
   };
 }
 
-export function createWikiCatalogProjectionResponse<Data>(
-  resource: WikiCatalogProjectionResource<Data>,
+export type WikiCatalogProjectionBody = Pick<WikiCatalogProjectionResource<unknown>, 'body' | 'revision'>;
+
+export function createWikiCatalogProjectionResponse(
+  resource: WikiCatalogProjectionBody,
   cacheHeaders: Readonly<Record<string, string>> = {},
 ): Response {
   const encodedBody = UTF8_ENCODER.encode(resource.body);

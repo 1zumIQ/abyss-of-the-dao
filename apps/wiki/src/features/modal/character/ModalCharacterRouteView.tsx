@@ -40,10 +40,17 @@ import { ModalSearchHighlightProvider } from '../ModalSearchHighlightProvider';
 type WithoutVersion<Resolution> = Resolution extends unknown ? Omit<Resolution, 'version'> : never;
 type ModalCharacterRouteViewData = WithoutVersion<ModalCharacterAssetRouteResolution>;
 
-type FailedCharacterAsset = Readonly<{
+function AssetDiagnostics({ error, resource, version }: {
   error: WikiCatalogDataError;
   resource: WikiCatalogAssetResource;
-}>;
+  version: VersionKey;
+}) {
+  return (
+    <DiagnosticsDisclosure report={formatWikiCatalogAssetFailure(error, resource, version)}>
+      <FailureUploadSwitch upload={wikiCatalogAssetFailureHandle(error).upload} />
+    </DiagnosticsDisclosure>
+  );
+}
 
 /**
  * A 404 asset belongs to another deployment; a 410 asset pins published
@@ -73,7 +80,7 @@ function ModalCharacterAssetPendingState({
   surface,
   version,
 }: {
-  failure: FailedCharacterAsset | undefined;
+  failure: WikiCatalogDataError | undefined;
   name: string;
   onRetry: () => void;
   surface: ModalSurfaceName;
@@ -118,13 +125,9 @@ function ModalCharacterAssetPendingState({
           icon={<CircleAlert strokeWidth={1.5} />}
           tone="error"
           title={t('characterDetailsFailed')}
-          description={t(failureDescriptionKey(failure.error))}
+          description={t(failureDescriptionKey(failure))}
           action={<Button type="button" onClick={onRetry}>{t('reloadCharacterDetails')}</Button>}
-          details={(
-            <DiagnosticsDisclosure report={formatWikiCatalogAssetFailure(failure.error, failure.resource, version)}>
-              <FailureUploadSwitch upload={wikiCatalogAssetFailureHandle(failure.error).upload} />
-            </DiagnosticsDisclosure>
-          )}
+          details={<AssetDiagnostics error={failure} resource="character" version={version} />}
         />
       </div>
     </ModalFrame>
@@ -141,6 +144,7 @@ function FoundModalCharacterRouteView({
   version: VersionKey;
 }) {
   const router = useRouter();
+  const t = useTranslations(messages);
   const characterResource = useWikiCatalogAssetData(
     data.characterAsset.pathname,
     modalCharacterAssetCodec,
@@ -165,31 +169,28 @@ function FoundModalCharacterRouteView({
     resource: 'links',
     version,
   });
-  const failure: FailedCharacterAsset | undefined = characterResource.error
-    ? { error: characterResource.error, resource: 'character' }
-    : linksResource.error ? { error: linksResource.error, resource: 'links' } : undefined;
-  const hasMissingAsset = isMissingAsset(characterResource.error) || isMissingAsset(linksResource.error);
   const character = characterResource.data?.character;
   const entry = useMemo<CharacterEntry | undefined>(
     () => character && { kind: 'builtin', version, character },
     [character, version],
   );
 
-  if (!entry || !characterResource.data || !linksResource.data) {
+  function retryFailedAssets() {
+    if (isMissingAsset(characterResource.error) || isMissingAsset(linksResource.error)) {
+      router.refresh();
+      return;
+    }
+    for (const asset of [characterResource, linksResource]) {
+      if (asset.error && !asset.data && !asset.isValidating) void asset.mutate();
+    }
+  }
+
+  if (!entry || !characterResource.data) {
     return (
       <ModalCharacterAssetPendingState
-        failure={failure}
+        failure={characterResource.error}
         name={data.canonicalName}
-        onRetry={() => {
-          if (hasMissingAsset) {
-            router.refresh();
-            return;
-          }
-          void Promise.all([
-            characterResource.mutate(),
-            linksResource.mutate(),
-          ]);
-        }}
+        onRetry={retryFailedAssets}
         surface={surface}
         version={version}
       />
@@ -200,8 +201,15 @@ function FoundModalCharacterRouteView({
     <ModalSearchHighlightProvider>
       <CharacterModalShell
         entry={entry}
-        linkableCharacters={linksResource.data.charactersForNavigation}
-        loreEntriesForLinks={linksResource.data.loreEntriesForLinks}
+        linkableCharacters={linksResource.data?.charactersForNavigation}
+        loreEntriesForLinks={linksResource.data?.loreEntriesForLinks}
+        linksNotice={!linksResource.data && linksResource.error ? (
+          <div role="alert">
+            {t('characterLinksFailed')}{' '}
+            <Button type="button" onClick={retryFailedAssets}>{t('reloadCharacterDetails')}</Button>
+            <AssetDiagnostics error={linksResource.error} resource="links" version={version} />
+          </div>
+        ) : null}
         availableVersions={characterResource.data.versionsWithCharacter}
         surface={surface}
       />

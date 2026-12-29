@@ -17,6 +17,7 @@ import {
 } from '@/features/modal/assets/contracts';
 import {
   createWikiCatalogProjectionResource,
+  type WikiCatalogProjectionBody,
   type WikiCatalogProjectionResource,
 } from '@/shared/catalog/projection-resource';
 import * as Effect from 'effect/Effect';
@@ -87,12 +88,13 @@ export function projectModalLinksAsset(
 
 export function toModalAssetReference(
   pathname: string,
-  resource: WikiCatalogProjectionResource<ModalCharacterAssetData | ModalLinksAssetData>,
+  sourceVersion: VersionKey,
+  resource: WikiCatalogProjectionBody,
 ): WikiCatalogAssetReference {
   return {
     pathname,
     identity: {
-      sourceVersion: resource.envelope.data.sourceVersion,
+      sourceVersion,
       revision: resource.revision,
     },
   };

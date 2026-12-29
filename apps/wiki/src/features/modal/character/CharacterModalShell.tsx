@@ -21,7 +21,7 @@ import {
   type PortraitRouteState,
 } from '@daoyuan/content/character/routes';
 import { CharacterApplausePill } from '@daoyuan/applause/ui';
-import { CharacterDetailContent } from "./CharacterDetailContent";
+import { CharacterDetailContent, type CharacterDetailContentProps } from "./CharacterDetailContent";
 import {
   characterEntryCloseTarget,
   characterEntryPath,
@@ -95,7 +95,7 @@ type ModalAnimationState =
   | 'is-exit-right-swipe'
   | 'is-enter-swipe';
 
-type CharacterModalShellProps = {
+type CharacterModalShellProps = Pick<CharacterDetailContentProps, 'linksNotice'> & {
   entry: CharacterEntry;
   /** A builtin character's version: the characters and Lore its body links, and the versions that have it. */
   linkableCharacters?: readonly LinkableCharacter[];
@@ -203,6 +203,7 @@ function CharacterModalShellContent({
   entry,
   linkableCharacters = EMPTY_LINKABLE_CHARACTERS,
   loreEntriesForLinks = EMPTY_LORE_ENTRIES,
+  linksNotice,
   availableVersions,
   surface,
   workshopRelease,
@@ -914,6 +915,7 @@ function CharacterModalShellContent({
             entry={entry}
             characterLinks={termLinks.characters}
             loreLinks={termLinks.lore}
+            linksNotice={linksNotice}
             onVersionChange={version === null ? undefined : changeVersion}
             workshopRelease={workshopRelease ?? undefined}
             availableVersions={availableVersions}

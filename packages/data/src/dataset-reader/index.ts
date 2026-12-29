@@ -1,6 +1,7 @@
 import 'server-only';
 
 export {
+  createBoundedCache as createDatasetMemo,
   createWikiDatasetReader,
   wikiDatasetKeyResource,
   WikiDatasetNotListedError,

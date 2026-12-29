@@ -6,9 +6,11 @@ import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versionin
 import { wikiResourceRevisionSchema } from '@daoyuan/content/wiki-dataset';
 import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import {
+  createDatasetMemo,
   createPinnedCatalogSource,
   WikiDatasetNotListedError,
   type PinnedWikiCatalog,
+  type PinnedWikiDataset,
   type WikiDatasetReader,
 } from '@daoyuan/data/dataset-reader';
 
@@ -26,7 +28,7 @@ import {
   requireModalVersionIndex,
   toModalAssetReference,
 } from '@/features/modal/assets/projection';
-import { createWikiCatalogProjectionResponse } from '@/shared/catalog/projection-resource';
+import { createWikiCatalogProjectionResponse, type WikiCatalogProjectionBody } from '@/shared/catalog/projection-resource';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -65,6 +67,25 @@ function unavailable(status: 404 | 410): Response {
   return new Response(null, { status, headers: NO_STORE_HEADERS });
 }
 
+// Hand off settled bytes from a route to the following asset requests in this
+// isolate. Retain at most 1 Mi code units, without the decoded object trees.
+const recent = createDatasetMemo<WikiCatalogProjectionBody>(16);
+function remember(key: string, { body, revision }: WikiCatalogProjectionBody) {
+  const value = { body, revision };
+  if (body.length <= 64 * 1024) recent.set(key, value);
+  return value;
+}
+
+function characterKey(catalog: PinnedWikiCatalog, version: VersionKey, id: number, assetOrigin: string | null) {
+  // The pinned catalog fixes all versions that contribute to availability.
+  return `character:${catalog.revision}:${version}:${id}:${assetOrigin ?? ''}`;
+}
+
+const linksAsset = Effect.fn('wiki.modal-asset.links')(function* (dataset: PinnedWikiDataset, version: VersionKey) {
+  const key = `links:${dataset.manifestRevision}:${version}`;
+  return recent.get(key) ?? remember(key, yield* portStep(() => projectModalLinksAsset(createPinnedCatalogSource(dataset), version)));
+});
+
 /** The Modal projections of one catalog, over the versions it publishes. */
 function catalogModal(catalog: PinnedWikiCatalog) {
   const source = createPinnedCatalogSource(catalog);
@@ -91,9 +112,13 @@ export function resolvePublishedModalCharacterAsset(
     if (entry) {
       const dataset = yield* portStep(() => catalog.dataset(builtinWikiDatasetId(version)));
       if (dataset === null) return yield* Effect.fail(new WikiDatasetNotListedError(builtinWikiDatasetId(version)));
+      const key = characterKey(catalog, version, entry.id, assetOrigin);
+      const cached = recent.get(key);
       const [character, links] = yield* Effect.all([
-        portStep(() => projectModalCharacterAsset(source, indexes, version, entry.id, entry.name, assetOrigin)),
-        portStep(() => projectModalLinksAsset(createPinnedCatalogSource(dataset), version)),
+        cached ? Effect.succeed(cached) : portStep(() => projectModalCharacterAsset(
+          source, indexes, version, entry.id, entry.name, assetOrigin,
+        )).pipe(Effect.map((resource) => remember(key, resource))),
+        linksAsset(dataset, version),
       ], { concurrency: 'unbounded' });
       return {
         kind: 'found',
@@ -101,10 +126,12 @@ export function resolvePublishedModalCharacterAsset(
         canonicalName: entry.name,
         characterAsset: toModalAssetReference(
           publishedModalCharacterAssetPath(version, entry.id, character.revision),
+          version,
           character,
         ),
         linksAsset: toModalAssetReference(
           publishedModalLinksAssetPath(dataset.manifestRevision, version, links.revision),
+          version,
           links,
         ),
       };
@@ -176,12 +203,17 @@ const characterAssetResponse = Effect.fn('wiki.modal-asset.character')(function*
   if (!catalog.datasets.some(({ datasetId }) => datasetId === builtinWikiDatasetId(version))) {
     return unavailable(missing);
   }
-  const { source, indexes: loadingIndexes } = catalogModal(catalog);
-  const indexes = yield* portStep(() => loadingIndexes);
-  const entry = requireModalVersionIndex(indexes, version).characters.find(({ id }) => id === characterId);
-  if (!entry) return unavailable(missing);
-
-  const resource = yield* portStep(() => projectModalCharacterAsset(source, indexes, version, entry.id, entry.name, assetOrigin));
+  const key = characterKey(catalog, version, characterId, assetOrigin);
+  let resource = recent.get(key);
+  if (!resource) {
+    const { source, indexes: loadingIndexes } = catalogModal(catalog);
+    const indexes = yield* portStep(() => loadingIndexes);
+    const entry = requireModalVersionIndex(indexes, version).characters.find(({ id }) => id === characterId);
+    if (!entry) return unavailable(missing);
+    resource = remember(key, yield* portStep(() => projectModalCharacterAsset(
+      source, indexes, version, entry.id, entry.name, assetOrigin,
+    )));
+  }
   if (resource.revision !== `sha256:${digest}`) return unavailable(missing);
   return createWikiCatalogProjectionResponse(resource, MODAL_ASSET_CACHE_HEADERS);
 });
@@ -204,7 +236,7 @@ export function getPublishedModalLinksAssetResponse(
     if (dataset === null) return unavailable(410);
     if (dataset.datasetId !== builtinWikiDatasetId(version)) return unavailable(404);
 
-    const resource = yield* portStep(() => projectModalLinksAsset(createPinnedCatalogSource(dataset), version));
+    const resource = yield* linksAsset(dataset, version);
     if (resource.revision !== `sha256:${asset[2]}`) return unavailable(404);
     return createWikiCatalogProjectionResponse(resource, MODAL_ASSET_CACHE_HEADERS);
   }));
