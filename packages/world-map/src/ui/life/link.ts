@@ -66,7 +66,9 @@ const part = (since: number, from: number, to: number) => clamp((since - from) /
 export function lightAt(since: number, high: number) {
   const gone = clamp(since / LINK_TIME.bare);
   const comes = (gone * (2 - gone) + smooth(gone)) / 2;
-  return [.05 + 1.5 * comes, .28 + (1.2 * high - .24) * comes, 1.5 + 2.2 * comes] as const;
+  // At the last it takes in what the threads have left open along the edges.
+  const rest = .6 * smooth((gone - .55) / .4);
+  return [.05 + 1.5 * comes + rest, .28 + (1.2 * high - .24) * comes + rest, 1.5 + 2.2 * comes] as const;
 }
 /** How much of the level line of light there is. The login leaves it on the silk, and it goes under as the first threads are laid along it. */
 export const lineAt = (since: number) => smooth(part(since, LINK_TIME.weaves - .3, LINK_TIME.weaves)) * (1 - smooth(part(since, LINK_TIME.weaves, LINK_TIME.weaves + .3)));
