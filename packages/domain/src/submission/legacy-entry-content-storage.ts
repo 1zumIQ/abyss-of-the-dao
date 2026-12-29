@@ -101,12 +101,13 @@ export function reconstructLegacyEntryContentRecord(
 const reconstructRecord = (
   stored: unknown,
   resolver: EntryContentResolver,
+  resources = new Map<string, EntryContentResourceV1>(),
+  markers = collectLegacyEntryContentMarkers(stored),
 ): Effect.Effect<unknown, unknown> => Effect.gen(function* () {
-  const sources = new Map(collectLegacyEntryContentMarkers(stored).map(({ content }) => {
+  const sources = new Map(markers.map(({ content }) => {
     const source = content[LEGACY_ENTRY_CONTENT_MARKER_KEY];
     return [entryContentSourceKey(source), source] as const;
   }));
-  const resources = new Map<string, EntryContentResourceV1>();
   yield* readEntryContentResourcesInBatches([...sources.values()], (source) => source, resolver, (source, resource) => {
     resources.set(entryContentSourceKey(source), resource);
   });
@@ -241,18 +242,28 @@ export function frozenRecordIdentityMatches(
 
 /**
  * Full-read identity check of a marked record: its original value is
- * reconstructed and checked against the recorded identity. An unmarked record
- * needs no reconstruction; `frozenRecordIdentityMatches` already checked it.
+ * reconstructed and checked against the recorded identity. The caller uses
+ * the returned resolver for this record's materialization, reusing the exact
+ * resources just verified even when they exceed the store's batch cache.
+ * An unmarked record needs no reconstruction or additional cache.
  */
 export function verifyLegacyEntryContentRecord(
   stored: unknown,
   recorded: FrozenRecordIdentity,
   resolver: EntryContentResolver,
   identify: (value: unknown) => FrozenRecordIdentity,
-): Promise<boolean> {
+): Promise<EntryContentResolver | null> {
   return runPromise(Effect.gen(function* () {
-    if (!hasLegacyEntryContentMarkers(stored)) return true;
-    const actual = identify(yield* reconstructRecord(stored, resolver));
-    return actual.sha256 === recorded.sha256 && actual.payloadBytes === recorded.payloadBytes;
+    const markers = collectLegacyEntryContentMarkers(stored);
+    if (markers.length === 0) return resolver;
+    const resources = new Map<string, EntryContentResourceV1>();
+    const actual = identify(yield* reconstructRecord(stored, resolver, resources, markers));
+    if (actual.sha256 !== recorded.sha256 || actual.payloadBytes !== recorded.payloadBytes) return null;
+    return {
+      read(source) {
+        const resource = resources.get(entryContentSourceKey(source));
+        return resource ? Promise.resolve(resource) : resolver.read(source);
+      },
+    } satisfies EntryContentResolver;
   }));
 }

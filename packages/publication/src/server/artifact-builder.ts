@@ -190,18 +190,19 @@ export const buildPublicationArtifact = Effect.fn('publication.build-publication
   if (sealed !== undefined && sealed.buildPlanHash !== input.buildPlan.hash) {
     throw new PublicationArtifactInputError();
   }
-  if (!(yield* awaitPort(verifyLegacyEntryContentRecord(
+  const verified = yield* awaitPort(verifyLegacyEntryContentRecord(
     input.submissionContent.envelope,
     { sha256: input.submissionContent.hash, payloadBytes: input.submissionContent.payloadBytes },
     input.entryContent,
     publicationCanonicalIdentity,
-  )))) {
+  ));
+  if (!verified) {
     throw new PublicationArtifactInputError();
   }
   // Compilation reads complete native entries; the frozen content holds
   // references to the objects validation and review read.
   const compilerInput = {
-    submissionContent: (yield* awaitPort(materializeSubmissionContent(frozen.submissionContent, input.entryContent))),
+    submissionContent: (yield* awaitPort(materializeSubmissionContent(frozen.submissionContent, verified))),
     verifiedPublicBlobs,
   };
   const profile = frozen.buildPlan.buildProfile.contentCompiler;

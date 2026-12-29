@@ -391,15 +391,16 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
   // bytes that fail their identity or contract will not.
   const read = yield* Effect.result(Effect.gen(function* () {
     const { legacySnapshot } = input;
-    if (legacySnapshot && !(yield* portStep(() => verifyLegacyEntryContentRecord(
+    const verified = legacySnapshot ? yield* portStep(() => verifyLegacyEntryContentRecord(
       legacySnapshot.envelope,
       legacySnapshot,
       input.entryContent,
       canonicalJsonIdentity,
-    )))) {
+    )) : input.entryContent;
+    if (!verified) {
       return yield* Effect.fail(new EntryContentIntegrityError('Frozen validation snapshot does not match its recorded identity'));
     }
-    return yield* portStep(() => materializeValidationSnapshot(input.snapshot, input.entryContent));
+    return yield* portStep(() => materializeValidationSnapshot(input.snapshot, verified));
   }));
   if (Result.isFailure(read)) {
     const error = read.failure;

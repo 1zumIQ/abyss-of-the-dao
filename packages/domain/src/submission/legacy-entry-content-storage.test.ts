@@ -119,10 +119,13 @@ describe('legacy entry content storage', () => {
     expect(frozenRecordHashMatches(markedContent, identify(markedContent).sha256, recorded.sha256)).toBe(true);
     expect(frozenRecordHashMatches(frozenContentV1, identify(markedContent).sha256, recorded.sha256)).toBe(false);
     expect(frozenRecordHashMatches(frozenContentV1, recorded.sha256, recorded.sha256)).toBe(true);
-    await expect(verifyLegacyEntryContentRecord(markedContent, recorded, resolver, identify)).resolves.toBe(true);
+    const read = vi.fn(resolver.read);
+    const verified = await verifyLegacyEntryContentRecord(markedContent, recorded, { read }, identify);
+    expect(await verified?.read(source)).toMatchObject({ content: regexContent });
+    expect(read).toHaveBeenCalledTimes(1);
     await expect(verifyLegacyEntryContentRecord(markedContent, recorded, {
       read: async () => ({ contentVersion: 1, type: 'regex', content: { ...regexContent, replaceString: '$2' } }) as never,
-    }, identify)).resolves.toBe(false);
+    }, identify)).resolves.toBeNull();
   });
 });
 
