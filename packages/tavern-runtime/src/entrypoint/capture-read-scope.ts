@@ -16,7 +16,7 @@ import { runnerTimers } from '@daoyuan/effect-kit/timers';
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
-import { HostOperationEndedError, WorkshopTavernHostError } from '../host-operations/errors';
+import { HOST_READ_TIMEOUT_MS, HostOperationEndedError, WorkshopTavernHostError } from '../host-operations/errors';
 import type {
   TavernBodyProgress,
   TavernFrame,
@@ -435,12 +435,18 @@ export function createWorkshopReadScope(
     bindingSettings ? Effect.succeed(bindingSettings)
       : track('settings', (onResponse) => hostCall((signal) => frame.fetchSettings({ signal, onResponse }))),
   );
-  // The initial maintenance deadline bounds the roster itself. A timeout
-  // stays a failed read for the later link scan, just like an HTTP error.
-  const readRoster = (deadline?: AbortSignal) => share(
-    'roster',
-    untilAborted(track('character', (onResponse) => hostCall((signal) => frame.fetchCharacters({ signal, onResponse }))), deadline),
-  );
+  // Only the roster and its missing cards share a budget. The current
+  // bindings and Worldbook scan between them have their own deadlines.
+  let fallbackMs: number | undefined;
+  const readRoster = (deadline?: AbortSignal) => share('roster', Effect.suspend(() => {
+    const load = track('character', (onResponse) => hostCall((signal) => frame.fetchCharacters({ signal, onResponse })));
+    if (!deadline) return load;
+    const start = timers.now();
+    fallbackMs = 0;
+    return untilAborted(load, deadline).pipe(Effect.ensuring(Effect.sync(() => {
+      if (!deadline.aborted) fallbackMs = HOST_READ_TIMEOUT_MS - (timers.now() - start);
+    })));
+  }));
   let characterAvatar: string | undefined;
   const readCharacter: PersistedCharacterReader = (avatar) => share(`character:${avatar}`, Effect.suspend(() => {
     const addressed = track('character', (onResponse) => hostCall((signal) => frame.fetchCharacter(avatar, { signal, onResponse })));
@@ -523,7 +529,7 @@ export function createWorkshopReadScope(
     ),
     /** Shares settings and character reads with the rest of this scope. */
     describeWorkshopCharacterLinks: (input: unknown) => runPromise(
-      describeWorkshopCharacterLinks(frame, input, readSettings, readCharacter, readRoster),
+      describeWorkshopCharacterLinks(frame, input, readSettings, readCharacter, readRoster, fallbackMs),
       { runner },
     ),
     /**

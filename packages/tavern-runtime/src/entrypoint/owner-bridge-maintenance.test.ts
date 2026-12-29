@@ -355,9 +355,14 @@ describe('Workshop owner bridge installation maintenance', () => {
     expect(paths.filter((path) => path === '/api/characters/get')).toHaveLength(addressed);
   });
 
-  it('keeps the current card available when the one roster request times out', async () => {
+  it('keeps the current card and saved links without fetching every card after a roster timeout', async () => {
     const card = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Primary' } } };
-    const page = tavernPage({ characters: [card], persistedCharacters: { 'alice.png': card } });
+    const other = { avatar: 'bob.png', name: 'Bob', data: { extensions: {} } };
+    const page = tavernPage({
+      characters: [card, other],
+      persistedCharacters: { 'alice.png': card, 'bob.png': other },
+      charLore: [{ name: 'bob', extraBooks: [prefix + 'saved'] }],
+    });
     page.host.page.characterName = card.name;
     const respond = page.host.hooks.respond!;
     page.host.hooks.respond = (request) => request.pathname === '/api/characters/all'
@@ -367,9 +372,37 @@ describe('Workshop owner bridge installation maintenance', () => {
     await vi.waitFor(() => expect(page.host.requestPaths()).toContain('/api/characters/all'));
     page.timers.advance(HOST_READ_TIMEOUT_MS);
     expect((await scan).bindings.primary).toBe('Primary');
-    expect((await runPromise(reader.describeCharacterLinks([]))).complete).toBe(false);
+    expect(await runPromise(reader.describeCharacterLinks([]))).toMatchObject({
+      complete: false,
+      diagnostic: { reason: 'host-operation-timeout' },
+      cards: [{ characterId: 'bob.png', worldbookNames: [prefix + 'saved'] }],
+    });
     reader.close();
     expect(page.host.requestPaths().filter((path) => path === '/api/characters/all')).toHaveLength(1);
+    expect(page.host.requests.filter(r => r.pathname === '/api/characters/get').map(r => r.body))
+      .toEqual([{ avatar_url: 'alice.png' }]);
+  });
+
+  it('uses only the remaining roster time to fill missing card links', async () => {
+    const card = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Primary' } } };
+    const page = tavernPage({ characters: [card, { avatar: 'bob.png', name: 'Bob' }] });
+    page.host.page.characterName = card.name;
+    const remaining = 500;
+    page.host.hooks.respond = ({ pathname }) => {
+      if (pathname === '/api/characters/all') {
+        page.timers.advance(HOST_READ_TIMEOUT_MS - remaining);
+        return jsonResponse([card]);
+      }
+      if (pathname === '/api/characters/get') return new Promise<never>(() => undefined);
+    };
+    const reader = createSillyTavernWorkshopAdapter(page.bridge, { timers: page.timers.port }).createReadScope();
+    await runPromise(reader.scanInstallations());
+    const links = runPromise(reader.describeCharacterLinks([]));
+    await vi.waitFor(() => expect(page.host.requestPaths()).toContain('/api/characters/get'));
+    page.timers.advance(remaining);
+    await expect(links).resolves.toMatchObject({ complete: false, diagnostic: { reason: 'host-operation-timeout' } });
+    expect(page.host.requests.find(r => r.pathname === '/api/characters/get')?.signal?.aborted).toBe(true);
+    reader.close();
   });
 
   it('finds switch-only sources from durable primary links only for migration', async () => {

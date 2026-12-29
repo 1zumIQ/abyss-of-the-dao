@@ -1432,8 +1432,8 @@ function createReadAdapter(
   });
 
   const scanInstallations = Effect.fn('tavern.adapter.scan-installations')(function* () {
-    // Only maintenance reads every card. Bound that optional read separately:
-    // on failure bindings still use /get, and the link scan reports the gap.
+    // The scope charges this read against the later card lookups. A failed
+    // roster still allows /get for the current card's bindings.
     const load = host.loadWorkshopCharacterRoster;
     if (load && host.describeWorkshopCharacterLinks) {
       yield* Effect.result(withDeadline(timers, 'loadWorkshopCharacterRoster', (signal) => load({ signal })));
