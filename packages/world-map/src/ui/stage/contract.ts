@@ -39,12 +39,16 @@ const lettering = z.object({
   sheet: bitmap,
   ratio: number, cells: z.readonly(z.map(id, z.object({ ...position, room: number }))),
 });
-/** What the login says: the texts, and the cells of a sheet on which the page has written them. */
-const legend = z.object({ sheet: z.nullable(bitmap), lines: z.readonly(z.map(id, id)), cells: z.readonly(z.map(id, box)) });
+/**
+ * All that the login says in one of the reader's languages: the texts, and a sheet on which the page has written those that the login cannot draw by itself. Its red channel tells what the letters cover, and a cell
+ * where a text lies on it, in pixels from its north-west corner.
+ */
+const legend = z.object({ sheet: bitmap, lines: z.readonly(z.map(id, id)), cells: z.readonly(z.map(id, box)) });
 const spot = z.object({ ...position, offset: number, named: flag, present: flag });
 export type Layout = Readonly<z.output<typeof layout>>;
 export type Choice = Readonly<z.output<typeof choice>>;
 export type Lettering = Readonly<z.output<typeof lettering>>;
+export type Legend = Readonly<z.output<typeof legend>>;
 export type Spot = Readonly<z.output<typeof spot>>;
 
 /** Calls are sent as [method, ...arguments]. Select the argument schema once by name, even for frequent pointer events. */

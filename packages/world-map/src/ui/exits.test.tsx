@@ -25,18 +25,18 @@ const LOCKED: readonly Stay[] = ['entering', 'held', 'leaving'];
 
 function setup({ locale = 'en', size = 'full' }: { locale?: Locale; size?: WorldMapProps['size'] } = {}) {
   const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, locale, key, parameters);
-  const [onSizeChange, onPageKey] = [vi.fn<WorldMapProps['onSizeChange']>(), vi.fn<(key: string) => void>()];
+  const [onSizeChange, onPageKey, onSelect] = [vi.fn<WorldMapProps['onSizeChange']>(), vi.fn<(key: string) => void>(), vi.fn<WorldMapProps['onSelect']>()];
   render(
     <LocaleProvider initialLocale={locale}>
       <section aria-label="page" onKeyDown={({ key }) => { onPageKey(key); }}>
-        <WorldMap size={size} characters={[{ name: '白薇', affiliations: ['蜀山剑门'] }]} selected={new Set(['shushan'])} resultCount={1} residentsOf={() => []} onReady={() => {}} onSizeChange={onSizeChange} onSelect={() => {}} />
+        <WorldMap size={size} characters={[{ name: '白薇', affiliations: ['蜀山剑门'] }]} selected={new Set(['shushan'])} resultCount={1} residentsOf={() => []} onReady={() => {}} onSizeChange={onSizeChange} onSelect={onSelect} />
       </section>
     </LocaleProvider>,
   );
   const enter = (...stays: readonly Stay[]) => { for (const stay of stays) act(() => { map.tell(stay); }); };
   const sealed = (key: 'fold' | 'shrink') => t('sealed', { p0: t(key) });
   const stage = () => screen.getByRole('group', { name: t('mapHelp') });
-  return { t, enter, sealed, stage, onSizeChange, onPageKey, hint: () => screen.getByRole('status') };
+  return { t, enter, sealed, stage, onSizeChange, onPageKey, onSelect, hint: () => screen.getByRole('status') };
 }
 /** What a reader goes through until they stand so. */
 const until = (stay: Stay): readonly Stay[] => (['entering', 'held', 'leaving'] as const).slice(0, LOCKED.indexOf(stay) + 1);
@@ -123,5 +123,20 @@ describe('the ways out of the map', () => {
     expect(map.touched).toBe(1);
     enter('leaving');
     expect(stage()).toHaveFocus();
+  });
+});
+
+describe('a place on the map', () => {
+  beforeEach(() => { vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} })); });
+
+  it('takes a choice by key only while no login plays', () => {
+    const { enter, onSelect } = setup();
+    const press = () => { fireEvent.click(screen.getByRole('button', { name: '蜀山剑门' }), { detail: 0 }); };
+    enter('entering');
+    press();
+    expect(onSelect).not.toHaveBeenCalled();
+    enter('held');
+    press();
+    expect(onSelect.mock.calls).toEqual([[null]]);
   });
 });

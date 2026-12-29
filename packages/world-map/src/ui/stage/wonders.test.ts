@@ -235,6 +235,20 @@ describe('a wonder', () => {
     expect(moment?.moving).toBe(true);
   });
 
+  it('shakes the ground no farther on a small stage than its picture can take without flashing', () => {
+    const shaken = (size: typeof FULL) => {
+      const { map, at } = begin(size, false, LAKE, 3);
+      map.press(at(LAKE), true);
+      for (let frame = 0; frame < 60 * (DARKENS + 4.76); frame += 1) play(1, 1000 / 60);
+      return trembles();
+    };
+    const full = shaken(FULL);
+    life.current.close();
+    life.current = createLifetime(liveRunner);
+    [frames, moment, view] = [[], undefined, undefined];
+    expect(shaken({ width: FULL.width / 2, height: FULL.height / 2 }) / full).toBeCloseTo(.5, 1);
+  });
+
   it('is felt around it and nowhere else', () => {
     const { map, at, atNow } = begin();
     map.press(at(LAKE), true);

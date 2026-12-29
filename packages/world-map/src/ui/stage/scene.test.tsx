@@ -1,15 +1,25 @@
 import { makeTestRunner } from '@daoyuan/effect-kit/testing';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { sending, type Layout, type Orders } from './contract';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SAID } from '../art/legend';
+import type { Stay } from '../life/stay';
+import { sayingsOf } from '../messages';
+import { sending, type Beginning, type Layout, type Legend, type Orders, type Reports } from './contract';
 import { createScene } from './scene';
 
 const runs = vi.fn();
 let dozed = 0;
 let arranged: Layout[] = [];
-vi.mock('./map', () => ({ runMap: () => runs() ?? sending<Orders>(([order, given]) => {
-  if (order === 'doze') dozed += 1;
-  if (order === 'arrange') arranged.push(given);
-}) }));
+let legends: Legend[] = [];
+/** What the map on the page's own thread began with, and the page that it reports to. */
+let begun: Readonly<{ beginning: Beginning; page: Reports }> | undefined;
+vi.mock('./map', () => ({ runMap: (beginning: Beginning, page: Reports) => {
+  begun = { beginning, page };
+  return runs() ?? sending<Orders>(([order, given]) => {
+    if (order === 'doze') dozed += 1;
+    if (order === 'arrange') arranged.push(given);
+    if (order === 'legend') legends.push(given);
+  });
+} }));
 
 const clock = { current: makeTestRunner() };
 const look = (hidden: boolean) => {
@@ -37,7 +47,7 @@ async function openAt(place: DOMRect) {
   return { scene, canvas: stage.querySelector('canvas') as HTMLCanvasElement };
 }
 beforeEach(() => {
-  [dozed, arranged] = [0, []];
+  [dozed, arranged, legends, begun] = [0, [], [], undefined];
   clock.current = makeTestRunner();
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   onScreen(1);
@@ -92,4 +102,47 @@ it.each([1.1, 1.25, 1.75, 2.2])('lays every pixel of the canvas on one of a scre
     expect(edge).toBeCloseTo(Math.round(corner[side] * ratio), 3);
   }
   scene.close();
+});
+
+it('writes what the login says once the reader has come near the rift, and not before', async () => {
+  vi.stubGlobal('createImageBitmap', () => Promise.resolve({}));
+  const { scene } = await openAt(new DOMRect(0, 0, 1440, 900));
+  const canvas = document.createElement('canvas');
+  const context = { canvas, fillRect() {}, fillText() {}, measureText: () => ({ width: 1, actualBoundingBoxAscent: 1, actualBoundingBoxDescent: 0 }) };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as GPUCanvasContext);
+  scene.say(sayingsOf('zh'));
+  const sight = { nearness: 0, immortal: false, away: false };
+  begun?.page.onSight({ ...sight, rift: false });
+  await clock.current.advance('1 second');
+  expect(clock.current.pendingSleeps()).toBe(0);
+  expect(legends).toEqual([]);
+  begun?.page.onSight({ ...sight, rift: true });
+  await clock.current.advance('1 second');
+  await vi.waitFor(() => { expect(legends).toHaveLength(1); });
+  expect(legends[0].lines).toEqual(new Map(SAID.map((said) => [said, sayingsOf('zh')[said]])));
+  scene.close();
+});
+
+describe('a map that takes over from a worker without graphics', () => {
+  it.each<Readonly<{ stood: readonly Stay[]; goesOn: Stay; heard: readonly Stay[] }>>([
+    { stood: ['entering'], goesOn: 'free', heard: ['entering', 'free'] },
+    { stood: ['entering', 'held'], goesOn: 'held', heard: ['entering', 'held'] },
+    { stood: ['entering', 'held', 'leaving'], goesOn: 'free', heard: ['entering', 'held', 'leaving', 'free'] },
+  ])('goes on from $stood with $goesOn, and the page hears of it', async ({ stood, goesOn, heard }) => {
+    const thread = Object.assign(new EventTarget(), { postMessage() {}, terminate() {} });
+    vi.stubGlobal('Worker', function aside() { return thread; });
+    vi.stubGlobal('OffscreenCanvas', class {});
+    Object.assign(HTMLCanvasElement.prototype, { transferControlToOffscreen: () => new OffscreenCanvas(1, 1) });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    Element.prototype.getAnimations = () => [];
+    const stage = document.body.appendChild(document.createElement('div')).appendChild(document.createElement('div'));
+    const stays: Stay[] = [];
+    const scene = createScene(stage, { onReady() {}, onPress() {}, onSight() {}, onStay: (stay) => { stays.push(stay); } }, clock.current);
+    for (const report of [...stood.map((stay) => ['onStay', stay]), ['onBare', []]]) thread.dispatchEvent(new MessageEvent('message', { data: report }));
+    await vi.waitFor(() => { expect(begun).toBeDefined(); });
+    expect(begun?.beginning.stay).toBe(goesOn);
+    expect(stays).toEqual(heard);
+    scene.close();
+    Reflect.deleteProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen');
+  });
 });

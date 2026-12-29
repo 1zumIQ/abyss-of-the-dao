@@ -6,10 +6,11 @@ import type { Graphics } from '../render/device';
 import { runMap } from './map';
 
 let surroundings: ReturnType<typeof createSurroundings>;
-/** What the canvas is painted on: nothing, or as many pixels as it was sized to. */
+/** What the canvas is painted on: nothing, or as many pixels as it was sized to. Then also the share of them that the painting is worked out with while it rests. */
 let easel: number | undefined;
+let share: number | undefined;
 vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => {
-  begin({ ...surroundings.device, resize(width, height) { easel = width * height; }, strip() { easel = undefined; } }, life);
+  begin({ ...surroundings.device, resize(width, height, { resting }) { [easel, share] = [width * height, resting]; }, strip() { easel = undefined; } }, life);
 }) satisfies Graphics }));
 
 const life = { current: createLifetime(liveRunner) };
@@ -69,6 +70,27 @@ it('is painted anew with the pixels of another screen, in the same view', async 
   surroundings.frame();
   expect(easel).toBe(1_600_000);
   expect(map.view).toEqual(view);
+});
+
+it('gives a device that was too slow for one screen all pixels of another to try', async () => {
+  const { arrange } = open();
+  await vi.waitFor(() => {
+    surroundings.frame();
+    expect(share).toBe(1);
+  }, { interval: 1 });
+  let [now, due]: [number, FrameRequestCallback[]] = [1000, []];
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => due.push(frame));
+  surroundings.frame();
+  for (let slow = 0; slow < 60; slow += 1) {
+    now += 70;
+    const frames = due;
+    due = [];
+    for (const each of frames) each(now);
+  }
+  expect(share).toBeLessThan(1);
+  arrange(2);
+  due[0](now + 70);
+  expect([easel, share]).toEqual([1_600_000, 1]);
 });
 
 it('lets a reader come as close to the painting on a denser screen, which only shows it sharper', () => {

@@ -1,6 +1,6 @@
 import { createLifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
-import { fireEvent } from '@testing-library/react';
+import { createEvent, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Orders } from './contract';
 import { listenToGestures } from './gestures';
@@ -36,12 +36,12 @@ describe('a hand on the stage', () => {
   });
 
   it('pans as always when it moves, and lets go only after the last throw', () => {
+    // An event says by itself when it was, and not even its maker can tell it otherwise.
+    const at = (milliseconds: number, event: Event) => fireEvent(stage, Object.defineProperty(event, 'timeStamp', { value: milliseconds }));
     down(300, 200);
-    for (const step of [1, 2, 3, 4]) fireEvent.pointerMove(stage, { clientX: 300 + 20 * step, clientY: 200, pointerId: 1, buttons: 1, timeStamp: step * 20 });
-    fireEvent.pointerUp(stage, { pointerId: 1 });
-    expect(names()[0]).toBe('grasp');
-    expect(told[1]).toEqual(['pan', 20, 0, 'start']);
-    expect(told.at(-1)).toEqual(['loosen', true]);
+    for (const step of [1, 2, 3, 4]) at(step * 20, createEvent.pointerMove(stage, { clientX: 300 + 20 * step, clientY: 200, pointerId: 1, buttons: 1 }));
+    at(90, createEvent.pointerUp(stage, { pointerId: 1 }));
+    expect(told).toEqual([['grasp', [300, 200], true], ['pan', 20, 0, 'start'], ['pan', 20, 0, 'move'], ['pan', 20, 0, 'move'], ['pan', 20, 0, 'move'], ['glide', 1000, 0], ['loosen', true]]);
   });
 
   it.each<readonly [string, () => void]>([

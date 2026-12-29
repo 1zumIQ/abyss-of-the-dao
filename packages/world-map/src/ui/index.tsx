@@ -124,6 +124,8 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
 
   /** Choosing the chosen location again lets go of it. One where nobody lives only tells its name, which a touch cannot ask for otherwise. */
   const choose = (id: string) => {
+    // A login takes no input. The map sees to that for a pointer, and here a key has come to a button under it.
+    if (isPlaying(stayNow.current)) return;
     if (selected.has(id)) onSelect(null);
     else if (people.has(id)) onSelect(id);
     else scene.current?.point(id);

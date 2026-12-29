@@ -37,8 +37,7 @@ function runAside(start: WorkerBeginning, reports: Reports, life: Lifetime): Ord
   life.listen(worker, 'error', () => { if (!begun) reports.onBare([]); });
   worker.postMessage(start, [start.canvas]);
   return sending((call) => {
-    const sheet = call[0] === 'letter' || call[0] === 'legend' ? call[1].sheet : null;
-    worker.postMessage(call, sheet ? [sheet] : []);
+    worker.postMessage(call, call[0] === 'letter' || call[0] === 'legend' ? [call[1].sheet] : []);
   });
 }
 
@@ -47,7 +46,11 @@ function runHere(beginning: Beginning, reports: Reports, life: Lifetime): Orders
   let orders: Orders | undefined;
   const early: Call<Orders>[] = [];
   life.await(Effect.tryPromise(() => import('./map')), (outcome) => {
-    if (outcome.kind === 'failed') throw outcome.error;
+    if (outcome.kind === 'failed') {
+      // Nobody is held to a map that cannot be had.
+      reports.onStay('free');
+      throw outcome.error;
+    }
     orders = outcome.value.runMap(beginning, reports, life);
     for (const call of early) carryOut(orders, call);
     early.length = 0;

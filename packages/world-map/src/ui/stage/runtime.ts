@@ -9,7 +9,7 @@ import type { Hand } from '../life/interaction';
 import type { Stay } from '../life/stay';
 import type { Encounter } from '../render/encounter';
 import { createEncounters, entriesOf } from '../render/encounters';
-import { groundOf } from '../render/look';
+import { groundOf, type View } from '../render/look';
 import type { Painting } from '../render/painting';
 import { FINGER_ROOM, landAt, paintedAt, targetAt } from './bounds';
 import type { Camera } from './camera';
@@ -17,6 +17,8 @@ import type { Camera } from './camera';
 /** So many seconds after what the camera shows has come to a stop, because something of it is still on its way, the map answers as always until it goes on. */
 const ANSWERS_AFTER = 0.5;
 const ASLEEP: Readonly<CourseTimes> = {};
+/** CSS pixels on the shorter side of the stage from which the ground shakes as hard as it can. On a smaller one it does so by the same share of the picture, or bright and dark ground would pass over each other often enough to count as flashes (`tooling/kit/flashes.py`). */
+const SHAKEN_IN_FULL = 900;
 
 export type Hit = Readonly<{
   id: string | null;
@@ -109,10 +111,11 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
     get stay() { return login.stay; },
     /** Touches the rift without a pointer. */
     touch(clock: number, now: number, painting: Painting) { if (login.stay === 'held' && painting.able('link')) play('link', LINK.rift, 0, clock, now); },
-    joltAt(at: Point): Point {
-      if (awake === ASLEEP) return AT_REST;
-      let east = 0;
-      let north = 0;
+    /** A view as it trembles with the ground. */
+    shaken(view: View): View {
+      if (awake === ASLEEP) return view;
+      const at: Point = [view.east, view.north];
+      let [east, north] = AT_REST;
       for (const { id, course } of shaking) {
         const since = awake[id];
         if (since === undefined) continue;
@@ -120,7 +123,8 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
         east += aside;
         north += up;
       }
-      return east || north ? [east, north] : AT_REST;
+      const unit = Math.min(1, camera.size.width / SHAKEN_IN_FULL, camera.size.height / SHAKEN_IN_FULL) / view.scale;
+      return east || north ? { ...view, east: view.east + east * unit, north: view.north + north * unit } : view;
     },
     /** A painted figure intercepts a tap before the ground. An outline can instead give the tap back to a place within it. */
     under(spot: Point, finger: boolean, clock: number, now: number, far: boolean, painting?: Painting | null): Hit {

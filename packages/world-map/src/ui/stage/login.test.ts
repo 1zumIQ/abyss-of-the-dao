@@ -41,11 +41,13 @@ describe('the login behind the rift', () => {
   let stays: Stay[] = [];
   let pressed: unknown[] = [];
   let spots: ReadonlyMap<string, Spot> = new Map();
+  /** Whether the rift was ever near enough to be touched. */
+  let near = false;
   const onBare = vi.fn<Reports['onBare']>();
 
-  const play = (seconds: number) => {
-    for (let left = seconds; left > 1e-6; left -= 1 / 30) {
-      now += 1000 / 30;
+  const play = (seconds: number, rate = 30) => {
+    for (let left = seconds; left > 1e-6; left -= 1 / rate) {
+      now += 1000 / rate;
       const due = frames;
       frames = [];
       for (const each of due) each(now);
@@ -54,7 +56,7 @@ describe('the login behind the rift', () => {
   const layoutOf = (size: Readonly<{ width: number; height: number }>) => ({ size, ratio: 1, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map<string, never>(), course: null });
   function open({ size = FULL, still = false, stay }: { size?: Readonly<{ width: number; height: number }>; still?: boolean; stay?: Beginning['stay'] } = {}) {
     const map = runMap({ canvas: {} as OffscreenCanvas, still, stay }, {
-      onReady() {}, onStill() {}, onBare, onSight() {}, onSpots: (all) => { spots = all; }, onOpen() {}, onPress: (...press) => { pressed.push(press); }, onStay: (next) => { stays.push(next); },
+      onReady() {}, onStill() {}, onBare, onSight: ({ rift }) => { near ||= rift; }, onSpots: (all) => { spots = all; }, onOpen() {}, onPress: (...press) => { pressed.push(press); }, onStay: (next) => { stays.push(next); },
     }, life.current);
     map.arrange(layoutOf(size));
     map.heed({ people: new Map([['shushan', 3]]), chosen: new Set(['shushan']) });
@@ -66,11 +68,11 @@ describe('the login behind the rift', () => {
   }
   const shown = ([east, north]: Point, { width, height } = FULL): Point => [width / 2 + (east - view!.east) * view!.scale, height / 2 - (north - view!.north) * view!.scale];
   /** Goes to the rift as a reader does, until it can be told from the wall, and gives where it is then. */
-  function approach(map: Orders, size = FULL, scale = .5): Point {
+  function approach(map: Orders, size = FULL, rate = 30): Point {
     for (let step = 0; step < 6; step += 1) {
-      map.zoom(scale / view!.scale, undefined, false);
+      map.zoom(.5 / view!.scale, undefined, false);
       map.pan((view!.east - RIFT_EAST) * view!.scale, (RIFT_NORTH - view!.north) * view!.scale);
-      play(.1);
+      play(.1, rate);
     }
     return shown(LINK.rift, size);
   }
@@ -83,6 +85,7 @@ describe('the login behind the rift', () => {
     life.current = createLifetime(liveRunner);
     surroundings = createSurroundings();
     [frames, now, stays, pressed, spots, view, moment, pace] = [[], 0, [], [], new Map(), undefined, undefined, 'goes'];
+    near = false;
     onBare.mockClear();
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
     vi.stubGlobal('cancelAnimationFrame', () => {});
@@ -260,10 +263,59 @@ describe('the login behind the rift', () => {
     expect(stays).toEqual(['free']);
   });
 
+  it.each<readonly [string, Stay, () => void]>([
+    ['held, and only a processor is left to paint', 'held', () => { begins({ ...surroundings.device, software: true }, session); }],
+    ['held, and the driver never gives the graphics back', 'held', () => { begins({ ...surroundings.device, lost: true }, session); }],
+    ['held, and the shaders of the rift cannot be had', 'held', () => { begins({ ...surroundings.device, missing: true }, session); }],
+    ['in a login, and the driver never gives the graphics back', 'leaving', () => {
+      begins({ ...surroundings.device, lost: true }, session);
+      pace = 'waits';
+    }],
+  ])('lets a reader go who is %s', (_, stay, happens) => {
+    const map = open({ stay: 'held' });
+    if (stay === 'leaving') enter(map);
+    happens();
+    play(8);
+    expect(stays.at(-1)).toBe('free');
+  });
+
+  it('still holds the reader when the graphics were only gone for a moment', () => {
+    open({ stay: 'held' });
+    begins({ ...surroundings.device, lost: true }, session);
+    play(2);
+    begins(surroundings.device, session);
+    play(8);
+    expect(stays).toEqual([]);
+  });
+
+  it.each([['late', 'on the way into the rift', LINK_TIME.bare, 30], ['slow', 'behind it', 6, 14]] as const)('is not held up to spare a device pixels that is %s %s', (_, __, seconds, rate) => {
+    const map = open();
+    const resize = vi.fn();
+    begins({ ...surroundings.device, resize }, session);
+    const at = approach(map, FULL, 60);
+    play(1, 60);
+    resize.mockClear();
+    map.press(at, false, 1);
+    play(seconds, rate);
+    play(LINK_TIME.stands, 60);
+    expect(moment?.awake.link).toBeDefined();
+    expect(resize).not.toHaveBeenCalled();
+  });
+
+  it('gives the sheet of its texts back with the map', () => {
+    const map = open();
+    const close = vi.fn();
+    map.legend({ sheet: { width: 1, height: 1, close }, lines: new Map(), cells: new Map() });
+    expect(close).not.toHaveBeenCalled();
+    life.current.close();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it('is not there for a reader who wants nothing to move', () => {
     const map = open({ still: true });
     enter(map);
     play(1);
     expect(stays).toEqual([]);
+    expect(near).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
 import { heavier } from '../render/lettering';
 import type { Size } from './labels';
+import { createWriting, lettersOf } from './writing';
 
 /** The longest row of the sheet, in pixels. */
 const SHEET = 2048;
@@ -68,10 +69,11 @@ function shaded(letters: CanvasRenderingContext2D, bands: readonly Band[], ratio
  * stylesheet says how they are written. `onWritten` gets the sheet, once the letters are there.
  */
 export function createLetters(life: Lifetime, onWritten: (lettering: Lettering) => void) {
-  let writing = life.child();
-  let written = '';
+  const writing = createWriting(life);
 
-  function draw(names: readonly Named[], hands: ReadonlyMap<Named['kind'], Hand>, ratio: number, context: CanvasRenderingContext2D) {
+  function draw(names: readonly Named[], hands: ReadonlyMap<Named['kind'], Hand>, ratio: number) {
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) return undefined;
     const bands: Band[] = [];
     const cells = new Map<string, Readonly<{ x: number; y: number; room: number }>>();
     const works: { name: Named; hand: Hand; weight: string; x: number; y: number }[] = [];
@@ -105,29 +107,18 @@ export function createLetters(life: Lifetime, onWritten: (lettering: Lettering) 
         at += context.measureText(letter).width + hand.spacing;
       }
     }
-    writing.await(Effect.promise(() => createImageBitmap(shaded(context, bands, ratio))), (outcome) => {
-      if (outcome.kind === 'succeeded') onWritten({ sheet: outcome.value, ratio, cells });
-    });
+    return { canvas: shaded(context, bands, ratio), send: (sheet: ImageBitmap) => { onWritten({ sheet, ratio, cells }); } };
   }
 
   return {
-    /** Forgets what was written, so that it is written again for a map that begins anew. */
-    forget() { written = ''; },
+    forget: writing.forget,
     /** Writes them anew where their letters have changed. */
     write(names: readonly Named[], ratio: number) {
-      const context = document.createElement('canvas').getContext('2d');
-      if (!context) return;
       const hands = new Map(names.map(({ kind, element }) => [kind, element] as const).reverse());
       const drawn = new Map([...hands].map(([kind, element]) => [kind, handOf(element)]));
-      const key = JSON.stringify([ratio, ...drawn]);
-      if (key === written) return;
-      written = key;
-      writing.close();
-      writing = life.child();
       const text = names.map(({ element }) => element.textContent).join('');
-      const fonts = [...drawn.values()].flatMap((hand) => [hand.weight, HEAVIER].map((weight) => fontOf(hand, weight)));
-      // Letters that cannot be loaded are replaced by those of the system, as everywhere on the page.
-      writing.await(Effect.promise(() => Promise.allSettled(fonts.map((font) => document.fonts.load(font, text)))), () => { draw(names, drawn, ratio, context); });
+      const fonts = [...drawn.values()].flatMap((hand) => [hand.weight, HEAVIER].map((weight) => [fontOf(hand, weight), text] as const));
+      writing.write(JSON.stringify([ratio, ...drawn]), Effect.promise(() => lettersOf(fonts)), () => draw(names, drawn, ratio));
     },
   };
 }

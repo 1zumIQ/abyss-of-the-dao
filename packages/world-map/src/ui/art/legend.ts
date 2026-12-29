@@ -13,7 +13,3 @@ export const SAID = Object.keys(SAYS) as readonly Said[];
 
 /** How high a line of letters is on the sheet, in sizes of these. */
 export const CELL_HEIGHT = 1.16;
-/** Where a text lies on the sheet, in pixels from its north-west corner. */
-export type Cell = Readonly<{ x: number; y: number; width: number; height: number }>;
-/** All that the login says in one of the reader's languages: the texts as they are, and a sheet on which the page has written them, whose red channel tells what the letters cover. */
-export type Legend = Readonly<{ sheet: ImageBitmap | null; lines: ReadonlyMap<string, string>; cells: ReadonlyMap<string, Cell> }>;

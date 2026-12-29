@@ -2,10 +2,10 @@ import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { WANDERER, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import type { EncounterId } from '../art/encounters';
 import { around, overlap } from '../art/ground';
-import { LINK } from '../art/link';
+import { isRiftNear, LINK } from '../art/link';
 import { PAINTED, wandererAt } from '../art/sites';
 import { mix } from '../math';
-import type { Shares } from '../render/device';
+import type { Device, Shares } from '../render/device';
 import { openGraphics } from '../render/graphics';
 import { groundOf, type Moment, type View } from '../render/look';
 import { createPainting, type Painting } from '../render/painting';
@@ -16,6 +16,7 @@ import type { Size } from './labels';
 import { createNames } from './names';
 import { sharedNow, type Resize } from './overlays';
 import { createEncounterRuntime, type Hit } from './runtime';
+import { pixelsOf } from './screen';
 
 /** A map on which nothing moves by itself only looks for new tiles so often. */
 const STILL_MS = 200;
@@ -37,6 +38,8 @@ const [LEAST_RATIO, RATIO_STEP] = [0.75, 0.35];
 const SWIFT = { share: 0.7, late: 1.5, madeUpBy: 10, most: 8 };
 /** So many milliseconds after its last step the map counts as moving still. */
 const LINGERS = 150;
+/** Graphics that the driver took away come back within a moment or not at all. Nobody is held to a rift that has not been drawn for so many seconds, nor to one whose shaders cannot be had. */
+const GONE_AFTER = 5;
 /** CSS pixels the tools take at the right of the minimap and of a full screen, beside an inscription and without one. */
 const TOOLS = { mini: 48, full: 68, told: 84 };
 /** The most an inscription takes of the left of a full screen, in CSS pixels and as a share of its width. */
@@ -77,6 +80,8 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
   const runtime = createEncounterRuntime(camera, fallbackWoken, stay);
   /** Nothing while the graphics are being opened, and null where there are none. */
   let painting: Painting | null | undefined;
+  /** What it is painted on, and for how many seconds of frames that has been lost. */
+  let [device, lostFor]: [Device | undefined, number] = [undefined, 0];
   let lettering: Lettering | undefined;
 
   let clock = Math.random() * 9000;
@@ -84,6 +89,11 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
   /** The stay that the page last heard of. */
   let toldStay = runtime.stay;
   const tellStay = () => { if (toldStay !== runtime.stay) page.onStay(toldStay = runtime.stay); };
+  /** The rift is out of reach, so nobody can be held to it. */
+  const strand = () => {
+    runtime.encounters.link.strand();
+    tellStay();
+  };
   /** An order of the reader, which nobody hears while something covers the map. */
   const heard = <Given extends readonly unknown[]>(order: (...given: Given) => void) => (...given: Given) => { if (!runtime.covered) order(...given); };
   /** Whether the finger that is down has held something or been on what covers the map. Whatever else it does counts for nothing then, up to the click as it lifts off. */
@@ -121,7 +131,6 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
   let open = false;
   let { people, chosen }: Choice = { people: new Map(), chosen: new Set() };
 
-  const pixelsOf = ({ width, height }: Size) => ({ width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)), ratio });
   /** The size the canvas was given, in CSS pixels; null while it needs one. */
   let sheet: Size | null = null;
   /** Whether the canvas may stay as it is for the next frame. A new size empties it, and everything it is painted from is made anew: so a stage that grows gets its last size at once, and one that shrinks only when it has arrived. */
@@ -132,7 +141,7 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
     if (!camera.growing) return view;
     return { ...view, east: view.east - (width - size.width) / 2 / view.scale, north: view.north + (height - size.height) / 2 / view.scale };
   };
-  const prepare = () => { painting?.prepare(camera.bound, pixelsOf(camera.boundSize)); };
+  const prepare = () => { painting?.prepare(camera.bound, pixelsOf(camera.boundSize, ratio)); };
   const isOpen = (id: string | null) => id !== null && people.has(id) && !chosen.has(id);
 
   const point = (id: string | null, bySign = false, target: EncounterId | null = null) => {
@@ -166,8 +175,11 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
     point(id, bySign, target);
   };
 
-  graphics(canvas, life, (device, session) => {
+  graphics(canvas, life, (given, session) => {
+    device = given;
     if (device?.software) still = true;
+    // A map without graphics hands on how the reader stands to the one that takes over. On a still one there is no rift.
+    if (still) strand();
     if (device) page.onStill(still);
     else page.onBare(runtime.wokenForFallback());
     painting = device ? createPainting(device, session, still, runtime.encounters) : null;
@@ -179,13 +191,7 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
   const riftNow = () => {
     const [x, y] = camera.at(LINK.rift);
     const { size: { width, height }, view: { scale } } = camera;
-    return { x, y, offset: 0, named: true, present: LINK.reach * 2 * scale > LINK.meantFrom && x > 0 && y > 0 && x < width && y < height };
-  };
-
-  /** The view as it trembles with the ground. */
-  const shaken = (view: View): View => {
-    const [east, north] = runtime.joltAt([view.east, view.north]);
-    return east === 0 && north === 0 ? view : { ...view, east: view.east + east / view.scale, north: view.north + north / view.scale };
+    return { x, y, offset: 0, named: true, present: !still && isRiftNear(scale) && x > 0 && y > 0 && x < width && y < height };
   };
 
   /** Tells the page what it shows of the view, and where its buttons belong. They are for the keyboard and for readers who hear the page, so they come to their places once the map rests; without graphics they are all there is to see. */
@@ -232,6 +238,8 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
     const seconds = last > 0 ? Math.min(0.08, (now - last) / 1000) : 0;
     last = now;
     if (!still) clock += seconds;
+    lostFor = device?.lost ? lostFor + seconds : 0;
+    if (lostFor > GONE_AFTER || device?.missing) strand();
     const before = drawn ?? camera.view;
     // The camera waits until there is something to see.
     if (ready) camera.step(now, seconds);
@@ -257,10 +265,10 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
     const signage = names.place({ now, clock, movedAt, painted: painting !== null, away, behind: behindIt });
     if (!sheet || !fits(sheet, room)) {
       sheet = room;
-      painting?.resize(pixelsOf(room), shares);
+      painting?.resize(pixelsOf(room, ratio), shares);
     }
     const onSheet = viewOnSheet(sheet);
-    const trembling = shaken(onSheet);
+    const trembling = runtime.shaken(onSheet);
     const moving = now - movedAt < LINGERS || trembling !== onSheet;
     const over = !pointer || touching ? runtime.lit(now) ?? pointed : pointed;
     const shown = painting === null || painting?.draw(trembling, {
@@ -273,12 +281,14 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
       ready = true;
       page.onReady();
     }
-    if (ready && !still) pace(seconds, moving);
+    // What covers the map is no measure of it, and would stop for a moment if all that this is painted on were made anew.
+    if (ready && !still && !runtime.covered) pace(seconds, moving);
   };
   frame = requestAnimationFrame(paint);
   life.defer(() => {
     cancelAnimationFrame(frame);
     lettering?.sheet.close();
+    runtime.encounters.link.legend?.sheet.close();
   });
 
   const fly = (bounds: Extent) => {
@@ -408,9 +418,6 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
       // The first frame that is seen again finds everything in place.
       sheet = null;
     },
-    strand() {
-      runtime.encounters.link.strand();
-      tellStay();
-    },
+    strand,
   };
 }
