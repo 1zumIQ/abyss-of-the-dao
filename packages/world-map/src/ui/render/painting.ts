@@ -278,7 +278,10 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
         pass('ground', { rests: (draw) => {
           paintTiles(draw, frame, contents.tiles);
           encounters.ground(draw, frame);
-        }, moves: (draw) => { cutouts.paint(draw, laid, frame); } });
+        }, moves: (draw) => {
+          encounters.warmUp('ground', draw, now);
+          cutouts.paint(draw, laid, frame);
+        } });
         pass('maps', { rests: (draw) => { paintMaps(draw, motion); }, moves: (draw) => { cutouts.hold(draw, laid); } });
         // Where two outlines meet the plainer one counts.
         pass('fronts', { rests: (draw) => { paintOutlines(draw, now, fronts, parts); }, moves: (draw) => { cutouts.stand(draw, laid); } });
@@ -292,6 +295,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
           // What shines by itself does so in the light as well, and is not made to shine brighter.
           spotlight.paint(draw, frame);
           living.paint(draw, frame, strikes);
+          encounters.warmUp('canvas', draw, now);
           encounters.paint(draw, frame, laid, throughClouds);
           if (wanderer) paintWanderer(draw, frame, wanderer);
           living.weather(draw, frame, encounters.headwind, sweep);
@@ -299,6 +303,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
         } });
         pass('signs', { moves: (draw) => {
           signs.paint(draw, frame);
+          encounters.warmUp('signs', draw, now);
           encounters.over(draw, frame);
           paintVeil(draw, frame);
         } });

@@ -37,7 +37,12 @@ export type Encounter = Readonly<{
 export type Drawing = Readonly<{
   asleep?(look: Look, changed: Changed): readonly Picture[];
   needs?(frame: Frame, stays: boolean): Needs | undefined;
+  /** What it is drawn with, in the order in which it is needed. Its time waits until the driver has made all of that, and each is drawn with out of sight beforehand (`warm-up.ts`). */
   draws?: readonly Pipeline[];
+  /** What only a later part of it takes, from when the driver may see to that. Nothing waits for it. */
+  later?: readonly Pipeline[];
+  /** Whether it hides the whole map at this moment, of which then nothing is painted. */
+  hides?(frame: Frame): boolean;
   filmed?: boolean;
   /** Whether the pictured target is currently open to a press. */
   open?: boolean;
