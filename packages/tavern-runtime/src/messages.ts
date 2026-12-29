@@ -6,7 +6,6 @@ const tavernMessages = defineMessages({
   en: {
     "Copy diagnostics": "Click to copy diagnostics.",
     "The original directories cannot be isolated.": "This SillyTavern version can’t keep the original directories out of prompts, so disabled factions or characters may appear. Update SillyTavern, then reload.",
-    "The card's directories cannot be filtered.": "Workshop can’t filter this card’s directories, so disabled factions or characters may appear in the prompt. Open Workshop to check the card.",
     "Workshop is unavailable in your region.": "Workshop is unavailable in your region. Switch networks and reload to retry.",
     "Enable the Workshop script to open Workshop.": "Enable the Workshop script to open Workshop.",
     "The controller reloaded. Waiting for the current changes to finish.": "Workshop reloaded. Waiting for changes to finish.",
@@ -95,7 +94,6 @@ const tavernMessages = defineMessages({
   zh: {
     "Copy diagnostics": "点击复制诊断信息。",
     "The original directories cannot be isolated.": "当前酒馆版本无法排除原始目录，已关闭的势力或人物可能仍出现在提示词中。请更新酒馆后重新加载。",
-    "The card's directories cannot be filtered.": "工坊无法过滤此角色卡的目录，已关闭的势力或人物可能出现在提示词中。请打开工坊检查角色卡。",
     "Workshop is unavailable in your region.": "工坊在当前地区不可用。切换网络后重新加载重试。",
     "Enable the Workshop script to open Workshop.": "请启用工坊脚本后再打开工坊。",
     "The controller reloaded. Waiting for the current changes to finish.": "工坊已重新加载，正在等待更改完成。",

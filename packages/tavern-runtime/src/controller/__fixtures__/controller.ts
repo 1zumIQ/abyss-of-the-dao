@@ -229,6 +229,7 @@ export function createHarness(
     now?: () => number;
     createRegexId?: () => string;
     createScriptId?: CreateScriptId;
+    createInstallationId?: () => string;
     /** The clock of the controller's host deadlines; tests that move it pass virtual timers. */
     timers?: ControllerOptions['timers'];
     coreCardSource?: ControllerOptions['coreCardSource'];
@@ -273,7 +274,7 @@ export function createHarness(
     releaseId: 'local-test',
     generation: 1,
     createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
-    createInstallationId: () => installationId,
+    createInstallationId: options.createInstallationId ?? (() => installationId),
     createRegexId: options.createRegexId,
     createScriptId: options.createScriptId,
     coreCardSource: options.coreCardSource,

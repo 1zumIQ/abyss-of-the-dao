@@ -34,6 +34,10 @@ export default {
       'card-data.character-pool-dlc',
       'content.workshop-identity',
       'card-data.bundles',
+      // Whether installed injection filters the directories, with its chat guidance.
+      'card-data.directory-injection',
+      'card-data.directory-injection-contract',
+      'card-data.directory-injection-messages',
       'effect-kit.defect',
       'effect-kit.dom',
       'effect-kit.failure-run',

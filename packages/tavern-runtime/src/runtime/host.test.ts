@@ -7,6 +7,7 @@ import {
   decodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
 } from '@daoyuan/auth/contracts';
+import { describeDirectoryInjection } from '@daoyuan/card-data/directory-injection/messages';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import {
   DEFAULT_REGIONAL_PROBE_TIMEOUT_MS, invalidateRegionalAvailability, readCachedRegionalAvailability,
@@ -2431,7 +2432,7 @@ describe('Workshop Tavern parent host', () => {
   it('isolates only injected primary-book directory rows during the scan and keeps the originals readable', async () => {
     const content = runtimeContent([]);
     const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockReturnValue(Effect.succeed({ ...content, directories: { status: 'injected', resolutions: {
+      .mockReturnValue(Effect.succeed({ ...content, directories: { reason: null, recovery: null, resolutions: {
         factions: { status: 'filtered', text: 'one faction' },
         characters: { status: 'filtered', text: '' },
         immortalCharacters: { status: 'filtered', text: '玖柒' },
@@ -2468,7 +2469,7 @@ describe('Workshop Tavern parent host', () => {
       const filtered = { status: 'filtered', text: '' } as const;
       const resolutions = { factions: filtered, characters: filtered, immortalCharacters: filtered };
       const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-        .mockReturnValue(Effect.succeed({ ...runtimeContent([]), directories: { status: 'injected', resolutions } }));
+        .mockReturnValue(Effect.succeed({ ...runtimeContent([]), directories: { reason: null, recovery: null, resolutions } }));
       let saved: (name: unknown) => void = () => undefined;
       // This bridge has no World Info hook.
       installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
@@ -2476,7 +2477,7 @@ describe('Workshop Tavern parent host', () => {
       expect(await runtime.directories?.characters()).toBe('');
       const broken = { status: 'unfiltered', reason: 'rows-invalid', missingRows: 1, repeatedRows: 0 } as const;
       reader.mockReturnValue(Effect.succeed({
-        ...runtimeContent([]), directories: { status: 'injected', resolutions: { ...resolutions, characters: broken } },
+        ...runtimeContent([]), directories: { reason: broken.reason, recovery: null, resolutions: { ...resolutions, characters: broken } },
       }));
       for (let read = 0; read < 2; read += 1) {
         saved('Primary');
@@ -2486,10 +2487,46 @@ describe('Workshop Tavern parent host', () => {
       const { status: _status, ...facts } = broken;
       expect(consoleWarn.mock.calls.map(([, detail]) => detail)).toEqual([
         { reason: 'isolation-hook-missing' },
-        { reason: 'directory-unfiltered', directories: [{ directory: 'characters', ...facts }] },
+        { reason: broken.reason, directories: [{ directory: 'characters', ...facts }] },
       ]);
       expect(new Set(toast.mock.calls.map(([message]) => message)).size).toBe(2);
       expect(toast).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(window, 'toastr');
+    }
+  });
+
+  it('names an unlinked Workshop book once per outage in chat and stops once it is linked', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const toast = vi.fn();
+    Reflect.set(window, 'toastr', { warning: toast });
+    try {
+      const unread = { status: 'not-injected', reason: 'managed-worldbook-unbound' } as const;
+      const status = { reason: unread.reason, recovery: 'relink' } as const;
+      const unlinked = Effect.fail(new workshopController.WorkshopTavernRuntimeEntitiesInvalidError(unread.reason, undefined, {
+        ...status, resolutions: { factions: unread, characters: unread, immortalCharacters: unread },
+      }));
+      const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent').mockReturnValue(unlinked);
+      let saved: (name: unknown) => void = () => undefined;
+      installBridge({ captureWorldbookChanged: (listener) => { saved = listener; } });
+      const runtime = installWorkshopTavernHost(registration('release-1'));
+      expect(await runtime.directories?.characters()).toBeNull();
+      saved('Primary');
+      expect(await runtime.directories?.characters()).toBeNull();
+      const guidance = [describeDirectoryInjection(status, 'en')];
+      expect(toast.mock.calls.map(([message]) => message)).toEqual(guidance);
+
+      const linked = { status: 'filtered', text: 'one faction' } as const;
+      reader.mockReturnValue(Effect.succeed({ ...runtimeContent([]), builtins: new Map(), directories: {
+        reason: null, recovery: null, resolutions: { factions: linked, characters: linked, immortalCharacters: linked },
+      } }));
+      saved('Primary');
+      expect(await runtime.directories?.factions()).toBe('one faction');
+      reader.mockReturnValue(unlinked);
+      saved('Primary');
+      expect(await runtime.directories?.factions()).toBeNull();
+      expect(toast.mock.calls.map(([message]) => message)).toEqual([...guidance, ...guidance]);
     } finally {
       Reflect.deleteProperty(window, 'toastr');
     }

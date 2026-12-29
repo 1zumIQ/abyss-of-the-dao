@@ -8,6 +8,7 @@ import { decodeCardOriginalsDocument } from '@daoyuan/domain/card-manifest/origi
 import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import { evaluateWorkshopEntryPatch } from '@daoyuan/domain/entry-patch';
+import type { WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { projectWorkshopDymodRegexToTavernV2, projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
@@ -20,13 +21,12 @@ import {
 } from './__fixtures__/controller';
 import { createWorkshopContentRuntime } from '../runtime/content';
 import { FakeAdapter } from './__fixtures__/fake-adapter';
-import { readWorkshopTavernRuntimeContent, type WorkshopDirectories, type WorkshopTavernRuntimeContent } from './inventory';
+import { readWorkshopTavernRuntimeContent, type WorkshopTavernRuntimeContent } from './inventory';
 
 /** The filtered text, or the reason the original directory shows. */
-function directoryText({ directories }: WorkshopTavernRuntimeContent, kind: keyof Extract<WorkshopDirectories, { status: 'injected' }>['resolutions']) {
-  if (directories?.status !== 'injected') return directories?.reason;
-  const resolution = directories.resolutions[kind];
-  return resolution.status === 'filtered' ? resolution.text : resolution.reason;
+function directoryText({ directories }: WorkshopTavernRuntimeContent, kind: WorkshopDirectory) {
+  const resolution = directories?.resolutions[kind];
+  return resolution?.status === 'filtered' ? resolution.text : resolution?.reason;
 }
 
 async function bundleHarness(useDefaults = false) {
@@ -373,49 +373,6 @@ it('restores one unpatched directory in place, keeping its switch, metadata and 
   expect(adapter.state.worldbooks).toEqual(expected);
   // The next capture reads the original back from the host and needs no restore.
   await prepare(harness, await proposal(false));
-});
-
-it('names every reason a card shows its original directories', async () => {
-  const fixture = await bundleHarness(true);
-  const { adapter, harness, name, installedIds, injection } = fixture;
-  const { replacements } = await injectionPatches(fixture);
-  const read = async () => (await runPromise(readWorkshopTavernRuntimeContent(adapter))).directories;
-  expect(await read()).toBeUndefined();
-
-  const snapshot = await capture(harness);
-  const side = { packages: [], cardRegexes: [], primaryWorldbooks: [] };
-  await apply(harness, currentPlan({
-    kind: 'source-target', snapshotId: snapshot.snapshotId,
-    registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
-    source: { ...side, ...recordedMembership(snapshot), replacements: capturedSourceReplacements(snapshot) },
-    target: { ...side, coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: [...installedIds, injection.packageId].sort(), replacements },
-  }), 'install_injection');
-  const installed = adapter.state;
-  const managedName = installed.bindings.additional[0]!;
-  const primaryEntries = (change: (entries: typeof fixture.primary) => typeof fixture.primary) => ({
-    ...installed, worldbooks: installed.worldbooks.map(book => book.name === name ? { ...book, entries: change([...book.entries]) } : book),
-  });
-  const characters = installed.worldbooks.find(book => book.name === name)!.entries.find(entry => entry.uid === 36)!;
-  const withCharacters = (change: Partial<typeof characters>) =>
-    primaryEntries(entries => entries.map(entry => entry.uid === 36 ? { ...entry, ...change } : entry));
-  const row = characters.content.split('\n').find(line => line.includes('桃幽'))!;
-
-  for (const [state, expected] of [
-    [{ ...installed, cardName: 'Renamed card' }, { status: 'not-injected', reason: 'card-unrecognized' }],
-    [{
-      ...installed, bindings: { ...installed.bindings, additional: [] },
-      worldbooks: installed.worldbooks.filter(book => book.name !== managedName),
-    }, { status: 'not-injected', reason: 'managed-worldbook-missing' }],
-    [primaryEntries(entries => entries.filter(entry => entry.uid !== 36)), { characters: { reason: 'entry-missing' } }],
-    [withCharacters({ name: 'My characters' }), { characters: { reason: 'entry-retitled' } }],
-    [withCharacters({ content: characters.content.replace(row, '') }), { characters: { reason: 'rows-invalid', missingRows: 1, repeatedRows: 0 } }],
-    [withCharacters({ content: characters.content.replace(row, `${row}\n${row}`) }), { characters: { reason: 'rows-invalid', missingRows: 0, repeatedRows: 1 } }],
-  ] satisfies readonly (readonly [typeof installed, object])[]) {
-    adapter.state = state;
-    expect(await read()).toMatchObject('status' in expected ? expected : {
-      status: 'injected', resolutions: { factions: { status: 'filtered' }, characters: { status: 'unfiltered', ...expected.characters } },
-    });
-  }
 });
 
 it('checks retained local directories but accepts a provider removal that restores the readable original', async () => {
