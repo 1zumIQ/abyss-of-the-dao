@@ -1,6 +1,8 @@
+import { registeredCardScript } from '../../testing/card';
 import { createLocalSnapshotFromWorkshopTavern, currentTavernSnapshot, emptyTavernSnapshot, loreEntry, tavernRegex } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
@@ -15,6 +17,7 @@ import {
   projectWorkshopTavernRegexObservableV1,
   type WorkshopTavernObservedWorldbookEntryV2,
 } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import {
   projectTavernOriginalToWorkshopEntryContent,
   projectWorkshopDymodRegexObservableV2,
@@ -373,5 +376,66 @@ describe('historical character-pool injection effects', () => {
       .toBe('exact');
     expect(source.observe(SLOT_ID, { content, ownerVersion: coreVersion, declarations: [{ packageId: 'mod:other' }] }))
       .toBe('modified');
+  });
+});
+
+describe('the button group the Phone enables at startup', () => {
+  const PHONE_ID = 'daoyuan.script.phone';
+  const startupButtons = [{ name: '開啟小手機', visible: true }, { name: '鯨魚娘開關', visible: true }];
+  const started = { button: { enabled: true, buttons: startupButtons } };
+
+  /** One shipped script, and how a capture of its edited record compares. */
+  async function shipped(coreVersion: string, entryId = PHONE_ID) {
+    const { card } = await loadPublishedCardCoreSnapshot(coreVersion);
+    const entry = card.entries.find(candidate => candidate.entryId === entryId)!;
+    const script = await registeredCardScript(card.coreVersion, String(entry.sourceBinding.sourceId));
+    const { id: _id, ...original } = script;
+    const captured = (fields: Partial<WorkshopTavernObservedScriptV1>) => createLocalPreviewCoreReplacementSource({
+      ...binding(), coreVersion,
+      manifest: { ...binding().manifest, coreVersion, entries: [entry] },
+      entries: [{ entryId, kind: 'script', status: 'modified', sourceIndex: 0, enabled: true, diagnostics: [] }],
+    } as unknown as LocalCardManifestBindingV1, createLocalSnapshotFromWorkshopTavern({
+      ...currentTavernSnapshot(), snapshotId: 'snapshot_phone', cardName: card.source.formalName,
+      scripts: [{ sourceId: 'script_source_0', managed: null, script: { ...script, ...fields } }],
+    }), new Map([[entryId, original]]))!;
+    return { original, captured };
+  }
+
+  it.each([
+    ...['5.5.0', '5.5.1', '5.5.2', '5.5.3', '5.5.4', '5.5.5', '5.5.6', '5.5.7'].map(version => [version, 'runtime-only'] as const),
+    // This loader pins a Phone release without the startup change.
+    ['5.4.0', 'modified'], ['5.4.2', 'modified'],
+  ] as const)('reads the group enabled on the shipped %s Phone as %s', async (version, comparison) => {
+    const source = (await shipped(version)).captured(started);
+    expect(source.observe(PHONE_ID)).toBe(comparison);
+    expect(source.modifiedEntries()).toEqual(comparison === 'modified' ? [PHONE_ID] : []);
+  });
+
+  it.each<[string, Partial<WorkshopTavernObservedScriptV1>]>([
+    ['code', { ...started, content: 'void 0;' }],
+    ['export options', { ...started, export_with: { data: false, button: true } }],
+    ['group without the startup buttons', { button: { enabled: true, buttons: startupButtons.slice(1) } }],
+  ])('still reads a changed %s as an edit', async (_name, fields) => {
+    expect((await shipped('5.5.4')).captured(fields).observe(PHONE_ID)).toBe('modified');
+  });
+
+  it('keeps the group toggle of another script an edit', async () => {
+    const { original, captured } = await shipped('5.5.4', 'daoyuan.script.mvu');
+    const button = { enabled: !original.button.enabled, buttons: startupButtons };
+    expect(captured({ button }).observe('daoyuan.script.mvu')).toBe('modified');
+  });
+
+  it('explains the group over a recorded patch only while the Phone code is the original', async () => {
+    const { original, captured } = await shipped('5.5.4');
+    const observe = (patch: Partial<WorkshopTavernObservedScriptV1>, fields: Partial<WorkshopTavernObservedScriptV1>) => (
+      captured({ ...patch, ...fields }).observe(PHONE_ID, {
+        content: { ...original, ...patch }, ownerVersion: '5.5.4', declarations: [{ packageId: 'mod:other' }],
+      })
+    );
+    const exported = { export_with: { data: false, button: true } };
+    expect(observe(exported, started)).toBe('runtime-only');
+    expect(observe({ content: 'void 0;' }, started)).toBe('modified');
+    // Startup never turns the group off.
+    expect(observe(started, { button: { ...started.button, enabled: false } })).toBe('modified');
   });
 });

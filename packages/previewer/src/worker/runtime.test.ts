@@ -11,7 +11,7 @@ import { buildRegisteredCardOriginalsDocument } from '@daoyuan/card-data/source-
 import { decodeCardOriginalsDocument } from '@daoyuan/domain/card-manifest/originals';
 import { loadVerifiedCardCoreSnapshot, loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { readRegisteredCardSourceFile } from '@daoyuan/card-data/source-originals/files';
-import { manifestComponent } from '../../testing/card';
+import { manifestComponent, registeredCardScript } from '../../testing/card';
 import { tavernRegex, emptyTavernSnapshot, currentTavernSnapshot, loreEntry } from '../../testing/tavern-snapshot';
 import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
@@ -34,6 +34,7 @@ import {
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import { encodeWorkshopTavernSnapshotBytesV1 } from '@daoyuan/domain/tavern/testing/snapshot-writers';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT, workshopCharacterPoolSlotPatch,
@@ -3883,13 +3884,8 @@ describe('Workshop preview Worker runtime', () => {
     expect(reads).toEqual([]);
   });
 
-  it('distinguishes live script data from a built-in edit only with a verified original', async () => {
-    const id = '01890d57-02d8-4cc1-98a1-000000000001';
-    const entryId = 'daoyuan.script.worker';
-    const original = {
-      name: 'Worker', content: 'console.info("worker")', enabled: true, info: '',
-      data: { round: 1 }, button: { enabled: true, buttons: [] }, export_with: { data: true, button: true },
-    };
+  /** A card whose one built-in script is `script`; `read` captures it with `fields` changed. */
+  async function scriptCardHarness(entryId: string, { id, ...original }: WorkshopTavernObservedScriptV1) {
     const contentHash = `sha256:${await sha256(encoder.encode(canonicalizeJson({ id, ...original })))}` as const;
     const manifest: CardManifestDataV1 = {
       coreVersion: '5.2.0',
@@ -3912,32 +3908,59 @@ describe('Workshop preview Worker runtime', () => {
       },
     });
     await harness.bootstrap();
-    const running = { ...original, data: { round: 7 }, info: 'Started',
-      button: { enabled: true, buttons: [{ name: 'Run', visible: true }] } };
-    for (const [status, content] of [
-      ['exact', running.content],
-      ['modified', 'console.info("changed")'],
-      ['unverified', running.content],
-    ] as const) {
-      available = status !== 'unverified';
-      const snapshotId = `snapshot_worker_script_${status}`;
-      const state = finalState(await harness.send({
-        kind: 'import-tavern-snapshot', snapshotId,
-        snapshotBytes: encodeWorkshopTavernSnapshotBytes({
-          ...currentTavernSnapshot(), snapshotId, cardName: manifest.source.formalName,
-          scripts: [{ sourceId: 'worker-script', managed: null, script: { id, ...running, content } }],
-        }),
-      }));
-      expect(state.projection.graph.verdict.diagnosticCodes.includes('CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'))
-        .toBe(status === 'modified');
-      expect(await harness.detailNode('daoyuan.core')).toContainEqual(expect.objectContaining({
-        status: 'success',
-        result: expect.objectContaining({ node: expect.objectContaining({
-          entries: [expect.objectContaining({ entryId, content: expect.objectContaining({ installedStatus: status }) })],
-        }) }),
-      }));
-    }
+    let captures = 0;
+    return {
+      harness, reads,
+      /** Whether the page warns of changed content, and the status its details show. */
+      async read(fields: Partial<WorkshopTavernObservedScriptV1>, originals: 'available' | 'unavailable' = 'available') {
+        available = originals === 'available';
+        const snapshotId = `snapshot_worker_script_${captures += 1}`;
+        const state = finalState(await harness.send({
+          kind: 'import-tavern-snapshot', snapshotId,
+          snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+            ...currentTavernSnapshot(), snapshotId, cardName: manifest.source.formalName,
+            scripts: [{ sourceId: 'worker-script', managed: null, script: { id, ...original, ...fields } }],
+          }),
+        }));
+        const [detail] = await harness.detailNode('daoyuan.core');
+        if (detail?.status !== 'success' || !('node' in detail.result)) throw new Error('Expected the core node');
+        return {
+          warns: state.projection.graph.verdict.diagnosticCodes.includes('CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'),
+          status: detail.result.node.entries.find(entry => entry.entryId === entryId)?.content.installedStatus,
+          changed: state.projection.diff.summary.hasChanges,
+        };
+      },
+    };
+  }
+
+  it('distinguishes live script data from a built-in edit only with a verified original', async () => {
+    const entryId = 'daoyuan.script.worker';
+    const { harness, reads, read } = await scriptCardHarness(entryId, {
+      id: '01890d57-02d8-4cc1-98a1-000000000001',
+      name: 'Worker', content: 'console.info("worker")', enabled: true, info: '',
+      data: { round: 1 }, button: { enabled: true, buttons: [] }, export_with: { data: true, button: true },
+    });
+    const running = { data: { round: 7 }, info: 'Started', button: { enabled: true, buttons: [{ name: 'Run', visible: true }] } };
+
+    expect(await read(running)).toMatchObject({ warns: false, status: 'exact' });
+    expect(await read({ ...running, content: 'console.info("changed")' })).toMatchObject({ warns: true, status: 'modified' });
+    expect(await read(running, 'unavailable')).toMatchObject({ warns: false, status: 'unverified' });
     expect(reads).toEqual([[entryId], [entryId], [entryId]]);
+    harness.runtime.dispose();
+  });
+
+  it('reads the shipped 5.5.4 Phone as unchanged after its startup enables its buttons', async () => {
+    const phone = await registeredCardScript('5.5.4', 'a1cfc26d-6a2b-479c-b341-e7c220c936a0');
+    const { harness, read } = await scriptCardHarness('daoyuan.script.phone', phone);
+    const started = { button: { enabled: true, buttons: ['開啟小手機', '鯨魚娘開關'].map(name => ({ name, visible: true })) } };
+
+    for (let capture = 0; capture < 2; capture += 1) {
+      expect(await read(started)).toEqual({ warns: false, status: 'exact', changed: false });
+    }
+    expect(await read({ ...started, content: `${phone.content}\nvoid 0;` })).toMatchObject({ warns: true, status: 'modified' });
+    expect(await read({ ...started, export_with: { data: false, button: true } })).toMatchObject({ warns: true, status: 'modified' });
+    expect(await read(started, 'unavailable')).toMatchObject({ warns: false, status: 'unverified' });
+    harness.runtime.dispose();
   });
 
   it('applies an Entry Group batch as ordinary switch edits with one undo frame', async () => {
