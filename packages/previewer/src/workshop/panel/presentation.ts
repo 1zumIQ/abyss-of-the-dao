@@ -110,7 +110,3 @@ export function workshopPreviewHeaderStats(
     count('remove', t("remove"), removed),
   ]);
 }
-
-export function isWorkshopConfigurationPath(pathname: string): boolean {
-  return pathname === '/workshop/configurations';
-}

@@ -207,12 +207,12 @@ it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then 
   }
   for (const locale of ['en', 'zh']) {
     cached.set(`/workshop/${locale}`, buildAppPageTags(
-      `/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)'],
+      `/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)', '(registry)'],
     ).map(encodeCloudflareCacheTag));
   }
   cached.set('production', ['workshop-registry-public:v1:production']);
   const apiTag = cached.get(queryPaths[0])![0];
-  const pageTag = encodeCloudflareCacheTag('_N_T_/workshop/[locale]/(site)/(consumer)/page');
+  const pageTag = encodeCloudflareCacheTag('_N_T_/workshop/[locale]/(site)/(consumer)/(registry)/layout');
   let rejectApi = true;
   const context = { waitUntil() {} };
   installResponseStorePurge(async ({ tags = [] }) => {

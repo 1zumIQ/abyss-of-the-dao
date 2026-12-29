@@ -55,17 +55,12 @@ const tavern = (key: keyof typeof tavernSnapshotMessages.en, parameters?: Messag
 const close = translate(uiMessages, 'en', 'close');
 
 const testState = vi.hoisted(() => ({
-  pathname: '/workshop',
   embedMode: 'embed' as 'embed' | 'independent',
   preview: null as WorkshopPreviewContextValue | null,
 }));
 
 vi.mock('@daoyuan/workshop-client/shell/use-embed-mode', () => ({
   useEmbedMode: () => testState.embedMode,
-}));
-
-vi.mock('next/navigation', () => ({
-  usePathname: () => testState.pathname,
 }));
 
 // The session's context, read from a presentation fixture; the session itself is covered with its Worker fake.
@@ -228,7 +223,6 @@ describe('PreviewPanel', () => {
   });
 
   beforeEach(() => {
-    testState.pathname = '/workshop';
     testState.embedMode = 'embed';
     testState.preview = createPreview();
     Object.defineProperty(window, 'scrollY', {
@@ -357,33 +351,6 @@ describe('PreviewPanel', () => {
       const preview = within(container).getByRole('region', { name: t('preview') });
       expect(within(preview).getByRole('button', { name: t('expand_preview') })).toHaveAttribute('aria-expanded', 'false');
     });
-
-    it('preserves expanded state across consumer client navigations', async () => {
-      const rendered = renderWithNotices(<Panel />);
-      fireEvent.click(await screen.findByRole('button', { name: t('expand_preview') }));
-
-      testState.pathname = '/workshop/packages/dlc%3Adaoyuan.winter';
-      rendered.rerender(<Panel />);
-      testState.pathname = '/workshop/publishers/pub_v1_example';
-      rendered.rerender(<Panel />);
-
-      expect(collapseToggle()).toHaveAttribute('aria-expanded', 'true');
-    });
-
-    it.each(['/workshop/configurations', '/workshop/zh/configurations'])(
-      'hides the duplicate dock on the full configuration route %s',
-      (pathname) => {
-        testState.embedMode = 'independent';
-        const view = renderWithNotices(<Panel />);
-        expect(dock()).toBeInTheDocument();
-
-        testState.pathname = pathname;
-        view.rerender(<Panel />);
-
-        expect(screen.queryByRole('region', { name: t('preview') })).not.toBeInTheDocument();
-        expect(queryMap()).not.toBeInTheDocument();
-      },
-    );
 
     it('starts an independent preview on its first expansion', async () => {
       testState.embedMode = 'independent';

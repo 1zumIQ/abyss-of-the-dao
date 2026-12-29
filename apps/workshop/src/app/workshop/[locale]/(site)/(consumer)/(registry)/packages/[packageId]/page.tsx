@@ -15,9 +15,9 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import {
   loadLatestPublicPackage,
   loadPublicPackageCover,
-} from '../../../../../_lib/public-registry';
-import { publicRegistryPageRead } from '../../../../../_lib/public-registry-page-read';
-import { createWorkshopPageMetadata, workshopPackagePageText } from '../../../../../_lib/workshop-metadata';
+} from '@/app/workshop/_lib/public-registry';
+import { publicRegistryPageRead } from '@/app/workshop/_lib/public-registry-page-read';
+import { createWorkshopPageMetadata, workshopPackagePageText } from '@/app/workshop/_lib/workshop-metadata';
 
 interface PackagePageProps {
   params: Promise<{ locale: string; packageId: string }>;

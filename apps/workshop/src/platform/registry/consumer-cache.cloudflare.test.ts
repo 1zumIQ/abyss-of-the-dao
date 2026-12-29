@@ -34,7 +34,7 @@ it('purges both page locales and public API variants in the same Worker cache sc
   const cache = new Map([
     ...['en', 'zh'].map(locale => [
       `/workshop/${locale}`,
-      buildAppPageTags(`/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)']),
+      buildAppPageTags(`/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)', '(registry)']),
     ] as const),
     ['/workshop/sitemap.xml', buildAppPageTags('/workshop/sitemap.xml', [], ['workshop', 'sitemap.xml'])],
     ['/workshop/api/registry/packages?query=one', ['workshop-registry-public:v1:preview']],
@@ -59,7 +59,7 @@ it('purges canonical page aliases and only the API dependencies at each visibili
   const packagePath = '/workshop/packages/mod%3Apub_one.example';
   const historicalPath = `${packagePath}/releases/1.0.0`;
   const publisherPath = '/workshop/publishers/pub_one';
-  const consumerSegments = ['workshop', '[locale]', '(site)', '(consumer)'];
+  const consumerSegments = ['workshop', '[locale]', '(site)', '(consumer)', '(registry)'];
   const pages = [
     { affected: true, paths: ['/workshop'], routeSegments: consumerSegments },
     {
@@ -94,7 +94,7 @@ it('purges canonical page aliases and only the API dependencies at each visibili
     {
       affected: false,
       paths: ['/workshop/configurations'],
-      routeSegments: [...consumerSegments, 'configurations'],
+      routeSegments: ['workshop', '[locale]', '(site)', '(consumer)', 'configurations'],
     },
   ] as const;
   const localeProxy = createWorkshopLocaleProxy(async () => NextResponse.next());

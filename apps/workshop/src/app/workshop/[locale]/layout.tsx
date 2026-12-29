@@ -11,7 +11,6 @@ import { EmbedThemeBootstrap } from '@daoyuan/modal/embed/ui/theme-bootstrap';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
 import { WorkshopLocaleProvider } from '@/app/workshop/_components/WorkshopLocaleProvider';
-import { WorkshopImageAdapterProvider } from '@/platform/image/client/provider';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import {
   readWorkshopRuntimeEnvironment,
@@ -20,7 +19,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-import '../../globals.css';
+import '../../document.css';
 
 export function generateMetadata({ params }: {
   params: Promise<{ locale: string }>;
@@ -66,9 +65,7 @@ export default function WorkshopRootLayout({ children, params }: Readonly<{
           <WorkshopLocaleProvider initialLocale={locale}>
             <ThemeProvider>
               <NuqsAdapter>
-                <WorkshopImageAdapterProvider>
-                  {children}
-                </WorkshopImageAdapterProvider>
+                {children}
                 <ScrollToTopOnNavigation />
               </NuqsAdapter>
             </ThemeProvider>

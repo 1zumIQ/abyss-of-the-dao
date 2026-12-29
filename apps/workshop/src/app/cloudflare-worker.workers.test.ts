@@ -104,7 +104,7 @@ function cacheRefreshFixture() {
       `/workshop/${locale}`,
       new Response(`${locale} directory`, { headers: {
         'Cache-Tag': buildAppPageTags(
-          `/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)'],
+          `/workshop/${locale}`, [], ['workshop', '[locale]', '(site)', '(consumer)', '(registry)'],
         ).map(encodeCloudflareCacheTag).join(','),
       } }),
     ] as const),

@@ -190,8 +190,10 @@ the common tag makes one scoped purge invalidate all of them.
 Those existing page tags and API scope tags are submitted in one awaited provider
 purge, avoiding a separate metadata-shard fanout per locale/history entry. No new
 page tagging mechanism or framework patch is added. A full/unknown-scope fallback
-uses `revalidatePath` for the sitemap and, by route pattern, for the directory, package and publisher branches,
-so independent configuration/embed shells remain cached.
+uses `revalidatePath` for the sitemap and the `(consumer)/(registry)` layout.
+That layout owns the directory, package and publisher pages, their actions and
+preview dock. The configuration page shares the parent layout's pinned Registry
+and preview session while keeping its own cached shell. Embed shells are independent.
 
 | API scope | Tag | Meaning |
 | --- | --- | --- |

@@ -5,7 +5,6 @@ import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 
 import {
-  isWorkshopConfigurationPath,
   workshopPreviewHeaderStats,
   workshopPreviewSessionStatus,
   type WorkshopPreviewState,
@@ -87,13 +86,5 @@ describe('Workshop preview session statistics', () => {
       'character-card', 'core', 'installed', 'adjustments', 'locked', 'remove',
     ]);
     expect(ids('zh')).toEqual(ids('en'));
-  });
-});
-
-describe('Workshop configuration route identity', () => {
-  it('recognizes only the current local-preview route', () => {
-    expect(isWorkshopConfigurationPath('/workshop/configurations')).toBe(true);
-    expect(isWorkshopConfigurationPath('/workshop/configurations/retired-bookmark'))
-      .toBe(false);
   });
 });
