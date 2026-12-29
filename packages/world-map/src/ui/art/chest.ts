@@ -1,5 +1,6 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { outlineOf, studied, under } from './ground';
+import { following } from './runs';
 
 /** The turf between the third rib and the pale path in 陨圣乱墟, on the view that was painted over, 48 pixels to a map unit. */
 const [wide, high, scale] = [1536, 1024, 48];
@@ -18,18 +19,6 @@ export const CHEST = {
   /** The coins that lead up to it, in the order in which one finds them, and the gap out of which they come. */
   trail: [[6.6, -.36], [5.55, -.2], [4.35, -.42], [3.6, -.14], [2.95, .12]], gap: [1.35, 1.78],
 } as const;
-
-/** Where a run of drawings begins on its sheet, and how many there are. */
-export type Run = Readonly<{ from: number; count: number }>;
-/** Runs lie one after the other in the order in which they are listed. */
-function following<Name extends string>(counts: Readonly<Record<Name, number>>) {
-  let from = 0;
-  return Object.fromEntries(Object.entries<number>(counts).map(([name, count]) => {
-    const run: Run = { from, count };
-    from += count;
-    return [name, run];
-  })) as Readonly<Record<Name, Run>>;
-}
 
 /** Drawings of the chest, 36 pixels to a map unit. The foot is the spot on the ground in each cell, from its north-west corner. */
 export const CHEST_SHEET = {

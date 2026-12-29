@@ -28,6 +28,7 @@ import { FERRY, RIVER_MIST } from './ferry';
 import { FISHING } from './fishing';
 import { FOOTPRINT, STEPS } from './footprints';
 import { CUB, FOX, PETALS } from './fox';
+import { BLADE as ROOT_LEAF, CLOD, CRUMBS as CLODS, DUST as ROOT_DUST, FLARE as CHARM_FLARE, FRUIT, PUFF as ROOT_PUFF, ROOT, SHORE, SKIN as BARK, SOLID, THING, VEINS as LEAF_VEINS } from './ginseng';
 import { HUNDRED } from './hundred';
 import { DROPLETS, FLECKS, KUN, RUNOFF, SHEEN, SKIN, TIDE, WATER } from './kun';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GHOSTS, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SHROUD, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
@@ -96,6 +97,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   puff: [PUFFS, BURNING], crown: [ROOM, CROWN], stone: [STONES, STONE], tongue: [TONGUES, TONGUE_FIRE], dust: [CARPET, DUST], spill: [SPILLS, SPILL], curtain: [CURTAINS, LINE_FIRE],
   lotus: [LOTUS_PETALS, JADE], heart: [HEARTS, HEART], glint: [STONE_STAR, STONE_LIGHT], blade: [BLADES, BLADE], figure: [FIGURES, FIGURE], strand: [WORN, STRAND], pouch: [POUCHES, POUCH], ember: [EMBER_FLIGHT, EMBER_LIGHT], scuff: [SCUFFS, SCUFF], cleft: [CLEFTS, CLEFT], scorch: [THROUGH, SCORCH],
   seal: [SEALS, SEAL], thread: [THREADS, RED_THREAD], shaft: [SHAFTS, SHAFT], cut: [CUTS, CUT_LIGHT], flare: [FLARES, FLARE], surge: [SURGES, SURGE], mirror: [MIRRORS, MIRROR],
+  shore: [RECTANGLE, SHORE], root: [ROOT, BARK], rootLeaves: [ROOT_LEAF, LEAF_VEINS], thing: [THING, SOLID], fruit: [RECTANGLE, FRUIT], rootDust: [ROOT_DUST, ROOT_PUFF], clods: [CLODS, CLOD], charmFlare: [RECTANGLE, CHARM_FLARE],
   market: [MARKET, STALLS], wedding: [WEDDING, ROAD],
   gate: [THROUGH, GATE], poses: [RECTANGLE, POSES], leaves: [LEAVES, LEAF], drifts: [DRIFTS, DRIFT],
   fox: [FOX, CUB], peach: [PETALS, SHEET],

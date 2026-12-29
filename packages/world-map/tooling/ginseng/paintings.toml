@@ -1,0 +1,520 @@
+# The stone by the forest pool. GPT only designs. Nano Banana paints everything that is seen on the map, and always over a drawing that says where everything is:
+# the shore over flat shapes, the root over its rough animation, the stone and the pot over solid models.
+[shared]
+# How many pixels wide a sheet of drawings is kept. That is still twice as fine as the map shows them.
+keeps = 2496
+creature = '''
+THE GINSENG SPIRIT, an old wild ginseng root that has come to life: one plump pale root, warm ivory and ochre, a little
+earthy, with a few fine darker ring-wrinkles around its shoulders. It is short and round-bellied, a bit taller than it is
+wide, and forks at the bottom into TWO STUBBY LEGS with blunt tips. Two short stubby ARM ROOTS, each ending in two or three
+hair-fine rootlets instead of fingers. No neck: the face sits high on the body itself, two small wide-set glossy black oval
+eyes, a tiny mouth, faint rosy cheeks. From the crown grow a short knobbly stalk and exactly TWO BIG FRESH GREEN LEAVES, each
+as large as its whole face, broad and pointed with a finely toothed edge, one pale midrib and few side veins. The two leaves
+are what one sees first of it.
+'''
+
+root = '''
+a plump old wild ginseng root come to life: pale warm ivory going over into ochre below, a little earthy, with fine broken ring-wrinkles round its shoulders and belly and
+a few small rust-brown scars. One round-bellied root for head and body, a third taller than it is wide, forking at the bottom into TWO SHORT STUBBY LEGS with blunt round
+tips. From each foot one thin tail of the root trails off over the ground. Two short tapering ARM ROOTS that end in four thin, crooked rootlets instead of fingers. The face sits high on the body: two wide-set, dark brown, glossy oval eyes
+that tilt towards each other above, each with one clear light, a small crooked mouth, faint rosy cheeks, no nose.
+'''
+keyed = '''
+The ground is ONE perfectly flat, even, pure MAGENTA (#FF00FF) from edge to edge and right up to every outline, with no gradient, texture, shadow, floor or
+halo, and no magenta or pink light on the figures. No grid lines, no frames, no numbers, no lettering, no scenery, no glow, no speed lines, no symbols.
+'''
+over = '''
+The FIRST image is the animator's rough cel sheet of one small creature: SIX columns by FOUR rows of drawings on flat magenta. The SECOND image is the model
+sheet: the same creature, finished.
+
+Paint the FIRST image again, every drawing over its rough one, finished as in the SECOND. Each keeps EXACTLY its pose, its outline, its size and its place on the
+sheet, the way its limbs and its head point, how wide its eyes are open and the shape of its mouth. This is an animation: whatever drifts by a hair will tremble.
+Nothing is added and nothing left out. A cell that is empty stays empty. The crown ends in the short knotted stalk alone: NO leaves, they are painted on another
+sheet. Empty hands stay empty.
+
+What the rough only hints at becomes paint, and it is alike in all drawings:
+'''
+arms = '''
+Paint the FIRST image again, every drawing over its rough one, finished as in the SECOND. Each keeps EXACTLY its pose, its outline, its size and its place on the sheet, the
+way its arms and its head point, how wide its eyes are open and the shape of its mouth. This is an animation: whatever drifts by a hair will tremble. Nothing is added and
+nothing left out. The crown ends in the short knotted stalk alone: NO leaves, they are painted on another sheet.
+'''
+shore = '''
+In the middle lies a low tongue of shore that comes out from under the crowns on the left and runs out into the pool, level with it: wet dark earth and grey river
+gravel, flat worn moss, no step or rim anywhere. Where it ends nobody could say: the gravel goes on under clear shallow water, out to the rocks on the right, and a
+thin broken line of light lies where water meets land. The tops of the crowns in front lie over its near edge. From its far side the old tree leans out over the
+water to the right, a slender twisted grey trunk with moss on it, few bare boughs, and carries the broad crown above. The RING was laid by hand long ago: about eleven
+river stones, some large, some small, two that touch, one half sunk into the soil, each of its own shape and lean, mossy on their backs. Inside it is a shallow oval
+hollow of bare damp soil, EMPTY: no stone, no plant, nothing in it. At both ends stand tufts of slender reeds with pale feathery plumes. A soft patch of late light
+from the upper left lies on the shore alone, so that it is the one calm warm place in a cool picture.
+'''
+hand = '''
+Miniature gouache on silk with broken brush marks and fine lost-and-found edges, like a figure from an old Chinese
+handscroll in mineral pigments, painted for a very small size: clear designed silhouettes, few big shapes, few tones, dark
+accents only for eyes and mouth. Soft late light from the UPPER LEFT, cool blue-green shadow on the lower right side. No thick
+outlines, no sticker border, no vector look, no glossy 3D, no photograph.
+'''
+
+[concept]
+by = "gpt"
+size = "1536x1024"
+keeps = 1536
+shows = ["made/spot"]
+prompt = '''
+A concept painting for a small hidden scene in a finished hand-painted Chinese fantasy map. The image is a strongly magnified,
+therefore blurred piece of that map: a jungle pool below a waterfall, seen obliquely from above, without perspective. Paint the
+SAME place in the SAME framing with everything where it is, but resolved into fine, calm, painterly brushwork: misty blue cliff
+foot with hanging roots along the top, the emerald pool behind, dense dark green tree crowns on the left and at the lower left,
+the dark slope at the lower right.
+
+One change in the MIDDLE. The small trees there have given way to a low open tongue of shore that reaches into the pool: wet
+dark earth and grey river pebbles, moss, a fringe of slender reeds at both ends, shallow clear water lapping at it. A soft shaft
+of late light from the upper left falls through the gap in the crowns on just this spot. In the middle of it lies a ring of
+about ten rounded mossy pebbles, laid by hand long ago.
+
+Straight above the ring, held by nobody, hovers one FLAT PALE STONE the size of a cart wheel, damp earth still clinging to its
+underside. Under it, in the hollow where it has lain, stands a very small happy creature and looks up at us, both arms
+stretched out to offer a single red berry. {creature}
+
+Stone and creature together are only a tenth of the height of the picture. Muted, deep blue-green picture with few warm
+accents: the pale root, the lit pebbles, the red berry. Large quiet planes, detail only on the shore. No people, no buildings,
+no text, no border, no lens effects, no photograph, no 3D render.
+'''
+
+[designs]
+by = "gpt"
+size = "1536x1024"
+keeps = 1536
+shows = ["made/spot"]
+prompt = '''
+A character exploration sheet for a tiny forest creature in a hand-painted Chinese fantasy map. The image is a blurred piece of
+that map: take from it only pigments, brushwork and the cool light from the upper left. Plain flat mid-grey background.
+
+EIGHT clearly different designs of the same being, four in a row, two rows, all standing, all the same height, all looking up at
+us with trusting delight, seen from a little above. {creature}
+
+Vary silhouette, proportion of leaves to body, eyes, mouth and how the root forks, from quiet and old to round and childlike.
+Each has a designed, simple silhouette that is readable when it is only a hundred pixels high: few big shapes, few tones, broken
+brush edges, dark accents only for eyes and mouth. Like a figure from an old Chinese handscroll in mineral pigments with the
+charm of a fine hand-drawn animated film. No mask, no clothes, no hat, no thick outline, no sticker border, no glossy 3D, no
+photograph, no text, no numbers.
+'''
+
+[model]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-model", "made/design"]
+prompt = '''
+The FIRST image is the animator's rough of a small creature in eight poses, FOUR columns by TWO rows, on flat magenta: a soft body as a computer models it. The SECOND
+image is the painter's design of it: that is how it is to look when it is finished, with the same hand, the same soft broken edges and the same charm.
+
+Paint the FIRST image again, every drawing over its rough one, as a finished gouache painting in the manner of the SECOND. Each keeps EXACTLY its pose, its proportions,
+its size and its place, and the features of its face stay exactly where they are, in their shape and expression. Its two leaves are missing on purpose: the crown ends in
+the short knotted stalk alone.
+
+It is {root}
+
+{hand}
+
+{keyed}
+'''
+
+[root-1]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-1", "model"]
+prompt = '''
+{over} {root}
+
+{hand}
+
+{keyed}
+'''
+
+[root-2]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-2", "model"]
+prompt = '''
+{over} {root}
+
+{hand}
+
+{keyed}
+'''
+
+[root-3]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-3", "model"]
+prompt = '''
+{over} {root}
+
+{hand}
+
+{keyed}
+'''
+
+[root-4]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-4", "model"]
+prompt = '''
+{over} {root}
+
+{hand}
+
+{keyed}
+'''
+
+[root-5]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-5", "model"]
+prompt = '''
+{over} {root}
+
+{hand}
+
+{keyed}
+'''
+
+[root-6]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-6", "model"]
+prompt = '''
+{over} {root}
+
+{hand}
+
+{keyed}
+'''
+
+[root-7]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-7", "model"]
+prompt = '''
+{over} {root}
+
+{hand}
+
+{keyed}
+'''
+
+[root-8]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-8", "model"]
+prompt = '''
+{over} {root}
+
+{hand}
+
+{keyed}
+'''
+
+[again]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-again", "model"]
+prompt = '''
+{over} {root}
+
+{hand}
+
+{keyed}
+'''
+
+[stones]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-stones", "made/ring"]
+prompt = '''
+The FIRST image shows a plain solid model of ONE flat river stone on flat magenta, FOUR columns by FOUR rows: at the upper left as it lies on the ground, then in fifteen steps as it turns over in the
+air. The SECOND image is the place in a finished painting where that stone lies: a ring of old mossy stones round a burrow.
+
+Paint the FIRST image again, every view over its model, finished by the hand that has painted the second. Each keeps EXACTLY its outline, its size, its tilt and its place. It is the same stone
+sixteen times: every patch of moss and of earth stays where the model has it.
+
+It is a heavy slab of the SAME rock as the stones of the ring, of the same colour and as dark as they are, only flatter and drier: grey-green, with a few long shallow facets, one or two fine cracks,
+softly worn edges and a thick side that one sees below its upper face. Old velvety moss like that in the second image lies on its upper face in soft irregular patches, thicker towards the rim.
+The light is that of the second image and just as the model has it: it falls on the upper left, the right side and the lower edge lie in deep blue-green shade, and no face is lit evenly. Its
+underside is the same rock, damp and dark, with flat patches of wet earth that have stuck to it, a few hair-thin roots and tiny pebbles in them. No white rim, no pale outline anywhere.
+
+{hand}
+
+{keyed}
+'''
+
+[small]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-small", "made/ring", "model"]
+prompt = '''
+The FIRST image is a layout with four placeholders on flat magenta. At the upper left a round swelling. At the upper right a low bank of loose soil. At the lower left six single lumps of soil in two
+columns. At the lower right three small pebbles in a row. The SECOND image is the place in a finished painting where they lie. The THIRD image is a creature on whose head the swelling sits.
+
+Paint all of them anew, each in the same place and in the same size, as gouache paintings by the hand that has painted the SECOND and the THIRD. The placeholders are stiff and drawn with a ruler: give
+each thing the living, irregular shape that it has in nature.
+
+THE SWELLING is a fresh round bump on the skin of the creature in the THIRD image: tight and shiny, warm red on top, going over softly into its warm ivory skin all round and below. Nothing on it.
+
+THE BANK OF SOIL is what a burrowing animal has just pushed up at the edge of its hole: ONE continuous low mound of loose dark brown forest earth, fine and crumbly, with a few larger soft clods, two or
+three hair-thin rootlets and tiny pebbles in it. Its upper edge is ragged and soft, below and at both ends it thins out into single crumbs. It is the earth inside the ring of the second image, with the same light from the
+upper left. No rocks, no polygons.
+
+THE LUMPS are clods of the same earth that fly through the air: soft, crumbling, each of another shape, none of them round.
+
+THE PEBBLES are of the same rock as the ring in the second image, wet and dark, each with a little moss and one soft light.
+
+{hand}
+
+{keyed}
+'''
+
+[things]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-things", "made/ring"]
+prompt = '''
+The FIRST image shows plain solid models on flat magenta, SIX columns by THREE rows: one flat river stone from nine sides as it turns over in the air, then one old
+iron cooking pot from nine sides as it tips from its mouth down to its mouth up. The SECOND image is the place in a finished painting where that stone lies: a ring of old
+mossy stones round a burrow.
+
+Paint the FIRST image again, every view over its model, finished by the hand that has painted the second and in the same light, so that both can be laid into that
+painting. Each keeps EXACTLY its outline, its size, its tilt and its place. It is the same stone nine times and the same pot nine times: every patch stays where the
+model has it.
+
+THE STONE is a flat slab of the same rock as the ring, but paler, dry and worn smooth: pale grey, with a few long shallow facets, one or two fine cracks, and old
+velvety moss like that in the second image, which lies on it in soft irregular patches, thicker towards the rim. Its shade is deep blue-green. Its underside is wet dark
+earth with a few hair-thin roots and tiny pebbles stuck to it.
+
+THE POT is black cast iron, thick-walled, hammered and old, with a round bottom, a heavy rolled rim and two small ring handles, dull soot, a few blooms of dry
+orange rust, a blue-grey sheen where the light falls. Inside it is dark.
+
+{hand}
+
+{keyed}
+'''
+
+[dust]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/ring"]
+prompt = '''
+The image is a piece of a finished hand-painted map: a ring of mossy stones on dry earth, in late light from the upper left. A heavy flat stone is going to fall into the middle of that ring. Take from the image
+only the colour of its dry earth, its light and the hand that has painted it. Nothing that it shows is to be seen again.
+
+Paint a sheet with the DUST that the stone drives out from under itself, for a hand-painted animation: SIXTEEN separate puffs of dust, FOUR columns by FOUR rows, each alone in the middle of its cell with wide empty
+ground all round it. None touches another or the edge of the sheet.
+
+ROW ONE: four dense, full billows of dust, each a bit wider than high, each of another shape: round soft heads of different sizes swell out of one another, like a small summer cloud.
+ROW TWO: four long low rolls of dust that race away over the ground, three times as wide as they are high: a rolling round head in front, and behind it a tail that gets lower and thinner. In the first and
+the second the head is at the LEFT end, in the third and the fourth at the RIGHT end.
+ROW THREE: four wide billows that have come to rest: larger, airier, with soft gaps, so thin at their edges that one sees the magenta through them.
+ROW FOUR: four last veils of dust: only thin transparent rags and wisps, drawn out sideways by a light breeze, the magenta shows through everywhere.
+
+All of it is DUST, dry and weightless, painted wet in wet in gouache by a master of hand-drawn animation: pale cream where the light falls on the upper left of every head, sandy ochre, and a tender cool grey-green in
+the shade at the lower right. Four soft tones, all of them pale, nothing dark. The upper edges are round and clear, yet soft. Towards the ground every puff dissolves into transparent haze, no puff has a flat or hard lower edge.
+
+No outlines, no stones, no ground, no shadow on the ground, no smoke columns, no fire, no foam, no clay, no symbols of a comic, no lettering, no frames, no lines between the cells. The ground is ONE perfectly
+flat, even, pure MAGENTA (#FF00FF) from edge to edge.
+'''
+
+[leaves]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/guide-leaves", "made/design", "model"]
+prompt = '''
+The FIRST image is a layout with four placeholders on flat magenta: above, two single leaves that lie flat with their stalk to the LEFT and their tip to the RIGHT; below, a round
+bump with two crossed strips of cloth, and a strip of yellow paper with a red sign. The SECOND image shows the creature to which the leaves belong, and the THIRD the same creature
+as it is painted, without its leaves.
+
+Paint the four things of the FIRST image anew, each in the same place, in the same size and lying the same way, but finished as gouache paintings by the hand that has
+painted the THIRD. The placeholders are stiff and drawn with a ruler: give each thing the living outline that it has in nature. No dark contour round the leaves.
+
+THE LEAVES are two different fresh young ginseng leaves like those of the SECOND image: broad, with a long point and an uneven, finely toothed edge, folded a little along one
+pale rib that goes on into a short thin stalk at the left end. The upper half catches the late light and is warm yellow-green with pale edges, the lower half lies in its own shade and
+is deep cool green. Few side veins, the fields between them each bent a little. They must be readable as leaves when they are only thirty pixels long: two big tones, one bright rib.
+No holes, no dew, no insects.
+
+THE BUMP is a fresh swelling on the head of the creature in the THIRD image: tight and shiny on top, rosy in the middle, going over into its warm ivory skin below. THE CLOTH is
+two crossed strips of coarse pale linen.
+
+THE PAPER is an old Daoist talisman: thin mulberry paper dyed with gardenia yellow, creased, a torn lower edge, the red sign written with one wet brush in vermilion, thick and thin,
+in the strokes that are there.
+
+{hand}
+
+{keyed}
+'''
+
+[around]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+keeps = 4992
+shows = ["made/around-shore", "made/hand", "made/beach"]
+prompt = '''
+The FIRST image is a strongly magnified and therefore blurred piece of a finished hand-painted Chinese fantasy map, seen obliquely from above, without perspective.
+The SECOND image is a sharp, finished piece of the same map in the same land by the same hand: take from it ONLY brushwork, finish, foliage, moss, light and colours,
+nothing that it shows. The THIRD image is a study for the shore in the middle of the first: take from it how gravel, mossy stones, reeds and shallow water are painted
+and how softly they go over into each other, not where they are.
+
+Paint the FIRST image again in EXACTLY the same framing, finished as finely as the second. This will be laid back over the map: every crown, trunk, root, fall, bank
+and stream stays exactly where it is, in its size and its light, nothing shifts, grows or turns, and nothing is added. Resolve what is blurred into large quiet
+masses, not into busy detail: broad umbrella crowns with pale yellow-green light on their tops and deep blue-green shade below, dark still slopes, soft mist, smooth
+emerald water with few long ripples.
+
+{shore}
+
+The shore is painted like all the land around it, wet into wet, with lost edges. NO outlines anywhere, no ink lines round stones, trunk or shore, no cartoon, nothing that
+looks laid on top, no island with a rim. No people, no animals, no buildings, no flowers, no light beams, no text, no border, no photograph, no 3D render.
+'''
+
+[bank]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+keeps = 3744
+shows = ["made/near", "made/hand", "made/beach"]
+prompt = '''
+The FIRST image is an enlarged, still soft piece of a hand-painted Chinese fantasy map, seen obliquely from above, without perspective: a low shore under an old leaning
+tree in a jungle pool. The SECOND image is a sharp, finished piece of the same map by the same hand: take from it ONLY brushwork, finish, foliage, moss and
+light, nothing that it shows. The THIRD image is a study for the shore: take from it how gravel, mossy stones, reeds and shallow water are painted, not where they are.
+
+Paint the FIRST image again in EXACTLY the same framing, as if the painter had now come close: finer, crisp where the eye should stop, calm everywhere else. It will
+be laid back over the map, so every outline, trunk, bough, stone, reed, crown, ripple and waterline stays exactly where it is, in its size, its colour and its light.
+Nothing is added and nothing moves. Where it is still smeared, above all in the crowns, on the rocks at the lower right and in the dark slope, it becomes the same clear
+painted leaf masses, moss and bark as where it is sharp already.
+
+{shore}
+
+In the middle of that bare soil a flat stone has just been lifted away: one sees its damp oval imprint, and in this the dark open mouth of a small burrow. It stays just
+as it is, deep, dark and EMPTY, with a soft crumbling rim.
+
+The trunk and its boughs are weathered grey-brown, never red. NO outlines anywhere, no ink lines round stones, trunk or shore, no cartoon. No people, no animals, no
+buildings, no flowers, no light beams, no text, no border, no photograph, no 3D render.
+'''
+
+[mend]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+keeps = 2496
+shows = ["made/mend", "made/beach"]
+prompt = '''
+The FIRST image is a piece of a finished hand-painted Chinese fantasy map, seen obliquely from above, without perspective: a low shore under an old leaning tree in a jungle pool. Almost all of it is
+finished. THREE spots are still blurred: the clump of reeds at the left end of the shore, the clump of reeds behind the ring of stones at the right, and the outer end of the crown at the far right above
+it. The SECOND image is a study of how such reeds are painted.
+
+Paint the FIRST image again in EXACTLY the same framing. Everything that is finished stays as it is, stroke for stroke, in its place, its size, its colour and its light. Only the three blurred spots are
+finished now, by the same hand, as finely as all the rest.
+
+THE TWO CLUMPS OF REEDS are wild and bent by a steady breeze from the left, like the third clump at the lower right that is finished already: many thin arching blades of different length, dark in
+their depth and yellow-green where the light falls, some of them broken or crossing each other, and only three or four slender stalks with soft feathery drooping plumes, each at another height, all of
+them nodding to the right. No two clumps are alike, no stalk is straight, nothing is mirrored and nothing stands like a fork. At their foot the blades go over softly into grass and wet earth. Behind
+them lies the calm water of the pool.
+
+THE END OF THE CROWN gets thinner to the right, into single small sprays of leaves on two or three hair-thin twigs, like the rest of its edge. Behind and below them one sees only the pale mist
+and the quiet water. No dark hole, no rock, no shadow there.
+
+NO outlines, no cartoon. Nothing else changes and nothing is added. No people, no animals, no buildings, no flowers, no text, no border, no photograph, no 3D render.
+'''
+
+# The three that follow were painted later, when all else was done: the same drawings with better arms. The way to the painter of the first two was `agy -p`, which answers with
+# 1248 by 832 pixels, so there are fewer drawings on a sheet. Of the model sheet it was shown the first three columns, for the folded arms in the last one had come out badly.
+[grips]
+by = "agy"
+aspect = "3:2"
+keeps = 1248
+shows = ["made/guide-grips", "model"]
+prompt = '''
+The FIRST image is the animator's rough cel sheet of one small creature on flat magenta: THREE columns by TWO rows of drawings. The SECOND image is its model
+sheet: the same creature, finished, in other poses.
+
+{arms}
+
+WHAT THESE DRAWINGS ARE FOR ARE ITS HANDS. In each it offers ONE ripe berry: perfectly round, smooth and glossy, deep cherry red, with one small light at its upper left. It holds
+that in BOTH hands. Each arm grows softly out of its shoulder and is as pale and round as the trunk, the elbow stands out at its side, and the forearm comes in to the
+berry. The four thin, slightly crooked rootlets of each hand close round the berry from its side and lie IN FRONT of it, as fingers close round an apple, and between them the red shows. Every
+rootlet stays where the rough has it. A narrow soft shadow under berry and forearms lies on the belly, so that one sees how far they stand out from it. The berry is alike in all six.
+
+It is {root}
+
+{hand}
+
+{keyed}
+'''
+
+[folds]
+by = "agy"
+aspect = "3:2"
+keeps = 1248
+shows = ["made/guide-folds", "model"]
+prompt = '''
+The FIRST image is the animator's rough cel sheet of one small creature on flat magenta: THREE columns by TWO rows, the last cell is empty and stays empty. The SECOND image is its model
+sheet: the same creature, finished, in other poses.
+
+{arms}
+
+WHAT THESE DRAWINGS ARE FOR ARE ITS FOLDED ARMS, which are alike in all five: it stands there with its arms crossed before its chest, very sure of itself. Each arm grows softly out
+of its shoulder and is as pale and round as the trunk, the elbow stands out at its side, and the forearms lie ACROSS each other. The arm at our left lies on top, and its hand rests on the
+other upper arm with its four thin, slightly crooked rootlets side by side. The other arm goes under it, and its hand is tucked away behind the first upper arm and not seen. A
+narrow soft shadow along the lower edge of each forearm shows which one lies over the other and that both stand out from the belly.
+
+It is {root}
+
+{hand}
+
+{keyed}
+'''
+
+[holds]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "2K"
+keeps = 2484
+shows = ["made/guide-holds", "model"]
+prompt = '''
+The FIRST image is the animator's rough cel sheet of one small creature on flat magenta: FOUR columns by THREE rows of drawings. The SECOND image is its model sheet: the same
+creature, finished, in other poses.
+
+{arms}
+
+THE FLAT BLUE SHAPES are no part of it. They only stand for an iron pot and for a strip of paper, which are laid in later from another sheet. Each of them stays EXACTLY where it is and
+as it is: one flat, even, pure blue from edge to edge, without light, shade, texture, pattern, shadow or reflection. They are not turned into a pot or a paper.
+
+WHAT THESE DRAWINGS ARE FOR ARE ITS HANDS. Each arm grows softly out of its shoulder and is as pale and round as the trunk. Each hand ends in FOUR thin, slightly crooked, tapering
+rootlets that take hold of things as fingers do.
+In ROW ONE the hand at our left lies on the big blue shape: its four rootlets come over the edge of that and lie IN FRONT of the blue. The other hand holds the blue strip by its
+upper edge: three rootlets lie IN FRONT of the strip, the last one is behind it.
+In the first two drawings of ROW TWO the hand at our left does the same, and the other arm comes over the edge from the right, with its hand flat IN FRONT of the big blue shape.
+In the last two drawings of ROW TWO it has ONE ripe berry in BOTH hands: perfectly round, smooth and glossy, deep cherry red, with one small light at its upper left. The four rootlets
+of each hand close round the berry from its side and lie IN FRONT of it, and between them the red shows.
+In ROW THREE it carries the big blue shape with both hands by its lower edge: all four rootlets of each hand come up over that edge and lie IN FRONT of the blue.
+Every rootlet stays where the rough has it.
+
+It is {root}
+
+{hand}
+
+{keyed}
+'''

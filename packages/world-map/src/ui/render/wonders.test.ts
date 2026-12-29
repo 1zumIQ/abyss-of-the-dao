@@ -34,7 +34,7 @@ const AT: Readonly<Record<TargetId | 'nothing', readonly [...spot: Point, scale:
   alchemy: [139, -1034, 5], web: [4040, -1390, 1], moons: [-462, -690, 5], sunset: [-1632, 3085, 1],
   fox: [3046, 959, 5], rabbit: [74, 3102, 5], shed: [2989, 1335, 6], falls: [-931, -390, 6],
   hundred: [4, 3386, 6], bottle: [5641, -115, 6], feather: [816, 10_783, 6], ape: [1778, 1155, 6],
-  desk: [6470, -3075, 1], chest: [5658, 163, 5], explosion: [564, 538, 5], ginseng: [3030, -279, 5], gourd: [1472, -804, 8],
+  desk: [6470, -3075, 1], chest: [5658, 163, 5], explosion: [564, 538, 5], ginseng: [3035, -284, 5], gourd: [1472, -804, 8],
   suns: [765, 7607, 2], duel: [-1624, 41, 8], link: [-3810, 3650, 1], nothing: [1900, -900, 1],
 };
 

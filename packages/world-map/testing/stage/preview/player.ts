@@ -91,6 +91,8 @@ function explore(canvas: HTMLCanvasElement, scene: Scene, life: Lifetime, state:
     pan: (x, y, drag) => map.pan(...scaled([x, y]), drag),
     glide: (x, y) => map.glide(...scaled([x, y])),
     zoom: (factor, spot, eased) => map.zoom(factor, spot && scaled(spot), eased),
+    grasp: (spot, finger) => map.grasp(scaled(spot), finger),
+    loosen: (lifted) => map.loosen(lifted),
   }, life);
   let touch = false;
   for (const event of ['pointerdown', 'pointermove', 'pointerup']) {

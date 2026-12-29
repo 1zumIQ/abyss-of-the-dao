@@ -15,6 +15,7 @@ console.log(JSON.stringify({
   alchemy: map.WONDERS.alchemy,
   chest: { ...map.WONDERS.chest, sheet: map.CHEST_SHEET },
   explosion: map.WONDERS.explosion,
+  ginseng: { ...map.WONDERS.ginseng, root: map.ROOT_SHEET, rest: map.REST_SHEET, props: map.PROPS_SHEET, dust: map.DUST_SHEET },
   sunset: map.WONDERS.sunset,
   veins: { ...map.VEINS, passes: map.VEIN_PASSES, walls: map.VEIN_WALLS },
   city: { ...map.CITY, sheet: map.CITY_SHEET, returns: [map.CITY_TIME.first, map.CITY_TIME.last] },

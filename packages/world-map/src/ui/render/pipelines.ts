@@ -1,4 +1,5 @@
 import { MOST_SWELLS } from '../art/deer';
+import { CASTS, RINGS } from '../art/ginseng';
 import { BANKS } from '../life/dunes';
 import { MOST_BILLOWS } from '../life/explosion-fire';
 import { SPINE } from '../life/kun';
@@ -107,6 +108,10 @@ export const ROWS = {
   plate: [4, 4, 4],
   /** The foot of a letter, its height and its number in the face, then its colour. */
   letter: [4, 4],
+  /** A leaf of the root: where it grows in pixels, which way it sets out and how far it curls, then its length and half its width, which of the two it is and how much of it shows. */
+  rootLeaf: [4, 4],
+  /** A puff of dust: where it comes out and how far it goes, to the right and up in map units, then how wide it gets, its row and column on the sheet, and how late it is. */
+  rootPuff: [4, 4],
   /** Offset from the cliff, tilt and time of contact. */
   footprint: [4],
   /** Where a place is in pixels, the size of its star and its breath, and its colour. */
@@ -446,6 +451,40 @@ const ON_DEMAND = {
   },
   /** Flames, one of the flat tones at a time. With `lies_` 1 they burn along the line across the foothills, and what stands there hides them. */
   tongue: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'tongue', textures: ['hills', 'relief'], numbers: { origin: 2, tone: 1, lies_: 1 } },
+  /**
+   * The shore by the forest pool, or the land around it. `land` is the north-west corner of the picture from the stone and its size, in map units, and `soft` how broadly it
+   * goes over into what lies below. With `only` nothing is shown but what is new there, and `shade` says how much of its light the bank lacks. `casts` are the shadows on it,
+   * by their middle from the stone and half their width, and how dark they are.
+   */
+  shore: {
+    ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home', 'grainMap'],
+    numbers: {
+      ...PICTURE.numbers, land: 4, soft: 1, only: 1, shade: 1, casts: { rows: CASTS },
+      /** Rings on the pool, by their middle in the same way, how many seconds old they are and how strong, and how far the ground has shaken what stands on it and the crown over it, to the right and up. */
+      rings: { rows: RINGS }, shiver: 1, crown: 2,
+      /** How many seconds ago the stone has struck, and how hard. And where the charm goes off, to the right and up, and how strong its light is. */
+      thud: 2, flash: 3,
+    },
+  },
+  /** A drawing of the root: where it stands, how many pixels one of the sheet has, how far above the ground its soles are in those, how much of the near edge of the burrow is before it, its number, and how dark it is under the stone. */
+  root: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['picture'], numbers: { foot: 2, unit: 1, high: 1, edge: 1, pose: 1, dim: 1, glow: 1, opacity: 1 } },
+  /** Its leaves. `cell` is the first of them on a sheet of such a size, and the second lies under it. */
+  rootLeaves: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'rootLeaf', textures: ['picture'], numbers: { cell: 4, sheet: 2 } },
+  /**
+   * The stone, the pot and other solid things: where they are `held`, by which spot of their cell, the cosine and the sine by which they lean to the left, and how `tall` they are drawn.
+   * Then how much of its light one lacks, how much of one a fire has taken, how far paper bends round what it sticks to, how much the light of the charm reaches one from below or, below
+   * 0, from above, and how much of one is under water.
+   */
+  thing: {
+    on: 'canvas', blend: 'over', vertices: 'corner', textures: ['picture'],
+    numbers: { at: 2, unit: 1, cell: 4, sheet: 2, held: 2, turn: 2, tall: 1, shade: 1, burnt: 1, bow: 1, glow: 1, sunk: 1, opacity: 1 },
+  },
+  fruit: { on: 'canvas', blend: 'over', vertices: 'corner', textures: [], numbers: { area: 4, roll: 1, deep: 1, opacity: 1 } },
+  /** Puffs of dust, or of spray by their `tint`, each along its way. `other` picks other drawings for them from one visit to the next, and `large` scales all of it. */
+  rootDust: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'rootPuff', textures: ['picture'], numbers: { foot: 2, age: 1, hard: 1, other: 1, lasts: 1, large: 1, tint: 3, opacity: 1 } },
+  charmFlare: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { area: 4, age: 1, opacity: 1 } },
+  /** Wet soil that falls from the stone, or is `thrown` up by the root. */
+  clods: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: ['picture'], numbers: { foot: 2, age: 1, hard: 1, high: 1, thrown: 1, cell: 4, sheet: 2, opacity: 1 } },
   market: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'market', textures: ['picture'], numbers: {} },
   wedding: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'wedding', textures: ['picture'], numbers: { origin: 2, opacity: 1 } },
   /** The drawing and its cast shadow on the paving, then the petals shaken loose. */

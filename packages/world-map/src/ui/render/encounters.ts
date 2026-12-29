@@ -14,7 +14,7 @@ import { EXPLOSION_COURSE } from '../life/explosion';
 import { FALLS_COURSE } from '../life/falls';
 import { FEATHER_COURSE } from '../life/feather';
 import { createAttempts } from '../life/fox';
-import { GINSENG_COURSE } from '../life/ginseng';
+import { createStone } from '../life/ginseng';
 import { GOURD_COURSE } from '../life/gourd';
 import { HUNDRED_COURSE } from '../life/hundred';
 import { KUN_COURSE } from '../life/kun';
@@ -80,6 +80,7 @@ export function createEncounters(stay?: Stay) {
   const lake = createLake();
   const rabbit = createTeasing();
   const login = createLogin(stay);
+  const stone = createStone();
   return {
     dunes: { mount: ({ device, quad, surroundings, show }) => createSandbank(device, quad, surroundings, show) },
     practice: { mount: ({ device, surroundings }) => createPractice(device, surroundings) },
@@ -119,7 +120,7 @@ export function createEncounters(stay?: Stay) {
     desk: { course: DESK_COURSE, still: true, mount: (palette) => createDesk(palette, palette.still) },
     chest: { course: CHEST_COURSE, still: true, mount: (palette) => createChest(palette, palette.still) },
     explosion: { course: EXPLOSION_COURSE, mount: createExplosion },
-    ginseng: { course: GINSENG_COURSE, mount: createGinseng },
+    ginseng: { ...stone, still: true, mount: (palette) => createGinseng(palette, palette.still, stone.story) },
     gourd: { course: GOURD_COURSE, mount: createGourd },
     suns: { course: SUNS_COURSE, mount: createSuns },
     duel: { course: DUEL_COURSE, mount: createDuel },

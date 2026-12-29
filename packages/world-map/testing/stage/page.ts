@@ -8,7 +8,7 @@ import { openWebgl } from '../../src/ui/render/webgl/device';
 import { openWebgpu } from '../../src/ui/render/webgpu/device';
 import { requestGpu } from '../../src/ui/render/webgpu/request';
 import { legendFor } from './legend';
-import { createSequence, handAt, STEP } from './sequence';
+import { createSequence, handAt, holdsOf, STEP } from './sequence';
 import type { Drawn, Played, Setting } from './setting';
 
 declare global {
@@ -88,7 +88,8 @@ function drawPointer(on: CanvasRenderingContext2D, own: Setting) {
   const at = handAt(own.wonder, own, since);
   if (!at) return;
   const { east, north, scale } = sequence.view;
-  const down = [0, ...own.again ?? []].some((press) => since >= press && since < press + PRESSES);
+  const holds = holdsOf(own) ?? [0, ...own.again ?? []].map((press) => [press, press + PRESSES]);
+  const down = holds.some(([from, to]) => since >= from && since < to);
   on.setTransform(own.ratio, 0, 0, own.ratio, (own.width / 2 + (at[0] - east) * scale) * own.ratio, (own.height / 2 - (at[1] - north) * scale) * own.ratio);
   if (down) on.scale(.88, .88);
   const arrow = new Path2D(`M${ARROW.map((corner) => corner.join(' ')).join('L')}Z`);

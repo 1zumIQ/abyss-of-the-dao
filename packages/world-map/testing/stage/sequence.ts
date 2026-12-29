@@ -32,6 +32,9 @@ import type { Hand, Setting } from './setting';
 /** What the scene clock shows on the first press. */
 const PRESSED = 100;
 export const STEP = 1 / 60;
+/** When a visit holds what can be held, and for how long. The stone falls four times, each time a little after whoever stands under it has offered a berry. */
+const HOLDS: Partial<Readonly<Record<TargetId, NonNullable<Hand['holds']>>>> = { ginseng: [[0, 6.4], [13, 20.2], [27, 34], [44, 51]] };
+export const holdsOf = (setting: Setting) => setting.wonder !== 'map' && isTarget(setting.wonder) ? setting.holds ?? HOLDS[setting.wonder] : undefined;
 /** Where the pointer is on its way, if it has come yet. Without a way it stays where it presses. */
 export function handAt(wonder: TargetId, { hand, way }: Hand, at: number): Point | null {
   if (!way) return hand ?? middleOf(TARGETS[wonder].bounds);
@@ -55,6 +58,22 @@ export function createSequence(setting: Setting, fly = false) {
   const dragAt = (t: number) => smooth((t - .28) / .42) - smooth((t - 1.06) / .38);
   /** Whether a frame is the one that comes to a moment. */
   const comesTo = (moment: number, seconds: number) => since >= moment && since - seconds < moment;
+  /** Since when what a hand holds has been awake. */
+  let taken: number | undefined;
+  /** A hand that takes hold and lets go by the clock. What it holds sleeps again once its course is over, as on the map. */
+  function hold(wonder: TargetId, holds: NonNullable<Hand['holds']>, clock: number, seconds: number) {
+    const { press, loosen, course }: Encounter = cast[wonder];
+    for (const [from, to] of holds) {
+      if (comesTo(from, seconds)) {
+        press?.({ part: 0, clock, now: clock * 1000, since: taken === undefined ? undefined : from - taken, held: true });
+        taken ??= from;
+      }
+      if (comesTo(to, seconds) && taken !== undefined) loosen?.(true, to - taken);
+    }
+    if (taken === undefined || !course || since - taken < course.lasts(landOf(initial, wonder))) return;
+    course.end?.(since - taken, true);
+    taken = undefined;
+  }
   /** How long the fish has been at the float. */
   let biting = 0;
 
@@ -130,6 +149,10 @@ export function createSequence(setting: Setting, fly = false) {
     const { wonder } = stage;
     const nothing = { pointer: null, pressed: {}, changed: initial };
     if (wonder === 'map' || !isTarget(wonder)) return { ...nothing, pointed: wonder === 'ferry' && at >= 5 && at < 6 ? wonder : null, awake: {} };
+    if (holdsOf(stage)) {
+      const pointer = handAt(wonder, stage, at);
+      return { changed: initial, pointed: pointer && wonder, pointer, awake: taken === undefined ? {} : { [wonder]: at - taken }, pressed: pointer ? { [wonder]: pointer } : {} };
+    }
     if (wonder !== 'rabbit') {
       const { changed, begun } = standing(wonder, stage);
       const pointer = stage.way || at < 0 ? handAt(wonder, stage, at) : null;
@@ -216,6 +239,8 @@ export function createSequence(setting: Setting, fly = false) {
         brush([GROVE[0] + x, GROVE[1] + 21 - .15 * x + 7 * Math.sin(along * 6.28)]);
       } else hands.lift();
     }
+    const holds = holdsOf(setting);
+    if (holds && isTarget(wonder)) hold(wonder, holds, clock, seconds);
     const response = reaction(setting, since);
     active = isTarget(wonder) && response.awake[wonder] !== undefined ? wonder : undefined;
     current = view;

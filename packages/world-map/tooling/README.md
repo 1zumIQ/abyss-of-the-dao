@@ -33,6 +33,7 @@ preview or the tests needs only the finished art. Rebuilding the art also needs 
 | [`desk`](desk/README.md) | the painting table beyond the wall, the ink island and the hand that rolls up 玄天界 |
 | [`chest`](chest/README.md) | the coffer that swallows treasure hunters in 陨圣乱墟, both sisters and the ground under them |
 | [`explosion`](explosion/README.md) | 苏灿灿 and the ledge on which she stands, north-east of 神都洛阳. All that burns there is computed by the map |
+| [`ginseng`](ginseng/README.md) | the shore by the forest pool in 东极青木域, the ginseng spirit in all its drawings, its leaves, its pot and the stone |
 | [`studies`](studies/README.md) | earlier views beside the current map, details for tracing, key frames and films of the hidden scenes |
 | `kit` | what they share |
 | `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs. What was not chosen stays [out of the repository](#originals) |
@@ -134,6 +135,13 @@ and so far only ever on Apple silicon.
 
   ```bash
   uv run kit/recording.py
+  ```
+
+  At `ginseng` the stage holds the stone four times, each time until a little after a berry was offered. `hold=FROM-TO`, once
+  for each time, holds it otherwise. This goes straight to the third drop:
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts look ginseng 14.2 15.8 16.9 at=3034,-284,20 hold=0-1.2 hold=3-4.9 hold=7-14
   ```
 
   For an unpressed map use `map` with a fixed view. This follows the red scarf on the bank of 黄泉冥河引 for one round.

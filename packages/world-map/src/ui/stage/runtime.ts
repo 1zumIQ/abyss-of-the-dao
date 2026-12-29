@@ -26,6 +26,8 @@ export type Hit = Readonly<{
   taps?: boolean;
   /** Intercepts the press and tells whether the camera took up a shot. */
   press?(): boolean;
+  /** Counts how long a hand rests on what can be held. */
+  grasp?(): void;
 }>;
 
 /** Play optional courses on the shared camera. The encounter owns the meaning of a tap, stroke or pause. */
@@ -43,6 +45,8 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
   let changed = changedBy(fallbackWoken.filter(changesLand));
   let awake = ASLEEP;
   let pressed: PressSpots = {};
+  /** What a hand rests on that can be held, since when, and whether it has hold of that by now. */
+  let grip: (Readonly<{ id: EncounterId; spot: Point; part: number; from: number }> & { holds: boolean }) | undefined;
   let watched: (Readonly<{ id: TargetId; shot: Shot }> & ReturnType<Camera['lend']> & { stood: number }) | undefined;
   /** A reader moving on cancels only shots that never started. */
   const drop = () => {
@@ -54,18 +58,26 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
   const interrupt = (except?: EncounterId) => {
     for (const [id, encounter] of interrupted) if (id !== except) encounter.interrupt?.();
   };
+  /** What lies over all of the map just now. */
+  const cover = () => (awake === ASLEEP ? undefined : covering.find(({ id }) => awake[id] !== undefined)?.id);
+  const answers = () => !watched || awake[watched.id] === 0 || watched.stood >= ANSWERS_AFTER;
+  /** Tells what is held that the hand is gone. Nothing is held after that, whichever hand it was. */
+  const loosen = (lifted: boolean) => {
+    const held = grip?.holds ? grip.id : undefined;
+    grip = undefined;
+    if (held) all[held].loosen?.(lifted, awake[held]);
+    return held !== undefined;
+  };
   const letGo = () => {
+    loosen(false);
     interrupt();
     watched = undefined;
     drop();
   };
-  /** What lies over all of the map just now. */
-  const cover = () => (awake === ASLEEP ? undefined : covering.find(({ id }) => awake[id] !== undefined)?.id);
-  const answers = () => !watched || awake[watched.id] === 0 || watched.stood >= ANSWERS_AFTER;
-  const play = (id: EncounterId, spot: Point, part: number, clock: number, now: number) => {
+  const play = (id: EncounterId, spot: Point, part: number, clock: number, now: number, held = false) => {
     const { press, course } = all[id];
     const since = awake[id];
-    if (press?.({ part, clock, now, since }) === false || !course || since !== undefined) return false;
+    if (press?.({ part, clock, now, since, held }) === false || !course || since !== undefined) return false;
     if (course.covers !== undefined) letGo();
     const shot = isTarget(id) && shotFor(course, woken.has(id));
     if (shot) {
@@ -86,6 +98,8 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
     wokenForFallback: () => [...woken],
     get watching() { return watched !== undefined; },
     get answers() { return answers(); },
+    /** Whether a hand holds something, and so moves the camera no more. */
+    get holding() { return grip?.holds === true; },
     get unnamed() {
       const id = watched?.id ?? cover();
       return id !== undefined && (all[id].course?.dusk?.(awake[id] ?? 0, landOf(changed, id)) ?? 0) > 0.5;
@@ -115,7 +129,7 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
       const place = figure ? null : paintedAt(spot, clock, scale);
       const target = figure?.id ?? targetAt(spot, scale, place, changed, finger);
       if (target && painting?.able(target)) {
-        const { part, taps } = all[target];
+        const { part, taps, holds } = all[target];
         const hit = part?.(spot, scale, finger ? FINGER_ROOM / scale : 0, awake[target]) ?? 0;
         const covered = figure && !figure.tap;
         if (hit >= 0) return {
@@ -126,10 +140,20 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
             figure?.tap?.(clock);
             return play(target, spot, hit, clock, now);
           },
+          grasp() { if (holds && !covered && answers()) grip = { id: target, spot, part: hit, from: now, holds: false }; },
         };
       }
       return { id: place ?? (far ? landAt(spot) : null), spot };
     },
+    /** A hand that has rested for long enough takes hold. */
+    hold(clock: number, now: number) {
+      if (!grip || grip.holds || now - grip.from < (all[grip.id].holds ?? 0) * 1000) return;
+      const { id, spot, part } = grip;
+      grip.holds = true;
+      interrupt(id);
+      play(id, spot, part, clock, now, true);
+    },
+    loosen,
     interrupt,
     lit: (now: number) => highlights.find(([, encounter]) => encounter.lit?.(now))?.[0],
     brush(hand: Hand, now: number, painting: Painting) {

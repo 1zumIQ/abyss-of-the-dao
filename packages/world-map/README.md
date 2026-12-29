@@ -208,7 +208,7 @@ The last two are [hidden details](#hidden-details) in the landscape.
 | [`desk`](#the-unfinished-map-界壁之外--画不完的地图) | a brush dipping into a map of 玄天界 beyond the south-eastern wall | the ferrule catches the lamplight | the brush stops, draws a hand and steps aside. The hand reaches out of the paper and rolls the map shut |
 | [`chest`](#the-glutton-coffer-of-陨圣乱墟) | a pair of boots in the mouth of a red chest under the third of the giant ribs in 陨圣乱墟 | the boots stop swinging and fingertips drum under the lid | her sister pulls, gives up and slaps a talisman on it. It spits the girl out, and she cannot leave the gold alone |
 | [`explosion`](#the-explosion-over-the-river-bend) | 苏灿灿 on the ridge west of the pavilion, between 神都洛阳 and the river bend to its north-east | she looks up and points at herself, and the first runes on her sword wake | three scarlet rings lock over the far bank and the whole foothill goes up. The spell takes all her strength, and a lotus catches her |
-| [`ginseng`](#the-stone-by-the-forest-pool) | a flat stone in a ring of pebbles on the left bank below the falls in 东极青木域 | two leaves under it twitch against the wind | hold the stone up and a ginseng spirit thanks its rescuer. Let go and it is back underneath, each time better prepared |
+| [`ginseng`](#the-stone-by-the-forest-pool) | a flat stone in a ring of pebbles on the left bank below the falls in 东极青木域 | the two leaves under it prick up | hold the stone up and a ginseng spirit thanks its rescuer. Let go and it is back underneath, each time better prepared |
 | [`gourd`](#caught-at-灵墟宗) | a small round beast and a berry on the grass below the stone bridge of 灵墟宗 | a straw hat and a red cord show behind the reeds | a gourd swallows the beast, shakes twice and lets it go. Then the beast turns the gourd round |
 | [`suns`](#the-pilgrim-of-炎极仙域) | a pilgrim in gold armour on the ledge south of the gate of 炎极仙域, both arms raised | the shadow behind the pilgrim draws a perfect Y | the pilgrim praises whichever sun is touched. After all three, one pair of arms is not enough |
 | [`duel`](#blades-against-gold-at-庚金剑冢) | the great blade that leans against the cliff west of the sword heap | a glint of blue light slides up its edge | the canyon turns to sunset. Gold weapons rain out of rings in the sky, and the buried swords rise to meet them |
@@ -247,6 +247,11 @@ Each instance supplies only the [callbacks](src/ui/render/encounter.ts) it needs
 - A moving figure answers through `under` using its last painted pose. A fixed target can refine its outline with
   `part`. The same input path handles both. A drawing can also respond to `approach`, `brush`, `lift` or `drag`.
   A brush can return a hit to play the same action as a tap, as on 青音湖.
+- Something can be held. `holds` says after how many seconds a resting finger or the mouse takes hold of it. From then on that
+  finger moves the camera no more, and the click as it lifts off does nothing else. The press says that it is `held`, and
+  `loosen` whether the hand was lifted or lost to a second finger, another window or the edge of the picture. One that moves
+  before pans as always, and a quick tap arrives as an ordinary press. Only the page knows how a touch has ended, so
+  [the gestures](src/ui/stage/gestures.ts) tell the map of it with `grasp` and `loosen`.
 - For a timed action, attach a [Course](src/ui/life/course.ts). A press starts it by default. A custom `press`
   can wait for more gestures or react during playback. The [stage](src/ui/stage/runtime.ts) advances the clock
   when resources are ready, lends the camera for a shot and updates the land when the action ends. Each encounter owns its
@@ -707,9 +712,31 @@ effects and no simulation behind it.
 
 ### The stone by the forest pool
 
-Below the falls in the south of 东极青木域 a flat stone lies out of place in a ring of pebbles on the left bank. Hold it for
-a moment and it rises. Whoever sits under it believes to be saved for as long as the stone is held. A quick tap lifts it
-too, and another sets it down. The answer to being crushed gets better with every try, up to the fourth.
+Below the falls in the south of 东极青木域 an old tree leans out over the left bank. Under it a flat stone lies out of place in a
+ring of mossy ones. The reeds lean with the breeze, and two leaves under the stone twitch against it. Zoom in, hold the stone
+for a moment and it rises. Whoever sits under it believes to be saved for as long as it is held. A quick tap lifts it too, and
+another drops it. The answer to being crushed gets better with every try, up to the fourth. Then it begins again.
+
+- [`life/ginseng.ts`](src/ui/life/ginseng.ts) has the stone: how it rises, what stops it on its way down and which answer waits.
+  A drop counts as soon as the spirit has come out, so nobody has to wait for the joke. Whoever lets go before the pot is on
+  sees it snatched at the last moment. A hand that is lost sets the stone down, and nothing is counted.
+- [`life/ginseng-scene.ts`](src/ui/life/ginseng-scene.ts) has everybody else, by the seconds since the lift and since the drop.
+  The root is [drawn](tooling/ginseng/README.md) and timed like the coffer. Its two leaves are strips that bend along their
+  rib. They spring back to how they stand and lag behind its head, so every movement ends in them. The stone rests on whatever
+  has stopped it, a pot or a bare head, and never on nothing. Where it has the charm or the pot in its hands, these are drawn
+  once more before that.
+- The dust is painted in sixteen puffs. Each shoots out from under the rim and swells, and meanwhile a full billow gives way
+  to an airy one and that to a veil. In the colour of foam, small and quick, the same puffs are the spray in the pool.
+- The shore was painted over the tiles in three finenesses, the last of them for the closest view. A quiet map loads only the
+  small one, and as far as the map lets a reader come without it (4.35 pixels to a map unit) no more of that is shown than what
+  is new there, in the green shade of the wood. The sun comes out on it for whoever comes closer, which
+  [`BEDS`](src/ui/art/beds.ts) allows around the stone. So close the maps of the land have a pixel for every thirty of the
+  screen, so the painted land brings its own water, wind and mist (`SHORE` in the
+  [shaders](src/ui/render/shaders/ginseng.ts)). The falls stay those of the map at every distance.
+- A driver only finishes a shader at its first draw and holds the picture up for that. So all that comes later in the scene is
+  drawn beyond the edge of the picture while a reader who has come close still looks around (`rehearse` in
+  [`render/ginseng.ts`](src/ui/render/ginseng.ts)).
+- With reduced motion the stone lies there with its two leaves.
 
 ### Caught at 灵墟宗
 

@@ -23,6 +23,10 @@ export type Encounter = Readonly<{
   part?(spot: Point, scale: number, room: number, since?: number): number;
   /** A press normally plays the course. Return false while waiting for more input. */
   press?(event: Press): boolean;
+  /** Seconds after which a finger or the mouse that rests on it takes hold of it. The press then says so, and until the hand is gone it moves the camera no more. */
+  holds?: number;
+  /** The hand has `lifted` off what it held, or was lost. */
+  loosen?(lifted: boolean, since?: number): void;
   /** The reader took the camera or pressed elsewhere. */
   interrupt?(): void;
   /** Keep the last touch lit while waiting for another. */

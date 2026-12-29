@@ -125,6 +125,7 @@ describe('the login behind the rift', () => {
     map.press(at, true, 2);
     play(LINK_TIME.bare + .1);
     const settled = view;
+    map.grasp(at, true);
     for (const order of [() => map.pan(80, 40, 'move'), () => map.glide(900, 0), () => map.zoom(3), () => map.approach(1), () => map.ascend(), () => map.visit('kunlun'), () => map.release(), () => map.press(at, false, 1), () => map.touch()]) {
       order();
       play(.1);
@@ -135,6 +136,10 @@ describe('the login behind the rift', () => {
     play(.1);
     expect(view).toEqual(settled);
     expect(stays).toEqual(['entering', 'held']);
+    map.loosen(true);
+    map.press(shown(LINK.rift), true, 1);
+    expect(pressed).toEqual([]);
+    map.grasp(at, true);
     map.pan(120, 0, 'start');
     play(.1);
     expect(view).not.toEqual(settled);

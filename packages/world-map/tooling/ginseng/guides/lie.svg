@@ -1,0 +1,36 @@
+<!-- What the paint is, traced on the painted land: 3072 x 2048, 16 pixels to a map unit from (2940, -220). Red: how far it gives way to the wind, from the root of a reed to
+     its tip. Green: water that nothing stands before. Blue: where mist hangs before the foot of the cliff. The falls belong to the map. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="3072" height="2048" viewBox="0 0 3072 2048">
+  <defs>
+    <filter id="edge" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="7"/></filter>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="wide" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="36"/></filter>
+    <linearGradient id="reed" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#f00" stop-opacity="0"/><stop offset=".35" stop-color="#f00" stop-opacity=".28"/><stop offset="1" stop-color="#f00"/></linearGradient>
+    <path id="crown" d="M1318 874 L1340 836 L1390 812 L1440 822 L1492 826 L1512 796 L1562 770 L1612 786 L1642 832 L1702 842 L1748 856 L1782 884 L1784 918 L1750 920 L1700 914 L1600 916 L1556 902 L1500 880 L1440 872 L1390 884 Z"/>
+    <mask id="before"><rect width="3072" height="2048" fill="#fff"/><path filter="url(#soft)" d="M1326 868 L1348 842 L1392 820 L1440 830 L1496 832 L1520 802 L1564 780 L1606 796 L1636 840 L1690 852 L1716 878 L1680 900 L1600 906 L1500 878 L1400 880 Z"/></mask>
+    <mask id="wet"><rect width="3072" height="2048" fill="#fff"/><use href="#crown"/><path fill="none" stroke="#000" stroke-width="26" stroke-linejoin="round" d="M1352 1012 Q1386 980 1396 940 Q1412 908 1470 890 L1520 872 M1470 896 Q1560 902 1660 884 M1404 924 L1382 880"/></mask>
+  </defs>
+  <style>g > * { mix-blend-mode: screen }</style>
+  <rect width="3072" height="2048" fill="#000"/>
+  <g>
+    <!-- The pool and all that runs out of it. Then what stands in it: the islet, the trunk of the old tree and its crown. -->
+    <g mask="url(#wet)"><path fill="#0f0" fill-rule="evenodd" d="M800 872 L1180 874 L1330 876 L1745 905 L1770 917 L1900 900 L2100 890 L3072 866 L3072 1010 L3010 1090 L2950 1160 L2860 1180 L2740 1190 L2725 1250 L2640 1290 L2570 1330 L2560 1380 L2400 1420
+      L2330 1440 L2250 1540 L2190 1650 L2060 1740 L1990 1810 L1830 1930 L1700 1990 L1560 2048 L1470 2048 L1600 1985 L1720 1950 L1790 1900 L1900 1810 L2050 1720 L2130 1670 L2145 1600 L2200 1540 L2240 1480 L2330 1385 L2300 1300 L2250 1240
+      L2150 1235 L2090 1260 L2050 1285 L1960 1290 L1970 1268 L2030 1262 L2040 1240 L2010 1200 L1960 1170 L1900 1165 L1868 1180 L1860 1212 L1760 1222 L1690 1230 L1650 1250 L1625 1278 L1605 1262 L1580 1228 L1540 1202 L1480 1196 L1440 1190
+      L1405 1170 L1345 1152 L1300 1124 L1245 1090 L1240 1078 L1300 1104 L1360 1134 L1430 1160 L1500 1166 L1560 1172 L1620 1180 L1680 1176 L1740 1166 L1800 1156 L1840 1148 L1836 1138 L1780 1130 L1730 1118 L1690 1098 L1664 1080 L1656 1060
+      L1640 1040 L1600 1024 L1560 1016 L1520 1012 L1480 1008 L1440 1004 L1400 1000 L1330 1004 L1290 1012 L1230 1022 L1190 1030 L1160 1024 L1120 994 L1060 984 L1010 998 L960 1022 L918 1030 L926 990 L880 960 L856 910 Z
+      M1248 948 L1290 924 L1340 912 L1400 916 L1450 927 L1520 942 L1556 951 L1450 957 L1340 956 Z"/></g>
+    <path fill="#0f0" d="M860 1850 L1100 1830 L1500 1800 L1560 1760 L1700 1745 L1850 1750 L1900 1790 L1830 1860 L1750 1930 L1600 1980 L1480 2048 L700 2048 Z"/>
+    <g mask="url(#before)"><path filter="url(#wide)" fill="#00d" d="M700 690 L1000 640 L1400 670 L2000 660 L2240 720 L2240 880 L1900 900 L1760 912 L1330 868 L860 866 Z"/></g>
+    <!-- The reeds, each tuft from its foot to the plumes. -->
+    <path filter="url(#edge)" fill="url(#reed)" d="M1205 1056 L1178 968 L1190 906 L1240 888 L1292 906 L1347 910 L1314 990 L1312 1030 L1285 1080 Z"/>
+    <path filter="url(#edge)" fill="url(#reed)" d="M1640 1060 L1598 990 L1592 926 L1640 900 L1682 926 L1686 972 L1714 1016 L1714 1050 L1692 1086 Z"/>
+    <path filter="url(#edge)" fill="url(#reed)" d="M1736 1140 L1722 1052 L1764 1012 L1850 1080 L1846 1112 L1826 1148 Z"/>
+    <!-- The crown of the old tree and the grass at its foot, then the wood on the left, before the shore, below the falls and up on the cliff. -->
+    <use href="#crown" fill="#800" filter="url(#soft)"/>
+    <path filter="url(#edge)" fill="#500" d="M1290 1012 L1300 992 L1352 994 L1350 1012 Z M1398 1008 L1404 986 L1470 992 L1474 1008 Z"/>
+    <path filter="url(#wide)" fill="#400" d="M0 500 L380 620 L620 750 L900 900 L900 1040 L1160 1060 L1330 1170 L1460 1250 L1570 1330 L1580 1390 L1200 1420 L800 1480 L300 1400 L0 1380 Z"/>
+    <path filter="url(#wide)" fill="#400" d="M2570 1350 L2760 1390 L3072 1500 L3072 2048 L1920 2048 L2000 1900 L2320 1720 L2560 1500 Z"/>
+    <path filter="url(#wide)" fill="#400" d="M1420 60 L1620 40 L1900 40 L1980 160 L1800 200 L1560 220 L1400 400 L1300 400 Z"/>
+  </g>
+</svg>

@@ -82,17 +82,19 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken, stay }: Beg
   /** The stay that the page last heard of. */
   let toldStay = runtime.stay;
   const tellStay = () => { if (toldStay !== runtime.stay) page.onStay(toldStay = runtime.stay); };
-  /** Something covers the map, and the finger that was on it then is not to move what comes after that. */
-  let deaf = false;
   /** An order of the reader, which nobody hears while something covers the map. */
   const heard = <Given extends readonly unknown[]>(order: (...given: Given) => void) => (...given: Given) => { if (!runtime.covered) order(...given); };
+  /** Whether the finger that is down has held something or been on what covers the map. Whatever else it does counts for nothing then, up to the click as it lifts off. */
+  let spent = false;
   const letGo = (dragging = false) => {
     following = false;
     painting?.abandon();
     if (!dragging) painting?.hands.lift();
+    spent ||= runtime.holding;
     runtime.letGo();
   };
   const zoom: Orders['zoom'] = (factor, about, eased = true) => {
+    if (runtime.holding) return;
     letGo();
     camera.zoom(factor, about?.[0], about?.[1], eased && !still);
   };
@@ -235,6 +237,7 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken, stay }: Beg
     const follows = following && !runtime.watching;
     if (follows && !camera.moving) camera.follow(around([...wandererAt(clock), FOLLOWING]), 1 - Math.exp(-seconds * 3));
     const { answers } = runtime;
+    runtime.hold(clock, now);
     runtime.pass(seconds, (id) => painting?.pace(id) ?? 'ends', pointer && !touching ? pointed : null, !layout.overlays.mini);
     if (toldStay !== runtime.stay) settled = false;
     tellStay();
@@ -325,13 +328,13 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken, stay }: Beg
       fly(HEAVEN);
     }),
     pan(x, y, drag) {
-      deaf = runtime.covered || (deaf && drag !== 'start');
-      if (deaf) return;
+      // Two fingers, which no longer hold anything, pinch as always.
+      if (runtime.covered || runtime.holding || (spent && drag)) return;
       letGo(touching);
       camera.pan(x, y);
       if (drag) painting?.hands.drag({ first: drag === 'start', by: [x, y], ground: groundOf(camera.view, camera.size), scale: camera.view.scale, ratio, clock });
     },
-    glide(x, y) { if (!still && !deaf) camera.release(x, y); },
+    glide(x, y) { if (!still && !runtime.covered && !runtime.holding && !spent) camera.release(x, y); },
     zoom: heard(zoom),
     approach: heard((nearness) => {
       letGo();
@@ -356,7 +359,15 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken, stay }: Beg
       touching = false;
       point(id);
     }),
+    grasp(at, finger) {
+      spent = runtime.covered;
+      // Under a moving map nothing stays where the finger rests.
+      if (!spent && !camera.moving && !camera.growing) under(at, finger).grasp?.();
+    },
+    // Whatever has ended the hold before, the finger that comes up now has done its part.
+    loosen(lifted) { spent = runtime.loosen(lifted) || spent; },
     press: heard((at, finger, clicks = 1) => {
+      if (spent) return;
       const { id, bySign = false, press, taps, spot } = under(at, finger);
       if (spot && startle(spot)) return;
       if (clicks > 1 && !taps) {
@@ -380,6 +391,8 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken, stay }: Beg
     touch: heard(() => {
       if (!painting) return;
       runtime.touch(clock, last, painting);
+      // A finger that is down as the rift opens is on what covers the map from now on.
+      spent ||= runtime.covered;
       tellStay();
     }),
     beckon(from) { runtime.encounters.link.beckon(from, last); },

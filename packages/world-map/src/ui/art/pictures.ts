@@ -12,6 +12,7 @@ import { EXPLOSION } from './explosion';
 import { CELS } from './explosion-cels';
 import { FILMS, type FilmId } from './films';
 import { FOX } from './fox';
+import { DUST_SHEET, GINSENG, PROPS_SHEET, REST_SHEET, ROOT_SHEET } from './ginseng';
 import type { Keeping, Picture } from './index';
 import { KUN, KUN_DEEP, KUN_SHEET } from './kun';
 import { LAMPS, LIGHT_SPAN } from './market';
@@ -89,6 +90,20 @@ export const EXPLOSION_PICTURES = {
 export const CHEST_PICTURES = {
   quiet: wideSheet('chest-quiet', CHEST_SHEET.quiet, CHEST_SHEET.coffer.cell[0]), bed: across('chest-bed', 'packed', 1152, wideOf(CHEST.bed)),
   coffer: wideSheet('chest', CHEST_SHEET.coffer, CHEST_SHEET.coffer.cell[0]), people: wideSheet('chest-sisters', CHEST_SHEET.people, CHEST_SHEET.people.cell[0]),
+} as const;
+
+const rootSheet = ROOT_SHEET.cell[0] * ROOT_SHEET.grid[0];
+/** What lies on the shore at rest, the root in the first visit and in the three after that, and all else that flies. */
+export const GINSENG_PICTURES = {
+  /** The shore from afar and close up, and the land around it for whoever comes closer than the tiles are made for. They are packed in blocks of four pixels, so each has to stay whole when it is halved. */
+  far: across('ginseng-far', 'packed', 480, wideOf(GINSENG.bank)), bank: across('ginseng-bank', 'packed', wideOf(GINSENG.bank) * GINSENG.fine, wideOf(GINSENG.bank)),
+  land: across('ginseng-land', 'packed', 2016, wideOf(GINSENG.land)),
+  /** What of that land is water, mist and leaves. */
+  lie: across('ginseng-lie', 'apart', 1536, wideOf(GINSENG.land)), rest: across('ginseng-rest', 'exact', REST_SHEET.size[0], REST_SHEET.size[0] / REST_SHEET.scale),
+  first: across('ginseng', 'exact', rootSheet, rootSheet / ROOT_SHEET.scale), later: across('ginseng-later', 'exact', rootSheet, rootSheet / ROOT_SHEET.scale),
+  props: across('ginseng-props', 'exact', PROPS_SHEET.size[0], PROPS_SHEET.size[0] / PROPS_SHEET.scale),
+  /** A puff of dust is about six map units wide. */
+  dust: across('ginseng-dust', 'exact', DUST_SHEET.cell[0] * DUST_SHEET.grid[0], 6 * DUST_SHEET.grid[0]),
 } as const;
 
 /** The scales and translucent fins of the carp on a single sheet. */
