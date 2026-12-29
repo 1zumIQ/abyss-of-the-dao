@@ -42,7 +42,10 @@ fails the image, which is then neither sent nor stored. Workshop covers are WebP
 converted to JPEG first.
 
 The serif font is bundled. Both sans weights load from `DAOYUAN_FONT_ORIGIN` once per
-isolate; a failed load fails that image and the next request tries again.
+isolate. A failed font load fails that image and the next request tries again.
+If the emoji provider returns an error page, the Worker still serves the rendered
+card with `no-store` and no validator. It caches neither the failed emoji nor the
+incomplete PNG, so the next render can recover.
 
 ## Personalized shares
 

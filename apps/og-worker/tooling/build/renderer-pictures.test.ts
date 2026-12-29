@@ -5,15 +5,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as Effect from 'effect/Effect';
 import sharp from 'sharp';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { createOgRenderer, OG_SERIF_FONT, type OgCard, type OgImageResponse, type OgPicture } from '@daoyuan/sharing/og';
 
+import { serveOgImage, type OgServer } from '../../src/serve';
 import { prepareRenderer } from './prepare-renderer';
 
 let directory: string;
-let render: (card: OgCard, file: Buffer) => Promise<Buffer>;
+let rendererFor: (file: Buffer) => OgServer['render'];
 
 /** Loads the renderer the Worker bundles; Node compiles the binaries that Wrangler would import as modules. */
 beforeAll(async () => {
@@ -27,14 +28,18 @@ beforeAll(async () => {
   const { ImageResponse } = await import(/* @vite-ignore */ pathToFileURL(entry).href) as { ImageResponse: OgImageResponse };
   const font = readFileSync(fileURLToPath(import.meta.resolve('@fontsource/noto-serif-sc/files/noto-serif-sc-chinese-simplified-700-normal.woff')));
   const logo = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#000' } }).png().toBuffer();
-  render = async (card, file) => Buffer.from(await runPromise(createOgRenderer({
+  rendererFor = (file) => createOgRenderer({
     ImageResponse,
     logo: `data:image/png;base64,${logo.toString('base64')}`,
     loadFonts: () => Effect.succeed([{ name: OG_SERIF_FONT, data: Uint8Array.from(font).buffer, weight: 700, style: 'normal' }]),
     loadPicture: () => Effect.succeed(Uint8Array.from(file).buffer),
-  })(card, 'en')));
+  });
 });
 afterAll(() => { rmSync(directory, { recursive: true, force: true }); });
+
+async function render(card: OgCard, file: Buffer): Promise<Buffer> {
+  return Buffer.from(await runPromise(rendererFor(file)(card, 'en')));
+}
 
 /** A blue picture with a red square in its middle, which any stretching turns into an oblong. */
 function pictureFile(width: number, height: number): Promise<Buffer> {
@@ -83,4 +88,46 @@ it('fails the image rather than guess the proportions of a file it cannot read',
   const card = cards.work!({ src: 'https://assets.example/picture', width: 1600, height: 900 });
 
   await expect(render(card, Buffer.from('not a picture'))).rejects.toThrow();
+});
+
+// Each emoji starts cold in the same renderer isolate.
+it.each([
+  { emoji: '🌙', status: 503, body: 'Unavailable' },
+  { emoji: '🌵', status: 200, body: '<html><svg></svg>Unavailable</html>' },
+  { emoji: '🍓', status: 200, body: '<svg viewBox="0 0 36 36"><path/>' },
+])('serves a missing $emoji uncached and keeps the recovered image', async ({ emoji, status, body }) => {
+  const log = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+  onTestFinished(() => { log.mockRestore(); vi.unstubAllGlobals(); });
+  let available = false;
+  vi.stubGlobal('fetch', async () => available
+    ? new Response('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" fill="red"/></svg>')
+    : new Response(body, { status }));
+  const card: OgCard = { kind: 'character', name: `Ann ${emoji}`, realm: null, places: [], words: null, picture: null };
+  const writes: Promise<unknown>[] = [];
+  const stored = new Map<string, Response>();
+  const server: OgServer = {
+    limiter: { limit: async () => ({ success: true }) },
+    resolve: () => Effect.succeed({ kind: 'card', card, locale: 'en' }),
+    render: rendererFor(Buffer.alloc(0)),
+    cache: {
+      match: async (key) => stored.get(String(key))?.clone(),
+      put: async (key, response) => { stored.set(String(key), response); },
+    },
+    revision: 'test',
+    waitUntil: (write) => { writes.push(write); },
+  };
+  const ask = async () => {
+    const response = await runPromise(serveOgImage(new Request('https://site.example/api/og'), server));
+    await Promise.all(writes);
+    return response;
+  };
+  const missing = await ask();
+  expect([missing.status, missing.headers.get('Cache-Control'), missing.headers.get('ETag')]).toEqual([200, 'no-store', null]);
+  expect(stored.size).toBe(0);
+
+  available = true;
+  const recovered = await ask();
+  expect((await markSize(Buffer.from(await recovered.arrayBuffer()))).width).toBeGreaterThan(0);
+  expect(recovered.headers.get('ETag')).toBeTruthy();
+  expect(stored.size).toBe(1);
 });

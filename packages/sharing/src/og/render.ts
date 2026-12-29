@@ -14,7 +14,7 @@ import type { OgFont } from './fonts';
 /** `@vercel/og`'s image response, which streams one PNG and fails its body when the render does. */
 export type OgImageResponse = new (
   element: ReactElement,
-  options: { width: number; height: number; fonts: OgFont[] },
+  options: { width: number; height: number; fonts: OgFont[]; onEmojiUnavailable?: () => void },
 ) => Response;
 
 export type OgRendererOptions = Readonly<{
@@ -28,13 +28,15 @@ export type OgRendererOptions = Readonly<{
 
 /** Draws a card to one complete PNG. The bytes are whole or the step fails, so no caller sends half an image. */
 export function createOgRenderer({ ImageResponse, logo, loadFonts, loadPicture }: OgRendererOptions) {
-  return Effect.fn('sharing.og.render')(function* (card: OgCard, locale: Locale) {
+  return Effect.fn('sharing.og.render')(function* (card: OgCard, locale: Locale, onEmojiUnavailable?: () => void) {
     const [fonts, picture] = yield* Effect.all([
       loadFonts(),
       'picture' in card && card.picture ? loadPicture(card.picture.src) : Effect.succeed(null),
     ], { concurrency: 'unbounded' });
     return yield* portStep(() => (
-      new ImageResponse(ogCardElement(card, locale, { logo, picture }), { ...SHARE_OG_IMAGE_SIZE, fonts: [...fonts] }).arrayBuffer()
+      new ImageResponse(ogCardElement(card, locale, { logo, picture }), {
+        ...SHARE_OG_IMAGE_SIZE, fonts: [...fonts], onEmojiUnavailable,
+      }).arrayBuffer()
     ));
   });
 }
