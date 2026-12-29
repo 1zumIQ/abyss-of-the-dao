@@ -212,8 +212,12 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       this.elements.add(element);
       this.observeElementWindows(element);
     }
+    // Only a change of owner affects the other buttons. A vanished owner's
+    // release also unblocks the button that just arrived.
+    const owner = this.active?.element;
+    if (owner && !owner.ownerDocument.defaultView) this.purgeElement(owner);
+    else this.syncBlockedState([element]);
     element.receiveRuntimeState(this.state);
-    this.syncBlockedState();
   }
 
   unregister(element: DaoyuanApplauseElementPort): void {
@@ -631,8 +635,8 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       && this.active.revision === element.revision;
   }
 
-  private syncBlockedState(): void {
-    for (const element of this.liveElements()) {
+  private syncBlockedState(elements = this.liveElements()): void {
+    for (const element of elements) {
       element.toggleAttribute(
         'data-runtime-blocked',
         Boolean(this.active && this.active.element !== element),

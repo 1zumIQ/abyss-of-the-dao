@@ -452,17 +452,21 @@ function resolveApplauseTarget(event: MouseEvent): DaoyuanApplauseElementPort | 
   if (fromPath) return fromPath as DaoyuanApplauseElementPort;
   const top = document.elementFromPoint?.(event.clientX, event.clientY);
   if (!top) return undefined;
-  return [...applauseElements]
-    .filter((element) => {
-      if (!element.isConnected || element.hasAttribute('hidden')) return false;
-      const rect = element.getBoundingClientRect();
-      const inside = event.clientX >= rect.left
-        && event.clientX <= rect.right
-        && event.clientY >= rect.top
-        && event.clientY <= rect.bottom;
-      return inside && (element.contains(top) || top.contains(element));
-    })
-    .sort((a, b) => rectArea(a) - rectArea(b))[0];
+  let target: DaoyuanApplauseElementPort | undefined;
+  let smallestArea = Infinity;
+  for (const element of applauseElements) {
+    if (!element.contains(top) && !top.contains(element)) continue;
+    if (!element.isConnected || element.hasAttribute('hidden')) continue;
+    const rect = element.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right
+      || event.clientY < rect.top || event.clientY > rect.bottom) continue;
+    const area = rect.width * rect.height;
+    if (area < smallestArea) {
+      target = element;
+      smallestArea = area;
+    }
+  }
+  return target;
 }
 
 function suppressHostInteraction(event: Event): void {
@@ -472,11 +476,6 @@ function suppressHostInteraction(event: Event): void {
 
 function stopEvent(event: Event): void {
   suppressHostInteraction(event);
-}
-
-function rectArea(element: Element): number {
-  const rect = element.getBoundingClientRect();
-  return rect.width * rect.height;
 }
 
 function runtimeState(): ApplauseRuntimeState {

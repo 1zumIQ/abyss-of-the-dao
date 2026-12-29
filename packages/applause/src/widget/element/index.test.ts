@@ -187,6 +187,34 @@ describe('daoyuan applause V2 web component', () => {
     expect(element.hasAttribute('data-runtime-blocked')).toBe(false);
   });
 
+  it('measures only the buttons under a hit card and gives the smallest hit the press', async () => {
+    document.body.innerHTML = `
+      <div id="card">
+        <${DAOYUAN_APPLAUSE_TAG} character-id="2"></${DAOYUAN_APPLAUSE_TAG}>
+        <${DAOYUAN_APPLAUSE_TAG} character-id="3"></${DAOYUAN_APPLAUSE_TAG}>
+      </div>
+      <${DAOYUAN_APPLAUSE_TAG} character-id="4"></${DAOYUAN_APPLAUSE_TAG}>
+    `;
+    const iframe = await getRuntimeFrame();
+    const { postMessage } = installFrameWindow(iframe);
+    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(getChannelId(iframe)));
+    const card = document.getElementById('card')!;
+    const [large, small, outside] = document.querySelectorAll(DAOYUAN_APPLAUSE_TAG);
+    const measureLarge = vi.spyOn(large, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 80, 80));
+    vi.spyOn(small, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 40, 40));
+    const measureOutside = vi.spyOn(outside, 'getBoundingClientRect');
+    // jsdom has no hit testing.
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => card });
+    try {
+      card.dispatchEvent(pointerEvent('pointerdown', { clientX: 12, clientY: 18 }));
+      expect(lastPostedHostGesture(postMessage).payload.target?.characterId).toBe(3);
+      expect(measureLarge).toHaveBeenCalledOnce();
+      expect(measureOutside).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(document, 'elementFromPoint');
+    }
+  });
+
   it('keeps the primary pointer as gesture owner when another touch starts', async () => {
     const { postMessage, surface } = await mountReadyApplause();
 
@@ -649,6 +677,24 @@ describe('daoyuan applause V2 web component', () => {
       ownerWindow = window;
       runtime.unregister(owner);
       runtime.unregister(contender);
+    }
+  });
+
+  it('accepts a press from a newly mounted button when the pending owner window disappeared', async () => {
+    const runtime = getApplauseSurfaceRuntime(window)!.runtime;
+    let ownerWindow: Window | null = window;
+    const owner = fakeRuntimeElement('destroyed-owner', () => ownerWindow);
+    runtime.register(owner);
+    try {
+      runtime.beginGesture(owner, { kind: 'key-start', key: 'Enter', elapsedMs: 0 });
+      const frame = await getRuntimeFrame();
+      const { postMessage } = installFrameWindow(frame);
+      ownerWindow = null;
+      mountButton({ 'character-id': '3' }).dispatchEvent(pointerEvent('pointerdown'));
+      dispatchFrameMessage(frame, createApplauseEmbedReadyMessage(getChannelId(frame)));
+      expect(lastPostedHostGesture(postMessage).payload.target?.characterId).toBe(3);
+    } finally {
+      runtime.unregister(owner);
     }
   });
 });
