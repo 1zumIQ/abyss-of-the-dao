@@ -19,30 +19,47 @@ readonly -a agent_sdk_repositories=(
   'daoyuan-wiki-sdk https://github.com/kyriwebblight/daoyuan-wiki-sdk.git main'
 )
 
-is_git_checkout() {
-  git -C "$1" rev-parse --resolve-git-dir .git >/dev/null 2>&1
-}
+primary_checkout=''
 
 ensure_repositories() {
   local required="$1"
   shift
-  local entry directory url branch destination
+  local entry directory url branch destination primary
+  local -a clone
   for entry in "$@"; do
     read -r directory url branch <<<"$entry"
-    destination="$AGENT_ENV_ROOT/third-party/$directory"
-    if is_git_checkout "$destination"; then
-      agent_log "reusing third-party/$directory"
-    elif [[ -e "$destination" ]]; then
-      agent_fail "third-party/$directory exists but is not a Git checkout; inspect it before retrying"
+    destination="third-party/$directory"
+    if [[ -e "$destination" ]]; then
+      git rev-parse --resolve-git-dir "$destination/.git" >/dev/null 2>&1 \
+        || agent_fail "$destination exists but is not a Git checkout. Inspect it before retrying."
+      agent_log "reusing $destination"
+      continue
+    fi
+
+    if [[ -z "$primary_checkout" ]]; then
+      # Git lists the primary checkout first, even from a linked worktree.
+      IFS= read -r -d '' primary_checkout < <(git worktree list --porcelain -z)
+      primary_checkout="${primary_checkout#worktree }"
+    fi
+    clone=(clone --origin origin --single-branch --branch "$branch")
+    primary="$primary_checkout/$destination"
+    if [[ -e "$primary/.git" ]] \
+      && git --git-dir="$primary/.git" show-ref --verify --quiet "refs/heads/$branch"; then
+      agent_log "cloning $destination ($branch) from the primary checkout"
+      # A local path lets Git hard-link objects or copy them across filesystems.
+      git "${clone[@]}" "$primary" "$destination"
+      git -C "$destination" remote set-url origin "$url"
+      continue
+    fi
+
+    agent_log "cloning $destination ($branch) from GitHub"
+    clone+=("$url" "$destination")
+    if [[ "$required" == 'true' ]]; then
+      git "${clone[@]}"
     else
-      mkdir -p "$AGENT_ENV_ROOT/third-party"
-      agent_log "cloning third-party/$directory ($branch)"
-      if [[ "$required" == 'true' ]]; then
-        git clone --single-branch --branch "$branch" "$url" "$destination"
-      elif ! git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-        clone --single-branch --branch "$branch" "$url" "$destination"; then
-        agent_log "skipping optional third-party/$directory: no access"
-      fi
+      agent_require_command gh
+      git -c credential.helper= -c 'credential.helper=!gh auth git-credential' "${clone[@]}" \
+        || agent_log "skipping optional $destination: no access"
     fi
   done
 }
@@ -53,7 +70,6 @@ case "${1:-}" in
     ;;
   --all)
     ensure_repositories true "${test_fixture_repositories[@]}" "${reference_repositories[@]}"
-    agent_require_command gh
     ensure_repositories false "${agent_sdk_repositories[@]}"
     ;;
   *)

@@ -37,8 +37,8 @@ download_media() {
   rm -rf "$temporary"
 }
 
-missing="$(pointers)"
-[[ -n "$missing" ]] || exit 0
+pointer_count="$(pointers | awk 'END { print NR }')"
+(( pointer_count > 0 )) || exit 0
 
 if ! git lfs version >/dev/null 2>&1; then
   if [[ "$(uname -s)" == Linux && "$EUID" == 0 ]] && command -v apt-get >/dev/null 2>&1; then
@@ -52,7 +52,7 @@ fi
 # Husky owns the hooks, so only the filters are set up here.
 git config filter.lfs.process >/dev/null || git lfs install --local --skip-repo
 
-agent_log "downloading $(wc -l <<<"$missing" | tr -d ' ') Git LFS files"
+agent_log "resolving $pointer_count Git LFS pointers (using cached objects when available)"
 if ! GIT_TERMINAL_PROMPT=0 git -c "lfs.url=https://github.com/$repository.git/info/lfs" \
   -c lfs.transfer.maxretries=2 lfs pull --include='*' --exclude=''; then
   agent_log 'the LFS API is unavailable; trying the media host'
