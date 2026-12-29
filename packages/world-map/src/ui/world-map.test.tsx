@@ -208,6 +208,7 @@ describe('WorldMap', () => {
 
     it('tells where the chosen place lies and who lives there', () => {
       const { onOpen } = setup({ size: 'full', selected: ['shushan'] });
+      expect(tale().getByRole('heading', { name: '蜀山剑门' })).toHaveTextContent(/^蜀山剑门$/);
       expect(tale().getByText('中央神州 蜀山群峰')).toBeInTheDocument();
       fireEvent.click(tale().getByRole('link', { name: '白薇' }));
       expect(onOpen).toHaveBeenCalledOnce();
