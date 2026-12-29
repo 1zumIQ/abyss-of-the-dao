@@ -12,6 +12,7 @@ import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { failWithRaisedDefects, fork, liveRunner, raiseDefects, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   NOTIFICATION_PATHS,
+  NOTIFICATION_WINDOW_SIZE,
   compareNotificationReminders,
   getNotificationStage,
   notificationDetailResponseSchema,
@@ -52,6 +53,16 @@ const cachedBadgeSchema = z.object({ scope: z.string(), count: z.number().int().
 type FeedRow = NotificationFeedPage['rows'][number];
 type Cursor = NotificationFeedPage['next'];
 type ArrivalListener = (arrivals: readonly NotificationSummary[]) => void;
+
+/** Match the feed's (sort_at, id) descending cursor order before ranking reminders. */
+function feedCursor(row: NotificationRow): NonNullable<Cursor> {
+  return { sortAt: row.closesAt ?? row.publishedAt, id: row.id };
+}
+
+function beforeCursor(row: NotificationRow, cursor: NonNullable<Cursor>): boolean {
+  const time = row.closesAt ?? row.publishedAt;
+  return time < cursor.sortAt || (time === cursor.sortAt && row.id < cursor.id);
+}
 
 /** What one `start` holds until `stop`: page listeners, both timers and background reads. */
 type Run = Readonly<{
@@ -96,7 +107,7 @@ export class NotificationStore {
   private marks = new Map<string, NotificationMark>();
   private history: FeedRow[] = [];
   private next: Cursor = null;
-  private historyNext: Cursor = null;
+  private windowSize = NOTIFICATION_WINDOW_SIZE;
   private historyGeneration = 0;
   private feedReady = false;
   private userReady = false;
@@ -118,7 +129,7 @@ export class NotificationStore {
   private run: Run | null = null;
   private pendingArrivals: NotificationSummary[] = [];
   private arrivalsArmed = false;
-  private readonly announced = new Set<string>();
+  private readonly announced = new Map<string, NotificationReadStage>();
   private view: NotificationStoreView;
 
   constructor(
@@ -243,8 +254,13 @@ export class NotificationStore {
         this.applyUpsert(frame.row);
         break;
       case 'remove':
-        this.rows.delete(frame.id);
-        this.history = this.history.filter((row) => row.id !== frame.id);
+        if (this.rows.delete(frame.id)) {
+          this.announced.delete(frame.id);
+          this.fillWindow();
+          if (this.rows.size < this.windowSize && this.next && !this.loadingMore && this.run) {
+            FiberSet.addUnsafe(this.run.reads, fork(this.readPage(true), { runner: this.runner }));
+          }
+        } else this.history = this.history.filter((row) => row.id !== frame.id);
         this.details.delete(frame.id);
         this.pendingDetails.delete(frame.id);
         if (frame.id === this.detailId) {
@@ -264,9 +280,9 @@ export class NotificationStore {
     this.clockOffset = page.now - this.wallNow();
     this.rows = new Map(page.rows.map((row) => [row.id, row]));
     this.next = page.next;
+    this.windowSize = page.next && page.rows.length ? page.rows.length : NOTIFICATION_WINDOW_SIZE;
     // History rows were read from an older timeline; the next Load more starts over.
     this.history = [];
-    this.historyNext = null;
     this.historyError = undefined;
     this.historyGeneration += 1;
     this.feedReady = true;
@@ -281,19 +297,48 @@ export class NotificationStore {
     }
   }
 
+  /** Deletions can make room for older rows, including rows that a page read has yet to return. */
+  private fillWindow(): void {
+    while (this.rows.size < this.windowSize && this.history.length > 0) {
+      const promoted = this.history.shift()!;
+      this.rows.set(promoted.id, promoted);
+      this.announced.set(promoted.id, getNotificationStage(promoted.closesAt, this.now()));
+    }
+  }
+
   private applyUpsert(row: NotificationRow): void {
-    const existing = this.rows.get(row.id);
     if (row.id === this.detailId) {
       const knownRevision = this.pendingDetails.get(row.id)?.revision ?? this.details.get(row.id)?.contentRevision;
       if (knownRevision !== row.revision) this.rereadInBackground(row.id, row.revision);
     }
-    // An edit to a row older than the window stays history: it is no arrival and no badge.
-    if (!existing && this.next !== null && (row.closesAt ?? row.publishedAt) < this.next.sortAt) {
-      this.history = this.history.map((known) => known.id === row.id ? { ...row, participatedPolls: known.participatedPolls } : known);
+    const existing = this.rows.get(row.id);
+    if (existing && existing.closesAt === row.closesAt) {
+      this.rows.set(row.id, { ...row, participatedPolls: existing.participatedPolls });
       return;
     }
-    this.rows.set(row.id, { ...row, participatedPolls: existing?.participatedPolls ?? 0 });
-    if (!existing) this.announceIfUnread(row.id);
+    const cursor = feedCursor(row);
+    const loaded = [...this.rows.values(), ...this.history];
+    const index = loaded.findIndex((known) => known.id === row.id);
+    if (index < 0 && this.next && beforeCursor(row, this.next)) return;
+
+    // Keep the loaded prefix in feed order. A new arrival can push its last
+    // row onto the next page, even when the previous page had no successor.
+    const capacity = Math.max(this.windowSize, loaded.length);
+    const previous = index < 0 ? undefined : loaded.splice(index, 1)[0];
+    const position = loaded.findIndex((known) => beforeCursor(known, cursor));
+    loaded.splice(position < 0 ? loaded.length : position, 0, { ...row, participatedPolls: previous?.participatedPolls ?? 0 });
+    // A pending page starts at the old cursor. Keep the intervening rows and
+    // any history the reader has open. Background pushes cannot grow the list.
+    const readingHistory = this.history.length > 0 && (this.listVisible || this.detailId !== null)
+      && document.visibilityState !== 'hidden';
+    if (loaded.length > capacity && !this.loadingMore && !readingHistory) {
+      loaded.pop();
+      this.next = feedCursor(loaded.at(-1)!);
+    }
+    this.rows = new Map(loaded.slice(0, this.windowSize).map((entry) => [entry.id, entry]));
+    this.history = loaded.slice(this.windowSize);
+    for (const id of this.announced.keys()) if (!this.rows.has(id)) this.announced.delete(id);
+    if (!previous) this.announceIfUnread(row.id);
   }
 
   private receiveUser(frame: Exclude<NotificationUserFrame, Readonly<{ type: 'res' }>>): void {
@@ -313,9 +358,10 @@ export class NotificationStore {
   /** Anything already unread when both snapshots land is history, not an arrival. */
   private baselineAnnouncements(): void {
     if (!this.feedReady || !this.userReady) return;
+    this.announced.clear();
     const now = this.now();
     for (const row of this.rows.values()) {
-      this.announced.add(`${row.id}:${getNotificationStage(row.closesAt, now)}`);
+      this.announced.set(row.id, getNotificationStage(row.closesAt, now));
     }
   }
 
@@ -324,9 +370,8 @@ export class NotificationStore {
     const row = this.rows.get(id);
     if (!row) return;
     const summary = this.toSummary(row, this.now(), true);
-    const key = `${id}:${summary.currentStage}`;
-    if (!summary.unread || this.announced.has(key)) return;
-    this.announced.add(key);
+    if (!summary.unread || this.announced.get(id) === summary.currentStage) return;
+    this.announced.set(id, summary.currentStage);
     this.pendingArrivals.push(summary);
     const run = this.run;
     if (!run || this.arrivalsArmed) return;
@@ -365,7 +410,7 @@ export class NotificationStore {
       ? windowRows.map((row) => this.toSummary(row, now, true)).sort(compareNotificationReminders)
       : [];
     const historyItems = this.history
-      .filter((row) => visible(row.id) && !this.rows.has(row.id))
+      .filter((row) => visible(row.id))
       .map((row) => this.toSummary(row, now, false));
     const unreadCount = ready ? windowItems.filter((item) => item.unread).length : this.cachedBadge ?? 0;
     const response = this.detailId ? this.details.get(this.detailId) : undefined;
@@ -373,7 +418,7 @@ export class NotificationStore {
       items: this.authRejected ? [] : [...windowItems, ...historyItems],
       unreadCount: this.authRejected ? 0 : unreadCount,
       countLoaded: !this.authRejected && ready,
-      hasMore: ready && (this.history.length > 0 ? this.historyNext : this.next) !== null,
+      hasMore: ready && this.next !== null,
       loading: !this.authRejected && this.listVisible && !ready && this.listError === undefined,
       loadingMore: this.loadingMore,
       error: this.listError ?? this.historyError,
@@ -528,34 +573,43 @@ export class NotificationStore {
     );
   }), { runner: this.runner });
 
-  readonly loadMore = (): Promise<void> => this.perform(Effect.suspend(() => {
-    const before = this.history.length > 0 ? this.historyNext : this.next;
-    if (this.loadingMore || before === null) return Effect.void;
+  readonly loadMore = (): Promise<void> => this.perform(this.readPage(false));
+
+  /** Removals share the same in-flight page as Load more, but do not open history by themselves. */
+  private readonly readPage = Effect.fn('notifications.load-more')({ self: this }, function* (refill: boolean) {
+    if (this.loadingMore || this.next === null) return;
     const generation = this.historyGeneration;
     this.loadingMore = true;
     this.historyError = undefined;
     this.publish();
-    return this.feed.request('read_history', { op: 'page', before }, notificationFeedPageSchema).pipe(
-      Effect.match({
-        onSuccess: (page) => {
-          // A snapshot that landed meanwhile moved the cursor; this page could leave a gap.
-          if (generation !== this.historyGeneration) return;
-          const seen = new Set(this.history.map((row) => row.id));
-          this.history = [...this.history, ...page.rows.filter((row) => !seen.has(row.id))];
-          this.historyNext = page.next;
-        },
-        // The failure becomes the list's shown error under Load more.
-        onFailure: (error) => {
-          const failure = this.reported(error);
-          if (generation === this.historyGeneration) this.historyError = failure;
-        },
-      }),
+    yield* Effect.gen({ self: this }, function* () {
+      while (this.next) {
+        const page = yield* this.feed.request('read_history', { op: 'page', before: this.next }, notificationFeedPageSchema);
+        // A snapshot that landed meanwhile moved the cursor; this page could leave a gap.
+        if (generation !== this.historyGeneration) return;
+        const needed = this.windowSize - this.rows.size;
+        if (refill && needed === 0) return;
+        const seen = new Set(this.history.map((row) => row.id));
+        const rows = page.rows.filter((row) => !this.rows.has(row.id) && !seen.has(row.id));
+        if (refill && rows.length > needed) {
+          rows.length = needed;
+          this.next = feedCursor(rows.at(-1)!);
+        } else this.next = page.next;
+        this.history.push(...rows);
+        this.fillWindow();
+        if (this.rows.size === this.windowSize) return;
+      }
+    }).pipe(
+      Effect.catch((error) => Effect.sync(() => {
+        const failure = this.reported(error);
+        if (generation === this.historyGeneration) this.historyError = failure;
+      })),
       Effect.ensuring(Effect.sync(() => {
         this.loadingMore = false;
         this.publish();
       })),
     );
-  }).pipe(Effect.withSpan('notifications.load-more')));
+  });
 
   readonly vote = (id: string, command: VoteNotificationCommand): Promise<void> => this.perform(
     this.feed.request('vote', { op: 'vote', notificationId: id, vote: command }, notificationDetailResponseSchema).pipe(

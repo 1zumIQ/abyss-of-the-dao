@@ -298,6 +298,103 @@ describe('joining the feed with read marks', () => {
 });
 
 describe('window and history', () => {
+  it('moves the lowest ID at a tied window boundary into history when a live notice arrives', async () => {
+    const publishedAt = localNow();
+    for (let index = 1; index <= NOTIFICATION_WINDOW_SIZE; index++) {
+      server.seed(notice(index), { publishedAt, readStage: index === 1 ? 0 : 1 });
+    }
+    const store = await openStore();
+    server.publish(notice(NOTIFICATION_WINDOW_SIZE + 1), { publishedAt });
+    await server.flush();
+
+    expect(store.getView()).toMatchObject({ unreadCount: 1, hasMore: true });
+    expect(store.canDismiss(notificationIdFixture(1))).toBe(false);
+    await settle(store.loadMore());
+    expect(store.getView().items.at(-1)).toMatchObject({ id: notificationIdFixture(1), unread: false });
+    await settle(store.refresh());
+    expect(store.getView()).toMatchObject({ unreadCount: 1, hasMore: true });
+  });
+
+  it('keeps the displaced row between the window and a page already in flight', async () => {
+    server.windowSize = 2;
+    for (let index = 1; index <= 4; index++) server.seed(notice(index), { publishedAt: index });
+    const store = await openStore();
+    const page = server.hold('page');
+    const loading = store.loadMore();
+    await server.flush();
+    server.publish(notice(5), { publishedAt: 5 });
+    await server.flush();
+    page.release();
+    await settle(loading);
+
+    expect(titles(store)).toEqual(['Notice 5', 'Notice 4', 'Notice 3', 'Notice 2', 'Notice 1']);
+    expect(store.getView()).toMatchObject({ unreadCount: 2, hasMore: false });
+    expect(store.canDismiss(notificationIdFixture(3))).toBe(false);
+  });
+
+  it('restores a displaced row automatically when the live arrival is retracted', async () => {
+    for (let index = 1; index <= NOTIFICATION_WINDOW_SIZE; index++) server.seed(notice(index), { publishedAt: index });
+    const store = await openStore();
+    const arrival = notice(NOTIFICATION_WINDOW_SIZE + 1);
+    server.publish(arrival, { publishedAt: localNow() });
+    await server.flush();
+    expect(store.canDismiss(notificationIdFixture(1))).toBe(false);
+    server.remove(arrival.id);
+    await server.flush();
+
+    expect(store.canDismiss(notificationIdFixture(1))).toBe(true);
+    expect(store.getView()).toMatchObject({ unreadCount: NOTIFICATION_WINDOW_SIZE, hasMore: false });
+    const listed = titles(store);
+    await settle(store.refresh());
+    expect(titles(store)).toEqual(listed);
+  });
+
+  it('refills simultaneous vacancies with a single read and leaves the remaining history for Load more', async () => {
+    server.windowSize = 3;
+    for (let index = 1; index <= 6; index++) server.seed(notice(index), { publishedAt: index });
+    const store = await openStore();
+    const page = server.hold('page');
+    server.remove(notificationIdFixture(6));
+    server.remove(notificationIdFixture(5));
+    await server.flush();
+    page.release();
+    await server.flush();
+
+    expect(server.requestsOf('page')).toHaveLength(1);
+    expect(titles(store)).toEqual(['Notice 4', 'Notice 3', 'Notice 2']);
+    expect(store.getView()).toMatchObject({ unreadCount: 3, hasMore: true });
+    await settle(store.loadMore());
+    expect(titles(store)).toEqual(['Notice 4', 'Notice 3', 'Notice 2', 'Notice 1']);
+  });
+
+  it('keeps the entire history the reader opened when a live notice arrives', async () => {
+    server.windowSize = 2;
+    for (let index = 1; index <= 4; index++) server.seed(notice(index), { publishedAt: index });
+    const store = await openStore();
+    await settle(store.loadMore());
+    server.publish(notice(5), { publishedAt: 5 });
+    await server.flush();
+
+    expect(titles(store)).toEqual(['Notice 5', 'Notice 4', 'Notice 3', 'Notice 2', 'Notice 1']);
+    expect(store.getView()).toMatchObject({ unreadCount: 2, hasMore: false });
+  });
+
+  it('bounds a closed list and continues from the new tail after a background arrival', async () => {
+    server.windowSize = 2;
+    server.pageSize = 2;
+    for (let index = 1; index <= 5; index++) server.seed(notice(index), { publishedAt: index });
+    const store = await openStore();
+    await settle(store.loadMore());
+    store.setSurface(null, false);
+    server.publish(notice(6), { publishedAt: 6 });
+    await server.flush();
+    store.setSurface(null, true);
+    expect(titles(store)).toEqual(['Notice 6', 'Notice 5', 'Notice 4', 'Notice 3']);
+    await settle(store.loadMore());
+    expect(titles(store)).toEqual(['Notice 6', 'Notice 5', 'Notice 4', 'Notice 3', 'Notice 2', 'Notice 1']);
+    expect(store.getView()).toMatchObject({ unreadCount: 2, hasMore: false });
+  });
+
   it('counts only the newest window toward the badge and shows older rows as read', async () => {
     const now = localNow();
     for (let index = 0; index < NOTIFICATION_WINDOW_SIZE + 25; index += 1) {
