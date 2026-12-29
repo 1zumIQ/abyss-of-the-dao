@@ -28,6 +28,7 @@ import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopReplacementContentVersionSchema,
   workshopReplacementEntrySchema,
   workshopEntryKindsAt,
   workshopEntryContentVersionHasOperations,
@@ -780,7 +781,7 @@ const reviewReplacementEffectTransportSchemaV1 = z.discriminatedUnion('status', 
 const replacementEntries = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).map(kind =>
   workshopReplacementEntrySchema(kind, 'released').safeExtend({
     entryId: entryIdSchema,
-    contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+    contentVersion: workshopReplacementContentVersionSchema,
     effect: reviewReplacementEffectTransportSchemaV1,
   }));
 

@@ -1,17 +1,13 @@
 import type { ReactElement } from 'react';
 
-import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
-import type { ReviewAddedEntryRawTransport } from '@daoyuan/review/domain';
+import type { ReviewAddedEntryRawTransport, ReviewReplacementEntryRawTransport } from '@daoyuan/review/domain';
 
 /**
  * An entry body a kind presents: an addition's submitted body, or the result
  * an in-place replacement's patch makes of its target's original.
  */
-type ReviewEntryBody = Readonly<{
-  entryId: string;
-  type: WorkshopEntryKind;
-  content: unknown;
-}>;
+type ReviewEntryBody = ReviewAddedEntryRawTransport
+  | (Pick<ReviewReplacementEntryRawTransport, 'entryId' | 'operation'> & Readonly<{ content: unknown }>);
 
 export type ReviewEntryModalProps = Readonly<{
   raw: ReviewAddedEntryRawTransport;

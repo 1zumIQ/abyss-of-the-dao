@@ -141,6 +141,19 @@ describe('ReviewSubmissionModal', () => {
     );
   });
 
+  it.each([
+    ['worldbook', 'update'],
+    ['character', 'plot'],
+  ] as const)('shows the %s MVU scope separately from the submitted name', (type, mvuScope) => {
+    const detail = entryDetail({
+      ...worldbookRaw, type, contentVersion: 5, content: { ...worldbookOriginal, mvuScope },
+    });
+    render(modal({ detail }));
+    const dialog = within(screen.getByRole('dialog', { name: worldbookOriginal.displayName }));
+    fireEvent.click(dialog.getByText(t('entrysettings.detailedSettings')));
+    expect(dialog.getByText(display(`fields.mvuScope.${mvuScope}`))).toBeVisible();
+  });
+
   it('renders a regex entry as a structured source modal', () => {
     render(modal({ detail: entryDetail(regexRaw), title: '修饰脚本' }));
 
@@ -170,6 +183,15 @@ describe('ReviewSubmissionModal', () => {
     expect(screen.getByText(/"unexpected": "shape"/u)).toBeVisible();
     expect(screen.getByRole('link', { name: display('reviewentryview.openCompleteEntryJson') }))
       .toHaveAttribute('href', expect.stringContaining('/entries/entry_invalid_1'));
+  });
+
+  it.each([
+    ['a scope before EC 5', { ...worldbookOriginal, mvuScope: 'plot' }],
+    ['published images reserved for a patched result', patchedWorldbook],
+  ] as const)('shows raw JSON for an EC 4 addition with %s', (_reason, content) => {
+    render(modal({ detail: entryDetail({ ...worldbookRaw, contentVersion: 4, content }) }));
+    expect(screen.getByText(display('reviewentryview.theEntryDoesNotMatchTheCurrentStructureShowing'))).toBeVisible();
+    expect(screen.getByText(/"displayName": "雪原世界书"/u)).toBeVisible();
   });
 
   it('shows an in-place replacement by its target, effective changes and patched entry', () => {

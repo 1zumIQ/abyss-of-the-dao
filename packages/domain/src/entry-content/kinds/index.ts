@@ -19,6 +19,11 @@ export const WORKSHOP_ENTRY_KINDS = Object.freeze([
 
 export type WorkshopEntryKind = typeof WORKSHOP_ENTRY_KINDS[number];
 
+const entityIdentityPointers = Object.freeze(['/displayName', '/worldbook/id', '/worldbook/comment'] as const);
+
+/** A patch preserves the installed title, including the absence of routing on older entries. */
+export const ENTITY_PATCH_IDENTITY_POINTERS = Object.freeze([...entityIdentityPointers, '/mvuScope'] as const);
+
 /**
  * Contract facts per kind. Shipped facts are immutable across entry-content
  * versions in this global table: changing one would alter how older tags are
@@ -45,7 +50,7 @@ export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
     entity: true,
     resource: false,
     wikiKind: 'lore',
-    identityPointers: Object.freeze(['/displayName', '/worldbook/id', '/worldbook/comment'] as const),
+    identityPointers: entityIdentityPointers,
     defaultPointer: '/worldbook/enabled',
   }),
   character: Object.freeze({
@@ -57,7 +62,7 @@ export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
     entity: true,
     resource: false,
     wikiKind: 'character',
-    identityPointers: Object.freeze(['/displayName', '/worldbook/id', '/worldbook/comment'] as const),
+    identityPointers: entityIdentityPointers,
     defaultPointer: '/worldbook/enabled',
   }),
   regex: Object.freeze({

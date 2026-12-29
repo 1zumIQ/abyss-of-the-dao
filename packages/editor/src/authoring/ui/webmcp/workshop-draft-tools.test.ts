@@ -1,3 +1,4 @@
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure/contract';
@@ -353,7 +354,7 @@ describe('createWorkshopDraftTools', () => {
       draftId,
       revision: 3,
       entryId,
-      contentVersion: 4 as const,
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entry: { type: 'regex' as const, operation: 'add' as const, content: {
         id: reference.localId, scriptName: 'Tidy', disabled: false, runOnEdit: false, findRegex: 'snow',
         trimStrings: [], replaceString: '', placement: [2 as const], substituteRegex: 0, minDepth: null,

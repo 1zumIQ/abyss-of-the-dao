@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopImageError } from '@daoyuan/domain/assets';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { WORKSHOP_LOCAL_JSON_MAX_ENTRIES } from '@daoyuan/domain/mod-content';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
@@ -485,7 +486,7 @@ describe('Workshop replacement command HTTP execution', () => {
   const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.creator' };
   const replacement = {
     expectedRevision: 3,
-    contentVersion: 4,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     ownerVersion: '5.2.0',
     entry: { operation: 'replace', type: 'regex', target, patch: [{ op: 'replace', path: '/findRegex', value: '/creator/' }] },
   };

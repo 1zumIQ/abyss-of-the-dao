@@ -1,5 +1,19 @@
 import { defineMessages } from '@daoyuan/i18n/core';
 
+/** Entity routing labels shared by authoring and submission review. */
+export const mvuScopeMessages = defineMessages({
+  en: {
+    "fields.mvuScope": "MVU delivery",
+    "fields.mvuScope.plot": "Story only",
+    "fields.mvuScope.update": "Updates only",
+  },
+  zh: {
+    "fields.mvuScope": "MVU 发送范围",
+    "fields.mvuScope.plot": "仅剧情模型",
+    "fields.mvuScope.update": "仅变量模型",
+  },
+});
+
 /**
  * Messages of the release-content views shared by Registry's release pages and
  * Review's submission views. Registry's catalog spreads them into its own.

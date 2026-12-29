@@ -204,7 +204,7 @@ function releaseFixture(
   documentSha256: string,
   pathSegment: string,
   publishedAt: string,
-  contentVersion: 1 | 2 | 4,
+  contentVersion: 1 | 2 | 4 | 5,
 ) {
   const { id: packageId, version, displayName } = wire.package;
   const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV3, wire);
@@ -247,7 +247,9 @@ function releaseFixture(
   return { exactRelease, hydrated, indexPackage };
 }
 
-function entityReleaseFixture(kind: 'worldbook' | 'character', withScript = false) {
+function entityReleaseFixture(kind: 'worldbook' | 'character', extra?: 'script' | 'mvuScope') {
+  const withScript = extra === 'script';
+  const scoped = extra === 'mvuScope';
   const images = [{
     url: `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_PORTRAIT_PATHNAME}`,
     theme: 'default',
@@ -260,7 +262,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character', withScript = fals
   }];
   const document = releaseDocumentWireSchemaV3.parse({
     schemaVersion: 3,
-    contentVersion: 2,
+    contentVersion: scoped ? 5 : 2,
     openingPresets: {},
     package: {
       type: 'dlc',
@@ -281,9 +283,11 @@ function entityReleaseFixture(kind: 'worldbook' | 'character', withScript = fals
     entries: {
       [CHARACTER_ENTRY_ID]: {
         type: kind,
+        ...(scoped && { operation: 'add' }),
         defaultEnabled: true,
         content: {
           displayName: CHARACTER_DISPLAY_NAME,
+          ...(scoped && { mvuScope: 'plot' }),
           worldbook: characterWorldbookSource(),
           images,
         },
@@ -337,7 +341,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character', withScript = fals
     },
   });
   return releaseFixture(
-    document, CHARACTER_DOCUMENT_HASH, 'character-name-fixture', '2026-08-17T00:00:00.000Z', withScript ? 2 : 1,
+    document, CHARACTER_DOCUMENT_HASH, 'character-name-fixture', '2026-08-17T00:00:00.000Z', scoped ? 5 : withScript ? 2 : 1,
   );
 }
 
@@ -413,6 +417,7 @@ function bodyReleaseFixture() {
 function installationWithEntityName(
   kind: 'worldbook' | 'character',
   displayName: string,
+  packageDisplayName = CHARACTER_PACKAGE_DISPLAY_NAME,
 ): WorkshopTavernInstallationSummaryV1 {
   return {
     installationId: '01890d57-02d8-4cc1-98a1-123456789999',
@@ -425,7 +430,7 @@ function installationWithEntityName(
     planHash: 'f'.repeat(64),
     packages: [{
       packageId: CHARACTER_PACKAGE_ID,
-      displayName: CHARACTER_PACKAGE_DISPLAY_NAME,
+      displayName: packageDisplayName,
       installationOwnership: 'manual',
       version: CHARACTER_VERSION,
       artifactSha256: CHARACTER_ARTIFACT_HASH,
@@ -506,6 +511,7 @@ function fixture(
   installation: WorkshopTavernCapturedInstallationSummaryV1 | null = null,
   observation: 'custom' | 'source' = 'custom',
   entityRelease: ReturnType<typeof entityReleaseFixture> | null = null,
+  installedTitle?: string,
 ) {
   const sourceRegexes = Array.from({ length: 8 }, (_, index) => (
     regex(index, `legacy-${index}`)
@@ -586,7 +592,7 @@ function fixture(
             uid: 12,
             ...projectWorkshopDymodWorldbookToTavernV1(
               entityDefinition.content.worldbook,
-              formatWorkshopManagedEntryMarkerV1({
+              installedTitle ?? formatWorkshopManagedEntryMarkerV1({
                 title: entityDefinition.content.displayName,
                 packageType: 'dlc',
                 packageId: installedEntityPackage.packageId,
@@ -770,10 +776,11 @@ function planInput(
 async function entityPlanInput(
   kind: 'worldbook' | 'character',
   installation: WorkshopTavernCapturedInstallationSummaryV1 | null,
-  withScript = false,
+  extra?: 'script' | 'mvuScope',
+  installedTitle?: string,
 ) {
-  const release = entityReleaseFixture(kind, withScript);
-  const input = fixture(true, installation, 'source', release);
+  const release = entityReleaseFixture(kind, extra);
+  const input = fixture(true, installation, 'source', release, installedTitle);
   const baseline = createLocalPreviewProposalStateV1(input.actual);
   const proposal = installation === null
     ? await commitProposalAction(baseline, {
@@ -2053,6 +2060,12 @@ describe('Workshop Tavern package apply plan', () => {
       expectedTransfers: 1,
     },
     {
+      label: 'Package name changed',
+      kind: 'worldbook',
+      installation: installationWithEntityName('worldbook', CHARACTER_DISPLAY_NAME, 'Stale package'),
+      expectedTransfers: 1,
+    },
+    {
       label: 'Worldbook metadata is exact',
       kind: 'worldbook',
       installation: installationWithEntityName(
@@ -2089,6 +2102,31 @@ describe('Workshop Tavern package apply plan', () => {
       expect(result.releaseDocuments).toHaveLength(expectedTransfers);
     },
   );
+
+  const entityTitle = '[DLC][Character name fixture][1.0.0][Reviewed Character]';
+  it.each([
+    { kind: 'worldbook', scoped: true, title: `${entityTitle}[mvu_plot]`, transfers: 0 },
+    { kind: 'character', scoped: true, title: `${entityTitle}[mvu_plot]`, transfers: 0 },
+    { kind: 'worldbook', scoped: true, title: entityTitle, transfers: 1 },
+    { kind: 'character', scoped: true, title: `${entityTitle}[mvu_update]`, transfers: 1 },
+    { kind: 'worldbook', scoped: false, title: `${entityTitle}[mvu_plot]`, transfers: 1 },
+    { kind: 'character', scoped: true, title: 'Local rename[mvu_plot]', transfers: 1 },
+  ] as const)('plans $transfers transfers for $kind scoped=$scoped titled $title', async ({ kind, scoped, title, transfers }) => {
+    const scenario = await entityPlanInput(
+      kind, installationWithEntityName(kind, CHARACTER_DISPLAY_NAME), scoped ? 'mvuScope' : undefined, title,
+    );
+    const result = createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map([[
+        `${CHARACTER_PACKAGE_ID}\u0000${CHARACTER_VERSION}`,
+        entityPackageContentState(scenario.release),
+      ]]),
+    });
+    expect(result.plan.target.packages[0]).toMatchObject({
+      contentVersion: scoped ? 5 : 2, entries: [{ kind, body: { mode: 'preserve-current' } }],
+    });
+    expect(result.releaseDocuments).toHaveLength(transfers);
+  });
 
   it('preserves modified Worldbook and Regex bodies during an enabled-only apply', () => {
     const scenario = bodyPlanScenario();
@@ -3708,7 +3746,7 @@ describe('Workshop Tavern apply plan failure evidence', () => {
 
 describe('Workshop Tavern apply plan with Tavern Helper scripts', () => {
   async function firstScriptInstall(hostInstallsScripts: boolean, unreadableScript = false) {
-    const scenario = await entityPlanInput('worldbook', null, true);
+    const scenario = await entityPlanInput('worldbook', null, 'script');
     const snapshot = scenario.input.snapshot;
     return {
       ...scenario.input,

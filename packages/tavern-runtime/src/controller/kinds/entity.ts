@@ -1,4 +1,8 @@
-import { replacementWrite } from '@daoyuan/domain/tavern/installation';
+import {
+  formatWorkshopTavernWorldbookEntryName,
+  replacementWrite,
+  retainedWorldbookMvuScope,
+} from '@daoyuan/domain/tavern/installation';
 import type { WorkshopTavernHostWorldbookEntry } from '../../domain';
 import * as Effect from 'effect/Effect';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
@@ -16,7 +20,6 @@ import { resolveWorkshopTavernMarkerSourceEntryV1 } from '@daoyuan/rules/tavern-
 
 import {
   WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
-  formatWorkshopTavernWorldbookEntryName,
   workshopTavernEntryIdentityCodec,
 } from '../../domain';
 import {
@@ -107,9 +110,8 @@ export function controlledEntityEntry(entry: Parameters<typeof projectWorkshopTa
 /**
  * The target reuses Ledger metadata only when Workshop omitted signed
  * evidence, so this can check presence but not the signed values. Local
- * Preview omits that evidence only after installedReleaseMetadataIsReusable
- * (Workshop local-preview/worker/tavern-apply-plan.ts) proves the Ledger
- * metadata equals the signed ReleaseDocument; the two differ on purpose.
+ * Preview's proposal checks the metadata against the signed ReleaseDocument.
+ * Removal can also retain the complete inventory of an unchanged release.
  */
 function exactReusableEntityMetadata(
   entry: LedgerInventoryEntry,
@@ -220,11 +222,9 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
         ...identity,
         kind: entry.kind,
       });
-      const name = formatWorkshopTavernWorldbookEntryName(
-        entryIdentity.data,
-        packageDisplayName,
-        displayName,
-      );
+      const scope = signed ? signed.content.mvuScope
+        : retainedWorldbookMvuScope(identity, packageDisplayName, displayName, current?.name);
+      const name = formatWorkshopTavernWorldbookEntryName(identity, packageDisplayName, displayName, scope);
       // The expected content of a replaced entry, in place: its UID, name and
       // planned switch; the host metadata of the entry it rewrites stays.
       const replacedRecord = (content: EntityContent) => ({

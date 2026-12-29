@@ -21,8 +21,8 @@ import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   isExactWorkshopOrder,
   workshopEntryOrders,
-  workshopDraftEntrySchema,
-  type WorkshopDraftReplacementEntry,
+  workshopDraftReplacementEntrySchema,
+  workshopReplacementContentVersionSchema,
   workshopEntityEntryKindSchemaAt,
   workshopEntryKindSchemaAt,
   workshopEntryOrderingShapeAt,
@@ -142,21 +142,16 @@ function createInlineDraftEntryDataSchemaAt(version: WorkshopEntryContentVersion
 // the original for this edit only and never becomes a Draft field.
 const replacementData = z.strictObject({
   ...draftMutationBodySchemaV1.shape,
-  contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  contentVersion: workshopReplacementContentVersionSchema,
   ownerVersion: packageVersionSchema,
-  entry: workshopDraftEntrySchema.refine(
-    (entry): entry is WorkshopDraftReplacementEntry => isWorkshopReplacementEntry(entry),
-    'Only a replacement has an original owner version',
-  ),
+  entry: workshopDraftReplacementEntrySchema,
 });
-const replacementBody = createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData);
 
 const createDraftEntryBodySchemaV3 = createEnvelopeSchema(
   WorkshopAuthoringEntryCommandSchemaVersion,
-  byWorkshopEntryContentVersion(createInlineDraftEntryDataSchemaAt),
+  z.union([replacementData, byWorkshopEntryContentVersion(createInlineDraftEntryDataSchemaAt)]),
 );
-export const createDraftEntryBodySchema = z.union([
-  replacementBody,
+export const createDraftEntryBodySchema = z.discriminatedUnion('schemaVersion', [
   createDraftEntryBodySchemaV1,
   createDraftEntryBodySchemaV2,
   createDraftEntryBodySchemaV3,
@@ -181,8 +176,7 @@ function updateInlineDraftEntryDataSchemaAt(version: WorkshopEntryContentVersion
   );
 }
 
-export const updateDraftEntryBodySchema = z.union([
-  replacementBody,
+export const updateDraftEntryBodySchema = z.discriminatedUnion('schemaVersion', [
   createEnvelopeSchema(WorkshopAuthoringCommandSchemaVersion, updateDraftEntryBodyDataSchemaV1),
   createEnvelopeSchema(
     WorkshopAuthoringEntryCommandSchemaVersionV2,
@@ -190,7 +184,7 @@ export const updateDraftEntryBodySchema = z.union([
   ),
   createEnvelopeSchema(
     WorkshopAuthoringEntryCommandSchemaVersion,
-    byWorkshopEntryContentVersion(updateInlineDraftEntryDataSchemaAt),
+    z.union([replacementData, byWorkshopEntryContentVersion(updateInlineDraftEntryDataSchemaAt)]),
   ),
 ]);
 
@@ -563,11 +557,15 @@ export function convertDraftEntry(
 
   // Conversion carries the common entity fields. A newly converted
   // Character starts with the same pool defaults as a new Character.
-  const { displayName, worldbook, images } = entry.content;
+  let { content } = entry;
+  if ('injection' in content) {
+    const { injection: _injection, ...shared } = content;
+    content = shared;
+  }
   const converted = {
     type: conversion.targetType,
     operation: 'add',
-    content: { displayName, worldbook, images },
+    content,
   } satisfies WorkshopDraftAddedEntry;
 
   return {

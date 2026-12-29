@@ -76,13 +76,3 @@ export function inspectWorkshopTavernEntryIdentity(
     ? { status: 'valid', identity: decoded.data.data }
     : { status: 'invalid' };
 }
-
-export function formatWorkshopTavernWorldbookEntryName(
-  identity: WorkshopTavernWorldbookEntryIdentity,
-  packageDisplayName: string,
-  displayName: string,
-): string {
-  const packageType = workshopPackageTypeOf(identity.packageId);
-  if (packageType === undefined) throw new TypeError('Expected a decoded Workshop entry identity');
-  return `[${packageType.toUpperCase()}][${packageDisplayName}][${identity.version}][${displayName}]`;
-}

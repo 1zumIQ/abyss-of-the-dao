@@ -23,6 +23,7 @@ import {
   characterEntrySchemaV1,
   characterFieldsV3,
   characterEntrySchemaV3,
+  mvuScopeSchema,
   publishedWorldbookEntitySchemaV1,
   regexEntrySchemaV1,
   scriptEntrySchemaV1,
@@ -44,27 +45,28 @@ import {
  * V4 gives every entry an `operation`: `add` creates a physical entry from its
  * content, as every entry of V1–V3 does, and `replace` patches an existing
  * built-in or package entry in place. Entity replacements may sign a textPatch.
+ * V5 adds an optional MVU scope to Worldbook and Character additions.
  */
-export const WORKSHOP_ENTRY_CONTENT_VERSIONS = Object.freeze([1, 2, 3, 4] as const);
+const OPERATION_VERSIONS = [4, 5] as const;
+export const WORKSHOP_ENTRY_CONTENT_VERSIONS = Object.freeze([1, 2, 3, ...OPERATION_VERSIONS] as const);
 export type { WorkshopEntryKind };
 export { normalizeDraftEntityContent } from '@daoyuan/domain/entry-content/draft-content';
 export type WorkshopEntryContentVersion = typeof WORKSHOP_ENTRY_CONTENT_VERSIONS[number];
-export const CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION = 4 as const;
+export const CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION = 5 as const;
 
 /** The operations an entry of an operation-bearing version may declare. */
 export const WORKSHOP_ENTRY_OPERATIONS = Object.freeze(['add', 'replace'] as const);
 export type WorkshopEntryOperation = typeof WORKSHOP_ENTRY_OPERATIONS[number];
 
-/** The first version whose entries state their `operation`. */
-const FIRST_ENTRY_OPERATION_VERSION = 4;
-/** Versions whose entries state their `operation`; earlier entries are all additions. */
-type WorkshopEntryOperationVersion = typeof FIRST_ENTRY_OPERATION_VERSION;
+/** EC 4 and 5 share the same replacement vocabulary. */
+export const workshopReplacementContentVersionSchema = z.literal(OPERATION_VERSIONS);
+type WorkshopEntryOperationVersion = z.infer<typeof workshopReplacementContentVersionSchema>;
 
 /** Whether entries of a version state their `operation`. */
 export function workshopEntryContentVersionHasOperations(
   version: WorkshopEntryContentVersion,
 ): version is WorkshopEntryOperationVersion {
-  return version >= FIRST_ENTRY_OPERATION_VERSION;
+  return version >= OPERATION_VERSIONS[0];
 }
 
 const releasedContentV1 = Object.freeze({
@@ -99,6 +101,17 @@ const entryContentV3 = Object.freeze({
   published: publishedContentV3,
   orderingKeys: Object.freeze(['worldbookOrder', 'regexOrder', 'scriptOrder'] as const),
 });
+const entityFieldsV5 = { mvuScope: mvuScopeSchema.optional() };
+const draftContentV5 = Object.freeze({
+  ...draftContentV3,
+  worldbook: draftContentV3.worldbook.extend(entityFieldsV5),
+  character: draftContentV3.character.extend(entityFieldsV5),
+});
+const publishedContentV5 = Object.freeze({
+  ...publishedContentV3,
+  worldbook: publishedContentV3.worldbook.extend(entityFieldsV5),
+  character: publishedContentV3.character.extend(entityFieldsV5),
+});
 const WORKSHOP_ENTRY_CONTENT = Object.freeze({
   1: Object.freeze({
     released: releasedContentV1,
@@ -115,6 +128,16 @@ const WORKSHOP_ENTRY_CONTENT = Object.freeze({
   3: entryContentV3,
   // V4 keeps the V3 bodies; what changes is the entry around them.
   4: entryContentV3,
+  5: Object.freeze({
+    released: Object.freeze({
+      ...releasedContentV3,
+      worldbook: releasedContentV3.worldbook.extend(entityFieldsV5),
+      character: releasedContentV3.character.extend(entityFieldsV5),
+    }),
+    draft: draftContentV5,
+    published: publishedContentV5,
+    orderingKeys: entryContentV3.orderingKeys,
+  }),
 });
 
 type EntryContentVersions = typeof WORKSHOP_ENTRY_CONTENT;
@@ -181,6 +204,10 @@ type ReferenceMembers<
 
 type ByEntryKind<Member extends z.core.$ZodTypeDiscriminable> =
   z.ZodDiscriminatedUnion<[Member, ...Member[]], 'type'>;
+
+function byEntryKind<Member extends z.core.$ZodTypeDiscriminable>(members: Member[]): ByEntryKind<Member> {
+  return z.discriminatedUnion('type', members as [Member, ...Member[]]);
+}
 
 export type WorkshopEntryReferenceUnion<
   V extends WorkshopEntryContentVersion,
@@ -301,7 +328,7 @@ export function workshopEntryVariants<V extends WorkshopEntryContentVersion>(
     const add = addition(kind, tag);
     return operations ? z.discriminatedUnion('operation', [add, replacement(kind)]) : add;
   });
-  return z.discriminatedUnion('type', members as [typeof members[number], ...typeof members]);
+  return byEntryKind(members);
 }
 
 /**
@@ -360,9 +387,8 @@ export function workshopTaggedEntryUnion<
 }
 
 /**
- * The latest version that changed a native body. Versions with operations
- * change the entry around a body, never the body, so a stored body keeps the
- * tag of its body vocabulary and its canonical bytes.
+ * The latest native Regex/script resource vocabulary. Neither operations
+ * nor MVU routing on inline entities change these stored bodies.
  */
 export const CURRENT_WORKSHOP_ENTRY_BODY_VERSION = 3 as const;
 export type WorkshopEntryBodyVersion = Exclude<WorkshopEntryContentVersion, WorkshopEntryOperationVersion>;
@@ -581,25 +607,22 @@ export function atCurrentWorkshopEntryContentVersion<
 }
 
 /** Schema of the in-band tag over the reader range. */
-export const workshopEntryContentVersionSchema = z.union(
-  WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => z.literal(version)) as unknown as
-    [z.ZodLiteral<WorkshopEntryContentVersion>, ...z.ZodLiteral<WorkshopEntryContentVersion>[]],
-);
+export const workshopEntryContentVersionSchema = z.literal(WORKSHOP_ENTRY_CONTENT_VERSIONS);
 
 /**
- * Lowest vocabulary that represents the entries: replacements need the
- * first version with operations, authored character switches V3, and every
- * other entry the version that introduced its kind.
+ * Lowest vocabulary that represents all entries, including mixed additions and patches.
  */
 export function lowestWorkshopEntryContentVersion(
   entries: Iterable<Readonly<{ type: WorkshopEntryKind; operation?: WorkshopEntryOperation; content?: unknown }>>,
 ): WorkshopEntryContentVersion {
   let version: WorkshopEntryContentVersion = 1;
   for (const { type, operation, content } of entries) {
-    if (operation === 'replace') return FIRST_ENTRY_OPERATION_VERSION;
-    const introduced = type === 'character' && typeof content === 'object' && content !== null && 'injection' in content
-      ? 3
-      : WORKSHOP_ENTRY_KIND_FACTS[type].introducedIn;
+    let introduced: WorkshopEntryContentVersion = WORKSHOP_ENTRY_KIND_FACTS[type].introducedIn;
+    if (operation === 'replace') introduced = OPERATION_VERSIONS[0];
+    else if (typeof content === 'object' && content !== null) {
+      if (WORKSHOP_ENTRY_KIND_FACTS[type].entity && 'mvuScope' in content) return 5;
+      if (type === 'character' && 'injection' in content) introduced = 3;
+    }
     version = Math.max(version, introduced) as WorkshopEntryContentVersion;
   }
   return version;
@@ -800,21 +823,21 @@ const patchedWorldbook = publishedWorldbookEntitySchemaV1.shape.worldbook.safeEx
 const patchedDraftWorldbook = draftWorldbookEntitySchemaV1.shape.worldbook.safeExtend({ content: patchBodyText });
 const patchedBodies = {
   draft: {
-    ...draftContentV3,
+    ...draftContentV5,
     script: replacementScriptContentSchema,
-    worldbook: draftContentV3.worldbook.extend({ worldbook: patchedDraftWorldbook, images: draftPatchImages }),
-    character: draftContentV3.character.extend({ worldbook: patchedDraftWorldbook, images: draftPatchImages }),
+    worldbook: draftContentV5.worldbook.extend({ worldbook: patchedDraftWorldbook, images: draftPatchImages }),
+    character: draftContentV5.character.extend({ worldbook: patchedDraftWorldbook, images: draftPatchImages }),
   },
   authored: {
-    ...publishedContentV3,
+    ...publishedContentV5,
     script: replacementScriptContentSchema,
-    worldbook: publishedContentV3.worldbook.extend({ worldbook: patchedWorldbook, images: authoredPatchImages }),
-    character: publishedContentV3.character.extend({ worldbook: patchedWorldbook, images: authoredPatchImages }),
+    worldbook: publishedContentV5.worldbook.extend({ worldbook: patchedWorldbook, images: authoredPatchImages }),
+    character: publishedContentV5.character.extend({ worldbook: patchedWorldbook, images: authoredPatchImages }),
   },
   published: {
-    ...publishedContentV3,
-    worldbook: publishedContentV3.worldbook.extend({ worldbook: patchedWorldbook }),
-    character: publishedContentV3.character.extend({ worldbook: patchedWorldbook }),
+    ...publishedContentV5,
+    worldbook: publishedContentV5.worldbook.extend({ worldbook: patchedWorldbook }),
+    character: publishedContentV5.character.extend({ worldbook: patchedWorldbook }),
     script: replacementScriptContentSchema,
   },
 };
@@ -861,6 +884,10 @@ export {
 /** Current released and Draft entry unions and their types. */
 export const workshopReleasedEntrySchema = workshopEntryUnion(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'released');
 export const workshopDraftEntrySchema = workshopEntryUnion(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'draft');
+/** Reuse the replace branch of each kind without parsing an addition's body. */
+export const workshopDraftReplacementEntrySchema = byEntryKind(
+  workshopDraftEntrySchema.options.map(({ options: [, replace] }) => replace),
+);
 export type WorkshopReleasedEntry = z.infer<typeof workshopReleasedEntrySchema>;
 export type WorkshopDraftEntry = z.infer<typeof workshopDraftEntrySchema>;
 

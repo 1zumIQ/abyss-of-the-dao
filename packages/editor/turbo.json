@@ -253,6 +253,7 @@
         "@daoyuan/monitoring#transit",
         "@daoyuan/publication#transit",
         "@daoyuan/registry#transit",
+        "@daoyuan/release-presentation#transit",
         "@daoyuan/review#transit",
         "@daoyuan/rule-engine#transit",
         "@daoyuan/rules#transit",
