@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ImageProps, ImageRequestOptions } from '@daoyuan/ui/image';
 import { createImageAdapter, ImageAdapterProvider } from '@daoyuan/ui/image/client';
 import { createImageComponents, useImageComponents } from '@daoyuan/ui/image/components';
-import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
+import { decodedImageHandoffFor, recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
 const ResourceImage = forwardRef<HTMLImageElement, ImageProps>(function ResourceImage({
   alt,
@@ -45,6 +45,16 @@ const portrait = {
 };
 
 describe('shared image components', () => {
+  it('forgets older thumbnails during long sessions and keeps newly decoded replacements', () => {
+    for (let index = 0; index < 1_000; index += 1) {
+      recordDecodedImageHandoff(`/source/${index}`, `/thumbnail/${index}`);
+      recordDecodedImageHandoff('/current', `/current/${index}`);
+    }
+    expect(decodedImageHandoffFor('/source/0')).toBeUndefined();
+    expect(decodedImageHandoffFor('/source/999')).toBe('/thumbnail/999');
+    expect(decodedImageHandoffFor('/current')).toBe('/current/999');
+  });
+
   it('loads one responsive thumbnail resource and owns its fallback', () => {
     const { rerender } = render(
       <ThumbnailImage
