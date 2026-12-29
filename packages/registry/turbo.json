@@ -9,7 +9,8 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
-        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/testing/image-sizes.ts"
       ]
     },
     "lint": {
@@ -17,7 +18,8 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
         "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
-        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/testing/image-sizes.ts"
       ]
     },
     "test:e2e": {
