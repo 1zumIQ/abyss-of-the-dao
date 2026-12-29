@@ -62,7 +62,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
   }
   const tiled = gl.createSampler();
   gl.samplerParameteri(tiled, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.bindSampler(UNITS.get('grainMap') ?? 0, tiled);
+  for (const repeats of ['grainMap', 'hills'] as const) gl.bindSampler(UNITS.get(repeats) ?? 0, tiled);
 
   const planes = createPlanes();
   let easels: Readonly<Record<keyof Shares, Easel>> | undefined;

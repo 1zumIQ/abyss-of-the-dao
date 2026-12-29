@@ -1,0 +1,203 @@
+# How 苏灿灿 stands in every one of her drawings, in 亿里 (she is 2.33 tall) from the middle between her feet, to the right and
+# upwards. `poses.py` draws a dummy from that for the painter. In the picture she mostly faces right: her right arm and leg
+# are the near ones and stand at the left, her left ones the far ones.
+#
+#   hip         her hips. `lean` and `nod` are how far her back and her head lean to the right, in degrees
+#   turn, look  which way her body and her face are turned: 0 to the right, 90 to us, 180 to the left
+#   near, far   her hands
+#   feet        her near and her far foot. A third number, 0, keeps a boot flat on the ground however far the leg is stretched
+#   rod         the sword: where on it she holds it and which way it points, in degrees from the right upwards. It goes round by the left. With `long` it is
+#               drawn from the ground on. `behind` puts it behind her
+#   over        both hands are over her head: her shoulders come up, her elbows point outwards, and her face is before her arms
+#
+# A pose may begin as another one (`as`) and say only what differs.
+
+[pose]
+stand = { hip = [0, 1.04], lean = 0, nod = 0, turn = 50, look = 40, near = [-0.36, 0.84], far = [0.86, 1.80], feet = [[-0.16, 0], [0.14, 0]], rod = [0.86, 0, 90], long = 2.42 }
+breath = { as = "stand", hip = [0, 1.05], lean = -1, nod = -2, near = [-0.36, 0.85] }
+proud-up = { as = "stand", nod = -14, look = 25, lean = -3 }
+lookout = { as = "stand", near = [0.24, 2.12], nod = 4, look = 12, lean = 5 }
+to-us = { as = "stand", look = 88, nod = 4 }
+thumb = { as = "stand", look = 80, near = [-0.04, 1.44], nod = -4, lean = -3 }
+
+turns = { as = "stand", turn = 30, look = 10, lean = 6, near = [0.40, 1.40], far = [0.85, 1.88] }
+seizes = { as = "stand", hip = [0.04, 0.98], turn = 20, look = 5, lean = 12, near = [0.86, 1.60], far = [0.86, 1.94], feet = [[-0.22, 0], [0.24, 0]] }
+crouches = { as = "seizes", hip = [-0.06, 0.70], lean = 14, nod = -8, near = [0.86, 1.30], far = [0.86, 1.62], feet = [[-0.30, 0], [0.30, 0]] }
+strains = { as = "crouches", hip = [-0.12, 0.80], lean = -6, nod = -14, near = [0.80, 1.40], far = [0.81, 1.72] }
+frees = { as = "strains", hip = [-0.04, 1.08], lean = -8, nod = -10, near = [0.60, 1.78], far = [0.64, 2.06], rod = [0.62, 2.0, -96], long = 0, feet = [[-0.24, 0.05], [0.26, 0.05]] }
+sways = { as = "frees", hip = [-0.10, 1.02], lean = -14, nod = 4, turn = 60, look = 60, near = [0.02, 2.14], far = [0.30, 2.22], rod = [0.16, 2.18, -152], behind = true, feet = [[-0.34, 0], [0.22, 0.02]] }
+# The sword swings up behind her and over her head while she totters back on one leg.
+hauls-1 = { hip = [-0.12, 1.01], lean = -16, nod = 14, turn = 62, look = 52, near = [-0.33, 2.32], far = [-0.11, 2.34], feet = [[-0.37, 0], [0.23, 0.10]], rod = [-0.22, 2.33, -173.7], behind = true, over = true }
+hauls-2 = { as = "hauls-1", hip = [-0.14, 1.01], lean = -18, nod = 18, near = [-0.466, 2.36], far = [-0.254, 2.30], feet = [[-0.40, 0], [0.23, 0.19]], rod = [-0.36, 2.33, -195.4] }
+hauls-3 = { as = "hauls-1", hip = [-0.16, 1.00], lean = -20, nod = 20, near = [-0.561, 2.38], far = [-0.379, 2.26], feet = [[-0.42, 0], [0.24, 0.26]], rod = [-0.47, 2.32, -214] }
+hauls-4 = { as = "hauls-1", hip = [-0.12, 1.00], lean = -12, nod = 10, near = [-0.26, 2.40], far = [-0.14, 2.22], feet = [[-0.40, 0], [0.26, 0.16]], rod = [-0.20, 2.31, -237] }
+holds = { hip = [0, 0.98], lean = 0, nod = -14, turn = 55, look = 30, near = [0.0, 2.36], far = [0.22, 2.42], feet = [[-0.38, 0], [0.34, 0]], rod = [0.10, 2.38, 49], long = 0 }
+# She has the sword upright before her and draws up her knee. One long stride, and she has sunk into a lunge as deep as a fencer's, all
+# her weight behind the sword. The ray throws her back.
+rears = { hip = [-0.14, 1.00], lean = -5, nod = 2, turn = 38, look = 28, near = [0.26, 1.64], far = [0.27, 1.86], feet = [[-0.36, 0], [0.20, 0.08]], rod = [0.265, 1.75, -272], long = 0 }
+rears-high = { as = "rears", hip = [-0.20, 0.98], lean = -13, nod = 8, near = [0.17, 1.72], far = [0.21, 1.94], feet = [[-0.36, 0], [0.27, 0.44]], rod = [0.19, 1.83, -280] }
+strides = { hip = [-0.06, 0.88], lean = 5, nod = -5, turn = 34, look = 26, near = [0.43, 1.90], far = [0.54, 2.09], feet = [[-0.62, 0], [0.54, 0.17]], rod = [0.485, 1.995, -300], long = 0 }
+lunges = { hip = [-0.06, 0.66], lean = 13, nod = -15, turn = 30, look = 22, near = [0.62, 1.54], far = [0.81, 1.65], feet = [[-0.86, 0, 0], [0.50, 0]], rod = [0.715, 1.595, -330], long = 0 }
+kicked = { hip = [-0.24, 0.76], lean = -17, nod = 8, turn = 34, look = 26, near = [0.12, 1.76], far = [0.27, 1.93], feet = [[-0.80, 0, 0], [0.50, 0.11]], rod = [0.195, 1.845, -312], long = 0 }
+draws-back = { as = "holds", hip = [-0.10, 0.94], lean = -12, nod = -4, near = [-0.36, 2.26], far = [-0.14, 2.36], rod = [-0.26, 2.32, 100] }
+cuts = { as = "holds", hip = [0.08, 0.92], lean = 14, nod = 0, look = 8, turn = 30, near = [0.62, 1.86], far = [0.86, 1.86], rod = [0.74, 1.86, 12], feet = [[-0.40, 0.02], [0.40, 0]] }
+rams = { as = "cuts", hip = [0.10, 0.78], lean = 24, nod = 6, near = [0.86, 1.18], far = [0.86, 1.46], rod = [0.86, 0, 90], long = 2.42, feet = [[-0.44, 0], [0.40, 0]] }
+watches = { as = "stand", hip = [0.02, 0.98], turn = 30, look = 8, lean = 4, nod = -6, near = [0.86, 1.52], far = [0.86, 1.82], feet = [[-0.32, 0], [0.30, 0]] }
+blown = { as = "watches", hip = [0.16, 0.94], lean = -14, nod = 8, near = [0.30, 1.88], far = [0.86, 1.66], feet = [[-0.24, 0], [0.42, 0.03]] }
+blown-more = { as = "blown", hip = [0.20, 0.89], lean = -21, nod = 16, near = [0.24, 1.78], far = [0.86, 1.58], feet = [[-0.36, 0], [0.46, 0.10]] }
+laughs = { as = "watches", hip = [0.06, 1.02], lean = -8, nod = -16, look = 34, turn = 45, near = [-0.36, 0.80], far = [0.86, 1.80] }
+
+victory = { as = "stand", hip = [0, 1.05], lean = -4, nod = -8, look = 72, turn = 62, near = [-0.42, 2.30], feet = [[-0.24, 0], [0.22, 0]] }
+winds-up = { as = "victory", hip = [0, 0.96], lean = 6, nod = 6, near = [-0.06, 1.42] }
+glances = { as = "stand", look = 165, turn = 58, nod = -4, lean = -2 }
+sly = { as = "glances", look = 100, nod = 8 }
+lets-go = { as = "stand", turn = 20, look = 60, near = [-0.22, 0.86], far = [0.44, 1.20], rod = [], nod = 2 }
+steps-1 = { as = "lets-go", hip = [-0.08, 1.03], lean = 3, feet = [[-0.36, 0.12], [0.10, 0]], near = [-0.26, 0.86], far = [0.26, 1.02] }
+steps-2 = { as = "steps-1", hip = [-0.12, 1.02], feet = [[-0.40, 0], [0.06, 0]] }
+steps-3 = { as = "steps-1", hip = [-0.10, 1.03], lean = -2, feet = [[-0.20, 0], [0.10, 0.12]], near = [-0.22, 0.86], far = [0.30, 1.04] }
+sags = { hip = [-0.04, 0.98], lean = -3, nod = 18, turn = 30, look = 40, near = [-0.24, 0.86], far = [0.18, 0.88], feet = [[-0.10, 0], [0.10, 0]] }
+sinks = { hip = [-0.18, 0.84], lean = -16, nod = -12, turn = 28, look = 30, near = [-0.34, 0.98], far = [0.18, 1.14], feet = [[-0.06, 0], [0.12, 0]] }
+# As the whole drawing is turned about her heels, this one is told as if she stood. Her arms are late, and stay in front of her.
+falls = { hip = [-0.08, 0.93], lean = -10, nod = -20, turn = 24, look = 18, near = [0.30, 1.66], far = [0.42, 1.84], feet = [[-0.06, 0], [0.12, 0.10]] }
+
+# Lying on her back with her head at the left, on petals that are higher than the ground on which her heels are, at the right. `rod` is empty: the sword stands without her.
+lands = { hip = [-0.98, 0.20], lean = -88, nod = -6, turn = 24, look = 20, near = [-1.86, 0.88], far = [-2.10, 0.66], feet = [[-0.16, 0.56], [-0.08, 0.70]] }
+sprawls = { hip = [-0.98, 0.27], lean = -80, nod = -8, turn = 28, look = 26, near = [-1.52, -0.32], far = [-2.14, 0.72], feet = [[-0.06, 0.03], [0.0, 0.08]] }
+lifts-hand = { as = "sprawls", near = [-1.24, 0.82] }
+thumbs-up = { as = "sprawls", near = [-1.56, 1.10], nod = 0 }
+thumbs-down = { as = "sprawls", near = [-1.16, 0.46], nod = 6 }
+peeks = { as = "sprawls", near = [-1.14, 0.44], far = [-1.30, 0.50], nod = 24 }
+lies = { hip = [-1.02, 0.20], lean = -90, nod = 0, turn = 20, look = 14, near = [-0.80, 0.14], far = [-0.82, 0.26], feet = [[0, 0.16], [0.02, 0.24]] }
+props = { hip = [-1.00, 0.22], lean = -52, nod = 22, turn = 20, look = 14, near = [-1.42, 0.12], far = [-1.30, 0.20], feet = [[-0.10, 0.12], [-0.04, 0.20]] }
+sits = { hip = [-0.86, 0.34], lean = -12, nod = 6, turn = 30, look = 30, near = [-1.14, 0.30], far = [-0.62, 0.34], feet = [[-0.10, 0.02], [-0.02, 0.06]] }
+slides = { hip = [-0.52, 0.52], lean = 22, nod = -6, turn = 30, look = 20, near = [-0.84, 0.40], far = [-0.24, 0.52], feet = [[-0.10, 0], [0.06, 0]] }
+gets-up = { hip = [-0.20, 0.82], lean = 24, nod = -6, turn = 35, look = 20, near = [-0.30, 0.76], far = [0.16, 0.80], feet = [[-0.18, 0], [0.10, 0]] }
+upright = { as = "stand", near = [-0.34, 0.92], far = [0.34, 0.92], rod = [], look = 50 }
+dusts-1 = { as = "upright", lean = 14, nod = 16, near = [-0.12, 0.92], far = [0.20, 0.96], look = 40 }
+dusts-2 = { as = "dusts-1", near = [-0.20, 0.72], far = [0.24, 0.76] }
+
+# Raising the sword like a ladder. The tip stays in the ground at the right, 0.86 from where she will stand at the end.
+stoops = { hip = [-0.10, 0.72], lean = 62, nod = -30, turn = 15, look = 5, near = [0.46, 0.34], far = [0.60, 0.30], feet = [[-0.26, 0], [0.12, 0]], rod = [0.52, 0.30, -7], long = 0 }
+lifts-1 = { hip = [-0.12, 0.84], lean = 30, nod = -10, turn = 15, look = 5, near = [0.34, 0.82], far = [0.54, 0.76], feet = [[-0.30, 0], [0.16, 0]], rod = [0.44, 0.79, -24], long = 0 }
+lifts-2 = { hip = [-0.06, 0.94], lean = 14, nod = -8, turn = 15, look = 5, near = [0.24, 1.38], far = [0.44, 1.26], feet = [[-0.34, 0], [0.26, 0.04]], rod = [0.34, 1.32, -42], long = 0 }
+pushes-1 = { hip = [0.02, 0.98], lean = 12, nod = -10, turn = 15, look = 10, near = [0.36, 1.78], far = [0.54, 1.60], feet = [[-0.28, 0.04], [0.30, 0]], rod = [0.45, 1.69, -58], long = 0 }
+pushes-2 = { as = "pushes-1", hip = [0.04, 1.02], near = [0.52, 1.96], far = [0.64, 1.76], rod = [0.58, 1.86, -72], feet = [[-0.20, 0], [0.24, 0.06]] }
+sets = { as = "stand", turn = 30, look = 15, lean = 6, near = [0.84, 1.62], far = [0.86, 1.92], feet = [[-0.22, 0], [0.18, 0]] }
+
+# The cells of each sheet, twelve of them unless it has another `grid`. "a~b .3" lies three tenths of the way from the pose `a` to `b`.
+# `stands` says for each row where in its cell the middle between her feet is, as a share of the width.
+[sheet.wait]
+stands = [0.40, 0.40, 0.40]
+cells = [
+  "stand", "stand~breath .5", "breath", "stand~breath .5",
+  "stand", "stand~proud-up .5", "proud-up", "stand~lookout .6",
+  "lookout", "to-us", "to-us~thumb .5", "thumb",
+]
+[sheet.heave]
+stands = [0.40, 0.40, 0.46]
+cells = [
+  "turns", "turns~seizes .6", "seizes", "seizes~crouches .6",
+  "crouches", "crouches~strains .5", "strains", "strains~frees .5",
+  "frees", "frees~sways .4", "frees~sways .75", "sways",
+]
+# One picture of four drawings, which are larger there.
+[sheet.hoist]
+grid = [2, 2]
+unit = 250
+stands = [0.55, 0.55]
+cells = ["hauls-1", "hauls-2", "hauls-3", "hauls-4"]
+# Three pictures of only two drawings each, which are larger there.
+[sheet.rear]
+grid = [2, 1]
+unit = 490
+stands = [0.52]
+cells = ["rears", "rears-high"]
+[sheet.lunge]
+grid = [2, 1]
+unit = 490
+stands = [0.42]
+cells = ["lunges", "lunges"]
+[sheet.stride]
+grid = [2, 1]
+unit = 490
+stands = [0.50]
+cells = ["strides", "kicked"]
+[sheet.strike]
+stands = [0.48, 0.42, 0.46]
+cells = [
+  "draws-back", "draws-back~cuts .3", "draws-back~cuts .65", "cuts",
+  "cuts~rams .5", "rams", "rams~watches .5", "watches",
+  "watches", "watches~blown .4", "blown", "blown-more",
+]
+[sheet.brace]
+stands = [0.44, 0.42, 0.42]
+cells = [
+  "blown-more~blown .5", "blown", "blown~watches .5", "watches~laughs .5",
+  "laughs", "laughs", "watches~winds-up .5", "winds-up",
+  "winds-up~victory .5", "victory", "victory", "victory",
+]
+[sheet.proud]
+stands = [0.42, 0.46, 0.52]
+cells = [
+  "victory~stand .6", "stand~glances .5", "glances", "glances",
+  "sly", "sly~lets-go .6", "lets-go", "lets-go~steps-1 .6",
+  "steps-1", "steps-2", "steps-2~steps-3 .6", "steps-3",
+]
+[sheet.limp]
+stands = [0.50, 0.86, 0.86]
+cells = [
+  "lets-go", "sags", "sinks", "falls",
+  "lands", "sprawls", "sprawls~lifts-hand .8", "lifts-hand~thumbs-up .5",
+  "thumbs-up", "thumbs-up", "thumbs-up~thumbs-down .6", "peeks",
+]
+[sheet.rises]
+stands = [0.84, 0.74, 0.50]
+cells = [
+  "lies~props .35", "lies~props .7", "props", "props~sits .4",
+  "props~sits .7", "sits", "sits~slides .5", "slides",
+  "slides~gets-up .5", "gets-up", "gets-up~upright .5", "upright",
+]
+[sheet.raises]
+stands = [0.50, 0.46, 0.44]
+cells = [
+  "dusts-1", "dusts-2", "upright~stoops .5", "stoops",
+  "stoops~lifts-1 .5", "lifts-1", "lifts-1~lifts-2 .5", "lifts-2",
+  "lifts-2~pushes-1 .5", "pushes-1", "pushes-2", "sets",
+]
+
+# `wait`, `brace`, `proud`, `rises` and `raises` were painted after an earlier plan, in which her right elbow was before her belly wherever
+# that hand was down. There `arms.py` lays an arm from another drawing `over` it. `outline` is what it takes, in 亿里 from the middle between
+# her feet there: the arm, and the side of the coat behind it. `moved` is how far that lies from where her hips and her back would put it.
+# Whoever has one of these sheets painted anew takes its drawings out here.
+[arm.hangs]
+from = ["proud", 4]
+outline = [[-0.62, 1.68], [-0.28, 1.66], [-0.20, 1.61], [-0.10, 1.575], [-0.085, 1.50], [-0.04, 1.485], [0.0, 1.52], [0.05, 1.56], [0.10, 1.575], [0.20, 1.60], [0.20, 1.24], [0.16, 1.16], [0.16, 1.085], [0.02, 1.072], [-0.05, 1.062], [-0.10, 1.04], [-0.13, 0.975], [-0.22, 0.955], [-0.265, 0.97], [-0.29, 0.905], [-0.316, 0.86], [-0.322, 0.80], [-0.335, 0.755], [-0.36, 0.735], [-0.62, 0.735]]
+over.wait = [0, 1, 2, 3, 4, 5, 6, 9]
+over.proud = [1, 2, 3]
+over.brace = [4, 5]
+[arm.sags]
+from = ["limp", 1]
+moved = [0.07, 0]
+outline = [[-0.62, 1.67], [-0.29, 1.65], [-0.20, 1.605], [-0.10, 1.53], [-0.055, 1.515], [-0.05, 1.455], [-0.03, 1.445], [0.0, 1.475], [0.05, 1.51], [0.11, 1.535], [0.115, 1.30], [0.125, 1.05], [0.11, 1.02], [0.11, 0.85], [-0.05, 0.83], [-0.155, 0.83], [-0.155, 0.735], [-0.30, 0.735], [-0.305, 0.885], [-0.40, 0.885], [-0.62, 0.90]]
+over.proud = [5, 6]
+[arm.swings]
+from = ["limp", 1]
+moved = [0.07, 0]
+outline = [[-0.62, 1.67], [-0.29, 1.65], [-0.20, 1.605], [-0.10, 1.53], [-0.055, 1.515], [-0.05, 1.455], [-0.03, 1.445], [0.0, 1.475], [0.05, 1.51], [0.11, 1.535], [0.115, 1.30], [0.125, 1.055], [0.048, 1.05], [0.048, 0.925], [-0.04, 0.915], [-0.06, 0.84], [-0.155, 0.83], [-0.155, 0.735], [-0.30, 0.735], [-0.305, 0.885], [-0.40, 0.885], [-0.62, 0.90]]
+over.proud = [7, 8, 9, 10, 11]
+[arm.lifts]
+from = ["brace", 3]
+outline = [[-0.62, 1.74], [-0.30, 1.71], [-0.15, 1.665], [0.0, 1.61], [0.06, 1.585], [0.12, 1.605], [0.20, 1.64], [0.275, 1.62], [0.265, 1.385], [0.31, 1.385], [0.42, 1.37], [0.42, 1.205], [0.36, 1.21], [0.27, 1.215], [0.22, 1.20], [0.21, 1.13], [0.16, 1.105], [0.0, 1.10], [-0.14, 1.11], [-0.21, 1.14], [-0.62, 1.14]]
+over.wait = [10]
+[arm.draws-back]
+from = ["wait", 11]
+outline = [[-0.62, 1.74], [-0.30, 1.72], [-0.20, 1.67], [-0.10, 1.62], [0.0, 1.585], [0.08, 1.62], [0.18, 1.67], [0.235, 1.65], [0.235, 1.26], [0.0, 1.225], [-0.10, 1.235], [-0.21, 1.225], [-0.24, 1.16], [-0.62, 1.15]]
+over.brace = [7]
+[arm.props]
+from = ["rises", 4]
+outline = [[-1.80, 0.84], [-1.41, 0.80], [-1.30, 0.815], [-1.20, 0.785], [-1.13, 0.765], [-1.105, 0.72], [-1.08, 0.695], [-1.04, 0.745], [-0.99, 0.79], [-0.93, 0.77], [-0.87, 0.68], [-0.83, 0.64], [-0.825, 0.58], [-0.80, 0.50], [-0.84, 0.455], [-0.90, 0.40], [-0.92, 0.33], [-0.93, 0.20], [-0.95, 0.10], [-1.80, 0.10]]
+over.rises = [5]
+[arm.dusts]
+from = ["raises", 1]
+outline = [[-0.62, 1.70], [-0.14, 1.69], [-0.05, 1.665], [0.05, 1.605], [0.10, 1.545], [0.125, 1.50], [0.155, 1.50], [0.21, 1.53], [0.21, 1.22], [0.215, 1.09], [0.15, 1.08], [0.15, 0.90], [0.0, 0.88], [-0.06, 0.86], [-0.08, 0.74], [-0.27, 0.74], [-0.275, 0.95], [-0.255, 1.06], [-0.62, 1.08]]
+over.raises = [0]

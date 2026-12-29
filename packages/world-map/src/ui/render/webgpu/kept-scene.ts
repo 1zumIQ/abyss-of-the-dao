@@ -41,7 +41,8 @@ fn frames(tile: vec2i) -> u32 { let at = vec2u(clamp(tile, vec2i(0), vec2i(round
   let at = vec2u(id.x % round.tiles.x, id.x / round.tiles.x); let tile = vec2i(at); let own = paces[id.x];
   let around = min(min(frames(tile + vec2i(1, 0)), frames(tile - vec2i(1, 0))), min(frames(tile + vec2i(0, 1)), frames(tile - vec2i(0, 1))));
   let every = min(own.every, around * 2u);
-  var now = round.kept == 0u || ((round.count + at.x * 3u + at.y * 5u) & (every - 1u)) == 0u || own.paint != paintUnder(at);
+  // While a blast is up, all of the land goes with it.
+  var now = round.kept == 0u || its.blast.w > 0. || ((round.count + at.x * 3u + at.y * 5u) & (every - 1u)) == 0u || own.paint != paintUnder(at);
   // A strike comes from one frame to the next.
   for (var i = 0; i < ${MOST_FLASHES} && !now; i++) { now = its.flash[i].w > 0. && distance((vec2f(tile) + .5) * ${SIDE}. * frame.grain, its.flash[i].xy) < its.flash[i].z * 1.6; }
   if (!now) { return; }

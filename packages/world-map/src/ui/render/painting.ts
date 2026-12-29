@@ -264,7 +264,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       const laid = [...layCutouts(frame, contents.sheets, motion.maps), ...encounters.lay(frame)];
       const within = laid.flatMap((sheet) => sheet.within);
       const { width, height, ratio, scale, level, detail, patternLevel } = look;
-      const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
+      const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank, relief: encounters.relief ?? blank };
       const pace = shares.moving < shares.resting && moment.moving ? 'moving' : 'resting';
       const grain = [width, height].map((side) => side / sideOf(side, shares[pace]));
       const record = recorders[pace] ??= createRecorder(device, rectangle, pace);
@@ -282,7 +282,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
           encounters.lightning(frame, strikes);
           const sweep = sweptAt(frame.awake.monk);
           const throughClouds = still ? 0 : rushing(frame);
-          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...encounters.moves(frame), sweep, rush: throughClouds }, textures: seen });
+          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...encounters.moves(frame), ...encounters.blast(frame), sweep, rush: throughClouds }, textures: seen });
           // What shines by itself does so in the light as well, and is not made to shine brighter.
           spotlight.paint(draw, frame);
           living.paint(draw, frame, strikes);

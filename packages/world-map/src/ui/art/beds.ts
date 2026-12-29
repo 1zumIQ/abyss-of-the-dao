@@ -1,4 +1,5 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import { EXPLOSION } from './explosion';
 import { around } from './ground';
 import { LINK } from './link';
 
@@ -8,6 +9,7 @@ import { LINK } from './link';
  */
 export type Bed = Readonly<{ ground: Extent; scale: number }>;
 const BEDS: readonly Bed[] = [
+  { ground: EXPLOSION.ridge, scale: EXPLOSION.fine.ridge }, { ground: EXPLOSION.ledge, scale: EXPLOSION.fine.ledge },
   { ground: around([...LINK.rift, 130]), scale: LINK.scale },
 ];
 

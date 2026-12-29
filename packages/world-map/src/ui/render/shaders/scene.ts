@@ -1,5 +1,6 @@
 import { FELT } from '../../life/deer';
 import { AIR, CLOUDS, MIST } from './air';
+import { BLAST } from './blast';
 import { LIGHT } from './light';
 import { MOVEMENT, WIND } from './movement';
 import { SAND } from './sand';
@@ -113,12 +114,12 @@ ${HAZE}
  * they are not loaded, `regions` says which ground may move and the paint's own colour picks the pixels.
  */
 export const SCENERY = `
-${[GROUND, MOVEMENT, WATER, MIST, AIR, CLOUDS, SAND, LIGHT].join('\n')}
+${[GROUND, BLAST, MOVEMENT, WATER, MIST, AIR, CLOUDS, SAND, LIGHT].join('\n')}
 fn scenery(spot: vec2f) -> vec3f {
   at = spot;
   px = at * frame.pixels;
   ground = frame.camera.xy + (px - .5 * frame.pixels) * frame.camera.z;
-  locate(at - (bent() + risen()) / frame.pixels);
+  locate(at - (bent() + risen() + pushed()) / frame.pixels);
   living = textureSampleLevel(things, clamped, here, 0.);
   wall = wallAt(ground) * (1. - heaven);
   var c = rolling();
@@ -150,6 +151,7 @@ fn scenery(spot: vec2f) -> vec3f {
   // Around a beast that rises it grows dark, and the land loses some of its colour.
   let dusk = frame.dusk * smoothstep(${float(FELT.none)}, ${float(FELT.full)}, distance(ground, ${vector(...FELT.at)}));
   c = mix(c, mix(vec3f((c.r + c.g + c.b) / 3.), c, .84) * vec3f(.77, .82, .865), dusk);
+  c = glared(c);
   c *= edged(at);
   return c + (fract(sin(dot(px, vec2f(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
 }`;

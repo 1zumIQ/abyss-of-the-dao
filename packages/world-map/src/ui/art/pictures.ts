@@ -8,6 +8,8 @@ import { CITY, CITY_SHEET } from './city';
 import { LANDS, LANDS_SIZE, STANDING_SCALE, STANDS_ON } from './deer';
 import { DESK } from './desk';
 import { DRAGON, EMBERS_SHEET, FIRES, GLOW_WIDTH, sheetOf } from './dragon';
+import { EXPLOSION } from './explosion';
+import { CELS } from './explosion-cels';
 import { FILMS, type FilmId } from './films';
 import { FOX } from './fox';
 import type { Keeping, Picture } from './index';
@@ -76,6 +78,13 @@ export const FOX_PICTURES = {
 } as const;
 
 const wideSheet = (name: string, { grid: [acrossSheet] }: Readonly<{ grid: readonly number[] }>, cell: number) => across(name, 'exact', acrossSheet * cell, acrossSheet * cell / CHEST_SHEET.scale);
+const plot = (name: string, ground: readonly number[], scale: number) => across(name, 'packed', wideOf(ground) * scale, wideOf(ground));
+/** The ridge on which 苏灿灿 waits and the ledge under her feet, what a quiet map shows of her, and all the drawings of her scene. */
+export const EXPLOSION_PICTURES = {
+  ridge: plot('explosion-ridge', EXPLOSION.ridge, EXPLOSION.fine.ridge), ledge: plot('explosion-ledge', EXPLOSION.ledge, EXPLOSION.fine.ledge),
+  waits: across('explosion-waits', 'exact', CELS.rest[0], CELS.rest[0] / CELS.fine), acts: across('explosion', 'exact', CELS.acts[0], CELS.acts[0] / CELS.fine),
+} as const;
+
 /** What shows of the chest at rest, the ground it stands on, and all the drawings of the scene. */
 export const CHEST_PICTURES = {
   quiet: wideSheet('chest-quiet', CHEST_SHEET.quiet, CHEST_SHEET.coffer.cell[0]), bed: across('chest-bed', 'packed', 1152, wideOf(CHEST.bed)),

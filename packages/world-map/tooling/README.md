@@ -32,6 +32,7 @@ preview or the tests needs only the finished art. Rebuilding the art also needs 
 | [`ape`](ape/README.md) | the young ape, the hand behind the ridge and the light on the ore in 万妖山脉 |
 | [`desk`](desk/README.md) | the painting table beyond the wall, the ink island and the hand that rolls up 玄天界 |
 | [`chest`](chest/README.md) | the coffer that swallows treasure hunters in 陨圣乱墟, both sisters and the ground under them |
+| [`explosion`](explosion/README.md) | 苏灿灿 and the ledge on which she stands, north-east of 神都洛阳. All that burns there is computed by the map |
 | [`studies`](studies/README.md) | earlier views beside the current map, details for tracing, key frames and films of the hidden scenes |
 | `kit` | what they share |
 | `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs. What was not chosen stays [out of the repository](#originals) |

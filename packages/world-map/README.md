@@ -207,7 +207,7 @@ The last two are [hidden details](#hidden-details) in the landscape.
 | [`ape`](#a-star-for-the-young-ape-万妖山脉--神猿摘星) | a young ape on the red peak in 万妖山脉 | the star glints above the reaching fingers | a great hand reaches out of the cloud, plucks the star and gives it to the little one |
 | [`desk`](#the-unfinished-map-界壁之外--画不完的地图) | a brush dipping into a map of 玄天界 beyond the south-eastern wall | the ferrule catches the lamplight | the brush stops, draws a hand and steps aside. The hand reaches out of the paper and rolls the map shut |
 | [`chest`](#the-glutton-coffer-of-陨圣乱墟) | a pair of boots in the mouth of a red chest under the third of the giant ribs in 陨圣乱墟 | the boots stop swinging and fingertips drum under the lid | her sister pulls, gives up and slaps a talisman on it. It spits the girl out, and she cannot leave the gold alone |
-| [`explosion`](#the-explosion-over-the-river-bend) | 苏灿灿 on the ridge west of the pavilion, between 神都洛阳 and the river bend to its north-east | a glint at her feet, among old scorch marks | three scarlet rings lock over the far bank and the whole foothill goes up. The spell takes all her strength, and a lotus catches her |
+| [`explosion`](#the-explosion-over-the-river-bend) | 苏灿灿 on the ridge west of the pavilion, between 神都洛阳 and the river bend to its north-east | she looks up and points at herself, and the first runes on her sword wake | three scarlet rings lock over the far bank and the whole foothill goes up. The spell takes all her strength, and a lotus catches her |
 | [`ginseng`](#the-stone-by-the-forest-pool) | a flat stone in a ring of pebbles on the left bank below the falls in 东极青木域 | two leaves under it twitch against the wind | hold the stone up and a ginseng spirit thanks its rescuer. Let go and it is back underneath, each time better prepared |
 | [`gourd`](#caught-at-灵墟宗) | a small round beast and a berry on the grass below the stone bridge of 灵墟宗 | a straw hat and a red cord show behind the reeds | a gourd swallows the beast, shakes twice and lets it go. Then the beast turns the gourd round |
 | [`suns`](#the-pilgrim-of-炎极仙域) | a pilgrim in gold armour on the ledge south of the gate of 炎极仙域, both arms raised | the shadow behind the pilgrim draws a perfect Y | the pilgrim praises whichever sun is touched. After all three, one pair of arms is not enough |
@@ -675,10 +675,35 @@ a thread of gold light shows under the lid, and the round ends where it began.
 
 ### The explosion over the river bend
 
-East of 神都洛阳 a ridge with a small pavilion looks over the river. On its western end 苏灿灿 stands among overlapping
-scorch marks. Tap the glint at her feet. She lifts 修罗魔剑, three rings lock over the far bank, and the light, the shock
-wave, the dust and the smoke each cross the valley in their own time. By the time she looks back the lotus of her mother
-慕清弦 has opened behind her. It catches her as she topples, and only then does the sword fall over.
+East of 神都洛阳 a ridge with a small pavilion looks over the river. On a ledge at its western end 苏灿灿 waits beside a sword
+that is far too large for her. A pointer makes her look up and point at herself: watch this. Nothing else gives her away. Grass
+has long grown over the burns of her earlier attempts on the meadow beyond the river, and only from close by is it a little drier
+there.
+
+Tap her, or the glint at her feet. She heaves at 修罗魔剑 twice before the ground lets go of it, staggers under it, gets it upright
+and throws herself into a lunge behind it. A circle bursts into light under her boots, the runes draw the light out of the day, a red
+ray leaves the tip, throws her back and races over the river, three rings lock from the ground up, everything holds its breath, and
+she strikes. For a moment there is nothing but black land, red air and
+one white line. Then light, fire, shock wave, dust and smoke cross the valley, each in its own time, and the wave reaches her last. By
+then the lotus of her mother 慕清弦 has opened behind her. She looks back at it, takes two tiny steps and lets herself fall, and the
+flower has to hop a step to catch her. Only after that does the sword fall over as well.
+
+**Everything over the far bank is computed as the map runs**, from the seconds since the press. There is no film, no sheet of
+effects and no simulation behind it.
+
+- [`life/explosion.ts`](src/ui/life/explosion.ts) has the clock, the camera, the dusk and the one light, which grows once and from
+  then on only falls. Trees fly past bright mist while the camera leaves her and comes back. Only because the dusk has fallen by
+  then nothing flickers.
+- [`life/explosion-fire.ts`](src/ui/life/explosion-fire.ts) says where every billow, flame and stone is. The billows roll about a ring that
+  climbs. Their [shader](src/ui/render/shaders/explosion.ts) looks for the nearest surface of all of them in each pixel, so they grow
+  out of each other and meet in creases. What burns within is painted tone by tone, so that it is one fire.
+- [`shaders/blast.ts`](src/ui/render/shaders/blast.ts) is what a blast does to the land: the wave drives the mist before it, plants bow,
+  and the air shivers, but no roof and no rock ever bends. Slopes that face the fire are lit and others lie in shadow. While there is none the map only looks at one number. The heights
+  come from [crests that were traced by hand](src/ui/art/explosion.ts). From these `render/explosion-relief.ts` works out a relief in
+  small steps once somebody has woken her, and the line of fire runs over the same hills.
+- [`life/explosion-girl.ts`](src/ui/life/explosion-girl.ts) says which of her [106 drawings](tooling/explosion/README.md) is seen when. Her
+  sword, her ponytail, the ends of her sash, her pouches and the lotus are drawn by shaders and follow the numbers that come with
+  each drawing. Whatever hangs on her goes its way in steps of one length, so a second always looks the same.
 
 ### The stone by the forest pool
 

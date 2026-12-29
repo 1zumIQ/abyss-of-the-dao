@@ -1,5 +1,6 @@
 import { MOST_SWELLS } from '../art/deer';
 import { BANKS } from '../life/dunes';
+import { MOST_BILLOWS } from '../life/explosion-fire';
 import { SPINE } from '../life/kun';
 import type { Patch } from '../life/living';
 import { CARP_JOINTS } from '../life/moons';
@@ -86,6 +87,16 @@ export const ROWS = {
   flame: [4, 3],
   /** Where a seed is shaken off, when, and how large it is, then four chance numbers. */
   pollen: [4, 4],
+  /** A billow of the explosion: its middle on the picture, how near to us and its radius, in 亿里; around which way it rolls, how far it has, a chance number and how much of it is gone; how hot it is, how much of it is dust, how much light falls on it from the heart of the fire and how much of it shows. */
+  puff: [4, 4, 4],
+  /** A tongue of its flames: where it is rooted, how near to us and how long, in 亿里; which way it sets out and how far it bends, in radians, how wide it is and how much of it has torn off; how hot it is, a chance number, how much it sways and by how much of its lean it straightens up again. */
+  tongue: [4, 4, 4],
+  /** A stone that it throws out: where it sets out and how fast, both as seen, in 亿里 and seconds; its size, for how long it has flown, a chance number and how much of it is gone. */
+  stone: [4, 4],
+  /** A petal of the lotus: which way it lies, how long and how wide it is and how far from the heart it begins; how far it is raised at its foot and at its tip, how hollow it is and a chance number; how high its foot is and how far in its whorl. */
+  petal: [4, 4, 4],
+  /** A spot on the line in which the shaft cuts the foothills, in 亿里 from where it strikes, how far along that is, from -1 to 1, and on which side of the line. */
+  cut: [4],
   /** Where a star is, its width, and a number of its own. */
   star: [4],
   /** The way of a bar from the middle, how far off the way of the reader it lies, half its breadth as an angle and a number of its own, then where it begins and ends, its hue and where its two sides meet. */
@@ -149,6 +160,10 @@ type TextureName =
   | 'picture' | 'home' | 'curtain' | 'hand'
   /** Four fields of soft noise that repeat, one per channel. */
   | 'grainMap'
+  /** Round hills that meet in creases, in three sizes. They repeat as well. */
+  | 'hills'
+  /** How high the land around a blast stands and where the light of that falls on it. */
+  | 'relief'
   /** Where water, fire and mist may move, as far as it can be told from afar, and how far the coast is. */
   | 'regions' | 'sea'
   /** The names as the page has drawn them: how much their letters cover in red, and their shadow in green. */
@@ -214,7 +229,7 @@ const PAINTED = {
   bareGround: { ...BARE, on: 'ground' }, bareMaps: { ...BARE, on: 'maps' }, bareFronts: { ...BARE, on: 'fronts' },
   haze: { on: 'mist', blend: 'replace', vertices: 'corner', textures: ['scene', 'motion', 'air', 'front', 'grainMap', 'regions'], numbers: {} },
   scene: {
-    on: 'canvas', blend: 'replace', vertices: 'corner', textures: ['scene', 'motion', 'air', 'front', 'grainMap', 'regions', 'things', 'haze', 'heaves', 'sea'],
+    on: 'canvas', blend: 'replace', vertices: 'corner', textures: ['scene', 'motion', 'air', 'front', 'grainMap', 'regions', 'things', 'haze', 'heaves', 'sea', 'relief'],
     numbers: {
       /** The places whose light plays: middle and radius in pixels, and the effect, then colour and strength. */
       place: { rows: MOST_EFFECTS }, tint: { rows: MOST_EFFECTS },
@@ -230,6 +245,8 @@ const PAINTED = {
       sleeper: 4, breath: 3,
       /** Where the ground swells before the deer breaks through it: the middle and the reach of each swelling in 亿里, and how far all of them are lifted. */
       swells: { rows: MOST_SWELLS }, lifts: 3,
+      /** A blast: its spot on the ground, how far its wave has gone, in 亿里, and how hard that pushes, or 0 while there is none. Then how dark it is around, how high over the ground its light stands, how far away half of that still falls on it, and how hot the air over it is; and the colour of the light, as strong as that is. */
+      blast: 4, around: 4, glare: 3,
     },
   },
   inset: { ...PICTURE, on: 'canvas', blend: 'over' },
@@ -373,6 +390,62 @@ const ON_DEMAND = {
   gold: { on: 'canvas', blend: 'over', vertices: 'corner', textures: [], numbers: { area: 4, amount: 1 } },
   coins: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'coin', textures: [], numbers: {} },
   turf: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [], numbers: { foot: 2, age: 1, hard: 1, opacity: 1 } },
+  /** What burns in the explosion. `heart` is where the light in the crown is, seen from the spot of the blast as they are, `tone` the one of its flat tones that is drawn, and `flows` how clearly flames are seen in it. `ball` is how large the ball of light is by which it begins, in 亿里, how clearly one sees that it cools from its rim, and how wide the shaft has split it from above. */
+  puff: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'puff', textures: ['hills'], numbers: { origin: 2, heart: 3, tone: 1, flows: 1, ball: 3 } },
+  /** A half of its crown and of the smoke: the rectangle in which that is, in 亿里 from the spot of the blast, how many billows, each in three rows like one of `puff`, how brightly it still burns within, how steep its hills are how many pixels wide the brush is that draws its outline, and how much of it is smoke with torn edges. */
+  crown: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['hills', 'grainMap'], numbers: { origin: 2, heart: 3, ball: 3, night: 1, glare: 3, core: 1, steep: 1, edge: 1, torn: 1, count: 1, room: 4, forms: { rows: 3 * MOST_BILLOWS } } },
+  /** Stones that it throws out. */
+  stone: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'stone', textures: ['hills'], numbers: { origin: 2, night: 1, glare: 3 } },
+  /** Its dust on the ground: how far out the front of that is, how high it stands and how far in there is none yet, in 亿里, for how many seconds it has rolled and how much of it is gone. `behind` is 1 for the half of it behind the fire. */
+  dust: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['hills', 'grainMap'], numbers: { origin: 2, front: 1, high: 1, hole: 1, age: 1, gone: 1, behind: 1, amount: 1, night: 1, glare: 3 } },
+  /** The fire that runs out over the ground from under the ball of light: how far, in 亿里, and for how many seconds. */
+  spill: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['hills', 'relief'], numbers: { origin: 2, reach: 1, age: 1 } },
+  /** The foot of the fire along the line across the foothills, by the seconds since the blast. */
+  curtain: { on: 'canvas', blend: 'over', vertices: 'cut', textures: ['hills', 'grainMap', 'relief'], numbers: { origin: 2, age: 1, night: 1, glare: 3, lies_: 1 } },
+  /**
+   * What casts the spell and what is seen of its light, all of it from the spot of the blast in 亿里. A ring: how high over that on the picture and how wide it is, how far it has turned, how many runes it has and which figure, how much of
+   * them is alight, how strongly it shines, a jerk that goes through it, and for how many seconds it has been in pieces. `half_` is 1 for its far half, -1 for the near one and 0 for both, `tall` how high its light stands, and `ground_` 1
+   * if it lies on the ground.
+   */
+  seal: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, y: 1, wide: 1, turned: 1, runes: 1, style: 1, lit: 1, shine: 1, jerk: 1, broken: 1, half_: 1, tall: 1, ground_: 1 } },
+  /** The thread between two spots, in pixels, how much of it has come and how much of it has gone again, how thick it is in pixels, how strongly it shines, how it trembles, how far it bends, as a share of its length, whether it is white gold and not red, and how much its head blazes as it flies. */
+  thread: { on: 'canvas', blend: 'over', vertices: 'corner', textures: [], numbers: { from_: 2, to: 2, head: 1, tail: 1, thick: 1, shine: 1, shaken: 1, bow: 1, gold: 1, blaze: 1 } },
+  shaft: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, from_: 1, wide: 1, shine: 1, top: 1 } },
+  cut: { on: 'canvas', blend: 'over', vertices: 'cut', textures: [], numbers: { origin: 2, ran: 1, shine: 1 } },
+  flare: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, aura: 1 } },
+  surge: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap', 'relief', 'front'], numbers: { origin: 2, gone: 1, strong: 1, high: 1, night: 1, glare: 3 } },
+  /** The river: each ring over it by its height, its width and its light, the fire by its strength and the height, the width and the thickness of the crown, and how far the first light has run and how strong that is. */
+  mirror: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['motion', 'grainMap'], numbers: { origin: 2, rings: { rows: 3 }, fire: 4, ran: 1, streak: 1 } },
+  /** Embers from around a spot: how long the oldest have flown and until when new ones come, how long each lives, how far from there they begin and spread, how fast they rise and fall, which way the wind takes them, and how large they are, all in 亿里 and seconds. With `cool` 1 they are specks of the light of the lotus. */
+  ember: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [], numbers: { origin: 2, age: 1, until: 1, lives: 1, spread: 2, lift: 1, falls: 1, wind: 2, size: 1, cool: 1, amount: 1 } },
+  /** Dust where the sword strikes the ground: how many pixels an 亿里 has in it, how much of its time is gone, how wide and how high it gets, and a chance number. */
+  scuff: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, size: 1, age: 1, spread: 2, luck: 1, air: 4, amount: 1 } },
+  /** The cleft in which the sword stands, by its middle in pixels and how many of them an 亿里 has. `near` is 1 for the chips that lie before the blade. */
+  cleft: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, size: 1, near: 1, air: 4, amount: 1 } },
+  /** Burns on a piece of the ground, `ground` by its borders in 亿里 from the spot to which they are told: where each is, how large and how dark, how much they still glow, and whether grass has grown over them. */
+  scorch: { ...RESTING, on: 'ground', blend: 'over', textures: ['grainMap'], numbers: { ...PICTURE.numbers, ground: 4, marks: { rows: 10 }, glow: 1, grown: 1 } },
+  /** The lotus: its foot in pixels and how many of them an 亿里 has in it, how far it is pressed down and how brightly its heart shines. `air` is the same for all that stands on the ridge: the light of the fire that gets here, and how deep the dusk is. `rests` is the line along which somebody lies on it, in 亿里 from its foot, and `bears` how much of their weight it has. */
+  lotus: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'petal', textures: ['grainMap'], numbers: { origin: 2, size: 1, squash: 1, glow: 1, rests: 4, bears: 1, air: 4, amount: 1 } },
+  /** The spirit stone at her feet: its middle in pixels, how many of them an 亿里 has, half the width of the star over it, in 亿里, and how bright that is. */
+  glint: { on: 'canvas', blend: 'over', vertices: 'corner', textures: [], numbers: { origin: 2, size: 1, wide: 1, shine: 1, amount: 1 } },
+  /** Under the lotus its light and shade on the ground, and with `heart` 1 the pod in the middle of it. */
+  heart: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, size: 1, heart: 1, squash: 1, glow: 1, rests: 4, bears: 1, amount: 1 } },
+  /** What hangs on her, in 亿里 from her feet, which lie at `origin`: its joints in pairs and how many there are, how wide it is at its root, after that, and at its end as a share of that, of what colour, whether it is cloth and how hard the wind blows. */
+  strand: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, size: 1, count: 1, joints: { rows: 6 }, wide: 3, hue: 3, cloth: 1, folds: 1, luck: 1, blows: 1, air: 4, amount: 1 } },
+  /** A pouch by its middle in pixels, half its size and which way it hangs. */
+  pouch: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, down: 2, size: 1, luck: 1, hue: 3, shines: 1, air: 4, amount: 1 } },
+  /** Her sword: where she holds it, in pixels, which way it points and by how much of its length one sees it, how many pixels an 亿里 has in it, how far it is turned about itself, how much of its script is alight, how brightly it burns and how far it is sunk into the ground. */
+  blade: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, way: 2, size: 1, turn: 1, lit: 1, burn: 1, sunk: 1, air: 4, amount: 1 } },
+  /**
+   * A drawing of her: the middle between her feet in pixels, how many of these a pixel of her sheet has, how large the whole sheet is, and the box of the drawing in it by its corner and its size; in there that middle, how far to the right
+   * of it her heels are, how far she is turned about them, by cosine and sine, her two hands, whether only these are drawn, how much shade there is under her, and which way the fire is.
+   */
+  figure: {
+    on: 'canvas', blend: 'over', vertices: 'corner', textures: ['picture'],
+    numbers: { origin: 2, unit: 1, sheet: 2, box: 4, foot: 2, heels: 1, turn: 2, hands: 4, only: 1, shade: 1, toward: 2, air: 4, amount: 1 },
+  },
+  /** Flames, one of the flat tones at a time. With `lies_` 1 they burn along the line across the foothills, and what stands there hides them. */
+  tongue: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'tongue', textures: ['hills', 'relief'], numbers: { origin: 2, tone: 1, lies_: 1 } },
   market: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'market', textures: ['picture'], numbers: {} },
   wedding: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'wedding', textures: ['picture'], numbers: { origin: 2, opacity: 1 } },
   /** The drawing and its cast shadow on the paving, then the petals shaken loose. */

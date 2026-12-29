@@ -6,6 +6,7 @@ import type { Picture } from '../art/index';
 import { changedBy, CHANGING, onceForAll, type Changed, type ChangeId } from '../art/lands';
 import type { Pace } from '../life/course';
 import { swellsOf } from '../life/deer';
+import { blastAt } from '../life/explosion';
 import type { Drag, Hand } from '../life/interaction';
 import type { Strike } from '../life/storm';
 import type { Cutouts, Laid } from './cutouts';
@@ -148,6 +149,9 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
     /** How dark it is around the deer, what the scene has to know of the land over that, and how hard the wind blows against the weather over the city. */
     dusk: (frame: Frame) => mounted.deer?.painter.dusk(frame) ?? 0,
     moves: (frame: Frame) => mounted.deer?.painter.moves(frame) ?? FLAT,
+    /** What the blast over the river bend does to the land. */
+    blast: (frame: Frame) => blastAt(mounted.explosion && frame.awake.explosion),
+    get relief() { return mounted.explosion?.painter.relief; },
     get headwind() { return mounted.city?.painter.wind ?? 0; },
     ground(draw: Draw, frame: Frame) { for (const { painter } of there) painter.ground?.(draw, frame); },
     paint(draw: Draw, frame: Frame, laid: readonly Laid[] = [], rush = 0) { for (const { painter } of there) painter.paint?.(draw, frame, laid, rush); },

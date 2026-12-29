@@ -1,0 +1,35 @@
+<!-- A ruler for the painter: how tall 苏灿灿 is, how large her head, how long her arms and legs. 326 pixels are an 亿里. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 1152" width="2048" height="1152">
+  <rect width="2048" height="1152" fill="#ff00ff"/>
+  <defs>
+    <g id="head"><ellipse cx="0" cy="-668" rx="69" ry="92"/><path d="M-22 -590 L22 -590 L24 -556 L-24 -556Z"/></g>
+    <path id="torso" d="M-78 -556 Q0 -578 78 -556 L72 -430 L72 -340 L-72 -340 L-72 -430Z"/>
+    <g id="legs"><path d="M-68 -345 L-4 -345 L-14 -190 L-20 -34 L-56 -34 L-60 -190Z"/><path d="M68 -345 L4 -345 L14 -190 L20 -34 L56 -34 L60 -190Z"/><path d="M-62 -36 H-16 L-12 0 H-74Z M62 -36 H16 L12 0 H74Z"/></g>
+    <path id="arm" d="M-14 0 Q0 -14 14 0 L18 128 L12 240 L-10 240 L-14 128Z M-14 238 h28 l2 34 h-30Z"/>
+  </defs>
+  <g fill="#a9a9ae" stroke="#5c5c64" stroke-width="5" stroke-linejoin="round">
+    <g transform="translate(290 1040)">
+      <use href="#legs"/><use href="#torso"/><use href="#head"/>
+      <use href="#arm" transform="translate(-84 -540) rotate(8)"/><use href="#arm" transform="translate(84 -540) rotate(-8)"/>
+      <path d="M22 -755 Q48 -670 26 -582 M12 -560 L8 -345" fill="none"/>
+    </g>
+    <g transform="translate(790 1040)">
+      <path d="M-34 -345 L34 -345 L26 -190 L20 -34 L-20 -34 L-26 -190Z M-22 -36 H18 L58 0 H-26Z"/>
+      <path d="M-40 -552 Q0 -574 40 -548 L38 -430 L44 -340 L-44 -340 L-34 -430Z"/><use href="#head"/>
+      <path d="M66 -676 L82 -656 L66 -648Z"/>
+      <use href="#arm" transform="translate(0 -536)"/>
+    </g>
+    <g transform="translate(1270 1040)">
+      <use href="#legs"/><use href="#torso"/><use href="#head"/>
+      <use href="#arm" transform="translate(-84 -540) rotate(8)"/><use href="#arm" transform="translate(84 -540) rotate(-8)"/>
+      <path d="M0 -560 V-345" fill="none"/>
+    </g>
+    <g transform="translate(1750 1040)">
+      <use href="#legs"/>
+      <use href="#arm" transform="translate(-70 -540) rotate(196)"/><use href="#arm" transform="translate(76 -540) rotate(172)"/>
+      <use href="#torso"/><use href="#head"/>
+      <path d="M22 -755 Q48 -670 26 -582 M12 -560 L8 -345" fill="none"/>
+    </g>
+  </g>
+  <path d="M1500 372 L2010 116" stroke="#0000ff" stroke-width="16"/>
+</svg>

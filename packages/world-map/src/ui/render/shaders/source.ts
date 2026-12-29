@@ -14,6 +14,13 @@ import { BODY, FLOCK, GAZE, LID, RENEWED, SEED, SEEDS, STANDING } from './deer';
 import { DESK, INK_ISLAND } from './desk';
 import { BLAZE, EMBERS, FLAME, FLAMES, LIT } from './dragon';
 import { DUNES } from './dunes';
+import { CARPET, CROWN, CURTAIN as LINE_FIRE, CURTAINS, DUST, FIRE as BURNING, PUFFS, ROOM, SPILL, SPILLS, STONE, STONES, TONGUES, TONGUE_FIRE } from './explosion';
+import { HEART, HEARTS, JADE, PETALS as LOTUS_PETALS } from './explosion-lotus';
+import { POUCH, POUCHES, STRAND, STRANDS as WORN } from './explosion-strands';
+import { FIGURE, FIGURES } from './explosion-figure';
+import { BLADE, BLADES } from './explosion-sword';
+import { EMBER_FLIGHT, EMBER_LIGHT, GLINT as STONE_LIGHT, GLINTS as STONE_STAR, CLEFT, CLEFTS, SCORCH, SCUFF, SCUFFS } from './explosion-traces';
+import { CUT_LIGHT, CUTS, FLARE, FLARES, MIRROR, MIRRORS, SEAL, SEALS, SHAFT, SHAFTS, SURGE, SURGES, THREAD as RED_THREAD, THREADS } from './explosion-spell';
 import { CLIFF, GILT, RIFT, SHARD } from './falling-isle';
 import { FALLS, SPINDRIFT } from './falls';
 import { FEATHER } from './feather';
@@ -86,6 +93,9 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   moon: [MOON, MOONLIGHT], moonTrail: [MOON_TRAIL, THREAD], eddy: [RECTANGLE, EDDY], carp: [CARP, SCALES], splash: [SPLASH, SPRAY], beads: [DROPS, SPRAY],
   city: [RECTANGLE, CITY], masonry: [BLOCKS, MASONRY], sand: [GRAINS, SAND], street: [TRAVELLERS, STREET],
   coffer: [COFFER, LACQUER], gold: [RECTANGLE, GOLD], coins: [COINS, CASH], turf: [TURF, CRUMB],
+  puff: [PUFFS, BURNING], crown: [ROOM, CROWN], stone: [STONES, STONE], tongue: [TONGUES, TONGUE_FIRE], dust: [CARPET, DUST], spill: [SPILLS, SPILL], curtain: [CURTAINS, LINE_FIRE],
+  lotus: [LOTUS_PETALS, JADE], heart: [HEARTS, HEART], glint: [STONE_STAR, STONE_LIGHT], blade: [BLADES, BLADE], figure: [FIGURES, FIGURE], strand: [WORN, STRAND], pouch: [POUCHES, POUCH], ember: [EMBER_FLIGHT, EMBER_LIGHT], scuff: [SCUFFS, SCUFF], cleft: [CLEFTS, CLEFT], scorch: [THROUGH, SCORCH],
+  seal: [SEALS, SEAL], thread: [THREADS, RED_THREAD], shaft: [SHAFTS, SHAFT], cut: [CUTS, CUT_LIGHT], flare: [FLARES, FLARE], surge: [SURGES, SURGE], mirror: [MIRRORS, MIRROR],
   market: [MARKET, STALLS], wedding: [WEDDING, ROAD],
   gate: [THROUGH, GATE], poses: [RECTANGLE, POSES], leaves: [LEAVES, LEAF], drifts: [DRIFTS, DRIFT],
   fox: [FOX, CUB], peach: [PETALS, SHEET],
