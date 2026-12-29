@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { WorkshopDataError, WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import { DraftMutationRequestError, WorkshopAuthoringApiError } from '../../failures';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -293,9 +293,9 @@ function renderWorkspace(options: Readonly<{
   scriptEditingEnabled?: boolean;
 }> = {}) {
   const initialList = options.initialList ?? entryList();
-  return render(
+  const tree = (scopeKey: string) => (
     <clock.Provider>
-      <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+      <WorkshopDataProvider scopeKey={scopeKey}>
         <DraftEditorProvider
           draftId={draftId}
           revision={initialList.revision}
@@ -318,9 +318,11 @@ function renderWorkspace(options: Readonly<{
             ) : null}
           </AuthoringIssuesProvider>
         </DraftEditorProvider>
-      </SWRConfig>
-    </clock.Provider>,
+      </WorkshopDataProvider>
+    </clock.Provider>
   );
+  const view = render(tree('account-a'));
+  return { ...view, switchAccount: () => view.rerender(tree('account-b')) };
 }
 
 /** The names of the worldbook and character rows, in list order. `hidden` reads the list behind a modal dialog. */
@@ -1020,6 +1022,47 @@ describe('EntryWorkspace entry fields', () => {
       expectedRevision: 1,
       targetType,
     }));
+  });
+
+  it('shares an entry read when the author reselects a pending row', async () => {
+    const user = userEvent.setup();
+    const read = deferred<WorkshopAuthoringEntryReadModel>();
+    api.getEntry.mockReturnValue(read.promise);
+    renderWorkspace();
+
+    await user.click(entrySelectionButton('B'));
+    await user.click(entrySelectionButton('B'));
+    await act(async () => read.resolve(entryReadModel(entryB, 'B', 1)));
+
+    expect(await screen.findByRole('article', { name: 'B' })).toBeInTheDocument();
+    expect(api.getEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not join a previous account’s pending entry read', async () => {
+    const user = userEvent.setup();
+    const previous = deferred<WorkshopAuthoringEntryReadModel>();
+    api.getEntry.mockReturnValueOnce(previous.promise).mockResolvedValueOnce(entryReadModel(entryB, 'New selection', 1));
+    const view = renderWorkspace();
+
+    await user.click(entrySelectionButton('B'));
+    view.switchAccount();
+    await user.click(entrySelectionButton('B'));
+    await act(async () => previous.resolve(entryReadModel(entryB, 'Previous selection', 1)));
+
+    expect(nameField()).toHaveValue('New selection');
+  });
+
+  it('ignores a pending entry response after an account change without requiring a new selection', async () => {
+    const user = userEvent.setup();
+    const previous = deferred<WorkshopAuthoringEntryReadModel>();
+    api.getEntry.mockReturnValueOnce(previous.promise);
+    const view = renderWorkspace();
+
+    await user.click(entrySelectionButton('B'));
+    view.switchAccount();
+    await act(async () => previous.resolve(entryReadModel(entryB, 'Previous selection', 1)));
+
+    expect(screen.getByText(t('browser.nothingOpen'))).toBeInTheDocument();
   });
 
   it('moves focus between the master list and loaded detail', async () => {

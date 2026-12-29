@@ -30,6 +30,7 @@ export {
   retryWorkshopDataAfter,
   useWorkshopDataCacheEntry,
   useWorkshopDataReload,
+  useWorkshopDataScope,
   WorkshopDataProvider,
   workshopDataRetryDelay,
   workshopDataRetryConfiguration,

@@ -214,10 +214,15 @@ function createWorkshopDataScopedMutator(
 /** The scope the nearest provider places its keys in, so a reload can find their cache entries. */
 const WorkshopDataScopeContext = createContext<string | undefined>(undefined);
 
+/** The opaque lifetime of private reads, including pending reads outside SWR. */
+export function useWorkshopDataScope() {
+  return useContext(WorkshopDataScopeContext);
+}
+
 /** Looks up the same actor-scoped entry as a mounted hook, including between visits. */
 export function useWorkshopDataCacheEntry(): (key: Arguments) => State<unknown, unknown> | undefined {
   const { cache } = useSWRConfig();
-  const scopeKey = useContext(WorkshopDataScopeContext);
+  const scopeKey = useWorkshopDataScope();
   return useCallback((key: Arguments) => cache.get(unstable_serialize(
     scopeKey === undefined ? key : scopeResolvedWorkshopDataKey(scopeKey, key),
   )), [cache, scopeKey]);
