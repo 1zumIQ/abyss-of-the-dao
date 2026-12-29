@@ -265,6 +265,26 @@ describe('Workshop materialized Registry SSR runtime', () => {
     })).resolves.toEqual(bytes);
   });
 
+  it('stops reading an Index as soon as its chunks exceed the signed length', async () => {
+    const chain = await signedChain();
+    const cancel = vi.fn();
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      configuration: configuration(chain.rawPublicKey),
+      currentPointerStore: () => currentPointerStore(chain.descriptorBytes),
+      fetch: async () => new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(chain.indexBytes);
+          controller.enqueue(Uint8Array.of(0));
+        },
+        cancel,
+      })),
+    });
+    await expect(runtime.loadSnapshot()).rejects.toMatchObject({
+      cause: { code: 'WORKSHOP_REGISTRY_OBJECT_INVALID' },
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it('aborts an immutable fetch that does not produce response headers by its total deadline', async () => {
     const chain = await signedChain();
     let requestSignal: AbortSignal | undefined;

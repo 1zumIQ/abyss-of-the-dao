@@ -3,7 +3,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import * as z from 'zod';
 
-import type { RegistryTrustDomain } from '@daoyuan/domain/registry/snapshot';
+import type { RegistrySnapshotDescriptor, RegistryTrustDomain } from '@daoyuan/domain/registry/snapshot';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
@@ -51,7 +51,10 @@ export type WorkshopRegistryLkgStoredBytes = Readonly<{
   indexBytes: Uint8Array;
 }>;
 
-type WorkshopRegistryLkgWrite = WorkshopRegistryLkgStoredBytes;
+type WorkshopRegistryLkgWrite = WorkshopRegistryLkgStoredBytes & Readonly<{
+  /** The current signed descriptor verified the cached Index in this load. */
+  reuseVerifiedIndex: boolean;
+}>;
 
 /**
  * Why the last-known-good copy was not read or written. `cache-busy` and
@@ -123,21 +126,21 @@ async function clearDedicatedCache(cache: WorkshopRegistryCache): Promise<void> 
   await Promise.all(keys.map((key) => cache.delete(key)));
 }
 
-function keepOnlyCurrentObjects(
+async function keepOnlyCurrentObjects(
   cache: WorkshopRegistryCache,
   trustDomain: RegistryTrustDomain,
   pointer: WorkshopRegistryLkgPointer,
+  previousKeys?: readonly Request[],
 ): Promise<void> {
   const allowedUrls = new Set([
     cacheKey(trustDomain, 'pointer').url,
     cacheKey(trustDomain, 'descriptor', pointer.descriptorSha256).url,
     cacheKey(trustDomain, 'index', pointer.indexSha256).url,
   ]);
-  return cache.keys().then(async (keys) => {
-    await Promise.all(keys.flatMap((key) => (
-      allowedUrls.has(key.url) ? [] : [cache.delete(key)]
-    )));
-  });
+  const keys = previousKeys ?? await cache.keys();
+  await Promise.all(keys.flatMap((key) => (
+    allowedUrls.has(key.url) ? [] : [cache.delete(key)]
+  )));
 }
 
 export function getBrowserWorkshopRegistryCacheStorage(): WorkshopRegistryCacheStorage | null {
@@ -193,7 +196,7 @@ export async function readWorkshopRegistryLkgBytes(
   storage: WorkshopRegistryCacheStorage,
   trustDomain: RegistryTrustDomain,
   signal: AbortSignal,
-  expectedIndexSha256?: string,
+  current?: Pick<RegistrySnapshotDescriptor, 'indexSha256' | 'indexByteLength'>,
 ): Promise<WorkshopRegistryLkgStoredBytes | 'other-index' | null> {
   return withDedicatedCacheLock(storage, trustDomain, async () => {
     const cache = await storage.open(cacheName(trustDomain));
@@ -219,7 +222,7 @@ export async function readWorkshopRegistryLkgBytes(
       const pointer = decoded.data.data;
       // A different Index is useful only for recovery. Leave its bytes under
       // the pointer and take the same lock again if recovery needs them.
-      if (expectedIndexSha256 !== undefined && pointer.indexSha256 !== expectedIndexSha256) return 'other-index';
+      if (current && pointer.indexSha256 !== current.indexSha256) return 'other-index';
       const [descriptorResponse, indexResponse] = await Promise.all([
         cache.match(cacheKey(trustDomain, 'descriptor', pointer.descriptorSha256)),
         cache.match(cacheKey(trustDomain, 'index', pointer.indexSha256)),
@@ -238,6 +241,7 @@ export async function readWorkshopRegistryLkgBytes(
           indexResponse,
           REGISTRY_INDEX_MAX_CANONICAL_BYTES,
           signal,
+          current?.indexByteLength,
         ),
       ]);
       await keepOnlyCurrentObjects(cache, trustDomain, pointer);
@@ -271,10 +275,12 @@ export async function writeWorkshopRegistryLkgBytes(
       cacheKey(trustDomain, 'descriptor', pointer.descriptorSha256),
       immutableJsonResponse(write.descriptorBytes),
     );
-    await cache.put(
-      cacheKey(trustDomain, 'index', pointer.indexSha256),
-      immutableJsonResponse(write.indexBytes),
-    );
+    // Another tab may have swept the verified Index between the read and write locks.
+    const index = cacheKey(trustDomain, 'index', pointer.indexSha256);
+    const keys = write.reuseVerifiedIndex ? await cache.keys() : undefined;
+    if (!keys?.some((key) => key.url === index.url)) {
+      await cache.put(index, immutableJsonResponse(write.indexBytes));
+    }
 
     const pointerJson = workshopRegistryLkgPointerCodec.encodeJson(pointer);
     await cache.put(
@@ -286,6 +292,6 @@ export async function writeWorkshopRegistryLkgBytes(
         },
       }),
     );
-    await keepOnlyCurrentObjects(cache, trustDomain, pointer);
+    await keepOnlyCurrentObjects(cache, trustDomain, pointer, keys);
   });
 }

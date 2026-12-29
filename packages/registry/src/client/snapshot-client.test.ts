@@ -551,13 +551,25 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     expect(clock.pending()).toBe(0);
   });
 
-  it('keeps the cached Index under a renewed descriptor and stores the new pointer', async () => {
+  it.each(['present', 'evicted'] as const)('rewrites the Index on descriptor renewal only if evicted (%s)', async (state) => {
     const chain = await createSignedChain();
     const storage = new MemoryRegistryCacheStorage();
     await createClient(chain, { storage }).load();
     await awaitLkgPersisted(storage);
     const renewed = await createSignedChain({ generation: '43' }, undefined, chain.keyPair);
     const fetchRegistry = chainFetch(renewed);
+    const cache = storage.onlyCache();
+    const indexKey = [...cache.entries.keys()].find((url) => url.includes('/indexes/'))!;
+    cache.operations.length = 0;
+    if (state === 'evicted') {
+      // Cache Storage can lose the object after handing out its response.
+      const match = cache.match.bind(cache);
+      cache.match = async (request) => {
+        const response = await match(request);
+        if (request.url === indexKey) cache.entries.delete(indexKey);
+        return response;
+      };
+    }
 
     const acceptance = await createClient(chain, { fetch: fetchRegistry, storage }).load();
 
@@ -566,6 +578,8 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     await vi.waitFor(() => expect(cachedPointer(storage.onlyCache())).toMatchObject({
       descriptorSha256: renewed.descriptorSha256, indexSha256: renewed.descriptor.indexSha256,
     }));
+    expect(cache.operations.includes(`put:${indexKey}`)).toBe(state === 'evicted');
+    expect(cache.entries.get(indexKey)?.body).toEqual(chain.indexBytes);
   });
 
   it('fetches the current Index and repairs the cache when the cached bytes are not that Index', async () => {

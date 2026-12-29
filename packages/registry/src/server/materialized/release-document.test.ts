@@ -20,11 +20,10 @@ import {
   MaterializedReleaseDocumentReadError,
   loadVerifiedMaterializedReleaseDocument,
   readVerifiedMaterializedReleaseDocument,
-  type MaterializedReleaseDocumentByteFetcher,
   type MaterializedReleaseDocumentFailure,
   type VerifiedMaterializedReleaseDocumentV1,
 } from './release-document';
-import type { MaterializedRegistrySnapshot } from './registry-reader';
+import type { MaterializedRegistryByteFetcher, MaterializedRegistrySnapshot } from './registry-reader';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.materialized`;
@@ -184,7 +183,7 @@ async function fixture(input: Readonly<{
 describe('verified materialized ReleaseDocument reads', () => {
   it('loads the exact verified document and its Index identities', async () => {
     const current = await fixture();
-    const fetchBytes = vi.fn<MaterializedReleaseDocumentByteFetcher>(async () => (
+    const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>(async () => (
       current.bytes
     ));
 
@@ -275,7 +274,7 @@ describe('verified materialized ReleaseDocument reads', () => {
         }],
       }],
     });
-    const fetchBytes = vi.fn<MaterializedReleaseDocumentByteFetcher>();
+    const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>();
 
     await expect(loadVerifiedMaterializedReleaseDocument(
       { ...current.snapshot, index: withdrawnIndex },

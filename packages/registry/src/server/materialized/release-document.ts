@@ -20,19 +20,10 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type {
+  MaterializedRegistryByteFetcher,
   MaterializedRegistrySnapshot,
   MaterializedReleaseDocumentEvidence,
 } from './registry-reader';
-
-type MaterializedReleaseDocumentFetchOptions = Readonly<{
-  cache: 'force-cache';
-  expectedByteLength: number;
-}>;
-
-export type MaterializedReleaseDocumentByteFetcher = (
-  url: string,
-  options: MaterializedReleaseDocumentFetchOptions,
-) => Promise<Uint8Array>;
 
 export type VerifiedMaterializedReleaseDocumentV1 = Readonly<{
   workshopPackage: RegistryAvailablePackageV6;
@@ -83,7 +74,7 @@ export const readVerifiedMaterializedReleaseDocument = Effect.fn(
   snapshot: MaterializedRegistrySnapshot,
   rawPackageId: string,
   rawVersion: string,
-  fetchBytes: MaterializedReleaseDocumentByteFetcher,
+  fetchBytes: MaterializedRegistryByteFetcher,
   admission: 'listed' | 'available' = 'listed',
   evidence?: MaterializedReleaseDocumentEvidence,
 ): Effect.fn.Return<VerifiedMaterializedReleaseDocumentV1, MaterializedReleaseDocumentFailure> {
@@ -117,7 +108,7 @@ export function loadVerifiedMaterializedReleaseDocument(
   snapshot: MaterializedRegistrySnapshot,
   rawPackageId: string,
   rawVersion: string,
-  fetchBytes: MaterializedReleaseDocumentByteFetcher,
+  fetchBytes: MaterializedRegistryByteFetcher,
   admission: 'listed' | 'available' = 'listed',
   evidence?: MaterializedReleaseDocumentEvidence,
 ): Promise<VerifiedMaterializedReleaseDocumentV1> {

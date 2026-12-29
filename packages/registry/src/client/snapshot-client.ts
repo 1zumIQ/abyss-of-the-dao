@@ -325,12 +325,12 @@ async function readStoredLkg(
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
   signal: AbortSignal,
   onCacheFailure: (error: unknown) => void,
-  indexSha256?: string,
+  current?: RegistrySnapshotDescriptor,
 ): ReturnType<typeof readWorkshopRegistryLkgBytes> {
   if (!storage) return null;
   try {
     return await settleRegistryOperationBeforeAbort(
-      readWorkshopRegistryLkgBytes(storage, trustRoot.trustDomain, signal, indexSha256),
+      readWorkshopRegistryLkgBytes(storage, trustRoot.trustDomain, signal, current),
       signal,
     );
   } catch (error) {
@@ -527,6 +527,7 @@ function pointerForAcceptedSnapshot(
 async function persistVerifiedSnapshotBestEffort(
   storage: WorkshopRegistryCacheStorage | null,
   snapshot: VerifiedSnapshotBytes,
+  reuseVerifiedIndex: boolean,
   onCacheFailure: (failure: WorkshopRegistryCacheError) => void,
 ): Promise<void> {
   try {
@@ -539,6 +540,7 @@ async function persistVerifiedSnapshotBestEffort(
         pointer,
         descriptorBytes: snapshot.descriptorBytes,
         indexBytes: snapshot.indexBytes,
+        reuseVerifiedIndex,
       },
     );
   } catch (error) {
@@ -618,7 +620,7 @@ export function createWorkshopRegistrySnapshotClient(
     };
     let stored: ReturnType<typeof readStoredLkg> | undefined;
     let verifiedStoredDescriptor: string | undefined;
-    const readCache = (hash?: string) => readStoredLkg(storage, trustRoot, signal, reportCacheFailure, hash);
+    const readCache = (current?: RegistrySnapshotDescriptor) => readStoredLkg(storage, trustRoot, signal, reportCacheFailure, current);
     const fallback = async () => {
       const pending = stored ??= readCache();
       if (await pending === 'other-index' && stored === pending) stored = readCache();
@@ -630,7 +632,7 @@ export function createWorkshopRegistrySnapshotClient(
     // the small old pointer, leaving the old Index in Cache Storage.
     const recovery = timers.setTimeout(() => { void fallback(); }, NETWORK_DEADLINE_MS / 2);
     const verifyStoredIndex = async (descriptor: VerifiedDescriptor) => {
-      const copy = await (stored ??= readCache(descriptor.descriptor.indexSha256));
+      const copy = await (stored ??= readCache(descriptor.descriptor));
       if (copy === 'other-index') return null;
       if (copy?.pointer.indexSha256 !== descriptor.descriptor.indexSha256) return null;
       try {
@@ -660,7 +662,7 @@ export function createWorkshopRegistrySnapshotClient(
       current.handle.assertFreshAt(requireObservedAt(now));
       // A speculative fallback must not block acceptance of the current Index.
       if (verifiedStoredDescriptor !== current.descriptorSha256) {
-        void persistVerifiedSnapshotBestEffort(storage, current, onCacheFailure);
+        void persistVerifiedSnapshotBestEffort(storage, current, verifiedStoredDescriptor !== undefined, onCacheFailure);
       }
       return Object.freeze({ handle: current.handle, source: 'current' });
     } catch (error) {

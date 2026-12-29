@@ -90,7 +90,7 @@ describe('materialized Registry SSR reader', () => {
 
     expect(readCurrentPointer).toHaveBeenCalledOnce();
     expect(fetchImmutableBytes.mock.calls).toEqual([
-      [chain.indexUrl, { cache: 'force-cache' }],
+      [chain.indexUrl, { cache: 'force-cache', expectedByteLength: chain.indexBytes.byteLength }],
     ]);
     expect(snapshot.descriptor).toEqual(chain.descriptor);
     expect(snapshot.index).toEqual({ ...emptyIndex, schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null });
