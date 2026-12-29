@@ -204,7 +204,7 @@ fn lightOf(at: vec2f, level: f32) -> f32 { return dot(textureSampleLevel(scene, 
   let shore = apart(sea, vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z, 0.).g - ${float(SEA_SHORE.at)};
   let world = all(ground > vec2f(WORLD.x, WORLD.y - WORLD.z)) && all(ground < vec2f(WORLD.x + WORLD.z, WORLD.y));
   // No map tells what is land in the immortal realm, but there it is lighter than the sky.
-  let land = select(smoothstep(.06, .17, lightOf(in.at, 4.)) * smoothstep(200., 900., ground.y - WORLD.y + 1500. * (noise(p * vec2f(.62, .2) + .13).r - .5)), smoothstep(.034, .016, shore), world);
+  let land = select(smoothstep(.06, .17, lightOf(in.at, 4.)) * smoothstep(200., 900., ground.y - WORLD.y + 1500. * (noise(p * vec2f(.62, .2) + .13).r - .5)) * smoothstep(150., 500., ground.y - WORLD.y), smoothstep(.034, .016, shore), world);
 
   // What is left of the thread: its tip, and its round back for as long as it is fresh.
   let tip = exp(-into * 13.) * its.lit; let round_ = sqrt(max(0., 1. - aside * aside * 3.4)); let fresh = its.lit * exp(-into * 2.2);

@@ -142,28 +142,31 @@
 .c-world-map__deselect { color: rgb(247 240 222 / 0.78); font: 500 1rem / 1.575 var(--font-serif); letter-spacing: 0.04em; transition: color 200ms var(--ease-out), border-color 200ms var(--ease-out); animation: c-world-map-rise 700ms var(--ease-out) 820ms both; }
 .c-world-map__tale-actions .c-world-map__deselect:hover { border-color: rgb(247 240 222 / 0.4); color: var(--map-cream); }
 
-/* While the login holds the reader, a seal lies on the button that closes the map: cinnabar, with the cross cut into it, and a hairline through it like the one in the wall.
-   A try to leave lights that line. Once the reader is free again the stone falls apart along it. */
+/* While the login holds the reader, a cinnabar seal lies on the button that closes the map. A try to leave lights a line across it like the rift in the wall. Once the reader is
+   free again the stone falls apart along that. */
 .c-world-map__fold { position: relative; }
-.c-world-map__tools .c-world-map__seal { position: absolute; top: 50%; left: 50%; width: 2.25rem; height: 2.25rem; translate: -50% -50%; rotate: -3deg; overflow: visible; pointer-events: none; animation: c-world-map-pressed 260ms cubic-bezier(0.2, 0.9, 0.3, 1); transition: none; }
+.c-world-map__tools .c-world-map__seal { position: absolute; top: 50%; left: 50%; width: 2.25rem; height: 2.25rem; translate: -50% -50%; rotate: -3deg; overflow: visible; pointer-events: none; transition: none; }
 .c-world-map[data-size='full'] .c-world-map__tools .c-world-map__seal { width: 2.75rem; height: 2.75rem; }
+.c-world-map[data-stay='held'] .c-world-map__seal { animation: c-world-map-pressed 260ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .c-world-map__tools .c-world-map__fold:active .c-world-map__seal { scale: 0.96; }
 .c-world-map__seal-stone { fill: var(--map-cinnabar); }
-.c-world-map__seal-cut { fill: none; stroke: #fbeee2; stroke-width: 1.1; stroke-linecap: square; }
+.c-world-map__seal-cut { fill: none; stroke: #fbeee2; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: square; }
 .c-world-map__fold:is(:hover, :focus-visible) .c-world-map__seal-stone { fill: #d0452f; }
-.c-world-map__seal-light { fill: none; stroke: #f2fbff; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1 1; animation: c-world-map-lit 1.5s var(--ease-out) both; }
-.c-world-map__seal[data-broken] .c-world-map__seal-half { animation: c-world-map-falls 620ms cubic-bezier(0.5, 0, 0.8, 0.4) forwards; }
-.c-world-map__seal[data-broken] .c-world-map__seal-half:last-of-type { --aside: 0.375rem; --turns: 9deg; }
+.c-world-map__seal-light { fill: none; stroke: #f2fbff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1 1; filter: drop-shadow(0 0 0.06rem #5c0f0a); animation: c-world-map-lit 1.5s var(--ease-out) both; }
+.c-world-map__seal-half { animation: c-world-map-falls 620ms cubic-bezier(0.5, 0, 0.8, 0.4) forwards; }
+.c-world-map__seal-half:last-of-type { --aside: 0.375rem; --turns: 9deg; }
 .c-world-map__tools button[aria-disabled='true']:not(.c-world-map__fold) { opacity: 0.38; }
 .c-world-map__tools button[aria-disabled='true'] { cursor: not-allowed; }
 .c-world-map__tools button[aria-disabled='true']:hover { background: transparent; color: inherit; }
 .c-world-map__tale-actions .c-world-map__show[aria-disabled='true'] { border-color: rgb(247 240 222 / 0.2); color: rgb(247 240 222 / 0.45); cursor: not-allowed; }
 /* The way out is told on a slip that hangs from the seal by a thread. */
-.c-world-map__hint { position: absolute; z-index: 40; top: 4.25rem; right: 1.25rem; max-width: min(21rem, calc(100% - 2.5rem)); pointer-events: none; }
-.c-world-map__hint p { position: relative; margin-top: 1.125rem; padding: 0.75rem 1.125rem 0.8125rem; border-radius: 0.75rem; background: var(--map-ink); box-shadow: 0 0 0 1px rgb(247 240 222 / 0.16), 0 0.125rem 0.375rem rgb(0 0 0 / 0.4), 0 0.75rem 1.5rem -0.375rem rgb(0 0 0 / 0.7); font: 500 0.9375rem / 1.7 var(--font-serif); letter-spacing: 0.03em; text-wrap: balance; animation: c-world-map-hangs 640ms var(--ease-out) 180ms backwards, c-world-map-gone 420ms ease-in 9s forwards; }
+.c-world-map__hint { position: absolute; z-index: 40; top: 4.25rem; right: 1.25rem; width: max-content; max-width: min(21rem, calc(100% - 2.5rem)); pointer-events: none; }
+.c-world-map__hint p { position: relative; margin-top: 1.125rem; padding: 0.75rem 1.125rem 0.8125rem; border-radius: 0.75rem; background: var(--map-ink); box-shadow: 0 0 0 1px rgb(247 240 222 / 0.16), 0 0.125rem 0.375rem rgb(0 0 0 / 0.4), 0 0.75rem 1.5rem -0.375rem rgb(0 0 0 / 0.7); font: 500 0.9375rem / 1.7 var(--font-serif); letter-spacing: 0.03em; word-break: keep-all; text-wrap: pretty; animation: c-world-map-hangs 640ms var(--ease-out) 180ms backwards, c-world-map-gone 420ms ease-in 9s forwards; }
 .c-world-map__hint p::before { content: ''; position: absolute; right: 1.5rem; bottom: 100%; width: 1.5px; height: 1.375rem; background: var(--map-cinnabar); transform-origin: top; animation: c-world-map-spun 300ms var(--ease-out) backwards; }
-:lang(en) .c-world-map__hint { max-width: min(16rem, calc(100% - 2.5rem)); }
-/* A login shows nothing beside its own picture but the seal. */
+:lang(en) .c-world-map__hint { max-width: min(19rem, calc(100% - 2.5rem)); }
+:lang(en) .c-world-map__hint p { word-break: normal; text-wrap: balance; }
+/* A login shows nothing beside its own picture but the seal, and that quietly. It is pressed down once the map is back. */
+.c-world-map:is([data-stay='entering'], [data-stay='leaving']) .c-world-map__seal { opacity: 0.55; }
 .c-world-map:is([data-stay='entering'], [data-stay='leaving']) :is(.c-world-map__tools--view, .c-world-map__tale, .c-world-map__tools--window button:not(.c-world-map__fold)) { visibility: hidden; opacity: 0; transition: none; }
 .c-world-map:is([data-stay='entering'], [data-stay='leaving']) .c-world-map__tools--window { background: transparent; box-shadow: none; transition: none; }
 

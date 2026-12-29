@@ -1,22 +1,22 @@
 import type { Stay } from './life/stay';
 
-/** The edge of the stone, worn as a seal gets that has been pressed for years, and the hairline that has run through it as the rift runs through the wall. */
-const STONE = 'M5.3 6 12 5.2l8.4.5 7.7-.7 6.5.9.6 7.2-.5 8 .6 7.4-1 6.5-7.8.4-7.6-.6-7.4.5-6.2-.9-.5-7.4.5-7.4-.4-7.5Z';
-const RIFT = 'M14.6 37.5 16.4 31.2 18.1 27.9 18.6 23.1 21.2 18.4 21.7 13.2 24.4 8.6 25.6 2.5';
-/** What lies to either side of that line, a little apart. */
-const SIDES = ['M-6-6H25.1L23.9 8.3 21.2 12.9 20.7 18.1 18.1 22.8 17.6 27.6 15.9 30.9 14.1 37.5V46H-6Z', 'M46-6V46H15.1V37.7L16.9 31.5 18.6 28.2 19.1 23.4 21.7 18.7 22.2 13.5 24.9 8.9 26.1-6Z'] as const;
+/** The edge of the stone, worn as a seal gets that has been pressed for years. */
+const STONE = 'M7.2 4.9C12 4.2 15.8 5.3 20.2 4.9 25 4.5 28.6 4.3 33 4.9 34.9 5.1 35.5 6 35.4 8 35.5 12.6 34.8 16 35.3 20.4 35.7 25 35.1 28.6 35.3 32.6 35.3 34.6 34.4 35.4 32.4 35.3 27.8 35.6 24 34.9 19.8 35.3 15.2 35.7 11.6 35.1 7.4 35.4 5.4 35.4 4.6 34.6 4.7 32.6 4.4 28 5.1 24.4 4.7 20 4.4 15.4 5.1 11.8 4.8 7.4 4.8 5.6 5.4 5 7.2 4.9Z';
+/** 封, "sealed", cut in strokes that are all level or upright, as on the seals of old offices. */
+const SIGN = 'M10 12.3H18.4M14.2 9.2V17.3M9.2 17.3H19.2M10 22.4H18.4M14.2 19.6V30.6M9.2 30.6H19.2M22 13.9H31M27.7 9.2V30.8H24.4M23.5 18.7V24';
+/** The line that has run through it as the rift runs through the wall. */
+const RIFT = 'M14.2 38C17 31.5 16.2 27.6 19.2 22.4 22.2 17.2 21.4 12.4 25.8 2';
+/** What lies to either side of that line. */
+const SIDES = ['M-6-6H28.6L25.8 2C21.4 12.4 22.2 17.2 19.2 22.4 16.2 27.6 17 31.5 14.2 38L11 46H-6Z', 'M46-6V46H11L14.2 38C17 31.5 16.2 27.6 19.2 22.4 22.2 17.2 21.4 12.4 25.8 2L28.6-6Z'] as const;
 
-/** The seal over the button that closes the map. A try to leave lights the hairline, and in the end the stone falls apart along it. */
+/** The seal over the button that closes the map. It is whole until the reader is free again. A try to leave lights the line along which it will fall apart then. */
 export function Seal({ stay, tries }: Readonly<{ stay: Stay; tries: number }>) {
+  const broken = stay === 'free';
+  const stone = <><path className="c-world-map__seal-stone" d={STONE} /><path className="c-world-map__seal-cut" d={SIGN} /></>;
   return (
-    <svg className="c-world-map__seal" viewBox="0 0 40 40" aria-hidden="true" data-broken={stay === 'free' || undefined}>
-      <defs>{SIDES.map((side, index) => <clipPath key={side} id={`c-world-map-seal-${index}`}><path d={side} /></clipPath>)}</defs>
-      {SIDES.map((side, index) => (
-        <g key={side} className="c-world-map__seal-half" clipPath={`url(#c-world-map-seal-${index})`}>
-          <path className="c-world-map__seal-stone" d={STONE} />
-          <path className="c-world-map__seal-cut" d="M8.6 9.1H31.2V31.3H8.9ZM14.4 14.6 25.5 25.4M25.6 14.5 14.5 25.6" />
-        </g>
-      ))}
+    <svg className="c-world-map__seal" viewBox="0 0 40 40" aria-hidden="true">
+      {broken ? <defs>{SIDES.map((side, index) => <clipPath key={side} id={`c-world-map-seal-${index}`}><path d={side} /></clipPath>)}</defs> : null}
+      {broken ? SIDES.map((side, index) => <g key={side} className="c-world-map__seal-half" clipPath={`url(#c-world-map-seal-${index})`}>{stone}</g>) : stone}
       {tries > 0 ? <path key={tries} className="c-world-map__seal-light" d={RIFT} pathLength="1" /> : null}
     </svg>
   );
