@@ -6,7 +6,7 @@ import { BARGAIN } from '../../../src/ui/art/bargain';
 import { BOTTLE } from '../../../src/ui/art/bottle';
 import { ENCOUNTER_IDS, isTarget, TARGET_IDS, TARGETS, type EncounterId } from '../../../src/ui/art/encounters';
 import { middleOf, under } from '../../../src/ui/art/ground';
-import { closestAt, tileAt } from '../../../src/ui/art/index';
+import { tileAt } from '../../../src/ui/art/index';
 import { changedBy, changesLand } from '../../../src/ui/art/lands';
 import { FINEST_LEVEL, levelOf } from '../../../src/ui/art/scroll';
 import { FALL } from '../../../src/ui/life/army';
@@ -17,10 +17,10 @@ import { LEDGE } from '../../../src/ui/life/practice';
 import { VEIN_TIME } from '../../../src/ui/life/veins';
 import { FORD } from '../../../src/ui/life/woodcutter';
 import type { View } from '../../../src/ui/render/look';
-import views from '../../../tooling/studies/views.toml?raw';
-import { createSequence } from '../sequence';
-import { SCENES, type Setting } from '../setting';
 import { finestRatio } from '../../../src/ui/stage/camera';
+import views from '../../../tooling/studies/views.toml?raw';
+import { closestTo, createSequence } from '../sequence';
+import { SCENES, type Setting } from '../setting';
 
 const details = ['ghosts', 'footprints'] as const;
 const untouched = changedBy([]);
@@ -67,12 +67,12 @@ function framing(id: SceneId, { width, height, ratio }: Size): View | undefined 
   if (path) {
     const [east, north] = middleOf(path);
     const [west, south, right, top] = path;
-    return { east, north, scale: Math.min(width / (right - west + 14), height / (top - south + 14), closestAt(untouched, [east, north]) / finestRatio(ratio)) };
+    return { east, north, scale: Math.min(width / (right - west + 14), height / (top - south + 14), closestTo(untouched, [east, north], ratio)) };
   }
   const at = studyFor(id)?.at;
   if (!at) return;
   const [x, y, scale] = at;
-  const zoom = Math.min(scale, closestAt(untouched, [x, y])) / finestRatio(ratio);
+  const zoom = Math.min(scale / finestRatio(ratio), closestTo(untouched, [x, y], ratio));
   // These walks only start when the meeting point is on screen, even in a narrow viewport.
   const start = id === 'practice' ? LEDGE : id === 'woodcutter' ? FORD : undefined;
   const fit = (centre: number, point: number, side: number) => centre + Math.sign(point - centre) * Math.max(0, Math.abs(point - centre) - side * .36 / zoom);

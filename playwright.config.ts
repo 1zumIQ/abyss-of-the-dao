@@ -66,6 +66,13 @@ const environmentSuites = [
     enabled: process.env.DAOYUAN_E2E_APPLAUSE_BOARD === 'true',
     requires: 'DAOYUAN_E2E_APPLAUSE_BOARD=true and a Wiki whose latest weekly board lists characters',
   },
+  {
+    // Without a graphics card the world map keeps still, and hosted runners have none.
+    project: 'graphics-card',
+    tag: '@graphics-card',
+    enabled: process.env.DAOYUAN_E2E_GRAPHICS_CARD === 'true',
+    requires: 'DAOYUAN_E2E_GRAPHICS_CARD=true on a machine with a graphics card',
+  },
 ] as const;
 
 if (process.env.DAOYUAN_PREFETCH_BUDGET_E2E === 'true' && !externalBaseUrl) {

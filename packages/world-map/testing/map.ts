@@ -56,7 +56,7 @@ export function createSurroundings() {
   const texture = { release() {} };
   let painted: Recording | undefined;
   const device: Device = {
-    lost: false, software: false, alignment: 256, planes: createPlanes(), resize() {}, strip() {}, ready: () => true,
+    lost: false, software: false, missing: false, alignment: 256, planes: createPlanes(), resize() {}, strip() {}, ready: () => true,
     *texture() { yield; return texture; },
     screen: () => ({ ...texture, show() {} }), bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 }, mesh: () => ({ kind: 'mesh' }), submit(frame) { painted = frame; },
   };

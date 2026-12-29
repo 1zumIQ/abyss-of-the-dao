@@ -22,6 +22,7 @@ for repository-wide commands when configured.
 | Character Creator source or its Scripts build | Add `pnpm test:e2e:character-creator` |
 | Workshop review, administration or shell UI | Add `pnpm test:e2e:workshop-composition` |
 | Wiki pages, modals or cross-zone routing | Free ports 3000–3005, then add `pnpm test:e2e:wiki-apps`. |
+| The login of the world map, or how a scene covers it | Hosted runners have no graphics card, so run it on a machine with one: `DAOYUAN_E2E_GRAPHICS_CARD=true DAOYUAN_E2E_SUITE=pages DAOYUAN_E2E_OWN_SERVERS=true pnpm test:e2e:apps --project=graphics-card` |
 | Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
 | Game version data | The [game version maintenance guide](../operations/maintenance.md) |
 

@@ -17,7 +17,7 @@ it.each([['a desktop', .8, .5], ['a phone held upright', .5, 1.08], ['a very wid
   for (const [east, north] of [[wide, high], [wide, -high]]) {
     const [cos, sin] = [Math.cos(LINK.leans), Math.sin(LINK.leans)];
     const [along, across] = [(east * cos + north * sin) * ahead, Math.abs(north * cos - east * sin) * ahead];
-    // The lip narrows towards both ends, and wavers by less than a fifth.
-    expect(across + 6).toBeLessThan(.84 * open * (1 - (along / LINK.reach) ** 2) ** .85);
+    // It follows threads that lie up to 6 亿里 beside a straight line.
+    expect(across + 6).toBeLessThan((1 - LINK.wavers) * open * (1 - (along / LINK.reach) ** 2) ** LINK.narrows);
   }
 });

@@ -11,8 +11,9 @@ const EACH = HOLDS.length / (2 * grid[0] * grid[1]);
 const stalk = (drawing: number) => HOLDS[drawing * EACH + 1] / 100;
 
 const far = (a?: readonly [number, number], b?: readonly [number, number]) => a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0;
-/** What is seen in every frame of a visit in which the stone is up from one second to another, each time that it is, and then dropped or set down gently. */
-function visit(...holds: readonly (readonly [from: number, to: number, gently?: boolean])[]) {
+type Hold = readonly [from: number, to: number, gently?: boolean];
+/** What is seen in every frame after a second of a visit in which the stone is up from one second to another, each time that it is, and then dropped or set down gently. */
+function visitFrom(begins: number, ...holds: readonly Hold[]) {
   const stone = createStone();
   const frames: (Scene & { time: number; turn: Turn; dropped: number })[] = [];
   for (let time = 0, next = 0; time < stone.course.lasts() || next < holds.length; time += FRAME) {
@@ -22,15 +23,17 @@ function visit(...holds: readonly (readonly [from: number, to: number, gently?: 
       stone.loosen(!gently, time);
       next += 1;
     }
+    if (time <= begins) continue;
     const story = stone.story();
     const lift = story.lifts.at(-1);
     frames.push({ ...sceneAt(story, time, 40 + time), time, turn: lift?.turn ?? story.turn, dropped: lift?.let === undefined ? -1 : time - lift.let });
   }
   return frames;
 }
+const visit = (...holds: readonly Hold[]) => visitFrom(-1, ...holds);
 const long = visit([0, 9], [20, 29], [40, 49], [62, 71], [86, 90]);
 /** Only the fourth time, when the stone is up for so many seconds. */
-const fourth = (held: number, gently = false) => visit([0, 5], [15, 20], [32, 37], [52, 52 + held, gently]).filter(({ time }) => time > 51.5);
+const fourth = (held: number, gently = false) => visitFrom(51.5, [0, 5], [15, 20], [32, 37], [52, 52 + held, gently]);
 
 describe('the spirit under the stone', () => {
   it('has a cell for every drawing that it ever shows', () => {

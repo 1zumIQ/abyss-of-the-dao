@@ -1,17 +1,19 @@
 import '@daoyuan/ui/fonts.css';
+import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import type { Locale } from '@daoyuan/i18n/core';
-import type { Legend } from '../../src/ui/art/legend';
 import { sayingsOf } from '../../src/ui/messages';
-import { drawLegend, lettersFor, type Faces } from '../../src/ui/stage/legend';
+import { createLegend, type Faces } from '../../src/ui/stage/legend';
+import { pixelsOf } from '../../src/ui/stage/screen';
 import type { Setting } from './setting';
 
 /** The page's faces. The stage has no stylesheet of the page to take them from. */
 const FACES: Faces = { plain: '"Noto Sans SC", "PingFang SC", sans-serif', serif: '"Noto Serif SC", "Songti SC", serif' };
 
-/** What the login says, as the page writes it for the map. */
-export async function legendFor({ width, height, ratio }: Pick<Setting, 'width' | 'height' | 'ratio'>, lang: Locale): Promise<Legend> {
-  const sayings = sayingsOf(lang);
-  await lettersFor(sayings, FACES);
-  const { sheet, ...rest } = drawLegend(sayings, FACES, Math.min(width, height) * ratio);
-  return { ...rest, sheet: sheet && await createImageBitmap(sheet) };
+/** Writes what the login says for each stage that it is given, as the page does for the map. */
+export function createStageLegend(life: Lifetime, lang: Locale, onWritten: Parameters<typeof createLegend>[1]) {
+  const legend = createLegend(life, onWritten);
+  return (stage: Pick<Setting, 'width' | 'height' | 'ratio'>) => {
+    const { width, height } = pixelsOf(stage, stage.ratio);
+    legend.write(sayingsOf(lang), FACES, Math.min(width, height));
+  };
 }

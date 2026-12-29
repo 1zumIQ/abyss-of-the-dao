@@ -2,7 +2,6 @@ import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { liveRunner } from '@daoyuan/effect-kit/run';
 import { DEFAULT_LOCALE, parseLocale } from '@daoyuan/i18n/core';
 import type { Point } from '@daoyuan/world-map/atlas';
-import type { Legend } from '../../../src/ui/art/legend';
 import { changesLand } from '../../../src/ui/art/lands';
 import { clamp } from '../../../src/ui/math';
 import type { Device } from '../../../src/ui/render/device';
@@ -10,10 +9,12 @@ import { openGraphics } from '../../../src/ui/render/graphics';
 import type { View } from '../../../src/ui/render/look';
 import { createPainting } from '../../../src/ui/render/painting';
 import { openWebgl } from '../../../src/ui/render/webgl/device';
+import type { Legend } from '../../../src/ui/stage/contract';
 import { listenToGestures } from '../../../src/ui/stage/gestures';
 import { runMap } from '../../../src/ui/stage/map';
 import { pointOn } from '../../../src/ui/stage/overlays';
-import { legendFor } from '../legend';
+import { pixelsOf } from '../../../src/ui/stage/screen';
+import { createStageLegend } from '../legend';
 import { createSequence, STEP } from '../sequence';
 import type { Scene } from './scenes';
 
@@ -30,22 +31,21 @@ export const initialFrame = ({ from, home, stage }: Scene): Frame => ({
 /** Replay motion in order. Some drawings depend on a previous pose, and video decoders only run forward. */
 function reel(scene: Scene, device: Device, life: Lifetime, state: Frame, legend?: Legend) {
   const { stage, from } = scene;
-  const { width, height, ratio } = stage;
   const sequence = createSequence(stage, true);
   if (legend) sequence.cast.link.inscribe(legend);
   const painting = createPainting(device, life, false, sequence.cast);
-  painting.resize({ width: Math.round(width * ratio), height: Math.round(height * ratio), ratio }, { moving: 1, resting: 1 });
+  painting.resize(pixelsOf(stage, stage.ratio), { moving: 1, resting: 1 });
   let now = 0;
   let warm = 0;
   state.time = from;
   state.phase = 'loading';
   return (until: number) => {
-    // Let the opening veil and arriving tiles settle without advancing the scene clock.
+    // Let the opening veil and arriving tiles settle just before anything is pressed.
     const opening = warm < 24;
     const step = opening || state.phase === 'waiting' ? 0 : Math.min(until - state.time, .08);
     state.time += step;
     now += opening ? 120 : (step || STEP) * 1000;
-    const shown = sequence.draw(painting, state.time, opening ? STEP : step, now);
+    const shown = sequence.draw(painting, opening ? state.time - STEP : state.time, opening ? STEP : step, now);
     const pace = sequence.active ? painting.pace(sequence.active) : 'goes';
     state.view = sequence.view;
     if (pace === 'ends') {
@@ -141,15 +141,13 @@ export function mount(canvas: HTMLCanvasElement, scene: Scene, live: boolean, st
   let draw: ReturnType<typeof reel> | undefined;
   let legend: Legend | undefined;
   const map = live ? explore(canvas, scene, life, state, report) : undefined;
-  // The gallery's page writes what the login says. Here nobody else does.
-  if (scene.id === 'link') {
-    void legendFor(scene.stage, parseLocale(document.documentElement.lang) ?? DEFAULT_LOCALE).then((written) => {
-      if (life.closed) return;
-      legend = written;
-      map?.legend(written);
-      rewind?.();
-    });
-  }
+  // The gallery's page writes what the login says, anew for every size of the screen. Here nobody else does.
+  const write = scene.id === 'link' ? createStageLegend(life, parseLocale(document.documentElement.lang) ?? DEFAULT_LOCALE, (written) => {
+    legend = written;
+    map?.legend(written);
+    rewind?.();
+  }) : undefined;
+  write?.(scene.stage);
   state.playing = !map && play;
   if (!map) {
     const graphics = scene.stage.webgl ? openWebgl : openGraphics;
@@ -231,7 +229,14 @@ export function mount(canvas: HTMLCanvasElement, scene: Scene, live: boolean, st
   wake();
   life.defer(() => { if (frame !== undefined) cancelAnimationFrame(frame); });
   return {
-    options, map, seek,
+    options, seek,
+    map: map && {
+      ...map,
+      resize(next: Scene) {
+        map.resize(next);
+        write?.(next.stage);
+      },
+    },
     toggle() {
       if (!state.playing && state.time >= scene.to) seek(scene.from, true);
       else state.playing = !state.playing;

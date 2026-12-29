@@ -7,7 +7,8 @@ import { createPainting, type Painting } from '../../src/ui/render/painting';
 import { openWebgl } from '../../src/ui/render/webgl/device';
 import { openWebgpu } from '../../src/ui/render/webgpu/device';
 import { requestGpu } from '../../src/ui/render/webgpu/request';
-import { legendFor } from './legend';
+import { pixelsOf } from '../../src/ui/stage/screen';
+import { createStageLegend } from './legend';
 import { createSequence, handAt, holdsOf, STEP } from './sequence';
 import type { Drawn, Played, Setting } from './setting';
 
@@ -106,21 +107,29 @@ async function open(wanted: Setting) {
   // A pointer on its way comes a second later, so that one sees how it is answered.
   if ('way' in wanted && wanted.way) since = Math.min(since, wanted.way[0][0] - 1);
   const { width, height, ratio, webgl } = wanted;
-  if (wanted.wonder === 'link') sequence.cast.link.inscribe(await legendFor(wanted, wanted.lang ?? 'zh'));
+  const life = createLifetime(liveRunner);
+  if (wanted.wonder === 'link') {
+    await new Promise<void>((done) => {
+      createStageLegend(life, wanted.lang ?? 'zh', (legend) => {
+        sequence.cast.link.inscribe(legend);
+        done();
+      })(wanted);
+    });
+  }
   const canvas = document.body.appendChild(document.createElement('canvas'));
   [canvas.style.width, canvas.style.height] = [`${width}px`, `${height}px`];
   const gpu = webgl ? undefined : await runPromise(requestGpu);
   await new Promise<void>((done, fail) => {
-    (gpu ? openWebgpu(gpu) : openWebgl)(canvas, createLifetime(liveRunner), (device, life) => {
+    (gpu ? openWebgpu(gpu) : openWebgl)(canvas, life, (device, session) => {
       if (!device) {
         fail(new Error('There is no graphics card'));
         return;
       }
-      painting = createPainting(device, life, false, sequence.cast);
+      painting = createPainting(device, session, false, sequence.cast);
       done();
     });
   });
-  painting?.resize({ width: width * ratio, height: height * ratio, ratio }, { resting: 1, moving: 1 });
+  painting?.resize(pixelsOf(wanted, ratio), { resting: 1, moving: 1 });
   // Until all is there and has faded in. Only after a while the pointer has not come by chance.
   for (let quiet = 0; quiet < 90;) {
     const shows = paint(STEP, performance.now());
