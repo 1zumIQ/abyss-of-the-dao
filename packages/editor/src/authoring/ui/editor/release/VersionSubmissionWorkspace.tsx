@@ -530,7 +530,6 @@ export function VersionSubmissionWorkspace({
             <ReleaseChanges
               baseVersion={baseVersion}
               diffState={diffState}
-              draftId={editor.draft.draftId}
               projectionRevision={projectionRevision}
             />
           </div>

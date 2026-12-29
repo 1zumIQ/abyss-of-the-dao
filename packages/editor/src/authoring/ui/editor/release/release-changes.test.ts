@@ -84,7 +84,7 @@ function diff(overrides: Partial<Diff> = {}): Diff {
 }
 
 describe('releaseChangeCategories', () => {
-  const categories = releaseChangeCategories(diff(), new Map([['entry_a', '北冥 · 内门规矩']]), 'en');
+  const categories = releaseChangeCategories(diff(), { entry_a: '北冥 · 内门规矩' }, 'en');
   const byId = (id: ReleaseChangeCategoryId) => categories[id];
 
   it('groups the diff into the five categories with their full totals', () => {
@@ -112,7 +112,7 @@ describe('releaseChangeCategories', () => {
     ]);
   });
 
-  it('names entries from the entry list and falls back to the entry ID', () => {
+  it('names entries from the diff and falls back to the entry ID', () => {
     expect(byId('entries').rows.map((row) => [row.label, row.value])).toEqual([
       ['北冥 · 内门规矩', 'Worldbook'],
       ['entry_b', 'Character · 2 fields changed · Moved'],
@@ -130,7 +130,7 @@ describe('releaseChangeCategories', () => {
         { kind: 'changed', pointer: '/summary', before: 'Old', after: 'Line one\nLine two' },
         { kind: 'removed', pointer: '/tags/0', before: null },
       ],
-    }), new Map(), 'en');
+    }), {}, 'en');
     expect(multiline.work.rows.map((row) => row.value)).toEqual(['Line one\\nLine two', 'null']);
   });
 
@@ -138,7 +138,7 @@ describe('releaseChangeCategories', () => {
     const withStyles = releaseChangeCategories(diff({
       summary: { packageFieldChanges: 3, relationChanges: 2, entryChanges: 312, assetChanges: 1, textFileChanges: 4 },
       sections: { ...diff().sections, styleChanges: visible(0, 3) },
-    }), new Map(), 'en');
+    }), {}, 'en');
     expect(withStyles.images.total).toBe(4);
     expect(withStyles.readme.total).toBe(1);
   });
