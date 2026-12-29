@@ -145,7 +145,7 @@ describe('materialized Registry SSR reader', () => {
   });
 
   describe('concurrent cold reads of one generation', () => {
-    // A sleep on the virtual clock is a read waiting for another read's lease.
+    // The owner renews its lease and a concurrent reader polls it.
     let clock: TestRunner;
     beforeEach(() => { clock = makeTestRunner(); });
     afterEach(async () => { await clock.dispose(); });
@@ -160,7 +160,7 @@ describe('materialized Registry SSR reader', () => {
 
     /** Waits until a read polls for another read's lease on the virtual clock. */
     async function waitingForLease() {
-      await vi.waitFor(() => clock.nextWakeUp(), verification);
+      await until(() => clock.pendingSleeps() >= 2);
     }
 
     async function blockedReader() {
@@ -196,6 +196,21 @@ describe('materialized Registry SSR reader', () => {
       await expect(second).resolves.toBe(firstSnapshot);
       expect(fetchImmutableBytes).toHaveBeenCalledOnce();
       expect(indexDecodes.count - decodesBefore).toBe(1);
+    });
+
+    it('keeps one active slow Index read until it settles', async () => {
+      const { chain, fetches, fetchImmutableBytes, load } = await blockedReader();
+      const first = load();
+      await until(() => fetches.length === 1);
+      const second = load();
+      await waitingForLease();
+      await clock.advance(4_000);
+      expect(fetchImmutableBytes).toHaveBeenCalledOnce();
+      fetches[0]!.resolve(chain.indexBytes);
+      const snapshot = await first;
+      await clock.advance(100);
+      await expect(second).resolves.toBe(snapshot);
+      expect(clock.pendingSleeps()).toBe(0);
     });
 
     it('take over at once when the reading request fails', async () => {

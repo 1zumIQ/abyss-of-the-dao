@@ -2,13 +2,15 @@ import 'server-only';
 
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 
-// Longer than a normal cold read (fetch, digest and decode) of the largest
-// shipped Index, so waiting reads rarely fetch a second copy.
+export const REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS = 30_000;
+
+// A request which disappears can leave an expiry behind, never its I/O.
 const COLD_READ_LEASE_MILLISECONDS = 3_000;
 const COLD_READ_POLL_MILLISECONDS = 25;
 
-type ColdReadLease = Readonly<{ expiresAt: number }>;
+type ColdReadLease = { expiresAt: number };
 
 type ColdReadLeases = Readonly<{
   read<Value, E>(
@@ -36,7 +38,7 @@ export function createColdReadLeases(): ColdReadLeases {
       readSettled: () => Value | undefined,
       load: Effect.Effect<Value, E>,
     ): Effect.Effect<Value, E> {
-      return Effect.gen(function* () {
+      return Effect.scoped(Effect.gen(function* () {
         for (;;) {
           const settled = readSettled();
           if (settled !== undefined) return settled;
@@ -49,15 +51,27 @@ export function createColdReadLeases(): ColdReadLeases {
         for (const [heldKey, held] of leases) {
           if (held.expiresAt <= now) leases.delete(heldKey);
         }
-        const lease: ColdReadLease = Object.freeze({ expiresAt: now + COLD_READ_LEASE_MILLISECONDS });
+        const lease = { expiresAt: now + COLD_READ_LEASE_MILLISECONDS };
         leases.set(key, lease);
+        // Only a live request can renew. Even if its provider hangs, the
+        // object deadline bounds how long it may hold off other requests.
+        const deadline = now + REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS;
+        const interval = COLD_READ_LEASE_MILLISECONDS / 2;
+        yield* Effect.forkScoped(Clock.currentTimeMillis.pipe(
+          Effect.map((at) => {
+            lease.expiresAt = Math.min(deadline, at + COLD_READ_LEASE_MILLISECONDS);
+            return lease.expiresAt === deadline;
+          }),
+          Effect.repeat({ schedule: Schedule.spaced(interval), until: (finished) => finished }),
+          Effect.delay(interval),
+        ));
         // The load's own failure is the read's: it is passed on as raised.
         return yield* load.pipe(
           Effect.ensuring(Effect.sync(() => {
             if (leases.get(key) === lease) leases.delete(key);
           })),
         );
-      }).pipe(Effect.withSpan('registry.cold-read'));
+      })).pipe(Effect.withSpan('registry.cold-read'));
     },
   });
 }
