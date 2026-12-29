@@ -54,6 +54,7 @@ export default {
       'domain.registry-limits',
       'schema.base64',
       'schema.canonical-json',
+      'schema.deep-freeze',
       'schema.versioned-envelope',
       'domain.entry-content',
       'domain.entry-content.facts',

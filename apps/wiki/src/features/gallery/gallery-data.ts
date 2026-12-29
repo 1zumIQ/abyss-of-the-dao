@@ -1,16 +1,9 @@
 import 'server-only';
 
-import {
-  characterAffiliations,
-  characterCardSummary,
-  characterPrimaryPortraitFor,
-  hasFemalePortraitVariant,
-  hasSpecialPortraitVariant,
-} from '@daoyuan/content/character/domain';
+import type { DatasetGalleryCharacter } from '@daoyuan/data/artifacts';
 import {
   GENDERS,
   REALM_TIERS,
-  type CharacterRecord,
 } from '@daoyuan/content/character/domain/contracts';
 import type { WikiWorkshopCharacterSummary } from '@daoyuan/content/wiki-dataset';
 import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
@@ -24,7 +17,7 @@ import type {
   WorkshopGalleryData,
 } from '@/features/gallery/gallery';
 import { WORKSHOP_GALLERY_SOURCE } from '@/features/gallery/gallery-source';
-import { toWikiAvatarSource, toWikiPortraitSource } from '@/shared/character/portrait';
+import { toWikiPortraitSource } from '@/shared/character/portrait';
 import { wikiCatalog, wikiWorkshopDatasets } from '@/platform/catalog';
 import { orReducedView } from '@/platform/applause/optional-read';
 import { getApplauseRankingServices } from '@/platform/applause/runtime';
@@ -33,40 +26,8 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-/** Whether a record's factions differ from the ones its affiliation text names. */
-function listsOtherAffiliations(character: CharacterRecord): boolean {
-  const listed = character.affiliations;
-  if (!listed?.length) return false;
-  const named = characterAffiliations({ affiliation: character.affiliation });
-  return listed.length !== named.length || listed.some((faction, index) => faction !== named[index]);
-}
-
-export function projectGalleryCharacter(character: CharacterRecord): BuiltinGalleryCharacter {
-  const portrait = toWikiPortraitSource(characterPrimaryPortraitFor(character));
-  const femalePortrait = hasFemalePortraitVariant(character)
-    ? characterPrimaryPortraitFor(character, 'female')
-    : undefined;
-  const specialPortrait = hasSpecialPortraitVariant(character)
-    ? characterPrimaryPortraitFor(character, 'special')
-    : undefined;
-
-  return {
-    id: character.id,
-    entryId: builtinWikiEntryId(character.id),
-    name: character.name,
-    aliases: character.aliases,
-    affiliation: character.affiliation,
-    // Filters read the affiliation text's own factions when it lists none other.
-    ...(listsOtherAffiliations(character) ? { affiliations: character.affiliations } : {}),
-    gender: character.gender,
-    world: character.world,
-    realm: character.realm,
-    realmTier: character.realmTier,
-    ...(portrait ? { portrait } : {}),
-    ...(femalePortrait ? { femalePortrait: toWikiAvatarSource(femalePortrait) } : {}),
-    ...(specialPortrait ? { specialPortrait: toWikiAvatarSource(specialPortrait) } : {}),
-    cardSummary: characterCardSummary(character),
-  };
+export function projectGalleryCharacter({ weeklyPortraits: _weekly, ...card }: DatasetGalleryCharacter): BuiltinGalleryCharacter {
+  return { ...card, entryId: builtinWikiEntryId(card.id) };
 }
 
 /** A facet as the game's own value, or the game's unknown value when it names none of them. */
@@ -107,8 +68,8 @@ function resolveFeaturedTop(characters: readonly BuiltinGalleryCharacter[]): Eff
 /** Gallery projection over Wiki content and the configured Applause runtime. */
 export function loadVersionGalleryData(version: VersionKey): Promise<BuiltinGalleryData> {
   return runPromise(Effect.gen(function* () {
-    const dataset = yield* portStep(() => wikiCatalog.getVersionDataset(version));
-    const characters = dataset.characters.map(projectGalleryCharacter);
+    const cards = yield* portStep(() => wikiCatalog.getGalleryCharacters(version));
+    const characters = cards.map(projectGalleryCharacter);
 
     return {
       source: { kind: 'builtin', version },

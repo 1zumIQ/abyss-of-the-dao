@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { CharacterCardApplausePill } from '@daoyuan/applause/ui';
+import { messages as applauseMessages } from '@daoyuan/applause/ui/messages';
+import { translate } from '@daoyuan/i18n/core';
 import { CharacterCard } from "./CharacterCard";
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 
@@ -59,6 +62,7 @@ describe('CharacterCard', () => {
   it('keeps applause standalone until the weekly rank is available', () => {
     render(
       <CharacterCard
+        CardApplause={CharacterCardApplausePill}
         character={character}
         source={{ kind: 'builtin', version: 'v51' }}
         favorite={false}
@@ -67,6 +71,7 @@ describe('CharacterCard', () => {
       />,
     );
 
+    expect(screen.getByRole('button', { name: translate(applauseMessages, 'en', 'applaudCharacter', { p0: character.name }) })).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: "Loading rank" })).not.toBeInTheDocument();
   });
 

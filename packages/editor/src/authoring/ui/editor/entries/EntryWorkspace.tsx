@@ -2,6 +2,7 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import type { MessageParameters } from '@daoyuan/i18n/core';
 import { messages } from './messages';
+import { useWorkshopDataScope } from '@daoyuan/workshop-client/data';
 import { useRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 
 
@@ -197,7 +198,17 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const batchButtonRef = useRef<HTMLButtonElement>(null);
   const batchDeleteButtonRef = useRef<HTMLButtonElement>(null);
   const entryRequestSequence = useRef(0);
-  const pendingListFocusRef = useRef<string | null>(null);
+  const pendingEntryReads = useRef(new Map<string, ReturnType<typeof getEntry>>());
+  const pendingFocusRef = useRef<string | null>(null);
+  const dataScope = useWorkshopDataScope();
+  // A private route stays mounted across account changes. Retire the old reads
+  // and their selection callbacks before another account can select a row.
+  useLayoutEffect(() => () => {
+    entryRequestSequence.current += 1;
+    pendingEntryReads.current = new Map();
+    pendingFocusRef.current = null;
+    setLoading(false);
+  }, [dataScope]);
   const listValue = listController.snapshot.value;
   const assetItems = assetController.snapshot.value;
   const entries = useMemo(() => orderedEntryItems(listValue), [listValue]);
@@ -257,16 +268,16 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     .map((entry) => entry.entryId);
 
   useEffect(() => {
-    const targetId = pendingListFocusRef.current;
-    if (selected !== null || loading || targetId === null) return;
-    pendingListFocusRef.current = null;
+    const targetId = pendingFocusRef.current;
+    if (loading || targetId === null) return;
     const frame = window.requestAnimationFrame(() => {
+      pendingFocusRef.current = null;
       const target = document.getElementById(targetId)
         ?? searchRef.current;
       target?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [entries, loading, selected]);
+  }, [dataScope, entries, loading, selected]);
 
 
   useEffect(() => {
@@ -283,6 +294,17 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     const snapshot = coordinator.getSnapshot().sections[sectionId];
     if (snapshot && snapshot.generation !== snapshot.savedGeneration) yield* awaitPort(coordinator.flush(sectionId));
   })), [coordinator, selected]);
+
+  // Reselecting a row can join its GET until a save advances this draft.
+  function readEntry(entryId: string, revision: number) {
+    const reads = pendingEntryReads.current;
+    const key = `${initialList.draftId}:${entryId}:${revision}`;
+    const pending = reads.get(key);
+    if (pending) return awaitPort(pending);
+    const read = getEntry(initialList.draftId, entryId);
+    reads.set(key, read);
+    return awaitPort(read).pipe(Effect.ensuring(Effect.sync(() => { reads.delete(key); })));
+  }
 
   function selectEntry(entryId: string, ownerVersion?: string) {
     return runPromise(Effect.gen(function* () {
@@ -302,7 +324,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         let revisionBeforeRead: number;
         do {
           revisionBeforeRead = coordinator.getSnapshot().revision;
-          nextEntry = yield* awaitPort(getEntry(initialList.draftId, entryId));
+          nextEntry = yield* readEntry(entryId, revisionBeforeRead);
           if (requestSequence !== entryRequestSequence.current) return;
           // A save from this tab can commit while the read is in flight. Read
           // again instead of mounting content older than that acknowledged
@@ -313,11 +335,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           && nextEntry.revision < coordinator.getSnapshot().revision
         );
         setInitialOwnerVersion(ownerVersion);
+        pendingFocusRef.current = 'entry-editor-title';
         setSelected(nextEntry);
         replaceEntryUrlParam(entryId);
-        window.requestAnimationFrame(() => {
-          document.getElementById('entry-editor-title')?.focus({ preventScroll: true });
-        });
       }).pipe(
         settleAuthoringFailures,
         Effect.catch((error) => Effect.sync(() => {
@@ -414,7 +434,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         setEntryListStale(reloadFailed);
         if (input.mode === 'replace') {
           entryRequestSequence.current += 1;
-          pendingListFocusRef.current = '';
+          pendingFocusRef.current = '';
           setSelected(null);
           replaceEntryUrlParam(null);
         }
@@ -485,7 +505,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         yield* awaitPort(flushSelected());
         entryRequestSequence.current += 1;
         if (selected) {
-          pendingListFocusRef.current = entrySelectionControlId(selected.entryId);
+          pendingFocusRef.current = entrySelectionControlId(selected.entryId);
         }
         setSelected(null);
         replaceEntryUrlParam(null);
@@ -614,7 +634,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     const fallback = visible[deletedIndex + 1]
       ?? visible[deletedIndex - 1]
       ?? null;
-    pendingListFocusRef.current = fallback
+    pendingFocusRef.current = fallback
       ? entrySelectionControlId(fallback.entryId)
       : '';
     entryRequestSequence.current += 1;

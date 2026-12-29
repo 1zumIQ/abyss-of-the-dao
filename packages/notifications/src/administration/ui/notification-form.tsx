@@ -84,7 +84,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
   const [recipients, setRecipients] = useState<readonly PickedRecipient[]>([]);
   const [role, setRole] = useState<NotificationRecipientRole>('moderator');
   // Role sizes and who the form sends as; a failure only hides them.
-  const directory = useSWR(notification ? null : ['notification-administration', 'recipients', ''], () => client.loadRecipients(''), {
+  const directory = useSWR(notification ? null : ['notification-administration', 'recipients', ''], client.loadRecipientDirectory, {
     refreshInterval: 0, shouldRetryOnError: false, revalidateOnFocus: false,
   });
   const [busy, setBusy] = useState(false);

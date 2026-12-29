@@ -14,7 +14,9 @@ const appRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const source = (relative: string) => path.join(appRoot, 'src', relative);
 const layout = source('app/[locale]/layout.tsx');
 const applauseClientStore = path.join(appRoot, '../../packages/applause/src/client/client-store.ts');
+const modalFrameModule = path.join(appRoot, '../../packages/modal/src/frame/index.tsx');
 const modalMediaModule = path.join(appRoot, '../../packages/modal/src/media/index.tsx');
+const diagnosticsUploadModule = path.join(appRoot, '../../packages/ui/src/components/diagnostics-upload.tsx');
 const modalLoadingModule = source('features/modal/loading/ModalLoadingStates.tsx');
 const notificationStoreModule = path.join(appRoot, '../../packages/notifications/src/ui/notification-store.ts');
 const authPromptModule = source('app/composition/AuthPromptDialog.tsx');
@@ -68,12 +70,15 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
         ));
         return [browserEntry, ...clientChunksForRoutes(graph, [...layouts, routeSource], chunks)];
       };
-      const rootEntries = [browserEntry, ...clientChunksForRoutes(graph, [layout], chunks)];
+      // vinext includes the global error boundary even on a successful render.
+      const rootEntries = [browserEntry, ...clientChunksForRoutes(graph, [layout, source('app/global-error.tsx')], chunks)];
       const forbiddenRoot = findStaticClosureModule(rootEntries, resolveChunk, id => (
         isBundledPackage(id, '@orama/orama')
         || isBundledPackage(id, 'semver')
         || id.split('?', 1)[0] === applauseClientStore
         || id.split('?', 1)[0] === migrationModule
+        || id.split('?', 1)[0] === modalFrameModule
+        || id.split('?', 1)[0] === diagnosticsUploadModule
         || id.split('?', 1)[0] === modalMediaModule
         || id.split('?', 1)[0] === modalLoadingModule
         || id.split('?', 1)[0] === notificationStoreModule
@@ -91,6 +96,12 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
         id => id.includes('/packages/notifications/') || id.includes('/ui/src/components/mobile-shell.tsx'),
       );
       if (siteOnly) throw new Error(`Wiki applause embed initial JS contains site chrome: ${siteOnly}`);
+      const versionOnly = findStaticClosureModule(
+        routeEntries('app/[locale]/(route-modal)/vws/characters/page.tsx'),
+        resolveChunk,
+        id => id.includes('/packages/applause/src/ui/') || id.includes('/packages/world-map/src/'),
+      );
+      if (versionOnly) throw new Error(`Workshop gallery initial JS contains game version controls: ${versionOnly}`);
       const homeEntries = routeEntries('app/[locale]/page.tsx');
       if (findStaticClosureModule(homeEntries, resolveChunk, id => id.split('?', 1)[0] === migrationModule)) {
         throw new Error('Wiki home initial JS contains the migration client entry');

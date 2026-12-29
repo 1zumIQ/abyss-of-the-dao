@@ -46,7 +46,7 @@ import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import {
   authoringReadIntegrityFailure as integrityFailure,
@@ -307,6 +307,13 @@ const loadEditorEvidenceContext = Effect.fn('editor.load-editor-evidence-context
 ): Effect.fn.Return<EditorEvidenceContext | null, unknown> {
   const context = yield* loadDraftContext(transaction, actor, draftId);
   if (!context) return null;
+  return yield* loadEditorEvidence(transaction, context);
+});
+
+const loadEditorEvidence = Effect.fn('editor.load-editor-evidence')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  context: LoadedDraftContext,
+): Effect.fn.Return<EditorEvidenceContext, unknown> {
   const evidence = yield* readEditorEvidenceRow(transaction, context);
   if (!evidence) return integrityFailure('Workshop editor evidence source is missing');
   const row: EditorContextRow = { ...context.row, ...evidence };
@@ -540,100 +547,123 @@ export function readAuthoringEditorPageBundle(
   request: WorkshopAuthoringEditorPageRequest,
   options: AuthoringEditorQueryOptions,
 ): Promise<WorkshopAuthoringEditorPageResult | null> {
-  return runPromise(Effect.gen(function* () {
-    if (request.section === 'shell') {
-      const context = yield* loadEditorEvidenceContext(transaction, actor, draftId);
-      return context ? {
-        section: request.section,
-        authoringMode: context.row.authoringMode,
-        canManageRelations: hasWorkshopCapability(actor, 'edit_any_mod'),
-        editor: (yield* readEditorShell(transaction, context, options)),
-      } : null;
-    }
-    const context = yield* loadDraftContext(transaction, actor, draftId);
-    if (!context) return null;
-    const shownSection = authoringModeSection(
-      context.row.authoringMode,
-      request.section,
-      hasWorkshopCapability(actor, 'edit_any_mod'),
-    );
-    // A section the authoring mode hides redirects before its content is read.
-    if (shownSection !== request.section) {
-      const redirect: WorkshopAuthoringEditorPageRedirect = {
-        section: request.section,
-        authoringMode: context.row.authoringMode,
-        redirectSection: shownSection,
-      };
-      return redirect;
-    }
-    const content = yield* loadDraftProjection(
-      transaction,
-      context,
-      editorPageSelection(request, context.row.authoringMode),
-    );
-    const common = {
-      authoringMode: context.row.authoringMode,
-      packageId: context.row.packageId ?? integrityFailure('Workshop package ID is missing'),
-      editable: canEditDraft(context),
-      redirectSection: null,
-    };
-    switch (request.section) {
-      case 'basic': {
-        const singleCharacter = context.row.authoringMode === 'single_character';
-        const assets = requireProjection(content.assets);
-        return {
-          ...common,
-          section: 'basic',
-          basic: readEditorBasic(context, requireProjection(content.basic)),
-          entry: singleCharacter ? readEntry(context, requireProjection(content.entry), options.entryContent) : null,
-          // Read-only full-mode Basic information shows only the cover.
-          assets: (yield* readAssets(
-            transaction,
-            context,
-            assets,
-            singleCharacter || common.editable ? undefined : isCoverAsset,
-          )),
-        };
-      }
-      case 'relations':
-        return {
-          ...common,
-          section: 'relations',
-          relations: readEditorRelations(context, requireProjection(content.relations)),
-        };
-      case 'entries':
-        return {
-          ...common,
-          section: 'entries',
-          entryList: readEntryList(context, requireProjection(content.entryList)),
-          selectedEntry: readEntry(context, requireProjection(content.entry), options.entryContent),
-          assets: (yield* readAssets(transaction, context, requireProjection(content.assets))),
-        };
-      case 'readme':
-        return {
-          ...common,
-          section: 'readme',
-          readme: readReadme(context, requireProjection(content.readme)),
-          assets: (yield* readAssets(transaction, context, requireProjection(content.assets))),
-        };
-      case 'assets':
-        return {
-          ...common,
-          section: 'assets',
-          styleList: readStyleList(context, requireProjection(content.styleList)),
-          selectedStyle: readStyle(context, requireProjection(content.style)),
-          assets: (yield* readAssets(transaction, context, requireProjection(content.assets))),
-        };
-      case 'opening-presets':
-        return {
-          ...common,
-          section: 'opening-presets',
-          basic: readEditorBasic(context, requireProjection(content.basic)),
-          openingPresets: readOpeningPresets(context, requireProjection(content.openingPresets)),
-        };
-    }
-  }));
+  return runPromise(Effect.map(
+    readEditorPages(transaction, actor, draftId, [request], options),
+    pages => pages?.[0] ?? null,
+  ));
 }
+
+/** A layout and its selected leaf share the actor and Draft of one read snapshot. */
+const readEditorPages = Effect.fn('editor.read-editor-pages')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+  requests: readonly WorkshopAuthoringEditorPageRequest[],
+  options: AuthoringEditorQueryOptions,
+) {
+  const context = yield* loadDraftContext(transaction, actor, draftId);
+  if (!context) return null;
+  return yield* Effect.forEach(requests, (page) => readEditorPage(transaction, context, page, options));
+});
+
+export const readAuthoringEditorPages = promiseFunction(readEditorPages);
+
+const readEditorPage = Effect.fn('editor.read-editor-page')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  context: LoadedDraftContext,
+  request: WorkshopAuthoringEditorPageRequest,
+  options: AuthoringEditorQueryOptions,
+): Effect.fn.Return<WorkshopAuthoringEditorPageResult, unknown> {
+  if (request.section === 'shell') {
+    const evidence = yield* loadEditorEvidence(transaction, context);
+    return {
+      section: request.section,
+      authoringMode: context.row.authoringMode,
+      canManageRelations: hasWorkshopCapability(context.actor, 'edit_any_mod'),
+      editor: yield* readEditorShell(transaction, evidence, options),
+    };
+  }
+  const shownSection = authoringModeSection(
+    context.row.authoringMode,
+    request.section,
+    hasWorkshopCapability(context.actor, 'edit_any_mod'),
+  );
+  // A section the authoring mode hides redirects before its content is read.
+  if (shownSection !== request.section) {
+    const redirect: WorkshopAuthoringEditorPageRedirect = {
+      section: request.section,
+      authoringMode: context.row.authoringMode,
+      redirectSection: shownSection,
+    };
+    return redirect;
+  }
+  const content = yield* loadDraftProjection(
+    transaction,
+    context,
+    editorPageSelection(request, context.row.authoringMode),
+  );
+  const common = {
+    authoringMode: context.row.authoringMode,
+    packageId: context.row.packageId ?? integrityFailure('Workshop package ID is missing'),
+    editable: canEditDraft(context),
+    redirectSection: null,
+  };
+  switch (request.section) {
+    case 'basic': {
+      const singleCharacter = context.row.authoringMode === 'single_character';
+      const assets = requireProjection(content.assets);
+      return {
+        ...common,
+        section: 'basic',
+        basic: readEditorBasic(context, requireProjection(content.basic)),
+        entry: singleCharacter ? readEntry(context, requireProjection(content.entry), options.entryContent) : null,
+        // Read-only full-mode Basic information shows only the cover.
+        assets: (yield* readAssets(
+          transaction,
+          context,
+          assets,
+          singleCharacter || common.editable ? undefined : isCoverAsset,
+        )),
+      };
+    }
+    case 'relations':
+      return {
+        ...common,
+        section: 'relations',
+        relations: readEditorRelations(context, requireProjection(content.relations)),
+      };
+    case 'entries':
+      return {
+        ...common,
+        section: 'entries',
+        entryList: readEntryList(context, requireProjection(content.entryList)),
+        selectedEntry: readEntry(context, requireProjection(content.entry), options.entryContent),
+        assets: (yield* readAssets(transaction, context, requireProjection(content.assets))),
+      };
+    case 'readme':
+      return {
+        ...common,
+        section: 'readme',
+        readme: readReadme(context, requireProjection(content.readme)),
+        assets: (yield* readAssets(transaction, context, requireProjection(content.assets))),
+      };
+    case 'assets':
+      return {
+        ...common,
+        section: 'assets',
+        styleList: readStyleList(context, requireProjection(content.styleList)),
+        selectedStyle: readStyle(context, requireProjection(content.style)),
+        assets: (yield* readAssets(transaction, context, requireProjection(content.assets))),
+      };
+    case 'opening-presets':
+      return {
+        ...common,
+        section: 'opening-presets',
+        basic: readEditorBasic(context, requireProjection(content.basic)),
+        openingPresets: readOpeningPresets(context, requireProjection(content.openingPresets)),
+      };
+  }
+});
 
 /**
  * The completed report's findings, verified against the run's report hash.

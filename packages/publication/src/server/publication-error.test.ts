@@ -1,10 +1,17 @@
-import { describe, expect, it } from 'vitest';
-import { createPublicationAdministrationReads } from './administration-read';
+import { describe, expect, it, vi } from 'vitest';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { readPublicationStatus } from './administration-read';
 
 import {
   publicationError,
   projectWorkshopPublicationError,
 } from './publication-error';
+
+vi.mock('./drizzle-persistence/attempt-lifecycle', () => ({
+  readStatus: () => Effect.fail(new Error('private SQL and credentials')),
+}));
 
 describe('publication failure privacy', () => {
   it('projects constructor-owned diagnostics without the raw cause', () => {
@@ -18,9 +25,7 @@ describe('publication failure privacy', () => {
   });
 
   it('classifies a failed database read without publishing the driver error', async () => {
-    const failure = await createPublicationAdministrationReads(async () => {
-      throw new Error('private SQL and credentials');
-    }).readPublicationStatus('publication', { environment: {} })
+    const failure = await runPromise(readPublicationStatus({} as WorkshopDatabaseTransaction, 'publication'))
       .catch((error: unknown) => error);
     expect(projectWorkshopPublicationError(failure)).toEqual({
       kind: 'WorkshopPublicationError', code: 'PUBLICATION_INFRASTRUCTURE_FAILED',

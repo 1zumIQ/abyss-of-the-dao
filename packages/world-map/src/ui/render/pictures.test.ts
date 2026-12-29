@@ -46,14 +46,14 @@ describe('createPictures', () => {
     terminate() {}
   }
 
-  const pictures = () => createPictures({
+  const pictures = (pageNow = () => 0) => createPictures({
     ready: () => ready,
     bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 },
     texture() {
       arrived++;
       return upload();
     },
-  } as Partial<Device> as Device, life.current);
+  } as Partial<Device> as Device, life.current, pageNow);
 
   function* upload() {
     const texture: Texture = { release: () => { held.delete(texture); } };
@@ -175,18 +175,21 @@ describe('createPictures', () => {
     expect(closed).toHaveBeenCalledTimes(3);
   });
 
-  it('asks again for a picture that failed, but not at once', async () => {
+  it.each([0, 6000])('waits to retry from the time a picture fails after %i ms', async (failedAt) => {
     answers = () => Promise.reject(new Error('offline'));
-    const shelf = pictures();
+    const shelf = pictures(() => failedAt);
     shelf.want([picture('a')], 0);
     await vi.waitFor(() => { expect(shelf.pace(picture('a'))).toBe('ends'); });
-    shelf.want([picture('a')], 1000);
+    shelf.want([picture('a')], failedAt + 16);
     expect(shelf.pace(picture('a'))).toBe('ends');
-    answers = () => new Promise(() => {});
-    shelf.want([picture('a')], 6000);
-    // Now it may come after all.
+    answers = () => Promise.resolve();
+    shelf.want([picture('a')], failedAt + 6000);
     expect(shelf.pace(picture('a'))).toBe('waits');
-    await vi.waitFor(() => { expect(requests).toEqual(['a', 'a']); });
+    await vi.waitFor(() => {
+      shelf.take(size, moment(failedAt + 6016), 10);
+      expect(shelf.pace(picture('a'))).toBe('goes');
+    });
+    expect(requests).toEqual(['a', 'a']);
   });
 
   it.each([

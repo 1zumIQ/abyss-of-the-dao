@@ -9,7 +9,7 @@ import type { ManagedImage } from '@daoyuan/content/images';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
-  projectReleaseManagedImages,
+  createReleaseImageProjector,
   type ReleaseManagedImageAsset,
 } from '@daoyuan/domain/registry/release-managed-images';
 import * as Effect from 'effect/Effect';
@@ -62,15 +62,18 @@ export function prepareWikiReleaseImages(input: Readonly<{
   entryIds?: ReadonlySet<string>;
   /** False only reports which derivatives exist; nothing is derived or written. */
   apply?: boolean;
+  /** Pending count from a completed apply batch over this exact release and entry selection. */
+  remaining?: number;
   limit?: number;
   signal?: AbortSignal;
 }>): Promise<WikiReleaseImagePreparation> {
   return runPromise(Effect.gen(function* () {
     const assets = new Map<string, ReleaseManagedImageAsset>();
     const entries: WikiReleaseEntryImages[] = [];
+    const projectImages = createReleaseImageProjector(input.contentBaseUrl, input.document);
     for (const [entryId, entry] of Object.entries(input.document.entries)) {
       if (!isWikiSubjectEntry(entry) || input.entryIds?.has(entryId) === false) continue;
-      const projection = projectReleaseManagedImages(input.contentBaseUrl, input.document, entry.content.images);
+      const projection = projectImages(entry.content.images);
       for (const asset of projection.assets) assets.set(asset.pathname, asset);
       entries.push({
         entryId,
@@ -81,15 +84,17 @@ export function prepareWikiReleaseImages(input: Readonly<{
     }
 
     const limit = input.limit ?? WIKI_RELEASE_IMAGE_PREPARATION_BATCH;
+    // Keep the signed document's entry order and the first reference to each asset.
+    // A successful apply waits for every claimed asset, leaving exactly this suffix.
     const queue = [...assets.values()];
+    let next = input.apply === false || input.remaining === undefined ? 0 : queue.length - input.remaining;
     let created = 0;
     let reused = 0;
     let missing = 0;
     const worker = Effect.fn('wiki-authoring.prepare-release-image')(function* (): Effect.fn.Return<void, unknown> {
       // A reused derivative costs one HEAD, so only new derivations count against the batch.
-      while (created < limit) {
-        const asset = queue.shift();
-        if (asset === undefined) return;
+      while (created < limit && next < queue.length) {
+        const asset = queue[next++]!;
         if (input.apply === false) {
           const pathname = buildReleaseImageOgBlobPathname(asset.pathname);
           if ((yield* portStep(() => input.publicStore.head(pathname, { signal: input.signal }))) === null) missing += 1;
@@ -108,6 +113,6 @@ export function prepareWikiReleaseImages(input: Readonly<{
     });
     yield* Effect.all(Array.from({ length: PREPARATION_CONCURRENCY }, () => worker()), { concurrency: 'unbounded', discard: true });
 
-    return { entries, imageCount: assets.size, created, reused, pending: queue.length + missing };
+    return { entries, imageCount: assets.size, created, reused, pending: queue.length - next + missing };
   }));
 }

@@ -4,7 +4,7 @@ import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import { WORKSHOP_READ_SNAPSHOT, type WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import { WORKSHOP_READ_SNAPSHOT, type WorkshopDatabase, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
@@ -71,7 +71,6 @@ export type WikiEntryHistoryItem = WikiEntryRevision & Readonly<{
 }>;
 
 export type WikiPackageEntries = Readonly<{
-  packageId: string;
   /** The highest available release, whose entries are listed. */
   release: WikiEntryRelease | null;
   entries: readonly Readonly<{
@@ -94,7 +93,24 @@ export function readWikiEntryEditorState(
   database: WorkshopDatabase,
   entryId: string,
 ): Promise<WikiEntryEditorState | null> {
-  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
+  return runPromise(inTransaction(database, (transaction) => editorState(transaction, entryId), WORKSHOP_READ_SNAPSHOT));
+}
+
+/** The head and its history must describe the same selection. */
+export function readWikiEntryEditor(
+  transaction: WorkshopDatabaseTransaction,
+  entryId: string,
+) {
+  return runPromise(Effect.gen(function* () {
+    const state = yield* editorState(transaction, entryId);
+    if (state === null) return null;
+    const history = yield* portStep(() => readWikiEntryHistory(transaction, entryId));
+    return { state, history };
+  }));
+}
+
+function editorState(transaction: WorkshopDatabaseTransaction, entryId: string): Effect.Effect<WikiEntryEditorState | null, unknown> {
+  return Effect.gen(function* () {
     const [entry] = yield* portStep(() => transaction
       .select({
         packageRecordId: workshopPackages.packageRecordId,
@@ -175,12 +191,12 @@ export function readWikiEntryEditorState(
         member: wikiEntryMember(latest, latestContainsEntry, yankedAgentSources),
       }),
     };
-  }), WORKSHOP_READ_SNAPSHOT));
+  });
 }
 
 /** An entry's revisions, newest first, without their documents. */
-export function readWikiEntryHistory(
-  database: WorkshopDatabase,
+function readWikiEntryHistory(
+  database: WorkshopDatabaseTransaction,
   entryId: string,
   limit = 100,
 ): Promise<WikiEntryHistoryItem[]> {
@@ -226,20 +242,14 @@ export function readWikiEntryRevision(
 
 /**
  * The character and Worldbook entries of a package's highest available
- * release, in release order, each with its editorial head.
+ * release, in release order, each with its editorial head. The caller
+ * already read the published work in this snapshot.
  */
 export function readWikiPackageEntries(
-  database: WorkshopDatabase,
+  transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
-): Promise<WikiPackageEntries | null> {
-  return runPromise(inTransaction(database, (transaction) => Effect.gen(function* () {
-    const [found] = yield* portStep(() => transaction
-      .select({ packageId: workshopPackages.packageId })
-      .from(workshopPackages)
-      .where(eq(workshopPackages.packageRecordId, packageRecordId)));
-    if (found === undefined) return null;
-    const { packageId } = found;
-
+): Promise<WikiPackageEntries> {
+  return runPromise(Effect.gen(function* () {
     const release = highestRelease((yield* portStep(() => transaction
       .select({
         releaseId: workshopPackageReleases.releaseId,
@@ -251,7 +261,7 @@ export function readWikiPackageEntries(
         eq(workshopPackageReleases.packageRecordId, packageRecordId),
         isNull(workshopPackageReleases.yankedAt),
       )))));
-    if (release === null) return { packageId, release, entries: [] };
+    if (release === null) return { release, entries: [] };
 
     const rows = yield* portStep(() => transaction
       .select({
@@ -276,7 +286,6 @@ export function readWikiPackageEntries(
       ))
       .orderBy(asc(workshopPackageReleaseEntries.ordinal)));
     return {
-      packageId,
       release,
       entries: rows.map((row) => {
         const kind = workshopEntryWikiKind(row.kind);
@@ -296,5 +305,5 @@ export function readWikiPackageEntries(
         };
       }),
     };
-  }), WORKSHOP_READ_SNAPSHOT));
+  }));
 }

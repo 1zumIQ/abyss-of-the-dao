@@ -4,8 +4,8 @@ import {
   createNotificationAdministrationHandlers,
   type NotificationAdministrationDependencies,
 } from '@daoyuan/notifications/administration/server';
-import { isAuthenticWorkshopIdentityError, WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
-import { workshopBrowserJsonResponse, WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@daoyuan/workshop-client/server/browser-json';
+import { isAuthenticWorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
+import { workshopValidatedBrowserJsonResponse, WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@daoyuan/workshop-client/server/browser-json';
 import { reportWorkshopHttpFailure } from '@daoyuan/workshop-observability/failure';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
@@ -20,29 +20,23 @@ type WorkshopNotificationAdministrationInput = Pick<
   'environment' | 'requireAccess' | 'parseJson' | 'readSender' | 'people' | 'backend'
 >;
 
-type WorkshopActorReader = Readonly<{
-  readActor(request: Request, environment: Readonly<Record<string, string | undefined>>): Promise<Readonly<{ publisherId: string }> | null>;
-}>;
 type PublisherProfileReader = Readonly<{
   byPublisherId(publisherId: string): Promise<Readonly<{ displayName: string; username: string }> | null>;
 }>;
 
 /**
  * The signed-in administrator as a notification sender, keyed by publisher ID so a rename keeps
- * one sender. Access is already confirmed, so a missing actor is a denial.
+ * one sender. Use the same identity that passed authorization.
  */
 export function createWorkshopNotificationSenderReader(
-  identity: WorkshopActorReader,
   profiles: PublisherProfileReader,
 ): NotificationAdministrationDependencies['readSender'] {
-  return (request, environment) => runPromise(Effect.gen(function* () {
-    const actor = yield* portStep(() => identity.readActor(request, environment));
-    if (!actor) return yield* Effect.fail(new WorkshopIdentityError('FORBIDDEN', 'Notification administration permission is required'));
-    const profile = yield* portStep(() => profiles.byPublisherId(actor.publisherId));
+  return (publisherId) => runPromise(Effect.gen(function* () {
+    const profile = yield* portStep(() => profiles.byPublisherId(publisherId));
     return {
-      key: `administrator:${actor.publisherId}`,
+      key: `administrator:${publisherId}`,
       kind: 'administrator',
-      name: profile?.displayName ?? actor.publisherId,
+      name: profile?.displayName ?? publisherId,
       username: profile?.username ?? null,
     };
   }));
@@ -59,7 +53,7 @@ export function createWorkshopNotificationAdministrationHandlers(input: Workshop
     isEnabled: isWorkshopZoneEnabled,
     classifyAccessFailure: (error) => !isAuthenticWorkshopIdentityError(error) ? null
       : error.code === 'AUTHENTICATION_REQUIRED' ? 'UNAUTHENTICATED' : 'FORBIDDEN',
-    json: workshopBrowserJsonResponse,
+    validatedJson: workshopValidatedBrowserJsonResponse,
     securityHeaders: WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
     readFailureMetadata: readWorkshopFailurePhase,
     reportFailure: (request, report) => reportWorkshopHttpFailure(

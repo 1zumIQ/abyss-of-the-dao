@@ -10,7 +10,7 @@ import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/regist
 import { translate } from '@daoyuan/i18n/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { registryMessages } from '@daoyuan/registry/messages';

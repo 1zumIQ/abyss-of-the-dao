@@ -10,7 +10,7 @@ import {
   WIKI_DATASET_SEARCH_KIND_OF_ARTIFACT,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
-  wikiEntryDocumentCodec,
+  wikiStoredEntryCodec,
   type WikiDatasetEntrySummary,
   type WikiDatasetManifest,
   type WikiDatasetResourceReference,
@@ -33,9 +33,12 @@ import {
   catalogChangelogCodec,
   datasetCharacterCodec,
   datasetFortuneIndexCodec,
+  datasetGalleryCodec,
   datasetIndexCodec,
   datasetLoreFileCodec,
   datasetLoreIndexCodec,
+  projectDatasetGalleryCharacter,
+  type DatasetGalleryCharacter,
 } from '@daoyuan/data/artifacts';
 import { catalogDataPackageRoot, catalogSeriesPath, generatedCatalogPath } from '@daoyuan/data/paths';
 import {
@@ -130,7 +133,7 @@ function addDocument(
   document: WikiEntryDocument,
   source: WikiEntryOwnSource,
 ): WikiDatasetEntrySummary {
-  const { canonicalJson, sha256: revision } = canonicalJsonIdentity(wikiEntryDocumentCodec.encode(document));
+  const { canonicalJson, sha256: revision } = canonicalJsonIdentity(wikiStoredEntryCodec.encode(document));
   producer.add(wikiDatasetKeys.entry(revision), canonicalJson);
   return {
     id: document.id,
@@ -249,11 +252,13 @@ const produceDataset = Effect.fn('data.produce-dataset')(function* (
   assertSourceVersion(summaries.version, version, 'term summaries');
 
   const entries: WikiDatasetEntrySummary[] = [];
+  const characters: DatasetGalleryCharacter[] = [];
   for (const { id } of index.characters) {
     const file = decodeJson(datasetCharacterCodec, (yield* awaitPort(read('characters', `${id}.json`))), `${version} character ${id}`);
     assertSourceVersion(file.sourceVersion, version, `character ${id}`);
     if (file.character.id !== id) return yield* Effect.fail(new Error(`Generated ${version} character ${id} names ${file.character.id}`));
     entries.push(addDocument(producer, characterDocument(file.character, source, summaries), source));
+    characters.push(projectDatasetGalleryCharacter(file.character));
   }
   for (const { id } of loreIndex.entries) {
     const file = decodeJson(datasetLoreFileCodec, (yield* awaitPort(read('lore', `${id}.json`))), `${version} Lore entry ${id}`);
@@ -269,6 +274,7 @@ const produceDataset = Effect.fn('data.produce-dataset')(function* (
     [WIKI_DATASET_RESOURCES.changelog, changelog],
     [WIKI_DATASET_RESOURCES.datasetIndex, indexBytes],
     [WIKI_DATASET_RESOURCES.fortuneIndex, fortuneIndexBytes],
+    [WIKI_DATASET_RESOURCES.gallery, canonicalizeJson(datasetGalleryCodec.encode({ sourceVersion: version, characters }))],
     [WIKI_DATASET_RESOURCES.loreIndex, loreIndexBytes],
     [WIKI_DATASET_RESOURCES.searchManifest, searchManifest],
     [WIKI_DATASET_RESOURCES.termSummaries, termSummaryBytes],

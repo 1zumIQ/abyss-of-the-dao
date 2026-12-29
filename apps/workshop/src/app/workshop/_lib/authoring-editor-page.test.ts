@@ -17,12 +17,12 @@ import { workshopFailureFingerprint } from '@daoyuan/workshop-observability/fail
 import { loadEditorPageBundle } from './authoring-editor-page';
 
 const operations = vi.hoisted(() => ({
-  read: vi.fn<typeof import('@daoyuan/editor/authoring/server/editor-query').readAuthoringEditorPageBundle>(),
+  read: vi.fn<typeof import('@daoyuan/editor/authoring/server/editor-query').readAuthoringEditorPages>(),
   identity: vi.fn<typeof import('@/app/workshop/_lib/private-page-request').workshopPageRequestIdentity.withReadOnlyActor>(),
 }));
 
 vi.mock('@daoyuan/editor/authoring/server/editor-query', () => ({
-  readAuthoringEditorPageBundle: operations.read,
+  readAuthoringEditorPages: operations.read,
 }));
 vi.mock('@/app/workshop/_lib/private-page-request', async (original) => ({
   ...await original<typeof import('@/app/workshop/_lib/private-page-request')>(),
@@ -82,10 +82,10 @@ describe('Workshop draft editor page failure reporting', () => {
     const error = new WorkshopAuthoringReadModelError(
       'AUTHORING_READ_MODEL_INTEGRITY_FAILED', 'private malformed report',
     );
-    const shell = { section: 'shell' } as Awaited<ReturnType<typeof operations.read>>;
+    const shell = { section: 'shell' } as NonNullable<Awaited<ReturnType<typeof operations.read>>>[number];
     operations.read.mockImplementation(async (_transaction, _actor, _draftId, _request, options) => {
       options.reportValidationUnavailable?.(error);
-      return shell;
+      return [shell];
     });
 
     await expect(loadEditorPageBundle('draft-id', 'shell')).resolves.toBe(shell);
@@ -153,9 +153,9 @@ describe('Workshop draft editor authoring-mode redirect', () => {
   const basicPath = `/workshop/drafts/${draftId}/basic`;
 
   function readsRedirect(redirectSection: WorkshopDraftEditorSection | null) {
-    operations.read.mockImplementation(async (_transaction, _actor, _draftId, page) => (
+    operations.read.mockImplementation(async (_transaction, _actor, _draftId, pages) => pages.map(page => (
       page.section === 'shell' ? { section: page.section } : { section: page.section, redirectSection }
-    ) as never);
+    ) as never));
   }
 
   it.each(['basic', 'entries', 'opening-presets', 'readme', 'assets', 'relations', 'shell'] as const)(

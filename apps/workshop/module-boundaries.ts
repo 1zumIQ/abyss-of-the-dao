@@ -82,7 +82,6 @@ export default {
       runtimeKind: 'server',
       additionalEntryFiles: [
         'apps/workshop/src/platform/review/decision-runtime.ts',
-        'apps/workshop/src/platform/review/publication-reads.ts',
       ],
     },
     {
@@ -104,7 +103,6 @@ export default {
       entryFile: 'apps/workshop/src/platform/publication/workflow-step-service.ts',
       runtimeKind: 'server',
       additionalEntryFiles: [
-        'apps/workshop/src/platform/publication/administration-runtime.ts',
         'apps/workshop/src/platform/publication/cleanup-runtime.ts',
         'apps/workshop/src/platform/publication/registry-publication-runtime.ts',
         'apps/workshop/src/platform/publication/runtime-configuration.ts',

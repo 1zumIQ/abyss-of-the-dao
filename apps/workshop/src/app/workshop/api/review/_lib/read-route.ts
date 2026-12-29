@@ -29,6 +29,7 @@ export function readAsActor<Result>(
   operation: Parameters<
     typeof workshopReadOnlyRequestIdentity.withReadOnlyActor<Result>
   >[1],
+  denials: Parameters<typeof rejectMissingWorkshopActor>[1] = reviewActorDenials,
 ): Promise<Result> {
   return runPromise(Effect.gen(function* () {
     const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
@@ -36,7 +37,7 @@ export function readAsActor<Result>(
       operation,
       environment,
     ));
-    if (!outcome) return yield* portStep(() => rejectMissingWorkshopActor(request, reviewActorDenials, environment));
+    if (!outcome) return yield* portStep(() => rejectMissingWorkshopActor(request, denials, environment));
     return outcome.result;
   }));
 }

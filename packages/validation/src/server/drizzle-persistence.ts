@@ -13,12 +13,12 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import {
   validationExecutionReportMatchesLineage,
   validationReportLineage,
+  validationReportMatchesRunCounts,
 } from '@daoyuan/validation/domain';
 import {
   type ValidationAssetSourceV1,
   type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   workshopPackageVersionWorkflows,
   workshopPackages,
@@ -68,9 +68,9 @@ import {
   decodePersistedValidationRun as decodePersistedRun,
   readDrizzleValidationRun,
   readValidationRunRow as readRunRow,
-  validationRunColumns,
 } from './drizzle-run-read';
 import type {
+  ActiveValidationRun,
   EncodedSubmissionContent,
   PreparedValidationRun,
   ValidationPersistenceResult,
@@ -631,10 +631,13 @@ export function createDrizzleWorkshopValidationPersistence(
         )));
         if (!snapshotRow) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         let snapshot: StoredValidationSnapshotData;
+        let legacySnapshot: ActiveValidationRun['legacySnapshot'];
         try {
-          snapshot = decodeValidationSnapshotWithLineage(
+          const decoded = decodeValidationSnapshotWithLineage(
             snapshotRow.contentEnvelope, snapshotRow, true,
-          ).envelope.data;
+          );
+          snapshot = decoded.envelope.data;
+          legacySnapshot = decoded.legacySnapshot ?? null;
         } catch (cause) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
         }
@@ -660,9 +663,7 @@ export function createDrizzleWorkshopValidationPersistence(
             snapshotHash: snapshotRow.snapshotHash,
             rulesetVersion: run.rulesetVersion,
             snapshot,
-            legacySnapshot: hasLegacyEntryContentMarkers(snapshotRow.contentEnvelope)
-              ? { envelope: snapshotRow.contentEnvelope, sha256: snapshotRow.snapshotHash, payloadBytes: snapshotRow.payloadBytes }
-              : null,
+            legacySnapshot,
             deadlineAt: run.deadlineAt,
           }),
         });
@@ -694,13 +695,14 @@ export function createDrizzleWorkshopValidationPersistence(
 
         // beginExecution verified the immutable snapshot. Reuse it after
         // checking its identity against the current execution.
+        let identity;
         try {
-          decodeValidationSnapshotIdentity(snapshotRow.envelopeIdentity, snapshotRow);
+          identity = decodeValidationSnapshotIdentity(snapshotRow.envelopeIdentity, snapshotRow);
         } catch (cause) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
         }
         if (!validationExecutionReportMatchesLineage(
-          report, validationReportLineage(activeRun, snapshotRow.snapshotHash, snapshot),
+          report, validationReportLineage(activeRun, snapshotRow.snapshotHash, identity),
         )) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
@@ -747,9 +749,21 @@ export function createDrizzleWorkshopValidationPersistence(
           report.status === 'completed'
             ? gt(workshopValidationRuns.deadlineAt, sql`statement_timestamp()`)
             : undefined,
-        )).returning(validationRunColumns));
-        if (!updated) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-        return yield* decodePersistedRun(transaction, options.drafts, updated);
+        )).returning({
+          status: workshopValidationRuns.status,
+          reportHash: workshopValidationRuns.reportHash,
+          startedAt: workshopValidationRuns.startedAt,
+          completedAt: workshopValidationRuns.completedAt,
+          errorCount: workshopValidationRuns.errorCount,
+          warningCount: workshopValidationRuns.warningCount,
+          infoCount: workshopValidationRuns.infoCount,
+        }));
+        // This transaction just encoded the report. Only replay needs to verify stored bytes again.
+        if (!updated || updated.status !== report.status || updated.reportHash !== encodedReport.reportHash
+          || !updated.startedAt || !updated.completedAt || !validationReportMatchesRunCounts(report, updated)) {
+          return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+        }
+        return success({ validationRunId, status: updated.status });
       }));
     },
 

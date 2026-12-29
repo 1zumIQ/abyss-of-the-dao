@@ -12,7 +12,7 @@ import {
 } from '@/platform/http/server';
 import { createShareLink, sharerLocale, type ShareSubjectResolver } from '@daoyuan/sharing/server';
 import { defaultShareStore } from './share-store';
-import { findShownWorkshopEntry } from './workshop-entry';
+import { findShownWorkshopSubject } from './workshop-entry';
 import { wikiCatalog } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -25,7 +25,7 @@ export const resolveWikiShareSubject: ShareSubjectResolver = (share) => runPromi
     return character && { ...share, name: character.name };
   }
   if (share.kind !== 'wiki-entry') return null;
-  const entry = yield* portStep(() => findShownWorkshopEntry(share.entryKind, share.entryId));
+  const entry = yield* portStep(() => findShownWorkshopSubject(share.entryKind, share.entryId));
   return entry && share;
 }));
 

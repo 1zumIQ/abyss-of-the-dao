@@ -6,7 +6,7 @@ import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadat
 import * as accessGate from './(access-gate)/layout';
 import * as embed from './(embed)/layout';
 import * as localPreview from './(site)/(consumer)/configurations/page';
-import * as directory from './(site)/(consumer)/page';
+import * as directory from './(site)/(consumer)/(registry)/page';
 import * as privatePages from './(site)/(private)/layout';
 
 /** The robots directive of a page in Production, whose root metadata admits crawlers. */

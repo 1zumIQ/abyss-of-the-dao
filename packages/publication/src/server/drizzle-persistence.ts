@@ -28,7 +28,6 @@ import {
   reuseVerifiedSharedAssets,
 } from './drizzle-persistence/object-planning';
 import {
-  lockCurrentEligibility,
   lockFinalization,
   readFinalization,
   relockFinalization,
@@ -55,7 +54,6 @@ export function createDrizzleWorkshopPublicationPersistence(
     listAssetTasks: promiseFunction(listAssetTasks),
     recordPublishedObject: promiseFunction(recordPublishedObject),
     readFinalization: promiseFunction(readFinalization),
-    lockCurrentEligibility: promiseFunction(lockCurrentEligibility),
     lockFinalization: promiseFunction(lockFinalization),
     relockFinalization: promiseFunction(relockFinalization),
     finalizeReleasePostCas: promiseFunction(finalizeReleasePostCas),

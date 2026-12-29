@@ -39,6 +39,7 @@ export default {
       'ui.cn',
       'ui.diagnostics',
       'ui.diagnostics-upload',
+      'ui.diagnostics-upload-availability',
       'ui.dialog',
       'ui.document-link',
       'ui.error-reporting-settings',
@@ -64,7 +65,7 @@ export default {
       'monitoring.failure-facts',
       'monitoring.request-failure',
     ],
-    'workshop-client.access-gate': ['i18n.core', 'i18n.react', 'ui.button', 'ui.state-panel', 'workshop-client.shell'],
+    'workshop-client.access-gate': ['i18n.core', 'i18n.react', 'shared-auth.browser', 'ui.button', 'ui.state-panel', 'workshop-client.shell'],
     'workshop-client.browser': ['embed.host'],
     'workshop-client.data': [
       'effect-kit.ports',

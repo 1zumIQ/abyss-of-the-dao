@@ -55,7 +55,7 @@ function release(imageCount: number) {
       objects.set(input.pathname, { bytes: input.body, contentType: input.contentType });
       return {};
     }),
-  } as never;
+  } as unknown as Parameters<typeof prepareWikiReleaseImages>[0]['publicStore'];
   return { document, objects, publicStore, urls };
 }
 
@@ -120,17 +120,34 @@ describe('prepareWikiReleaseImages', () => {
     expect(prepared.entries.map(({ entryId }) => entryId)).toEqual(['hero']);
   });
 
-  it('stops at its batch and reports what is left', async () => {
-    const { document, publicStore } = release(7);
-    const options = { contentBaseUrl: baseUrl, document, publicStore, derive: frameOnlyJpeg, limit: 2 };
+  it('resumes the pending suffix without probing completed images again', async () => {
+    const { document, objects, publicStore } = release(100);
+    const options = { contentBaseUrl: baseUrl, document, publicStore, derive: frameOnlyJpeg };
 
     const first = await prepareWikiReleaseImages(options);
-    expect(first.created).toBeGreaterThanOrEqual(2);
-    expect(first.pending).toBe(7 - first.created);
+    expect(first.pending).toBeGreaterThan(0);
+    expect(first.pending).toBe(100 - first.created);
 
     let last = first;
-    for (let call = 0; call < 7 && last.pending > 0; call += 1) last = await prepareWikiReleaseImages(options);
-    expect(last.pending).toBe(0);
-    expect(last.created + last.reused).toBe(7);
+    while (last.pending > 0) {
+      const remaining = last.pending;
+      last = await prepareWikiReleaseImages({ ...options, remaining });
+      expect(last.pending).toBeLessThan(remaining);
+    }
+    expect(publicStore.head).toHaveBeenCalledTimes(100);
+    expect(last.entries[1]!.images.every(({ og }) => objects.has(og.url.slice(baseUrl.length)))).toBe(true);
+  });
+
+  it('reuses derivatives from a lost batch without revisiting the checkpointed prefix', async () => {
+    const { document, publicStore } = release(6);
+    const options = { contentBaseUrl: baseUrl, document, publicStore, derive: frameOnlyJpeg, limit: 2 };
+    const first = await prepareWikiReleaseImages(options);
+    const resume = { ...options, remaining: first.pending };
+    // The second step stored its derivatives, but its response never reached the Workflow.
+    const lost = await prepareWikiReleaseImages(resume);
+    vi.mocked(publicStore.head).mockClear();
+    const retry = await prepareWikiReleaseImages(resume);
+    expect(publicStore.head).toHaveBeenCalledTimes(first.pending);
+    expect(retry).toMatchObject({ reused: lost.created, created: lost.pending, pending: 0 });
   });
 });

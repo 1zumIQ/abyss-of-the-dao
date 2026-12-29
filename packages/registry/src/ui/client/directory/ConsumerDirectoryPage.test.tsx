@@ -481,6 +481,48 @@ describe('consumer directory Registry takeover', () => {
 });
 
 describe('consumer directory filters', () => {
+  it('searches no documents with empty favorites, then searches newly visible works under All', async () => {
+    const page = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
+    registryQuery.mockReturnValue(new Promise(() => undefined));
+    const matches = vi.mocked(registry.releaseContent.matchesEntries).mockResolvedValue(true);
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(page)} />, {
+      searchParams: '?scope=favorited&query=needle&searchMode=detailed', hasMemory: true,
+    });
+    await settle();
+
+    expect(matches).not.toHaveBeenCalled();
+    expect(screen.getByText(t('no_favorited_content_under_the_current_filters'))).toBeVisible();
+    fireEvent.click(screen.getAllByRole('radio', { name: t('all_works') })[0]);
+    expect(await screen.findByRole('heading', { name: 'Alpha' })).toBeVisible();
+  });
+
+  it('searches only hidden updates for a publisher badge and keeps failures out of the favorite results', async () => {
+    const publisherId = `pub_v1_${'c'.repeat(32)}`;
+    const publisher = { publisherId, currentDisplayName: 'Author', currentAvatarUrl: null };
+    const [alpha, beta, gamma] = ['alpha', 'beta', 'gamma'].map((name) => `mod:${publisherId}.${name}`);
+    const packages = {
+      items: [alpha, beta, gamma].map((id) => ({
+        ...directoryPage(id, id, '1.0.0').items[0], type: 'mod' as const, publisher,
+      })),
+      nextCursor: null,
+    };
+    const actions = { ...noConsumerActions, installedPackageIds: new Set([alpha, beta]), isPackageUpdatable: () => true };
+    const matches = vi.mocked(registry.releaseContent.matchesEntries).mockImplementation(async (id) => {
+      if (id === beta) throw new Error('Unavailable');
+      return true;
+    });
+    registryQuery.mockReturnValue(new Promise(() => undefined));
+    renderPage(<ConsumerRegistryActionsContext.Provider value={actions}>
+      <ConsumerPublisherPage publisherId={publisherId} initialProjection={consumerPublisherPageCodec.encode({ publisher, packages })} />
+    </ConsumerRegistryActionsContext.Provider>, { searchParams: '?scope=favorited&query=needle&searchMode=detailed' });
+    await settle();
+
+    expect(matches.mock.calls.map(([id]) => id)).toEqual([alpha, beta]);
+    expect(screen.getAllByRole('radio', { name: t('installed_with_updates_value', { value1: 1 }) })[0]).toBeInTheDocument();
+    expect(screen.getByText(t('no_favorited_content_under_the_current_filters'))).toBeVisible();
+    expect(screen.queryByRole('button', { name: t('retry_failed_items') })).not.toBeInTheDocument();
+  });
+
   it('keeps directory filters available while registry data is loading', async () => {
     registryQuery.mockReturnValue(new Promise(() => undefined));
     renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode(

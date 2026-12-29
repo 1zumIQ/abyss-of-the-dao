@@ -7,7 +7,7 @@ import {
   type VersionKey,
 } from '@daoyuan/content/versioning';
 import { builtinWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
-import type { WikiDatasetReader } from '@daoyuan/data/dataset-reader';
+import type { PinnedWikiDataset, WikiDatasetReader } from '@daoyuan/data/dataset-reader';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
@@ -32,6 +32,8 @@ export type PublishedVersions = Readonly<{
    * catalog and loads the version's Dataset manifest.
    */
   require(rawVersion: unknown): Promise<VersionKey>;
+  /** The same admission, with the manifest pin for projections of this edition. */
+  requireDataset(rawVersion: unknown): Promise<{ version: VersionKey; dataset: PinnedWikiDataset }>;
   /**
    * The same check for a layout of a route whose static params already
    * reject an unregistered version: null then. vinext renders that
@@ -50,26 +52,29 @@ export function createPublishedVersions(reader: Pick<WikiDatasetReader, 'catalog
     return listedVersionKeys(yield* portStep(() => reader.catalog()));
   });
 
-  const requireListed = Effect.fn('wiki.published-versions.require-listed')(function* (version: VersionKey): Effect.fn.Return<VersionKey, unknown> {
+  const requireListed = Effect.fn('wiki.published-versions.require-listed')(function* (version: VersionKey) {
     const catalog = yield* portStep(() => reader.catalog());
     const dataset = yield* portStep(() => catalog.dataset(builtinWikiDatasetId(version)));
     if (dataset === null) notFound();
-    return version;
+    return { version, dataset };
+  });
+
+  const requireDataset = Effect.fn('wiki.published-versions.require-dataset')(function* (rawVersion: unknown) {
+    const version = normalizeVersionKey(rawVersion);
+    if (!version) notFoundOutsideRouteDomain();
+    return yield* requireListed(version);
   });
 
   return Object.freeze({
     list: promiseFunction(list),
+    requireDataset: promiseFunction(requireDataset),
     require(rawVersion: unknown): Promise<VersionKey> {
-      return runPromise(Effect.gen(function* () {
-        const version = normalizeVersionKey(rawVersion);
-        if (!version) notFoundOutsideRouteDomain();
-        return yield* requireListed(version);
-      }));
+      return runPromise(Effect.map(requireDataset(rawVersion), ({ version }) => version));
     },
     ofStaticRoute(rawVersion: unknown): Promise<VersionKey | null> {
       return runPromise(Effect.suspend(() => {
         const version = normalizeVersionKey(rawVersion);
-        return version ? requireListed(version) : Effect.succeed(null);
+        return version ? Effect.as(requireListed(version), version) : Effect.succeed(null);
       }));
     },
     landing(preferred: unknown): Promise<VersionKey> {

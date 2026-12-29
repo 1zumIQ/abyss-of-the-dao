@@ -47,7 +47,7 @@ export function AccessGateState({
         action={(
           <>
             {state === 'preparing' || accountDenied ? (
-              <LoginAction returnTo={safeReturnTo}>
+              <LoginAction refreshOnLogin={false} returnTo={safeReturnTo}>
                 {translateCopy(accountDenied ? 'switchAccount' : 'signIn')}
               </LoginAction>
             ) : null}

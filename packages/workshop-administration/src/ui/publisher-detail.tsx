@@ -58,6 +58,7 @@ export function PublisherDetail({
   works,
   pagers,
   onReadModelChanged,
+  onWorksChanged,
 }: Readonly<{
   actionsDisabled?: boolean;
   publisher: WorkshopPublisherDetailReadModelV1;
@@ -65,6 +66,7 @@ export function PublisherDetail({
   roleHistory: WorkshopPublisherRoleHistoryReadModelV1;
   works: WorkshopPublisherWorksReadModelV1;
   onReadModelChanged?: () => void | Promise<unknown>;
+  onWorksChanged?: () => void | Promise<unknown>;
   pagers: Readonly<{
     punishments: ReactNode;
     roles: ReactNode;
@@ -138,7 +140,7 @@ export function PublisherDetail({
         ) : (
           <PublisherWorks
             actionsDisabled={actionsDisabled}
-            onReadModelChanged={onReadModelChanged}
+            onReadModelChanged={onWorksChanged}
             publisher={publisher}
             works={works.items}
           />

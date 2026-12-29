@@ -39,6 +39,12 @@ export function resolveLoreCategory(rawCategory: string): LoreCategory | null {
   return LORE_CATEGORIES.includes(decoded as LoreCategory) ? (decoded as LoreCategory) : null;
 }
 
+/** The published category and its count, without reading the entries' bodies. */
+export function loreCategoryGroup(index: LoreIndexData, rawCategory: string) {
+  const category = resolveLoreCategory(rawCategory);
+  return index.groups.find((group) => group.category === category);
+}
+
 /** Lore reads that project catalog images through the deployment's asset origin. */
 export function createLoreReads(
   source: CatalogSource,
@@ -54,21 +60,18 @@ export function createLoreReads(
     rawCategory: string,
   ) {
     const indexData = yield* getLoreIndexData(version);
-    const category = resolveLoreCategory(rawCategory);
-    if (!category) return null;
-
-    const categoryIndexEntries = indexData.entries.filter((entry) => entry.category === category);
-    if (categoryIndexEntries.length === 0) return null;
+    const group = loreCategoryGroup(indexData, rawCategory);
+    if (!group) return null;
 
     // A card shows its entry's summary, never the body or images themselves.
-    const categoryEntries = yield* Effect.forEach(categoryIndexEntries, (entry) => Effect.map(
+    const categoryEntries = yield* Effect.forEach(group.entries, (entry) => Effect.map(
       portStep(() => source.loadLoreEntry(version, entry.id)),
       (file) => loreEntryCard(file.entry),
     ), { concurrency: 'unbounded' });
 
     return {
       ...indexData,
-      category,
+      category: group.category,
       categoryEntries,
     } satisfies LoreCategoryData;
   });

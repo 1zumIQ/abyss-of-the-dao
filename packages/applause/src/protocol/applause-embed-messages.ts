@@ -187,6 +187,8 @@ type MessageBody<Message> = Message extends unknown
   ? Omit<Message, keyof ApplauseMessageOwner | 'source'>
   : never;
 
+// Assemble typed messages locally. The owning codec validates the complete
+// message at encode time and again when the receiving realm decodes it.
 export function createApplauseHostMessage(
   { channelId, ownerId, revision }: ApplauseMessageOwner,
   body: MessageBody<ApplauseHostMessage>,
@@ -195,34 +197,34 @@ export function createApplauseHostMessage(
   const normalized = body.type === 'gesture' && body.payload.target === undefined
     ? { ...body, payload: { anchor: body.payload.anchor, intent: body.payload.intent } }
     : body;
-  return applauseHostMessageDataSchema.parse({
+  return {
     channelId,
     ownerId,
     revision,
     source: DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
     ...normalized,
-  });
+  };
 }
 
 export function createApplauseEmbedReadyMessage(channelId: string): ApplauseEmbedMessage {
-  return applauseEmbedMessageDataSchema.parse({
+  return {
     channelId,
     source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
     type: 'ready',
-  });
+  };
 }
 
 export function createApplauseEmbedMessage(
   { channelId, ownerId, revision }: ApplauseMessageOwner,
   body: Exclude<MessageBody<ApplauseEmbedMessage>, { type: 'ready' }>,
 ): ApplauseEmbedMessage {
-  return applauseEmbedMessageDataSchema.parse({
+  return {
     channelId,
     ownerId,
     revision,
     source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
     ...body,
-  });
+  };
 }
 
 export function encodeApplauseHostMessage(message: ApplauseHostMessage) {

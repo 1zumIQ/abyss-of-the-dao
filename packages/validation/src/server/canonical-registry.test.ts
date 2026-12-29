@@ -226,7 +226,9 @@ describe('validation canonical identities and code registry', () => {
     };
     const recorded = { snapshotHash: 'e'.repeat(64), payloadBytes: 1 };
 
-    expect(decodeValidationSnapshot(envelope, recorded).snapshotHash).toBe(recorded.snapshotHash);
+    const pinned = decodeValidationSnapshot(envelope, recorded, true);
+    expect(pinned.snapshotHash).toBe(recorded.snapshotHash);
+    expect(pinned.legacySnapshot).toEqual({ envelope, sha256: recorded.snapshotHash, payloadBytes: recorded.payloadBytes });
     expect(() => decodeValidationSnapshot({
       ...envelope, data: { ...envelope.data, catalogHash: '0'.repeat(64) },
     }, recorded)).toThrow(expect.objectContaining({ code: 'CATALOG_HASH_MISMATCH' }));

@@ -47,13 +47,13 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
     () => Effect.sleep(SEARCH_DELAY_MILLISECONDS).pipe(Effect.andThen(Effect.sync(() => setSearch(text.trim())))),
     [text],
   );
-  const directory = useSWR(
+  const matches = useSWR(
     search === '' || readDiscordIds(search) !== null ? null : ['notification-administration', 'recipients', search],
-    () => client.loadRecipients(search),
+    () => client.searchRecipients(search),
     { refreshInterval: 0, shouldRetryOnError: false, revalidateOnFocus: false, keepPreviousData: true },
   );
   const picked = new Set(value.map((recipient) => recipient.discordId));
-  const suggestions = text.trim() === '' ? [] : (directory.data?.people ?? []).filter((person) => !picked.has(person.discordId));
+  const suggestions = text.trim() === '' ? [] : (matches.data ?? []).filter((person) => !picked.has(person.discordId));
   const full = value.length >= NOTIFICATION_SEND_RECIPIENT_LIMIT;
 
   function add(recipients: readonly PickedRecipient[]) {

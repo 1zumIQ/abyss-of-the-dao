@@ -10,6 +10,7 @@ import {
 import {
   catalogChangelogCodec,
   datasetFortuneIndexCodec,
+  datasetGalleryCodec,
   datasetIndexCodec,
   datasetLoreIndexCodec,
   type CatalogChangelogArtifactEntry,
@@ -42,6 +43,7 @@ const decodeChangelog = envelopeDecoder(catalogChangelogCodec, 'Catalog changelo
 const decodeDatasetIndex = envelopeDecoder(datasetIndexCodec, 'dataset index');
 const decodeLoreIndex = envelopeDecoder(datasetLoreIndexCodec, 'lore index');
 const decodeFortuneIndex = envelopeDecoder(datasetFortuneIndexCodec, 'fortune index');
+const decodeGallery = envelopeDecoder(datasetGalleryCodec, 'gallery');
 const decodeTermSummaries = envelopeDecoder(termSummaryFileCodec, 'term summary file');
 
 function manifestKey(dataset: PinnedWikiDataset): string {
@@ -157,6 +159,14 @@ function createLookupCatalogSource(resolve: () => Promise<DatasetLookup>): Catal
       }));
     },
     loadDatasetIndex: (version) => runPromise(versionResource(version, WIKI_DATASET_RESOURCES.datasetIndex, decodeDatasetIndex)),
+    loadGalleryCharacters: (version) => runPromise(Effect.gen(function* () {
+      const dataset = yield* builtinDataset(version);
+      const name = WIKI_DATASET_RESOURCES.gallery;
+      const gallery = yield* portStep(() => dataset.decodedResource(name, decodeGallery));
+      if (gallery === null) return null;
+      if (gallery.sourceVersion !== version) return yield* Effect.fail(identityMismatch(dataset, name, name, version, gallery.sourceVersion));
+      return gallery.characters;
+    })),
     loadLoreIndex: (version) => runPromise(versionResource(version, WIKI_DATASET_RESOURCES.loreIndex, decodeLoreIndex)),
     loadFortuneIndex: (version) => runPromise(versionResource(version, WIKI_DATASET_RESOURCES.fortuneIndex, decodeFortuneIndex)),
     loadTermSummaryFile(version) {

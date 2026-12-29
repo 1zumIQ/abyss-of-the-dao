@@ -44,19 +44,20 @@ export const administrationDataKeys = Object.freeze({
   publisherDetail: (
     publisherId: string,
     queries: PublisherAdministrationDetailQueries,
-  ) => (
-    [
-      'workshop-data',
-      'administration',
-      'publisher',
-      publisherId,
-      ...historySegments(queries.punishments),
-      queries.works.cursor?.lastPublishedAt ?? null,
-      queries.works.cursor?.packageId ?? null,
-      queries.works.limit,
-      ...historySegments(queries.roles),
-    ] as const
-  ),
+  ) => {
+    const account = ['workshop-data', 'administration', 'publisher', publisherId] as const;
+    return {
+      account,
+      punishments: [...account, 'punishments', ...historySegments(queries.punishments)],
+      roles: [...account, 'roles', ...historySegments(queries.roles)],
+      works: [
+        ...account, 'works',
+        queries.works.cursor?.lastPublishedAt ?? null,
+        queries.works.cursor?.packageId ?? null,
+        queries.works.limit,
+      ],
+    } as const;
+  },
   packages: (query: ListWorkshopPackageGovernanceQueryV1) => (
     [
       'workshop-data',

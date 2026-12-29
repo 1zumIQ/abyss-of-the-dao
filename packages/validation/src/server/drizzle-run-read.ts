@@ -16,7 +16,7 @@ import {
   workshopValidationRuns,
   workshopValidationSnapshots,
 } from '@daoyuan/database/workshop/schema';
-import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
+import { and, eq, getTableColumns, isNotNull, isNull } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
@@ -36,13 +36,31 @@ import type {
 
 // Run/status readers never consume the large persisted submission candidate.
 const { submissionCandidateEnvelope: _candidate, ...validationRunColumns } = getTableColumns(workshopValidationRuns);
-export { validationRunColumns };
+const { reportEnvelope, ...runMetadata } = validationRunColumns;
 type RunRow = Pick<typeof workshopValidationRuns.$inferSelect, keyof typeof validationRunColumns>;
+
+const lineageColumns = {
+  envelopeIdentity: validationSnapshotEnvelopeIdentity,
+  ...validationSnapshotLineageSelection,
+  currentWorkflowStatus: workshopPackageVersionWorkflows.status,
+};
+const workflowJoin = eq(workshopPackageVersionWorkflows.workItemId, workshopValidationSnapshots.workItemId);
+
+const readRunLineage = Effect.fn('validation.read-run-lineage')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  snapshotId: string,
+) {
+  const [lineage] = yield* awaitPort(transaction.select(lineageColumns)
+    .from(workshopValidationSnapshots).leftJoin(workshopPackageVersionWorkflows, workflowJoin)
+    .where(eq(workshopValidationSnapshots.snapshotId, snapshotId)));
+  return lineage;
+});
 
 export const decodePersistedValidationRun = Effect.fn('validation.decode-persisted-validation-run')(function* (
   transaction: WorkshopDatabaseTransaction,
   drafts: ValidationDraftStateReader,
   run: RunRow,
+  loadedLineage?: Effect.Success<ReturnType<typeof readRunLineage>>,
 ): Effect.fn.Return<ValidationPersistenceResult<PersistedValidationRunRead>, unknown> {
   function invalid(reason:
     | 'missing_lineage'
@@ -61,19 +79,9 @@ export const decodePersistedValidationRun = Effect.fn('validation.decode-persist
     ));
   }
 
-  const [lineage] = yield* awaitPort(transaction.select({
-    envelopeIdentity: validationSnapshotEnvelopeIdentity,
-    ...validationSnapshotLineageSelection,
-    currentWorkflowStatus: workshopPackageVersionWorkflows.status,
-  }).from(workshopValidationSnapshots).innerJoin(
-    workshopPackageVersionWorkflows,
-    eq(
-      workshopPackageVersionWorkflows.workItemId,
-      workshopValidationSnapshots.workItemId,
-    ),
-  ).where(eq(workshopValidationSnapshots.snapshotId, run.snapshotId)));
+  const lineage = loadedLineage ?? (yield* readRunLineage(transaction, run.snapshotId));
   const draft = lineage ? (yield* awaitPort(drafts.readDraftState(transaction, lineage.draftId))) : null;
-  if (!lineage || !draft) return invalid('missing_lineage');
+  if (!lineage || lineage.currentWorkflowStatus === null || !draft) return invalid('missing_lineage');
 
   try {
     const snapshotHash = sha256Schema.parse(lineage.snapshotHash);
@@ -144,7 +152,12 @@ export const readDrizzleValidationRun = Effect.fn('validation.read-drizzle-valid
   drafts: ValidationDraftStateReader,
   record: ReadValidationRunRecord,
 ): Effect.fn.Return<ValidationPersistenceResult<PersistedValidationRunRead>, unknown> {
+  // Active runs have no report. Read their facts and visibility together, keeping
+  // terminal report bytes behind the owner check.
   const [visibility] = yield* awaitPort(transaction.select({
+    run: runMetadata,
+    hasReport: isNotNull(reportEnvelope),
+    ...lineageColumns,
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
   }).from(workshopValidationRuns).innerJoin(
@@ -159,7 +172,7 @@ export const readDrizzleValidationRun = Effect.fn('validation.read-drizzle-valid
       workshopPackages.packageRecordId,
       workshopValidationSnapshots.packageRecordId,
     ),
-  ).where(and(
+  ).leftJoin(workshopPackageVersionWorkflows, workflowJoin).where(and(
     eq(workshopValidationRuns.validationRunId, record.validationRunId),
     isNull(workshopPackages.deletedAt),
   )));
@@ -174,7 +187,12 @@ export const readDrizzleValidationRun = Effect.fn('validation.read-drizzle-valid
   ) {
     return failure('VALIDATION_RUN_NOT_FOUND');
   }
-  const run = yield* readValidationRunRow(transaction, record.validationRunId);
-  if (!run) return failure('VALIDATION_RUN_NOT_FOUND');
-  return yield* decodePersistedValidationRun(transaction, drafts, run);
+  const run: RunRow = { ...visibility.run, reportEnvelope: null };
+  if (visibility.hasReport) {
+    const [row] = yield* awaitPort(transaction.select({ reportEnvelope }).from(workshopValidationRuns)
+      .where(eq(workshopValidationRuns.validationRunId, record.validationRunId)));
+    if (!row) return failure('VALIDATION_RUN_NOT_FOUND');
+    run.reportEnvelope = row.reportEnvelope;
+  }
+  return yield* decodePersistedValidationRun(transaction, drafts, run, visibility);
 });

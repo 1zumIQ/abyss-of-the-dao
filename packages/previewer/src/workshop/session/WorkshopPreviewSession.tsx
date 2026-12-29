@@ -2,6 +2,7 @@
 
 import { injectionId } from '@daoyuan/content/workshop-identity';
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext, WorkshopPreviewMigrationContext,
+  WorkshopPreviewDockContext, type WorkshopPreviewDockMemory,
   type WorkshopPreviewMigration, type WorkshopPreviewMigrationOutcome,
   type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
@@ -461,7 +462,10 @@ class WorkshopPreviewReactStore {
     const session = this.#session;
     if (!session) return { changed: false, changedPackageIds: [] };
     const state = session.getSnapshot();
-    const revision = session.getRevision();
+    // Details follow the projection. The session still fences actions and Apply by every request revision.
+    const revision = this.#snapshot.state.projection === state.projection
+      ? this.#snapshot.revision
+      : session.getRevision();
     const registry = session.hasRegistrySnapshot() ? AVAILABLE_REGISTRY : this.#snapshot.registry;
     if (
       this.#snapshot.state === state
@@ -983,6 +987,8 @@ export function WorkshopPreviewSessionBoundary({
     store.getServerSnapshot,
   );
 
+  const [dock] = useState<WorkshopPreviewDockMemory>(() => ({ last: null }));
+
   useEffect(() => store.connect(), [store]);
 
   const presentMessage = useCallback<WorkshopPreviewContextValue['presentMessage']>(
@@ -1009,7 +1015,9 @@ export function WorkshopPreviewSessionBoundary({
       <WorkshopPreviewMigrationContext.Provider value={store.migration}>
         <WorkshopPreviewClientContext.Provider value={client}>
           <WorkshopPreviewContext.Provider value={value}>
-            {children}
+            <WorkshopPreviewDockContext.Provider value={dock}>
+              {children}
+            </WorkshopPreviewDockContext.Provider>
           </WorkshopPreviewContext.Provider>
         </WorkshopPreviewClientContext.Provider>
       </WorkshopPreviewMigrationContext.Provider>
@@ -1035,6 +1043,11 @@ export function useWorkshopPreviewClient(): WorkshopPreviewClient {
     );
   }
   return value;
+}
+
+/** Null outside a Preview session, where the dock keeps only its own state. */
+export function useWorkshopPreviewDockMemory(): WorkshopPreviewDockMemory | null {
+  return useContext(WorkshopPreviewDockContext);
 }
 
 /** Null outside a Preview session, where no migration can be consumed. */

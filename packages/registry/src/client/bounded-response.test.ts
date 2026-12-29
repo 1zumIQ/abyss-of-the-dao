@@ -2,6 +2,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { readRegistryResponseBytesWithinLimit } from './bounded-response';
 
 describe('bounded Registry response cleanup', () => {
+  it.each([3, 4, 5])('returns the bytes actually read across chunks when the signed length is %i', async (signedBytes) => {
+    const response = new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Uint8Array.of(1, 2));
+        controller.enqueue(Uint8Array.of(3, 4));
+        controller.close();
+      },
+    }), { headers: { 'Content-Length': '2', 'Content-Encoding': 'br' } });
+
+    await expect(readRegistryResponseBytesWithinLimit(response, 8, undefined, signedBytes))
+      .resolves.toEqual(Uint8Array.of(1, 2, 3, 4));
+  });
+
   it('rejects an oversized stream without waiting for its cancellation', async () => {
     const cancel = vi.fn(() => new Promise<void>(() => undefined));
     const response = new Response(new ReadableStream<Uint8Array>({

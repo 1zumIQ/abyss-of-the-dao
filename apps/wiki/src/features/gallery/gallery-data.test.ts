@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { projectDatasetGalleryCharacter } from '@daoyuan/data/artifacts';
+import { loadCharacterDataset } from '@daoyuan/data/server/catalog';
 import { characterAffiliations } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
@@ -11,12 +13,12 @@ import {
   projectWorkshopGalleryCharacter,
 } from './gallery-data';
 
-const { getVersionDataset, readWeekly } = vi.hoisted(() => ({
-  getVersionDataset: vi.fn(),
+const { getGalleryCharacters, readWeekly } = vi.hoisted(() => ({
+  getGalleryCharacters: vi.fn(),
   readWeekly: vi.fn(),
 }));
 
-vi.mock('@/platform/catalog', () => ({ wikiCatalog: { getVersionDataset } }));
+vi.mock('@/platform/catalog', () => ({ wikiCatalog: { getGalleryCharacters } }));
 vi.mock('next/cache', () => import('vinext/shims/cache'));
 vi.mock('@/platform/applause/runtime', () => ({
   getApplauseRankingServices: () => ({ rankingSnapshots: { readWeekly } }),
@@ -52,7 +54,7 @@ const character = {
       },
     }, {
       theme: 'winter',
-      tags: [],
+      tags: ['WIKI-2026-W33'],
       url: 'portrait-second.webp',
       width: 1024,
       height: 1536,
@@ -104,12 +106,12 @@ const character = {
 describe('Gallery data projection', () => {
   beforeEach(() => {
     vi.resetModules();
-    getVersionDataset.mockReset().mockImplementation(catalog.getVersionDataset);
+    getGalleryCharacters.mockReset().mockImplementation(catalog.getGalleryCharacters);
     readWeekly.mockReset();
   });
 
   it('serializes only fields consumed by the interactive Gallery', () => {
-    const projected = projectGalleryCharacter(character);
+    const projected = projectGalleryCharacter(projectDatasetGalleryCharacter(character));
     const serialized = JSON.stringify(projected);
 
     expect(projected).toMatchObject({
@@ -162,14 +164,14 @@ describe('Gallery data projection', () => {
     const listed = { ...character, affiliation: '玉灵宫', affiliations: ['玉灵宫', '天剑宗'] };
     const reordered = { ...character, affiliation: '天剑宗、玉灵宫', affiliations: ['玉灵宫', '天剑宗'] };
 
-    expect(projectGalleryCharacter(listed).affiliations).toEqual(['玉灵宫', '天剑宗']);
-    expect(projectGalleryCharacter(reordered).affiliations).toEqual(['玉灵宫', '天剑宗']);
+    expect(projectDatasetGalleryCharacter(listed).affiliations).toEqual(['玉灵宫', '天剑宗']);
+    expect(projectDatasetGalleryCharacter(reordered).affiliations).toEqual(['玉灵宫', '天剑宗']);
   });
 
   it('filters every version\'s characters by the same factions as their records', async () => {
     for (const version of PUBLISHED_VERSION_KEYS) {
-      for (const record of (await catalog.getVersionDataset(version)).characters) {
-        expect(characterAffiliations(projectGalleryCharacter(record))).toEqual(characterAffiliations(record));
+      for (const record of (await loadCharacterDataset(generatedCatalogSource, version)).characters) {
+        expect(characterAffiliations(projectDatasetGalleryCharacter(record))).toEqual(characterAffiliations(record));
       }
     }
   });
@@ -222,9 +224,9 @@ describe('Gallery data projection', () => {
 
   it('reads the current dataset on every render, so a failed read is retried, and preserves the featured row', async () => {
     const failure = new Error('Dataset unavailable');
-    getVersionDataset.mockRejectedValueOnce(failure);
+    getGalleryCharacters.mockRejectedValueOnce(failure);
     const [featured, other] = ACTIVE_APPLAUSE_CHARACTERS;
-    getVersionDataset.mockResolvedValue({ characters: [{ ...character, id: featured.characterId }] });
+    getGalleryCharacters.mockResolvedValue([projectDatasetGalleryCharacter({ ...character, id: featured.characterId })]);
     readWeekly.mockResolvedValue({ characters: [
       { characterId: featured.characterId, week: 4 },
       { characterId: other.characterId, week: 100 },
@@ -235,7 +237,7 @@ describe('Gallery data projection', () => {
     await loadVersionGalleryData('v51');
     const data = await loadVersionGalleryData('v51');
 
-    expect(getVersionDataset).toHaveBeenCalledTimes(3);
+    expect(getGalleryCharacters).toHaveBeenCalledTimes(3);
     expect(data.featuredTop).toMatchObject({
       state: 'ready', source: 'previous',
       characters: [{ characterId: featured.characterId, week: 4 }],

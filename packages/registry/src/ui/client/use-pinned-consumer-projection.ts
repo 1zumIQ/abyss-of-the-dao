@@ -50,16 +50,6 @@ type PinnedConsumerProjection<Value> = Readonly<{
   retry: () => void;
 }>;
 
-type SettledProjection<Value> = Readonly<{
-  cacheRevision: number | null;
-  owner: 'server' | 'registry' | 'closed';
-  routeKey: string;
-  projection: Value | null;
-  status: 'ready' | 'failed' | 'not-found';
-  /** The failed read, for a page whose Registry itself did not fail. */
-  failure?: WorkshopFailureDetailsData;
-}>;
-
 type PinnedProjectionOptions = Readonly<{
   routeKey: string;
   query: WorkshopConsumerRegistryQueryV1;
@@ -137,20 +127,21 @@ function usePinnedConsumerProjection<Kind extends ConsumerPageKind>(
     retry: retryRegistry,
     status: registryStatus,
   } = useWorkshopConsumerRegistry();
-  const serverProjection = useMemo(() => (
-    initialProjection === null ? null : decodeInitial(initialProjection)
-  ), [decodeInitial, initialProjection]);
   const {
     session: pinnedSession,
     snapshot: pinnedSnapshot,
   } = usePinnedRouteStore(consumerRegistry);
-  const [settled, setSettled] = useState<SettledProjection<ConsumerPages[Kind]> | null>(null);
+  const cached = readPinnedRoute(pinnedSnapshot, routeKey, query.kind);
+  const serverProjection = useMemo(() => (
+    pinnedSnapshot.takeoverEstablished || initialProjection === null ? null : decodeInitial(initialProjection)
+  ), [decodeInitial, initialProjection, pinnedSnapshot.takeoverEstablished]);
+  const [failed, setFailed] = useState<{ routeKey: string; failure: WorkshopFailureDetailsData } | null>(null);
   const [requestRevision, setRequestRevision] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const runner = useEffectRunner();
   const [retryScheduler] = useState(() => createRegistryRetryScheduler(runner));
-  const current = settled?.routeKey === routeKey ? settled : null;
-  const failure = registryFailure ?? current?.failure ?? null;
+  const currentFailure = failed?.routeKey === routeKey ? failed.failure : null;
+  const failure = registryFailure ?? currentFailure;
 
   const retry = useCallback((): void => {
     retryScheduler.run(
@@ -165,146 +156,47 @@ function usePinnedConsumerProjection<Kind extends ConsumerPageKind>(
     );
   }, [registryStatus, retryRegistry, retryScheduler]);
 
-  // A newer route, query or retry interrupts the read, so only the current one settles.
-  useScopedEffect(() => portStep(() => consumerRegistry.query(query)).pipe(
-    Effect.flatMap((result) => Effect.try({
-      try: () => {
-        const projection = pageOf(result, kind);
-        const cached = pinnedSession.rememberSuccess(
-          routeKey,
-          query.kind,
-          result,
-        );
-        setSettled(Object.freeze({
-          cacheRevision: cached.revision,
-          owner: 'registry',
-          routeKey,
-          projection,
-          status: projection === null ? 'not-found' : 'ready',
-        }));
-      },
-      catch: (cause) => cause,
-    })),
-    // Every failed read settles from the pinned cache or the server projection.
-    // The session files the Registry's own failures; one it did not see is reported here.
-    Effect.catch((error) => Effect.sync(() => {
-      const context = { subsystem: 'registry', operation: 'query_consumer_registry' } as const;
-      reportUnfiledWorkshopClientFailure(error, context);
-      const failure = workshopClientFailureDetails(error, context);
-      const cached = pinnedSession.rememberFailure(routeKey, query.kind);
-      if (cached !== null) {
-        const projection = cached.result === null
-          ? null
-          : pageOf(cached.result, kind);
-        setSettled(Object.freeze({
-          cacheRevision: cached.revision,
-          owner: cached.status === 'closed' ? 'closed' : 'registry',
-          routeKey,
-          projection,
-          status: cached.status === 'not-found' ? 'not-found' : 'failed',
-          failure,
-        }));
-        return;
-      }
-      setSettled(Object.freeze({
-        cacheRevision: null,
-        owner: 'server',
-        routeKey,
-        projection: serverProjection,
-        status: 'failed',
-        failure,
-      }));
-    })),
-  ), [
-    consumerRegistry,
-    kind,
-    pinnedSession,
-    query,
-    requestRevision,
-    routeKey,
-    serverProjection,
-  ]);
+  // A client pins one immutable Index. Reuse its answer on remount and navigation,
+  // including an authoritative absence. Failed reads still retry against that client.
+  useScopedEffect(() => {
+    const existing = readPinnedRoute(pinnedSession.getSnapshot(), routeKey, query.kind);
+    if (existing?.status === 'ready' || existing?.status === 'not-found') {
+      // With an Index pinned this only checks its expiry, which a timer paused by sleep can miss.
+      void retryRegistry();
+      return undefined;
+    }
+    return portStep(() => consumerRegistry.query(query)).pipe(
+      Effect.flatMap((result) => Effect.try({
+        try: () => {
+          pageOf(result, kind);
+          pinnedSession.rememberSuccess(routeKey, query.kind, result);
+          setFailed(null);
+        },
+        catch: (cause) => cause,
+      })),
+      Effect.catch((error) => Effect.sync(() => {
+        const context = { subsystem: 'registry', operation: 'query_consumer_registry' } as const;
+        reportUnfiledWorkshopClientFailure(error, context);
+        pinnedSession.rememberFailure(routeKey, query.kind);
+        setFailed({ routeKey, failure: workshopClientFailureDetails(error, context) });
+      })),
+    );
+  }, [consumerRegistry, kind, pinnedSession, query, requestRevision, retryRegistry, routeKey]);
 
-  const cached = readPinnedRoute(
-    pinnedSnapshot,
-    routeKey,
-    query.kind,
-  );
-  if (
-    current?.owner === 'registry'
-    && cached?.revision === current.cacheRevision
-  ) {
+  if (cached !== null) {
+    const projection = cached.result === null ? null : pageOf(cached.result, kind);
     const ready = cached.status === 'ready';
     return Object.freeze({
-      projection: current.projection,
+      projection,
       failureReason,
-      failure,
-      source: current.projection === null ? 'none' : 'registry',
+      failure: ready ? registryFailure : failure,
+      source: projection === null ? 'none' : 'registry',
       status: cached.status === 'not-found'
         ? 'not-found'
         : retrying ? 'loading' : ready ? 'ready' : 'failed',
       interactive: ready && registryStatus === 'ready' && !retrying,
       retry,
-      unavailable: false,
-    });
-  }
-
-  if (cached !== null) {
-    const projection = cached.result === null
-      ? null
-      : pageOf(cached.result, kind);
-    if (cached.status === 'closed') {
-      return Object.freeze({
-        projection: null,
-        failureReason,
-        failure,
-        source: 'none',
-        status: retrying ? 'loading' : 'failed',
-        interactive: false,
-        retry,
-        unavailable: !retrying,
-      });
-    }
-    const cacheOnly = cached.status === 'ready';
-    return Object.freeze({
-      projection,
-      failureReason,
-      failure,
-      source: projection === null ? 'none' : 'registry',
-      status: cached.status === 'not-found'
-        ? 'not-found'
-        : retrying || cacheOnly ? 'loading' : 'failed',
-      interactive: false,
-      retry,
-      unavailable: false,
-    });
-  }
-
-  if (pinnedSnapshot.takeoverEstablished) {
-    const supersededServerFailure = current?.owner === 'server';
-    return Object.freeze({
-      projection: null,
-      failureReason,
-      failure,
-      source: 'none',
-      status: supersededServerFailure && !retrying ? 'failed' : 'loading',
-      interactive: false,
-      retry,
-      unavailable: supersededServerFailure && !retrying,
-    });
-  }
-
-  if (current?.owner === 'server') {
-    return Object.freeze({
-      projection: current.projection,
-      failureReason,
-      failure,
-      source: current.projection === null ? 'none' : 'server',
-      status: retrying ? 'loading' : current.status,
-      interactive: false,
-      retry,
-      // A failed query is no answer: it never says the resource is missing.
-      unavailable: current.projection === null && current.status === 'failed' && !retrying,
+      unavailable: cached.status === 'closed' && !retrying,
     });
   }
 
@@ -313,10 +205,10 @@ function usePinnedConsumerProjection<Kind extends ConsumerPageKind>(
     failureReason,
     failure,
     source: serverProjection === null ? 'none' : 'server',
-    status: 'loading',
+    status: currentFailure && !retrying ? 'failed' : 'loading',
     interactive: false,
     retry,
-    unavailable: false,
+    unavailable: serverProjection === null && currentFailure !== null && !retrying,
   });
 }
 

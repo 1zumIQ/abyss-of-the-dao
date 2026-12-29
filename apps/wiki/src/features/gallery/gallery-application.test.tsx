@@ -6,7 +6,9 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { messages as cardMessages } from '@/features/gallery/components/messages';
 import { WORKSHOP_WIKI_VISIBILITY_PATH } from '@daoyuan/content/wiki-dataset/routes';
-import { GalleryClient } from "./GalleryClient";
+import { GalleryClient } from './GalleryClient';
+import { VersionGalleryClient } from './VersionGalleryClient';
+import { messages as applauseMessages } from '@daoyuan/applause/ui/messages';
 import { WORLD_MAP_VISIBILITY_PATH } from './world-map-visibility-path';
 import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
@@ -136,6 +138,7 @@ function renderGallery(options: {
   showModalInteractionSnapshot?: boolean;
 } = {}) {
   const initialVersion = options.initialVersion ?? 'v51';
+  const initialData = options.initialData ?? mockData;
   const searchSession = options.searchSession === undefined
     ? {
       sourceVersion: initialVersion,
@@ -152,11 +155,13 @@ function renderGallery(options: {
             <ModalInteractionProvider>
               <RouteModalCoordinatorStateProvider>
                 <CatalogSearchSessionProvider session={searchSession}>
-                  <GalleryClient
-                    initialData={options.initialData ?? mockData}
-                    initialShareToastMessage={options.initialShareToastMessage}
-                    rankingsHref={'rankingsHref' in options ? options.rankingsHref : '/applause/rankings/weekly/2026-W31'}
-                  />
+                  {'packages' in initialData ? <GalleryClient initialData={initialData} /> : (
+                    <VersionGalleryClient
+                      initialData={initialData}
+                      initialShareToastMessage={options.initialShareToastMessage}
+                      rankingsHref={'rankingsHref' in options ? options.rankingsHref : '/applause/rankings/weekly/2026-W31'}
+                    />
+                  )}
                 </CatalogSearchSessionProvider>
                 {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
                 <RouteModalOpeningView />
@@ -271,6 +276,7 @@ describe('Gallery application integration', () => {
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: translate(applauseMessages, 'en', 'applaudCharacter', { p0: '林若悠' }) })).toBeInTheDocument();
     animationFrames.runFrames();
 
     expect(vi.mocked(fetch).mock.calls.map(([path]) => path)).toEqual([WORLD_MAP_VISIBILITY_PATH]);
@@ -791,7 +797,7 @@ describe('Gallery with the Workshop source', () => {
   });
 
   it('shows the Workshop characters on the gallery page without version-bound controls', async () => {
-    const { container } = renderWorkshopGallery();
+    renderWorkshopGallery();
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Workshop characters' })).toBeInTheDocument();
     expect(shownCharacters()).toEqual(['Lin', 'Su', 'Mayor']);
@@ -799,7 +805,7 @@ describe('Gallery with the Workshop source', () => {
     expect(within(linCard).getByText('蜀山剑门、天剑宗')).toBeInTheDocument();
     expect(within(linCard).getByText('未知')).toBeInTheDocument();
     expect(within(linCard).getByText('Golden Core')).toBeInTheDocument();
-    expect(container.querySelector('.c-character-card__applause-pill')).toBeNull();
+    expect(within(linCard).queryByRole('button', { name: translate(applauseMessages, 'en', 'applaudCharacter', { p0: 'Lin' }) })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Rankings' })).not.toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', { name: 'Sort order' })).not.toBeInTheDocument();
   });

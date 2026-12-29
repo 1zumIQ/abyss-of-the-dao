@@ -140,6 +140,17 @@ describe('published Modal assets', () => {
     expect(imageUrls.every((url) => new URL(url).origin === assetOrigin)).toBe(true);
   });
 
+  it('never reuses a character body across asset origins, but shares its version links', async () => {
+    const found = await resolvePublishedModalCharacterAsset(context, 'v53', '林若悠');
+    context = { ...context, assetOrigin: 'https://other.example' };
+    const changed = await resolvePublishedModalCharacterAsset(context, 'v53', '林若悠');
+    if (found?.kind !== 'found' || changed?.kind !== 'found') throw new Error('Expected the published character');
+
+    expect(changed.linksAsset).toEqual(found.linksAsset);
+    expect((await serve(found.characterAsset.pathname)).status).toBe(410);
+    expect((await serve(changed.characterAsset.pathname)).status).toBe(200);
+  });
+
   it('names only the versions the pinned catalog publishes, and serves that projection', async () => {
     const withoutV49 = memory.publish(listProducedWikiDatasets(produced.filter(({ version }) => version !== 'v49')));
     const found = await resolvePublishedModalCharacterAsset(context, 'v53', '林若悠');

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { FrozenRecordIdentity } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import type { PackageReleaseEnvironment } from '@daoyuan/domain/mod-content/release-identity';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type {
@@ -73,7 +74,11 @@ export type ReviewSubmissionRead = Readonly<{
    * original value; full readers that fetch those resources verify it with
    * `verifyLegacyEntryContentRecord`.
    */
-  storedContent: Readonly<{ envelope: unknown; sha256: string; payloadBytes: number }>;
+  storedContent: FrozenRecordIdentity & Readonly<{
+    envelope: unknown;
+    /** The bytes used here, including markers, which can differ from the recorded original. */
+    storedSha256: string;
+  }>;
   validationSnapshot: StoredValidationSnapshotData;
   validationReportEnvelope: Readonly<{
     schemaVersion: 1;

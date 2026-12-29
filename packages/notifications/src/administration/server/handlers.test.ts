@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NOTIFICATION_ADMIN_SEARCH_MAX_CHARS, pauseSenderCommandCodec, notificationRecipientDirectoryCodec, sendNotificationCommandCodec, adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import { NOTIFICATION_ADMIN_SEARCH_MAX_CHARS, pauseSenderCommandCodec, notificationRecipientDirectoryCodec, notificationRecipientSearchCodec, sendNotificationCommandCodec, adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { createNotificationAdministrationHandlers, type NotificationAdministrationFailureReport } from './handlers';
 
 afterEach(() => {
@@ -38,7 +38,7 @@ function setup(overrides: Partial<Parameters<typeof createNotificationAdministra
     senders: vi.fn(async (): Promise<unknown> => null),
     pauseSender: vi.fn(async (_command: unknown): Promise<unknown> => notificationErrorCodec.encode({ code: 'NOT_FOUND' })),
     get: vi.fn(async () => adminNotificationCodec.encode(notice)), edit: vi.fn(async () => adminNotificationCodec.encode(notice)), remove: vi.fn(async (): Promise<unknown> => deleteNotificationResultCodec.encode({ id })) };
-  const requireAccess = vi.fn(async () => undefined);
+  const requireAccess = vi.fn(async () => 'pub_v1_baize');
   const reports: NotificationAdministrationFailureReport[] = [];
   const handlers = createNotificationAdministrationHandlers({
     environment: { DELIVERY_ENABLED: 'true' },
@@ -47,7 +47,7 @@ function setup(overrides: Partial<Parameters<typeof createNotificationAdministra
     classifyAccessFailure: (error) => error instanceof AccessRejection ? error.code : null,
     rejectMutation: () => null,
     parseJson: async (request, schema) => ({ ok: true, value: schema.parse(await request.json() as unknown) }),
-    json: (schema, value, init) => Response.json(schema.parse(value), init),
+    validatedJson: (value, init) => Response.json(value, init),
     securityHeaders: { 'X-Content-Type-Options': 'nosniff' },
     readFailureMetadata: (error) => error instanceof Error && 'retryable' in error ? { classification: 'provider_transient', retryable: true } : {},
     reportFailure: (_request, report) => {
@@ -146,11 +146,23 @@ describe('notification administration HTTP boundary', () => {
     expect((await lookup(query + 'a')).status).toBe(400);
   });
 
-  it('answers the recipient directory with matches, role sizes and the sender', async () => {
+  it('answers the empty recipient query with role sizes and the sender', async () => {
     const { handlers } = setup();
-    const response = await handlers.recipients(listRequest(`/people?${new URLSearchParams({ q: '清风' })}`));
-    expect(notificationRecipientDirectoryCodec.decode(await response.json()).data).toEqual({ people: [qingfeng], roles: { moderator: 0, admin: 1 }, sender });
+    const response = await handlers.recipients(listRequest('/people'));
+    expect(notificationRecipientDirectoryCodec.decode(await response.json()).data).toEqual({ roles: { moderator: 0, admin: 1 }, sender });
     expect((await handlers.recipients(listRequest('/people?role=admin'))).status).toBe(400);
+  });
+  it('searches recipients without reading role memberships or the sender again', async () => {
+    const readSender = vi.fn(async () => sender);
+    const roleMembers = vi.fn(async () => [qingfeng]);
+    const { handlers } = setup({
+      readSender,
+      people: { byDiscordIds: async () => [], search: async () => [qingfeng], roleMembers },
+    });
+    const response = await handlers.recipients(listRequest(`/people?${new URLSearchParams({ q: '清风' })}`));
+    expect(await response.json()).toEqual(notificationRecipientSearchCodec.encode({ people: [qingfeng] }));
+    expect(readSender).not.toHaveBeenCalled();
+    expect(roleMembers).not.toHaveBeenCalled();
   });
   it('pauses a sender only through a checked mutation, and answers a paused send as a conflict', async () => {
     const { handlers, backend } = setup({ rejectMutation: (_request, _environment, _operation, errorResponse) => errorResponse('NOT_FOUND') });
@@ -230,7 +242,7 @@ describe('notification administration HTTP boundary', () => {
     const { handlers, backend, reports } = setup({
       requireAccess: vi.fn()
         .mockRejectedValueOnce(accessFailure)
-        .mockResolvedValue(undefined),
+        .mockResolvedValue('pub_v1_baize'),
     });
 
     expect((await handlers.send(globalSend())).status).toBe(503);

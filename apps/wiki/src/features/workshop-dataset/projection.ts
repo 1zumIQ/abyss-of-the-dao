@@ -6,6 +6,7 @@ import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import type {
   WikiWorkshopCharacterIndex,
+  WikiWorkshopCharacterSummary,
   WikiWorkshopLoreIndex,
 } from '@daoyuan/content/wiki-dataset';
 import { builtinWikiEntryNumber, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
@@ -58,8 +59,16 @@ export function workshopCharacterNeighbours(
   entryId: string,
 ): ListNeighbours<CharacterNeighbour> {
   const characters = index?.characters ?? [];
-  const { previous, next } = listNeighbours(characters, characters.findIndex(({ id }) => id === entryId));
-  const neighbour = (character: (typeof characters)[number] | null) => (
+  return workshopCharacterNeighboursAt(characters, characters.findIndex(({ id }) => id === entryId));
+}
+
+/** A refresh already knows each character's position as it walks the index. */
+export function workshopCharacterNeighboursAt(
+  characters: readonly WikiWorkshopCharacterSummary[],
+  position: number,
+): ListNeighbours<CharacterNeighbour> {
+  const { previous, next } = listNeighbours(characters, position);
+  const neighbour = (character: WikiWorkshopCharacterSummary | null) => (
     character && { name: character.title, path: workshopEntryPath('character', character.id) }
   );
   return { previous: neighbour(previous), next: neighbour(next) };

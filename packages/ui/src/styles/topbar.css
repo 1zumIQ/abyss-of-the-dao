@@ -292,7 +292,8 @@
 }
 
 .c-back-button:focus-visible {
-  outline: none;
+  /* Forced colors drops the ring below and paints this outline instead. */
+  outline: 0.125rem solid transparent;
   border-color: var(--ring);
   box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--ring) 50%, transparent);
 }

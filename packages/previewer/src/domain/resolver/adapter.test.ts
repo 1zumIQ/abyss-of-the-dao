@@ -998,17 +998,22 @@ describe('local PubGrub resolver adapter', () => {
     expect(reasonsOf(permuted)).toEqual(reasonsOf(canonical));
   });
 
-  it('sends only the reachable graph per action', async () => {
+  it('compiles and sends only the reachable graph per action', async () => {
     const unrelated = Array.from({ length: 200 }, (_, index) => ({
       packageId: `dlc:daoyuan.unrelated_${index.toString().padStart(3, '0')}`,
       releases: [release('1.0.0')],
     }));
     const solverInputs: unknown[] = [];
+    const index = pinnedIndex([
+      { packageId: A_ID, releases: [release('1.0.0')] },
+      ...unrelated,
+    ]);
+    // Reading a package ID is enough to index it. Its releases are off the solve path.
+    const registryIndex = { ...index, current: { ...index.current, packages: index.current.packages.map(
+      pkg => pkg.packageId === A_ID ? pkg : { ...pkg, get releases(): never { throw new Error('Unreachable package'); } },
+    ) } };
     const subject = createLocalPreviewResolverV1({
-      registryIndex: pinnedIndex([
-        { packageId: A_ID, releases: [release('1.0.0')] },
-        ...unrelated,
-      ]),
+      registryIndex,
       kernel: {
         async solve(input) {
           solverInputs.push(input);

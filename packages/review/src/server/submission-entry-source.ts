@@ -49,10 +49,11 @@ export const readNativeSubmissionEntries = Effect.fn('review.read-native-submiss
   return yield* Effect.gen(function* () {
     const resolver = yield* portStep(() => entryContent(submission.queueItem.packageRecordId));
     const { storedContent } = submission;
-    if (!(yield* portStep(() => verifyLegacyEntryContentRecord(storedContent.envelope, storedContent, resolver, canonicalJsonIdentity)))) {
+    const verified = yield* portStep(() => verifyLegacyEntryContentRecord(storedContent.envelope, storedContent, resolver, canonicalJsonIdentity));
+    if (!verified) {
       return yield* Effect.fail(new Error('Frozen submission content does not match its recorded identity'));
     }
-    return yield* materializeSubmittedEntries(selected, submission.content.contentVersion, resolver);
+    return yield* materializeSubmittedEntries(selected, submission.content.contentVersion, verified);
   }).pipe(
     Effect.mapError((cause) => reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause })),
   );

@@ -13,7 +13,7 @@ import { CatalogClientComposition } from './CatalogClientComposition';
 import { WikiLocaleProvider } from './WikiLocaleProvider';
 import { WikiScrollbarCompatibility } from './WikiScrollbarCompatibility';
 import { messages } from './route-messages';
-import '../globals.css';
+import '../document.css';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';

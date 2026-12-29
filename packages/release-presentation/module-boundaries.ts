@@ -30,6 +30,7 @@ export default {
       'release-presentation.domain',
       'release-presentation.messages',
       'ui.badge',
+      'ui.lazy-with-fallback',
       'ui.markdown',
       'ui.template-markdown',
     ],

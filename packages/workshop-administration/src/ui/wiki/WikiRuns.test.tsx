@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
+import { useSWRConfig } from 'swr';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
@@ -23,6 +24,9 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
+  useWorkshopBrowserAuth: () => ({ snapshot: { status: 'authenticated' } }),
+}));
 vi.mock('next/link', () => ({
   default: ({ prefetch: _prefetch, replace: _replace, scroll: _scroll, ...props }: ComponentProps<'a'> & {
     prefetch?: boolean | null;
@@ -118,6 +122,39 @@ async function expandRun() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the generation runs', () => {
+  it('withdraws the open generation plan when the work options are no longer authorized', async () => {
+    const work = { ...view.items[0]!.work, publisherDisplayName: null, entries: 3, missing: 3, outdated: 0 };
+    const commands: unknown[] = [];
+    let allowed = true;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { pathname, search } = new URL(String(input), window.location.origin);
+      if (pathname === '/workshop/api/admin/wiki/runs') return Response.json({ schemaVersion: 1, data: view });
+      if (pathname === '/workshop/api/admin/wiki/generation') {
+        commands.push(JSON.parse(String(init?.body)));
+        return Response.json({ schemaVersion: 1, data: retryPlan });
+      }
+      expect(pathname + search).toBe('/workshop/api/admin/wiki/queue?view=works');
+      return allowed ? Response.json({ schemaVersion: 1, data: { works: [work] } })
+        : Response.json({ schemaVersion: 1, data: { code: 'FORBIDDEN', message: 'denied' } }, { status: 403 });
+    });
+    let refresh!: () => Promise<unknown>;
+    function Runs() {
+      const { mutate } = useSWRConfig();
+      refresh = () => mutate(() => true);
+      return <WikiRunsData query={{ search: '', status: 'all', startedBy: 'anyone', cursor: null }} />;
+    }
+    render(<WorkshopDataProvider scopeKey="admin-session"><Runs /></WorkshopDataProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: t('wiki.generate') }));
+    const confirm = await screen.findByRole('button', { name: t('generate.confirm', { count: '3' }) });
+    expect(confirm).toBeEnabled();
+
+    allowed = false;
+    await act(async () => { await refresh(); });
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(confirm).not.toBeInTheDocument();
+    expect(commands).toEqual([{ schemaVersion: 1, data: { packageId: work.packageId, apply: false } }]);
+  });
+
   it('names what started a run and what it wrote', () => {
     stubServer();
     renderRuns();

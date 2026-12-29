@@ -95,14 +95,15 @@ export type LocalPreviewSolverKernelV1 = Readonly<{
 }>;
 
 export function createJsonLocalPreviewSolverKernelV1(input: Readonly<{
-  solveJson(value: string): string;
+  solveJson(value: string): string | Promise<string>;
 }>): LocalPreviewSolverKernelV1 {
   return Object.freeze({
     async solve(value) {
       let output: string;
       try {
-        output = input.solveJson(JSON.stringify(value));
+        output = await input.solveJson(JSON.stringify(value));
       } catch (error) {
+        if (error instanceof LocalPreviewSolverCancelledError) throw error;
         throw asLocalPreviewSolverFailureError(error, 'solver-execution');
       }
       try {

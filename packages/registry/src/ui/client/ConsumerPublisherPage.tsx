@@ -19,16 +19,14 @@ import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './dire
 import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
-  useDirectoryScope,
 } from './directory/DirectoryScopeFilters';
 import { PackageFavoriteButton } from './favorites/PackageFavoriteButton';
-import { useDirectorySearchMode } from './directory/use-directory-search-mode';
 import { DirectoryMobileChrome } from './directory/DirectoryMobileChrome';
 import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
 import { useDirectoryQueryState, useDirectorySortState } from './directory/use-directory-query-state';
 import { useDirectoryCollection } from './directory/use-directory-collection';
-import { useDirectoryEntrySearch } from './directory/use-directory-entry-search';
+import { useDirectoryResults } from './directory/use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './directory/DirectoryEntrySearchStatus';
 import { DirectoryLoadFailure } from './directory/DirectoryLoadFailure';
 import { DirectoryFilterChips, hasDirectoryFilters, useDirectoryEmptyAction } from './directory/DirectoryFilterChips';
@@ -42,8 +40,6 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   const t = useTranslations(registryMessages);
   const {
     slots: { DirectoryPackageAction, DirectoryPackageStatus, RegistryStatus },
-    installedPackageIds,
-    isPackageUpdatable,
   } = useConsumerRegistryActions();
   const { query, setQuery, setTag, setType } = useDirectoryQueryState();
   const { sort, setSort } = useDirectorySortState();
@@ -62,13 +58,9 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
     (query.type === 'all' || item.type === query.type)
     && (query.tag === null || item.latestRelease.tags.includes(query.tag))
   )), [collection.items, query.tag, query.type]);
-  const { searchMode } = useDirectorySearchMode();
-  const entrySearch = useDirectoryEntrySearch(items, query.query, searchMode === 'detailed');
-  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus } = useDirectoryScope(
-    entrySearch.items,
-    installedPackageIds,
-    isPackageUpdatable,
-  );
+  const {
+    scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus, entrySearch,
+  } = useDirectoryResults(items, query.query);
   // Memoized cards use stable render slots so page renders do not rerender the whole grid.
   const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageAction

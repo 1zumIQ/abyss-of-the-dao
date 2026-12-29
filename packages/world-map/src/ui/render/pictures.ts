@@ -42,7 +42,7 @@ export type Pictures = Readonly<{
 }>;
 
 /** Loads the pictures of the map, and keeps as many as the canvas can use. */
-export function createPictures(device: Device, life: Lifetime): Pictures {
+export function createPictures(device: Device, life: Lifetime, pageNow = () => performance.now()): Pictures {
   const loaded = new Map<string, Kept>();
   let held = 0;
   const loading = new Map<string, Lifetime>();
@@ -88,7 +88,7 @@ export function createPictures(device: Device, life: Lifetime): Pictures {
         request.await(decode(picture), (outcome) => {
           loading.delete(key);
           // A tile that cannot load leaves the coarser one in view, and anything else only stands still.
-          if (outcome.kind === 'failed') failed.set(key, now);
+          if (outcome.kind === 'failed') failed.set(key, pageNow());
           else arrived.set(key, { bitmap: outcome.value, keeping, steps: device.texture(outcome.value, keeping), begun: false });
           request.close();
         });

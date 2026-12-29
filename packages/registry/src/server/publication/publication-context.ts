@@ -22,7 +22,6 @@ export type RegistryPublicationContext<Transaction> = Readonly<{
     | 'readRegistryHandoffFence'
     | 'assertCurrentAttempt'
     | 'readFinalization'
-    | 'lockCurrentEligibility'
     | 'lockFinalization'
     | 'relockFinalization'
     | 'finalizeReleasePostCas'

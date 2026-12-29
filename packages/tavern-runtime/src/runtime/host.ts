@@ -52,6 +52,7 @@ import {
   WorkshopTavernRuntimeEntitiesInvalidError,
   readWorkshopTavernRuntimeContent,
   type WorkshopDirectories,
+  type WorkshopTavernArtifactVerifier,
   type WorkshopTavernCoreCardSource,
   type WorkshopTavernRuntimeContent,
 } from '../controller';
@@ -252,7 +253,7 @@ type HostState = {
   /** The runner's clock for the Effect-free host operations the controller runs. */
   timers: TimerPort;
   registration: WorkshopTavernRuntimeRegistration;
-  publicKeyRegistry: unknown;
+  artifactVerifier(): WorkshopTavernArtifactVerifier;
   /** The registered cards and their verified originals, kept across sessions of this runtime. */
   coreCardSource: WorkshopTavernCoreCardSource;
   generation: number;
@@ -1971,9 +1972,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
   try {
     controller = new WorkshopTavernController({
       adapter: createSillyTavernWorkshopAdapter(state.bridge, { timers: state.timers }),
-      artifactVerifier: createWorkshopTransportArtifactVerifier(
-        state.publicKeyRegistry,
-      ),
+      artifactVerifier: state.artifactVerifier(),
       coreCardSource: state.coreCardSource,
       channelId,
       sessionNonce,
@@ -2455,11 +2454,20 @@ function createRuntime(
     })),
   });
   const publicApi: DaoyuanWorkshopPublicApi = Object.freeze({ open, getEntry, getImages });
+  // Only a live connection needs to retain the decoded inventory. A quick
+  // reopen can reuse it within this registration and its fixed trust root.
+  let verifier: WeakRef<WorkshopTavernArtifactVerifier> | undefined;
   const state: HostState = {
     runner,
     timers: runnerTimers(runner),
     registration,
-    publicKeyRegistry,
+    artifactVerifier() {
+      const existing = verifier?.deref();
+      if (existing) return existing;
+      const created = createWorkshopTransportArtifactVerifier(publicKeyRegistry);
+      if (typeof WeakRef === 'function') verifier = new WeakRef(created);
+      return created;
+    },
     // Built-in originals come from the card originals document the Workshop
     // of this registration serves; each is verified against the manifest.
     coreCardSource: createPublishedWorkshopTavernCoreCardSource({

@@ -495,6 +495,31 @@ describe('UserPreferencesProvider', () => {
       .toBe(encodeFavoriteListPreference(['wiki:2', 'wiki:139', 'wiki:251'])));
   });
 
+  it('adopts the latest favorites without echoing an older storage event', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:2']));
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    const { result } = renderHook(useUserPreferences, {
+      wrapper: ({ children }) => (
+        <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.favoriteList).toEqual(['wiki:2']));
+    expect(write).not.toHaveBeenCalledWith(FAVORITES_STORAGE_KEY, expect.anything());
+
+    const older = encodeFavoriteListPreference(['wiki:2', 'wiki:139']);
+    const latest = encodeFavoriteListPreference(['wiki:2', 'wiki:139', 'wiki:251']);
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, latest);
+    write.mockClear();
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: FAVORITES_STORAGE_KEY, newValue: older, storageArea: window.localStorage,
+      }));
+    });
+
+    expect(result.current.favoriteList).toEqual(['wiki:2', 'wiki:139', 'wiki:251']);
+    expect(write).not.toHaveBeenCalledWith(FAVORITES_STORAGE_KEY, expect.anything());
+  });
+
   it('reports favorites a newer tab stores while this tab is open', async () => {
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['wiki:2']));
     const { result } = renderHook(useUserPreferences, {

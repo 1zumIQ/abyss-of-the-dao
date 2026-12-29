@@ -21,7 +21,10 @@ import {
   MobileShell,
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
-import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import type {
+  useWorkshopPreviewDockMemory,
+  WorkshopPreviewContextValue,
+} from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import {
   createEmptyLocalPreviewProjectionV1,
   type LocalPreviewProjectionV1,
@@ -55,17 +58,13 @@ const tavern = (key: keyof typeof tavernSnapshotMessages.en, parameters?: Messag
 const close = translate(uiMessages, 'en', 'close');
 
 const testState = vi.hoisted(() => ({
-  pathname: '/workshop',
   embedMode: 'embed' as 'embed' | 'independent',
   preview: null as WorkshopPreviewContextValue | null,
+  dockMemory: null as ReturnType<typeof useWorkshopPreviewDockMemory>,
 }));
 
 vi.mock('@daoyuan/workshop-client/shell/use-embed-mode', () => ({
   useEmbedMode: () => testState.embedMode,
-}));
-
-vi.mock('next/navigation', () => ({
-  usePathname: () => testState.pathname,
 }));
 
 // The session's context, read from a presentation fixture; the session itself is covered with its Worker fake.
@@ -75,6 +74,7 @@ vi.mock('@daoyuan/previewer/workshop/session/WorkshopPreviewSession', async (imp
     if (!testState.preview) throw new Error('Missing preview fixture');
     return testState.preview;
   },
+  useWorkshopPreviewDockMemory: () => testState.dockMemory,
 }));
 
 /** The panel as the Workshop shell mounts it; it reads `testState.preview` as the session's context. */
@@ -228,7 +228,6 @@ describe('PreviewPanel', () => {
   });
 
   beforeEach(() => {
-    testState.pathname = '/workshop';
     testState.embedMode = 'embed';
     testState.preview = createPreview();
     Object.defineProperty(window, 'scrollY', {
@@ -358,33 +357,6 @@ describe('PreviewPanel', () => {
       expect(within(preview).getByRole('button', { name: t('expand_preview') })).toHaveAttribute('aria-expanded', 'false');
     });
 
-    it('preserves expanded state across consumer client navigations', async () => {
-      const rendered = renderWithNotices(<Panel />);
-      fireEvent.click(await screen.findByRole('button', { name: t('expand_preview') }));
-
-      testState.pathname = '/workshop/packages/dlc%3Adaoyuan.winter';
-      rendered.rerender(<Panel />);
-      testState.pathname = '/workshop/publishers/pub_v1_example';
-      rendered.rerender(<Panel />);
-
-      expect(collapseToggle()).toHaveAttribute('aria-expanded', 'true');
-    });
-
-    it.each(['/workshop/configurations', '/workshop/zh/configurations'])(
-      'hides the duplicate dock on the full configuration route %s',
-      (pathname) => {
-        testState.embedMode = 'independent';
-        const view = renderWithNotices(<Panel />);
-        expect(dock()).toBeInTheDocument();
-
-        testState.pathname = pathname;
-        view.rerender(<Panel />);
-
-        expect(screen.queryByRole('region', { name: t('preview') })).not.toBeInTheDocument();
-        expect(queryMap()).not.toBeInTheDocument();
-      },
-    );
-
     it('starts an independent preview on its first expansion', async () => {
       testState.embedMode = 'independent';
       const preview = createPreview();
@@ -428,6 +400,19 @@ describe('PreviewPanel', () => {
       rendered.rerender(<Panel />);
       expect(collapseToggle()).toHaveAttribute('aria-expanded', 'true');
     });
+  });
+
+  it.each([true, false])('keeps its open state (%s) across a route without the dock', async (open) => {
+    testState.preview = createPreview('pending-card-context', 'install');
+    testState.dockMemory = { last: null };
+    const shell = (dock: boolean) => <>{dock ? <Panel /> : null}</>;
+    const rendered = renderWithNotices(shell(true));
+    await findMap();
+    if (!open) fireEvent.click(collapseToggle());
+    rendered.rerender(shell(false));
+    rendered.rerender(shell(true));
+    expect(open ? collapseToggle() : expandToggle()).toHaveAttribute('aria-expanded', String(open));
+    testState.dockMemory = null;
   });
 
   describe('dismissal', () => {

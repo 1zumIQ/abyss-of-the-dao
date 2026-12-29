@@ -8,7 +8,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { SafeMarkdown } from '@daoyuan/release-presentation/ui/SafeMarkdown';
+import { DeferredMarkdown } from '@daoyuan/release-presentation/ui/DeferredMarkdown';
 import {
   buildScriptReviewCodeHunks,
   buildScriptReviewSourceHunk,
@@ -32,7 +32,7 @@ import type { CodeBlockHighlightToken } from '@daoyuan/ui/code-block-highlighter
 
 import { scriptReviewMessages } from './messages';
 import { NO_IMAGES, RISK_BADGES, ScriptIdentity } from './ReportParts';
-import { useScriptSource } from './ScriptSource';
+import { ScriptSource } from './ScriptSource';
 
 function markedPlainText(text: ScriptReviewMarkedText): string {
   return text.segments.map((segment) => segment.text).join('');
@@ -129,7 +129,7 @@ function InlineComment({ attemptId, comment }: Readonly<{ attemptId: string; com
           {t(`comment.${comment.evidence}`)}
         </p>
       </header>
-      <SafeMarkdown
+      <DeferredMarkdown
         allowedImageUrls={NO_IMAGES}
         fragmentIdPrefix={`script-review-${attemptId}-comment-${comment.index}-`}
         source={comment.explanation}
@@ -183,7 +183,8 @@ function CodeHunk({ attemptId, hunk, wrap }: Readonly<{ attemptId: string; hunk:
  * marker. Only an original view has surroundings to show: derived files expire
  * with the attempt.
  */
-function ViewCode({ attemptId, entryId, name, comments }: Readonly<{
+function ViewCode({ attemptId, entryId, name, comments, source: submitted }: Readonly<{
+  source: string | null | undefined;
   attemptId: string;
   entryId: string;
   name: string | null;
@@ -194,7 +195,7 @@ function ViewCode({ attemptId, entryId, name, comments }: Readonly<{
   const [wrap, setWrap] = useState(false);
   const [expandedGaps, setExpandedGaps] = useState<ReadonlySet<number>>(() => new Set());
   const view = comments[0]!.view;
-  const { source, settled } = useScriptSource(entryId, view.kind === 'original');
+  const source = submitted ?? null;
   const { hunks, skippedAfter } = useMemo(() => buildScriptReviewCodeHunks(comments, source), [comments, source]);
   const parts = useMemo(() => {
     const sourceLines = source?.split('\n') ?? [];
@@ -252,7 +253,7 @@ function ViewCode({ attemptId, entryId, name, comments }: Readonly<{
           </CodeBlockActions>
         </CodeBlockHeader>
         {flagged ? <p className="c-script-review-code__note" data-tone="warning">{t('comment.hidden')}</p> : null}
-        {settled && hunks.some(({ inContext }) => !inContext) ? (
+        {submitted !== undefined && hunks.some(({ inContext }) => !inContext) ? (
           <p className="c-script-review-code__note">{t('comment.excerptOnly')}</p>
         ) : null}
         {/* Focusable so keyboard users can scroll a long line. */}
@@ -319,7 +320,14 @@ export function ScriptCodeReview({ attemptId, script }: Readonly<{
     }
     return byView;
   }, [script.comments]);
-  return [...views].map(([key, comments]) => (
-    <ViewCode attemptId={attemptId} comments={comments} entryId={script.entryId} key={`${attemptId}:${key}`} name={script.name} />
-  ));
+  return [...views].map(([key, comments]) => {
+    const code = (source: string | null | undefined) => (
+      <ViewCode attemptId={attemptId} comments={comments} entryId={script.entryId} name={script.name} source={source} />
+    );
+    return (
+      <Fragment key={`${attemptId}:${key}`}>
+        {comments[0]!.view.kind === 'original' ? <ScriptSource entryId={script.entryId}>{code}</ScriptSource> : code(null)}
+      </Fragment>
+    );
+  });
 }

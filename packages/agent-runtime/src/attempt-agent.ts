@@ -339,7 +339,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   }
 
   protected documentTools(materialRoot: string, auxiliaryRoots: readonly string[] = []) {
-    return agentDocumentTools(materialRoot, auxiliaryRoots, (path) => this.readWorkspaceFile(path), () => this.sandbox());
+    return agentDocumentTools(materialRoot, auxiliaryRoots, this.workspace.fs, () => this.sandbox());
   }
 
   /** Fixes the settings every later turn of the attempt uses. */

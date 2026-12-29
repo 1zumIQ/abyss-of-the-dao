@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import * as configurationsPage from '@/app/workshop/[locale]/(site)/(consumer)/configurations/page';
-import * as directoryPage from '@/app/workshop/[locale]/(site)/(consumer)/page';
+import * as directoryPage from '@/app/workshop/[locale]/(site)/(consumer)/(registry)/page';
 import { applyAppMiddleware } from '../../../../../../node_modules/vinext/dist/server/app-middleware.js';
 import { createRscRequestHeaders, createRscRequestUrl } from '../../../../../../node_modules/vinext/dist/server/app-rsc-cache-busting.js';
 import { createAppRscRequestHandler } from '../../../../../../node_modules/vinext/dist/server/app-rsc-handler.js';
@@ -63,7 +63,7 @@ const consumerSegments = ['workshop', '[locale]', '(site)', '(consumer)'];
 const pages = {
   directory: {
     route: {
-      isDynamic: true, pattern: '/workshop/[locale]', page: {}, routeSegments: consumerSegments,
+      isDynamic: true, pattern: '/workshop/[locale]', page: {}, routeSegments: [...consumerSegments, '(registry)'],
       canUseCanonicalLoadingShell: false,
     },
     revalidate: directoryPage.revalidate,

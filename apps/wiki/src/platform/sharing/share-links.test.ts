@@ -3,7 +3,7 @@ import { workshopEntryUuid } from '@/shared/testing/workshop-datasets';
 import { resolveWikiShareSubject } from './share-links';
 
 const shown = vi.hoisted(() => vi.fn());
-vi.mock('./workshop-entry', () => ({ findShownWorkshopEntry: shown }));
+vi.mock('./workshop-entry', () => ({ findShownWorkshopSubject: shown }));
 
 const character = { kind: 'character', name: '林若悠', version: 'v51', rev: 1 } as const;
 

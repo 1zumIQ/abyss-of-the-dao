@@ -59,7 +59,7 @@ export function ogWords(message: string | undefined, summary: string | null): Og
 }
 
 /** The Open Graph derivative of a managed image; the originals are WebP, which the renderer cannot draw. */
-export function managedOgPicture(image: ManagedImageAsset | undefined): OgPicture | null {
+export function managedOgPicture(image: Pick<ManagedImageAsset, 'og'> | undefined): OgPicture | null {
   return image ? { src: image.og.url, width: image.og.width, height: image.og.height } : null;
 }
 

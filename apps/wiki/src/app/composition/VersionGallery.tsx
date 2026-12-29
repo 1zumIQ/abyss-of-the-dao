@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { GalleryClient } from '@/features/gallery/GalleryClient';
+import { VersionGalleryClient } from '@/features/gallery/VersionGalleryClient';
 import { loadVersionGalleryData } from '@/features/gallery/gallery-data';
 import { loadCatalogSearchSession } from '@/platform/catalog';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
@@ -34,13 +34,13 @@ export function VersionGallery({
 
     return (
       <CatalogSearchSessionProvider session={searchSession}>
-        <GalleryClient
+        <VersionGalleryClient
           initialData={data}
           rankingsHref={latestRankingsHref}
           initialShareToastMessage={initialShareToastMessage}
         >
           {children}
-        </GalleryClient>
+        </VersionGalleryClient>
       </CatalogSearchSessionProvider>
     );
   }));

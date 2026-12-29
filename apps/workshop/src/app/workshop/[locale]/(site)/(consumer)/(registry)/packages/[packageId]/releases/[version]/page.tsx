@@ -15,9 +15,9 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import {
   loadExactPublicPackageRelease,
   loadPublicPackageCover,
-} from '../../../../../../../_lib/public-registry';
-import { publicRegistryPageRead } from '../../../../../../../_lib/public-registry-page-read';
-import { createWorkshopPageMetadata, workshopReleasePageText } from '../../../../../../../_lib/workshop-metadata';
+} from '@/app/workshop/_lib/public-registry';
+import { publicRegistryPageRead } from '@/app/workshop/_lib/public-registry-page-read';
+import { createWorkshopPageMetadata, workshopReleasePageText } from '@/app/workshop/_lib/workshop-metadata';
 
 interface ExactReleasePageProps {
   params: Promise<{ locale: string; packageId: string; version: string }>;

@@ -11,6 +11,8 @@ import {
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
   wikiEntryDocumentCodec,
+  wikiEntryFromStorage,
+  wikiStoredEntryCodec,
   wikiWorkshopCharacterIndexCodec,
   wikiWorkshopCitationIndexCodec,
   wikiWorkshopEntryIndexCodec,
@@ -172,6 +174,8 @@ export type PinnedWikiDataset = Readonly<{
    * bytes are unusable.
    */
   decodedResource<T>(name: string, decode: (text: string) => T): Promise<T | null>;
+  /** The artifact the Dataset lists, available before loading either the search manifest or the artifact. */
+  searchArtifactRevision(scope: string, kind: WikiDatasetSearchReference['kind']): WikiResourceRevision | null;
   /** A search artifact's stored text, or null when the manifest has none for that scope and kind. */
   search(scope: string, kind: WikiDatasetSearchReference['kind']): Promise<string | null>;
 }>;
@@ -250,13 +254,13 @@ const CATALOG_CACHE_SIZE = 4;
 const MANIFEST_CACHE_SIZE = 16;
 const RESOURCE_CACHE_SIZE = 32;
 /**
- * Holds more than one whole version (v57 has 350 entries): a gallery reads every
- * character of its version, and a smaller memo would evict itself on each scan.
+ * Holds more than one whole version (v57 has 350 entries). A gallery on
+ * an older manifest still reads every character of its version.
  */
 const ENTRY_CACHE_SIZE = 512;
 
 /** A least-recently-used map of settled values. */
-function createBoundedCache<Value>(capacity: number) {
+export function createBoundedCache<Value>(capacity: number) {
   const values = new Map<string, Value>();
   return Object.freeze({
     get(key: string): Value | undefined {
@@ -385,13 +389,15 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
   }
 
   /** Reads the search artifacts these references name, by scope and kind. */
-  function searchArtifacts(references: readonly WikiDatasetSearchReference[]) {
-    const byScopeAndKind = new Map(references.map((reference) => [`${reference.scope}:${reference.kind}`, reference]));
-    return (scope: string, kind: WikiDatasetSearchReference['kind']): Promise<string | null> => {
-      const reference = byScopeAndKind.get(`${scope}:${kind}`);
-      return reference === undefined
-        ? Promise.resolve(null)
-        : runPromise(readImmutable(wikiDatasetKeys.search(reference.resource, reference.scope)));
+  function searchArtifacts(references: readonly WikiDatasetSearchReference[]): Pick<PinnedWikiDataset, 'search' | 'searchArtifactRevision'> {
+    const byScopeAndKind = new Map(references.map(({ scope, kind, resource }) => [`${scope}:${kind}`, resource]));
+    const searchArtifactRevision: PinnedWikiDataset['searchArtifactRevision'] = (scope, kind) => byScopeAndKind.get(`${scope}:${kind}`) ?? null;
+    return {
+      searchArtifactRevision,
+      search(scope, kind) {
+        const revision = searchArtifactRevision(scope, kind);
+        return revision === null ? Promise.resolve(null) : runPromise(readImmutable(wikiDatasetKeys.search(revision, scope)));
+      },
     };
   }
 
@@ -427,7 +433,9 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
           documents,
           key,
           'referenced',
-          () => readImmutable(key).pipe(Effect.flatMap((text) => decode(wikiEntryDocumentCodec, key, text))),
+          () => readImmutable(key).pipe(Effect.flatMap((text) => manifest.presentation.kind === 'builtin'
+            ? Effect.map(decode(wikiStoredEntryCodec, key, text), wikiEntryFromStorage)
+            : decode(wikiEntryDocumentCodec, key, text))),
         ))!;
         if (document.id !== id || document.kind !== kind) {
           return yield* Effect.fail(new WikiDatasetUnavailableError(
@@ -490,7 +498,7 @@ export function createWikiDatasetReader(options: WikiDatasetReaderOptions): Wiki
           return (cached.decode === decodeText ? cached : yield* decodeResource()).value as T;
         }));
       },
-      search: searchArtifacts(manifest.search),
+      ...searchArtifacts(manifest.search),
     });
   }
 

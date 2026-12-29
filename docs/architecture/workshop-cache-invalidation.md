@@ -27,7 +27,7 @@ requesting router state, so it is never stored and skips the Response Store look
 | Public page ISR | Route `revalidate = 31_536_000`; completed-response admission. | Refresh the relevant page scope across locales and representations. A streamed first MISS can temporarily be `no-store` while its clean completed body fills in the background. |
 | Independent shell | The same page ISR lifetime. | Deployment/version identity changes the shell; Registry generation changes do not. Browser-owned state is not stored in the page cache. |
 | Private | No shared response admission; browser `private, no-store`. | Fresh authorization and owning data access on each request; no public Registry invalidation tag. |
-| Private immutable preview | No shared response admission; browser `private, max-age=31536000, immutable`. | Authorization still gates the URL; immutable blob/content-version identity prevents stale byte substitution. |
+| Private immutable preview | Shared caches reject the response. The browser uses `private, max-age=31536000, immutable` and `Vary: Cookie`. | Authorization gates the URL and the blob or content version identifies the bytes. The cover picker refreshes older unpartitioned previews before using them for an upload. |
 | Short-lived public read | Current pointer and Wiki publication status 60 seconds; download snapshots use Runtime Cache for at most 296 seconds. | Their own authority and TTL rules, separate from long-lived published-projection invalidation. |
 | Immutable public object | Content-addressed R2/CDN bytes with immutable cache policy. | A new object has a new path/hash. Publishing a release does not evict existing bytes. |
 
@@ -190,8 +190,10 @@ the common tag makes one scoped purge invalidate all of them.
 Those existing page tags and API scope tags are submitted in one awaited provider
 purge, avoiding a separate metadata-shard fanout per locale/history entry. No new
 page tagging mechanism or framework patch is added. A full/unknown-scope fallback
-uses `revalidatePath` for the sitemap and, by route pattern, for the directory, package and publisher branches,
-so independent configuration/embed shells remain cached.
+uses `revalidatePath` for the sitemap and the `(consumer)/(registry)` layout.
+That layout owns the directory, package and publisher pages, their actions and
+preview dock. The configuration page shares the parent layout's pinned Registry
+and preview session while keeping its own cached shell. Embed shells are independent.
 
 | API scope | Tag | Meaning |
 | --- | --- | --- |
@@ -226,7 +228,7 @@ rebuilds the plan from the same durable identity. Mutation identity, not a
 
 | Trigger | Affected pages | Affected API dependencies | Retained caches |
 | --- | --- | --- | --- |
-| Release published | Directory; changed package and all its exact-release pages; owning publisher page, and its package/release family when the release converged a publisher name or avatar. | Directory, targets, opening directory, latest summary/history of the package and owning publisher projections. Existing exact-release HTTP bodies are independent of a newer version. | Unrelated publisher/package pages and APIs; independent shells; immutable objects; TTL-managed reads. |
+| Release published | Directory; changed package and all its exact-release pages; owning publisher page, and its package/release family when the release converged a publisher name or avatar. | Directory, targets, opening directory, latest summary/history of the package and owning publisher's package list. The publisher profile tag also expires when the name or avatar changed or that change is unknown. | Unchanged sibling package APIs, existing exact-release HTTP bodies, unrelated publisher/package pages and APIs, independent shells, immutable objects and TTL-managed reads. |
 | Publisher profile changed | Directory, publisher page and, when the profile changed the projected name or avatar, all package/exact-release pages embedding that publisher. | Directory/targets search and summaries containing publisher facts; publisher detail/package lists and latest-package bodies. | Historical exact-release HTTP overview and content partitions; opening directory; entry preview; other publishers. |
 | Package withdrawn/restored | Directory, affected package/exact-release pages and owning publisher aggregate. | Package visibility, directory, targets, opening directory and publisher visibility/package list. | Other package content and unrelated publisher pages; independent shells. |
 | Release yanked/restored | Directory, affected package and its exact-release pages, owning publisher aggregate. | Latest summary/history, target candidates, opening directory, exact availability/relations/entry preview and owner package list. | Other exact-release HTTP content partitions when their bytes and visibility are unchanged; unrelated packages. |
@@ -237,7 +239,7 @@ rebuilds the plan from the same durable identity. Mutation identity, not a
 
 The package and release triggers above refresh the opening directory only when their snapshot pins a different opening-directory object from the snapshot it succeeded. There is one object row per content identity, so equal rows mean equal bytes, and a delayed refresh reads that historical pair, never the latest state. Two snapshots that both pin no directory count as unchanged. A request without both snapshots refreshes it.
 
-Sibling package and exact-release pages show only their own package and its publisher projection. The snapshot writer records on its snapshot row whether the composition changed any MOD publisher's name or avatar on a package available in both Indexes, compared with the Index it overlaid, which is its predecessor snapshot's. A release or profile change whose snapshot recorded no such change refreshes the publisher page and reads but leaves the siblings warm. A release that converges a changed profile, including onto previously inconsistent siblings, records the change. The fact is fixed when the snapshot is planned, so a delayed refresh reads what that publication did. A snapshot planned before the column existed, a bootstrap composition and a request without a snapshot refresh the whole family.
+Sibling package and exact-release pages show only their own package and its publisher projection. The snapshot writer records on its snapshot row whether the composition changed any MOD publisher's name or avatar on a package available in both Indexes, compared with the Index it overlaid, which is its predecessor snapshot's. A release with no such change refreshes the publisher page and package list but leaves sibling pages and latest-package API responses warm. A profile mutation still refreshes the publisher's own reads even when its projection stayed the same. A release that converges a changed profile, including onto previously inconsistent siblings, records the change. The fact is fixed when the snapshot is planned, so a delayed refresh reads what that publication did. A snapshot planned before the column existed, a bootstrap composition and a request without a snapshot refresh the whole family.
 
 The explicit reconciliation message intentionally combines drift reconciliation
 with an operator full refresh. It is used after active deployment and by the

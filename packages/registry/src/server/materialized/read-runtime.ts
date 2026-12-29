@@ -27,19 +27,15 @@ import {
 import { portStep, withExchangeSignal } from '@daoyuan/effect-kit/ports';
 
 import {
-  type MaterializedReleaseDocumentByteFetcher,
-} from './release-document';
-import {
   createMaterializedRegistryReader,
   type AuthenticatedRegistryCurrent,
+  type MaterializedRegistryByteFetcher,
   type MaterializedRegistryCurrentPointerReader,
   type MaterializedRegistryReader,
   type MaterializedRegistryBuiltInTrustRoot,
   type MaterializedRegistryReaderOptions,
   type MaterializedReleaseDocumentEvidence,
 } from './registry-reader';
-
-import type { MaterializedOpeningDirectoryByteFetcher } from './opening-directory';
 
 const REGISTRY_CURRENT_BODY_TIMEOUT_MILLISECONDS = 30_000;
 const REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS = 30_000;
@@ -55,10 +51,10 @@ export type WorkshopMaterializedRegistryFetch = (
 export type WorkshopMaterializedRegistryRuntime = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
   readCurrent(): Promise<AuthenticatedRegistryCurrent>;
-  fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher;
+  fetchReleaseDocumentBytes: MaterializedRegistryByteFetcher;
   /** ReleaseDocuments verified under the snapshots `loadSnapshot` keeps. */
   releaseDocuments: MaterializedReleaseDocumentEvidence;
-  fetchOpeningDirectoryBytes: MaterializedOpeningDirectoryByteFetcher;
+  fetchOpeningDirectoryBytes: MaterializedRegistryByteFetcher;
 }>;
 
 /**
@@ -123,28 +119,21 @@ function cancelEagerly(cancel: () => Promise<void>): Effect.Effect<void> {
 
 const readChunks = Effect.fn('registry.read-object.chunks')(function* (
   reader: ReadableStreamDefaultReader<Uint8Array>,
-  maximumByteLength: number,
-  expectedByteLength: number | undefined,
+  expectedByteLength: number,
 ): Effect.fn.Return<Uint8Array, unknown> {
-  const chunks: Uint8Array[] = [];
-  let byteLength = 0;
+  const bytes = new Uint8Array(expectedByteLength);
+  let offset = 0;
   while (true) {
     const { done, value } = yield* providerStep(() => reader.read());
     if (done) break;
-    byteLength += value.byteLength;
-    if (byteLength > maximumByteLength) {
+    if (offset + value.byteLength > expectedByteLength) {
       return yield* Effect.fail(registryObjectInvalid('Registry object exceeds its byte budget'));
     }
-    chunks.push(Uint8Array.from(value));
+    bytes.set(value, offset);
+    offset += value.byteLength;
   }
-  if (expectedByteLength !== undefined && byteLength !== expectedByteLength) {
+  if (offset !== expectedByteLength) {
     return yield* Effect.fail(registryObjectInvalid('Registry object length mismatch'));
-  }
-  const bytes = new Uint8Array(byteLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
   }
   return bytes;
 });
@@ -156,7 +145,7 @@ const readChunks = Effect.fn('registry.read-object.chunks')(function* (
 const readBoundedResponseBytes = Effect.fn('registry.read-object.body')(function* (
   response: Response,
   maximumByteLength: number,
-  expectedByteLength?: number,
+  expectedByteLength: number,
 ): Effect.fn.Return<Uint8Array, unknown> {
   const body = response.body;
   if (!response.ok || body === null) {
@@ -180,16 +169,12 @@ const readBoundedResponseBytes = Effect.fn('registry.read-object.body')(function
         contentLength !== null
         && (
           contentLength > maximumByteLength
-          || (
-            expectedByteLength !== undefined
-            && contentLengthDescribesDecodedBody
-            && contentLength !== expectedByteLength
-          )
+          || (contentLengthDescribesDecodedBody && contentLength !== expectedByteLength)
         )
       ) {
         return Effect.fail(registryObjectInvalid('Registry object length mismatch'));
       }
-      return readChunks(reader, maximumByteLength, expectedByteLength);
+      return readChunks(reader, expectedByteLength);
     }),
     // Cancellation is cleanup, not part of the caller's response deadline.
     (reader, exit) => (Exit.isSuccess(exit) ? Effect.void : cancelEagerly(() => reader.cancel())).pipe(
@@ -222,7 +207,7 @@ function fetchBoundedRegistryObject(
   url: string,
   cache: 'force-cache' | 'no-store',
   maximumByteLength: number,
-  expectedByteLength?: number,
+  expectedByteLength: number,
 ): Effect.Effect<Uint8Array, unknown> {
   return withExchangeSignal((signal) => providerStep(() => fetchImplementation(url, { cache, signal })).pipe(
     Effect.flatMap((response) => readBoundedResponseBytes(response, maximumByteLength, expectedByteLength)),
@@ -271,24 +256,21 @@ type ImmutableObject = Readonly<{
 
 /**
  * Validates an immutable object URL against the content origin and its
- * pathname schema, then reads it within the object deadline. A length the
- * caller pins must fit the object's maximum and is then the exact limit.
+ * pathname schema, then reads the pinned length within the object deadline.
  */
 function immutableObjectFetch(
   objectRead: RegistryObjectRead,
   contentBaseUrl: string,
   { name, pathnameSchema, maximumByteLength }: ImmutableObject,
-): (url: string, options: Readonly<{ cache: 'force-cache' | 'no-store'; expectedByteLength?: number }>) => Promise<Uint8Array> {
+): MaterializedRegistryByteFetcher {
   return (url, { cache, expectedByteLength }) => runPromise(Effect.suspend(() => {
     const allowed = url.startsWith(contentBaseUrl)
       && pathnameSchema.safeParse(url.slice(contentBaseUrl.length)).success
-      && (expectedByteLength === undefined || (
-        Number.isSafeInteger(expectedByteLength)
-        && expectedByteLength > 0
-        && expectedByteLength <= maximumByteLength
-      ));
+      && Number.isSafeInteger(expectedByteLength)
+      && expectedByteLength > 0
+      && expectedByteLength <= maximumByteLength;
     if (!allowed) return Effect.fail(registryObjectInvalid(`${name} URL is invalid`));
-    return fetchBoundedRegistryObject(objectRead, url, cache, expectedByteLength ?? maximumByteLength, expectedByteLength);
+    return fetchBoundedRegistryObject(objectRead, url, cache, maximumByteLength, expectedByteLength);
   }), { runner: objectRead.runner });
 }
 

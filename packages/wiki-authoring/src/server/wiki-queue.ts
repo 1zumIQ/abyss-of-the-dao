@@ -207,6 +207,39 @@ function queueRow(row: Awaited<ReturnType<typeof selectQueueRows>>[number]) {
   };
 }
 
+function selectQueueWorks(transaction: WorkshopDatabaseTransaction, universe: Universe) {
+  return transaction.with(universe)
+    .select({
+      packageRecordId: universe.packageRecordId,
+      packageId: universe.packageId,
+      title: universe.title,
+      publisherDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
+      version: universe.version,
+      entries: count(),
+      missing: queueTally(universe, 'missing'),
+      outdated: queueTally(universe, 'outdated'),
+    })
+    .from(universe)
+    .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, universe.packageRecordId))
+    .leftJoin(workshopPublisherProfiles, eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId))
+    .groupBy(
+      universe.packageRecordId,
+      universe.packageId,
+      universe.title,
+      universe.version,
+      workshopPublisherProfiles.lastKnownDisplayName,
+    )
+    .orderBy(asc(universe.title), asc(universe.packageId))
+    .limit(WORK_OPTIONS_LIMIT);
+}
+
+/** The generation dialog needs only the unfiltered work options. */
+export function listWikiQueueWorks(database: WorkshopDatabase) {
+  return runPromise(inTransaction(database, (transaction) => (
+    portStep(() => selectQueueWorks(transaction, queueUniverse(transaction)))
+  ), WORKSHOP_READ_SNAPSHOT));
+}
+
 /** One page of a queue, newest first, with every queue's count under the same filters. */
 export function listWikiQueue(
   database: WorkshopDatabase,
@@ -224,29 +257,7 @@ export function listWikiQueue(
       .orderBy(desc(universe.sortAt), desc(universe.entryId))
       .limit(query.limit + 1));
     const counts = yield* readQueueCounts(transaction, universe, filters);
-    const works = yield* portStep(() => transaction.with(universe)
-      .select({
-        packageRecordId: universe.packageRecordId,
-        packageId: universe.packageId,
-        title: universe.title,
-        publisherDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
-        version: universe.version,
-        entries: count(),
-        missing: queueTally(universe, 'missing'),
-        outdated: queueTally(universe, 'outdated'),
-      })
-      .from(universe)
-      .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, universe.packageRecordId))
-      .leftJoin(workshopPublisherProfiles, eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId))
-      .groupBy(
-        universe.packageRecordId,
-        universe.packageId,
-        universe.title,
-        universe.version,
-        workshopPublisherProfiles.lastKnownDisplayName,
-      )
-      .orderBy(asc(universe.title), asc(universe.packageId))
-      .limit(WORK_OPTIONS_LIMIT));
+    const works = yield* portStep(() => selectQueueWorks(transaction, universe));
     const models = yield* portStep(() => transaction.with(universe)
       .selectDistinct({ model: universe.contentModel })
       .from(universe)

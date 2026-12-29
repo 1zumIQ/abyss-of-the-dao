@@ -12,6 +12,7 @@ import { WIKI_DOCUMENT_VIEWPORT, WikiDocument, wikiDocumentMetadata } from '../c
 import { WikiLocaleAddress } from '../composition/WikiLocaleAddress';
 import { WikiMobileShell } from '../composition/WikiMobileShell';
 import { WikiNotificationProvider } from '../composition/WikiNotificationProvider';
+import '../site.css';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';

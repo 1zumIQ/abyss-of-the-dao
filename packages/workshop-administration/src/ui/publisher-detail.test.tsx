@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,6 +19,8 @@ import { messages } from './publisher-messages';
 import { messages as workMessages } from './work-messages';
 import { messages as sharedMessages } from './shared-messages';
 import { PublisherDetail } from './publisher-detail';
+import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
+import { useAdministrationPublisherDetail } from './data/hooks';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
@@ -168,6 +170,32 @@ const banEvent = {
 
 const roleHistoryRegion = () => screen.getByRole('region', { name: t('publisherdetail.roleHistory') });
 const banHistoryRegion = () => screen.getByRole('region', { name: t('publisherdetail.banHistory') });
+
+it('reads only role history when its pager advances', async () => {
+  const reads: URL[] = [];
+  const rolesPath = `/workshop/api/admin/roles/${publisherId}`;
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input, window.location.origin);
+    reads.push(url);
+    const data = url.pathname === rolesPath
+      ? url.searchParams.has('cursorEventId') ? { ...roleHistory, items: [] } : roleHistory
+      : url.pathname.endsWith('/works') ? works : url.pathname.endsWith('/punishments') ? punishments : publisher;
+    return Response.json({ schemaVersion: 1, data });
+  });
+  const { eventId, occurredAt } = roleHistory.items[0]!;
+  const first = { limit: 5, cursor: null };
+  const view = renderHook(
+    (next: boolean) => useAdministrationPublisherDetail(publisherId, {
+      roles: { ...first, cursor: next ? { eventId, occurredAt } : null }, punishments: first, works: first,
+    }),
+    { initialProps: false, wrapper: ({ children }) => <WorkshopDataProvider scopeKey="admin">{children}</WorkshopDataProvider> },
+  );
+  await waitFor(() => expect(view.result.current.data?.roleHistory.items.length).toBeGreaterThan(0));
+  reads.length = 0;
+  view.rerender(true);
+  await waitFor(() => expect(view.result.current.data?.roleHistory.items).toHaveLength(0));
+  expect(reads.map((url) => url.pathname)).toEqual([rolesPath]);
+});
 
 describe('PublisherDetail head', () => {
   it('heads the page with the account name and @username', () => {

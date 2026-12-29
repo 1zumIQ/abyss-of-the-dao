@@ -32,6 +32,7 @@ import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 import type { FrozenWorkshopValidationCatalog } from './catalog';
+import type { ActiveValidationRun } from './persistence';
 
 export class ValidationCanonicalError extends Error {
   readonly _tag = 'ValidationCanonicalError';
@@ -61,6 +62,8 @@ type EncodedValidationSnapshot = Readonly<{
   snapshotHash: string;
   payloadBytes: number;
 }>;
+
+type DecodedValidationSnapshot = EncodedValidationSnapshot & Pick<ActiveValidationRun, 'legacySnapshot'>;
 
 function assertValidationSnapshotCatalogIdentity(
   envelope: EncodedValidationSnapshot['envelope'],
@@ -101,7 +104,7 @@ export function decodeValidationSnapshot(
   persisted: unknown,
   expected: Pick<EncodedValidationSnapshot, 'snapshotHash' | 'payloadBytes'>,
   pinForRuleExecution = false,
-): EncodedValidationSnapshot {
+): DecodedValidationSnapshot {
   // The database hash identifies the historical wire envelope, not the
   // codec's normalized current-version projection. Check it before parsing,
   // field stripping, or a future migration can change the verified bytes.
@@ -126,6 +129,9 @@ export function decodeValidationSnapshot(
     canonicalJson: persistedIdentity.canonicalJson,
     snapshotHash: marked ? expected.snapshotHash : persistedIdentity.sha256,
     payloadBytes,
+    ...(pinForRuleExecution && marked
+      ? { legacySnapshot: { envelope: persisted, sha256: expected.snapshotHash, payloadBytes } }
+      : {}),
   };
 }
 
@@ -133,7 +139,7 @@ export function decodeValidationSnapshotWithLineage(
   persisted: unknown,
   expected: ValidationSnapshotRelationalLineage & Pick<EncodedValidationSnapshot, 'snapshotHash' | 'payloadBytes'>,
   pinForRuleExecution = false,
-): EncodedValidationSnapshot {
+): DecodedValidationSnapshot {
   const decoded = decodeValidationSnapshot(persisted, expected, pinForRuleExecution);
   assertValidationSnapshotIdentityMatchesRow(decoded.envelope.data, expected);
   return decoded;

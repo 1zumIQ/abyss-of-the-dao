@@ -17,7 +17,7 @@ import {
 import { createWorkshopQuickCharacterDraft } from './quick-character-create';
 import { createWorkshopPackageDraft } from './package-create';
 import { createDrizzleWorkshopValidationCatalogPort } from '@daoyuan/validation/server/drizzle-catalog';
-import { readAuthoringEditorPageBundle } from './editor-query';
+import { readAuthoringEditorPageBundle, readAuthoringEditorPages } from './editor-query';
 import { readCurrentDraftSource } from './current-draft-source';
 import { updateWorkshopDraftRelations } from './relation-mutation';
 import {
@@ -117,6 +117,18 @@ describe('quick character creation persistence', () => {
       expect(entries.filter(({ query }) => query.includes('workshop_authoring_draft_slices'))).toEqual([]);
     },
   );
+
+  it('reads the Draft once for the shell and the selected section in one snapshot', async () => {
+    const { draftId } = await create();
+    const entries: QueryLogEntry[] = [];
+    const pages = await inLoggedTransaction(testDatabase.database, entries, (tx) => readAuthoringEditorPages(
+      tx, actor, draftId, [{ section: 'shell' }, { section: 'basic' }],
+      { validationCatalog: createDrizzleWorkshopValidationCatalogPort(() => 'quick-character-test') },
+    ));
+    expect(pages).toMatchObject([{ section: 'shell', editor: { draft: { draftId } } }, { section: 'basic', editable: true }]);
+    expect(entries.filter(({ query }) => query.includes('from "workshop_authoring_drafts"')
+      && query.includes('join "workshop_packages"'))).toHaveLength(1);
+  });
 
   it('persists the mode and entry identity, and replays the edited draft', async () => {
     const created = await create();

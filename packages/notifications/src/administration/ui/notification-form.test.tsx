@@ -9,6 +9,7 @@ import {
   editNotificationCommandCodec,
   notificationErrorCodec,
   notificationRecipientDirectoryCodec,
+  notificationRecipientSearchCodec,
   notificationSendResultCodec,
   sendNotificationCommandCodec,
   type SendNotificationCommand,
@@ -51,8 +52,10 @@ function withDirectory(handler: (path: string, options?: RequestInit) => Promise
   return vi.fn(async (path: string, options?: RequestInit) => {
     if (path.includes('/people')) {
       const search = new URL(path, 'https://admin.test').searchParams.get('q') ?? '';
+      if (search) return Response.json(notificationRecipientSearchCodec.encode({
+        people: '清风qingfeng'.includes(search.replace(/^@/u, '')) ? [QINGFENG] : [],
+      }));
       return Response.json(notificationRecipientDirectoryCodec.encode({
-        people: search !== '' && '清风qingfeng'.includes(search.replace(/^@/u, '')) ? [QINGFENG] : [],
         roles: { moderator: 3, admin: 1 },
         sender: { key: 'administrator:pub_v1_baize', kind: 'administrator', name: '白泽', username: 'baize' },
       }));

@@ -1,7 +1,11 @@
+import { deferred } from '../../testing/deferred';
 import { describe, expect, it, vi } from 'vitest';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { makeTestRunner } from '@daoyuan/effect-kit/testing';
 
 import {
   WorkshopAuthenticatedResourceReadError,
+  readAuthenticatedExactResource,
   readWorkshopAuthenticatedExactResourceBytes,
 } from './authenticated-resource-reader';
 
@@ -56,10 +60,45 @@ describe('authenticated exact-byte Registry resource reader', () => {
         credentials: 'omit',
         redirect: 'error',
         cache: 'force-cache',
-        signal: controller.signal,
+        signal: expect.any(AbortSignal),
         headers: { Accept: 'application/json' },
       },
     );
+  });
+
+  it('keeps the same transfer alive when one overlapping caller cancels', async () => {
+    const resource = { url: 'https://workshop-content.example/resource', byteLength: 2 };
+    const response = deferred<Response>();
+    const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => response.promise);
+    const first = new AbortController();
+    const reading = readWorkshopAuthenticatedExactResourceBytes(resource, { fetch, signal: first.signal });
+    const shared = readWorkshopAuthenticatedExactResourceBytes(resource, { fetch, signal: new AbortController().signal });
+    first.abort();
+    await expect(reading).rejects.toBe(first.signal.reason);
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+    const bytes = new Uint8Array([1, 2]);
+    response.resolve(exactResponse(bytes));
+    await expect(shared).resolves.toEqual(bytes);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('opens a new transfer for a retry once the shared one may have stalled', async () => {
+    const resource = { url: 'https://workshop-content.example/resource', byteLength: 2 };
+    const clock = makeTestRunner();
+    try {
+      const fetch = vi.fn<(url: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+        .mockImplementationOnce(() => new Promise(() => undefined))
+        .mockImplementation(async () => exactResponse(new Uint8Array([1, 2])));
+      const read = (signal?: AbortSignal) => runPromise(readAuthenticatedExactResource(resource, { fetch }), { runner: clock.runner, signal });
+      const holding = new AbortController();
+      const held = expect(read(holding.signal)).rejects.toBeInstanceOf(DOMException);
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+      await clock.advance(30_000);
+      await expect(read()).resolves.toEqual(new Uint8Array([1, 2]));
+      holding.abort();
+      await held;
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally { await clock.dispose(); }
   });
 
   it('uses decoded length when transport Content-Length is compressed', async () => {

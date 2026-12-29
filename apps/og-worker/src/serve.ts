@@ -10,12 +10,12 @@ import type { Locale } from '@daoyuan/i18n/core';
 import { logServerFailure } from '@daoyuan/monitoring/failure-record';
 import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import { parseOgImagePath, SHARE_OG_IMAGE_PATH } from '@daoyuan/sharing/domain';
-import { OG_REJECTIONS, type OgCard, type OgResolution } from '@daoyuan/sharing/og';
+import { OG_REJECTIONS, type createOgRenderer, type OgCard, type OgResolution } from '@daoyuan/sharing/og';
 
 export type OgServer = Readonly<{
   limiter: IngressRateLimiter | undefined;
   resolve(url: URL): Effect.Effect<OgResolution, unknown>;
-  render(card: OgCard, locale: Locale): Effect.Effect<ArrayBuffer, unknown>;
+  render: ReturnType<typeof createOgRenderer>;
   cache: Pick<Cache, 'match' | 'put'>;
   /** Names the deployed renderer: another build draws, and so keeps, its own images. */
   revision: string;
@@ -95,8 +95,11 @@ export const serveOgImage = Effect.fn('og.serve')(function* (request: Request, s
       logImage('stored', card);
       return answer(request, 200, stored.body, headers);
     }
-    const png = yield* server.render(card, locale);
+    let complete = true;
+    const png = yield* server.render(card, locale, () => { complete = false; });
     logImage('rendered', card);
+    // The validator names the complete image. A later request must retry the missing emoji.
+    if (!complete) return answer(request, 200, png, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
     server.waitUntil(runPromise(portStep(() => server.cache.put(key, new Response(png, {
       headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800, immutable' },
     }))).pipe(Effect.catch(cacheFailed('cache_put')))));

@@ -116,6 +116,8 @@ type VerifiedSnapshotBytes = Readonly<{
 }>;
 
 export const NETWORK_DEADLINE_MS = 30_000;
+/** How long a failed load may still wait for the cached copy. */
+const RECOVERY_GRACE_MS = 10_000;
 
 function validateCurrentUrl(value: string): string {
   let url: URL;
@@ -325,13 +327,15 @@ async function readStoredLkg(
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
   signal: AbortSignal,
   onCacheFailure: (error: unknown) => void,
-): Promise<WorkshopRegistryLkgStoredBytes | null> {
+  /** Receives the read itself, which holds the cache lock until it settles. */
+  onRead: (read: Promise<unknown>) => void,
+  current?: RegistrySnapshotDescriptor,
+): ReturnType<typeof readWorkshopRegistryLkgBytes> {
   if (!storage) return null;
   try {
-    return await settleRegistryOperationBeforeAbort(
-      readWorkshopRegistryLkgBytes(storage, trustRoot.trustDomain),
-      signal,
-    );
+    const read = readWorkshopRegistryLkgBytes(storage, trustRoot.trustDomain, signal, current);
+    onRead(read);
+    return await settleRegistryOperationBeforeAbort(read, signal);
   } catch (error) {
     onCacheFailure(error);
     return null;
@@ -459,6 +463,7 @@ async function fetchCurrentSnapshot(
     delete diagnostic.httpStatus;
     let indexResponse: Response;
     try {
+      signal.throwIfAborted();
       indexResponse = await settleRegistryOperationBeforeAbort(
         fetchRegistry(indexUrl, {
           method: 'GET',
@@ -526,6 +531,7 @@ function pointerForAcceptedSnapshot(
 async function persistVerifiedSnapshotBestEffort(
   storage: WorkshopRegistryCacheStorage | null,
   snapshot: VerifiedSnapshotBytes,
+  reuseVerifiedIndex: boolean,
   onCacheFailure: (failure: WorkshopRegistryCacheError) => void,
 ): Promise<void> {
   try {
@@ -538,6 +544,7 @@ async function persistVerifiedSnapshotBestEffort(
         pointer,
         descriptorBytes: snapshot.descriptorBytes,
         indexBytes: snapshot.indexBytes,
+        reuseVerifiedIndex,
       },
     );
   } catch (error) {
@@ -608,22 +615,50 @@ export function createWorkshopRegistrySnapshotClient(
     const observedAt = requireObservedAt(now);
     const loadController = new AbortController();
     const { signal } = loadController;
-    // One deadline covers the cache read, both fetches and both bodies.
+    // The cached copy outlives the network deadline: timers overdue after a
+    // suspended page would otherwise abort the copy a failed load recovers with.
+    const cacheController = new AbortController();
+    const cacheSignal = cacheController.signal;
+    let endRecoveryGrace: (() => void) | undefined;
+    // One deadline covers both fetches and both bodies.
     const deadline = timers.setTimeout(() => loadController.abort(), NETWORK_DEADLINE_MS);
-    const abortForLifetime = () => loadController.abort(lifetimeSignal.reason);
+    const abortForLifetime = () => {
+      loadController.abort(lifetimeSignal.reason);
+      cacheController.abort(lifetimeSignal.reason);
+    };
     lifetimeSignal.addEventListener('abort', abortForLifetime, { once: true });
     const reportCacheFailure = (error: unknown) => {
-      if (!lifetimeSignal.aborted) onCacheFailure(asWorkshopRegistryCacheError(error, 'cache-unverified'));
+      if (!cacheSignal.aborted) onCacheFailure(asWorkshopRegistryCacheError(error, 'cache-unverified'));
     };
-    // Reads the cached copy beside the descriptor request. Its bytes are
-    // decoded only when the current descriptor names the same Index, or when
-    // the current one cannot be checked.
-    let stored = readStoredLkg(storage, trustRoot, signal, reportCacheFailure);
-    const verifyStoredIndex = async (descriptor: VerifiedDescriptor) => {
+    // The network attempt stops waiting for a stalled cache at its own deadline.
+    const deadlinePassed = new Promise<null>((resolve) => {
+      signal.addEventListener('abort', () => resolve(null), { once: true });
+    });
+    let stored: ReturnType<typeof readStoredLkg> | undefined;
+    let verifiedStoredDescriptor: string | undefined;
+    const cacheReads: Promise<unknown>[] = [];
+    const readCache = (current?: RegistrySnapshotDescriptor) => readStoredLkg(
+      storage, trustRoot, cacheSignal, reportCacheFailure, (read) => { cacheReads.push(read); }, current,
+    );
+    const fallback = async () => {
+      const pending = stored ??= readCache();
+      if (await pending === 'other-index' && stored === pending) stored = readCache();
       const copy = await stored;
+      return copy === 'other-index' ? null : copy;
+    };
+    // A slow or stalled current request still needs a recovery copy ready
+    // before the one network deadline. A fast generation change reads only
+    // the small old pointer, leaving the old Index in Cache Storage.
+    const recovery = timers.setTimeout(() => { void fallback(); }, NETWORK_DEADLINE_MS / 2);
+    const verifyStoredIndex = async (descriptor: VerifiedDescriptor) => {
+      const reading = stored ??= readCache(descriptor.descriptor);
+      const copy = await Promise.race([reading, deadlinePassed]);
+      if (copy === 'other-index') return null;
       if (copy?.pointer.indexSha256 !== descriptor.descriptor.indexSha256) return null;
       try {
-        return await verifyIndexForDescriptor(descriptor, copy.indexBytes);
+        const verified = await verifyIndexForDescriptor(descriptor, copy.indexBytes);
+        verifiedStoredDescriptor = copy.pointer.descriptorSha256;
+        return verified;
       } catch (error) {
         reportCacheFailure(error);
         // Neither serve this copy nor keep it: the fetched Index replaces it.
@@ -645,13 +680,21 @@ export function createWorkshopRegistrySnapshotClient(
         throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
       }
       current.handle.assertFreshAt(requireObservedAt(now));
-      // The settled read has released the cache lock this write takes.
-      if ((await stored)?.pointer.descriptorSha256 !== current.descriptorSha256) {
-        void persistVerifiedSnapshotBestEffort(storage, current, onCacheFailure);
+      // A speculative fallback must not block acceptance of the current Index.
+      // It still holds the cache lock, so the write follows once it lets go.
+      cacheController.abort();
+      if (verifiedStoredDescriptor !== current.descriptorSha256) {
+        void Promise.allSettled(cacheReads).then(() => (
+          persistVerifiedSnapshotBestEffort(storage, current, verifiedStoredDescriptor !== undefined, onCacheFailure)
+        ));
       }
       return Object.freeze({ handle: current.handle, source: 'current' });
     } catch (error) {
-      const copy = lifetimeSignal.aborted ? null : await stored;
+      if (!lifetimeSignal.aborted) {
+        const grace = timers.setTimeout(() => cacheController.abort(), RECOVERY_GRACE_MS);
+        endRecoveryGrace = () => timers.clearTimeout(grace);
+      }
+      const copy = lifetimeSignal.aborted ? null : await fallback();
       const lastKnownGood = copy && await verifyStoredLkg(copy, observedAt, trustRoot, reportCacheFailure);
       if (lifetimeSignal.aborted) {
         throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED', { cause: error });
@@ -666,6 +709,10 @@ export function createWorkshopRegistrySnapshotClient(
       }
       throw refreshFailure;
     } finally {
+      timers.clearTimeout(recovery);
+      endRecoveryGrace?.();
+      cacheController.abort();
+      loadController.abort();
       timers.clearTimeout(deadline);
       lifetimeSignal.removeEventListener('abort', abortForLifetime);
     }

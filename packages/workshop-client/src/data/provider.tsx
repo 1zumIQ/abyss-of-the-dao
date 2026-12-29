@@ -11,6 +11,7 @@ import {
   type MutatorCallback,
   type MutatorOptions,
   type ScopedMutator,
+  type State,
   type SWRConfiguration,
   useSWRConfig,
 } from 'swr';
@@ -27,10 +28,12 @@ import {
 
 const WORKSHOP_DATA_MAX_RETRIES = 2;
 
+/** Delay after `retryCount` retries already made, or null when automatic retries should stop. */
 export function workshopDataRetryDelay(
   error: WorkshopDataError,
   retryCount: number,
-): number {
+): number | null {
+  if (!isRetryableWorkshopDataError(error) || retryCount >= WORKSHOP_DATA_MAX_RETRIES) return null;
   const exponentialDelay = 1_000 * (2 ** retryCount);
   return Math.max(error.retryAfterMilliseconds ?? 0, exponentialDelay);
 }
@@ -45,6 +48,13 @@ export function isWorkshopDataPaused(): boolean {
     return true;
   }
   return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+/** Focus and reconnect resume reads whose retry time passes while hidden or offline. */
+export function retryWorkshopDataAfter(delay: number, retry: () => void) {
+  return timerSleep(delay).pipe(Effect.andThen(Effect.sync(() => {
+    if (!isWorkshopDataPaused()) retry();
+  })));
 }
 
 type WorkshopDataRetryConfiguration = Pick<
@@ -63,21 +73,12 @@ export function createWorkshopDataRetryConfiguration(
   return {
     shouldRetryOnError: isRetryableWorkshopDataError,
     onErrorRetry(error, _key, _configuration: unknown, revalidate, context) {
-      if (
-        !isRetryableWorkshopDataError(error)
-        || context.retryCount > WORKSHOP_DATA_MAX_RETRIES
-      ) {
-        return;
-      }
       const delay = workshopDataRetryDelay(
         error,
         Math.max(0, context.retryCount - 1),
       );
-      fork(timerSleep(delay).pipe(Effect.andThen(Effect.sync(() => {
-        if (!isWorkshopDataPaused()) {
-          void revalidate({ retryCount: context.retryCount });
-        }
-      }))), { runner });
+      if (delay === null) return;
+      fork(retryWorkshopDataAfter(delay, () => { void revalidate({ retryCount: context.retryCount }); }), { runner });
     },
   } satisfies WorkshopDataRetryConfiguration;
 }
@@ -213,6 +214,20 @@ function createWorkshopDataScopedMutator(
 /** The scope the nearest provider places its keys in, so a reload can find their cache entries. */
 const WorkshopDataScopeContext = createContext<string | undefined>(undefined);
 
+/** The opaque lifetime of private reads, including pending reads outside SWR. */
+export function useWorkshopDataScope() {
+  return useContext(WorkshopDataScopeContext);
+}
+
+/** Looks up the same actor-scoped entry as a mounted hook, including between visits. */
+export function useWorkshopDataCacheEntry(): (key: Arguments) => State<unknown, unknown> | undefined {
+  const { cache } = useSWRConfig();
+  const scopeKey = useWorkshopDataScope();
+  return useCallback((key: Arguments) => cache.get(unstable_serialize(
+    scopeKey === undefined ? key : scopeResolvedWorkshopDataKey(scopeKey, key),
+  )), [cache, scopeKey]);
+}
+
 /**
  * Revalidates resources and rejects with the first failure when any of them did not reload. SWR's
  * mutate(key) resolves with the previous data even when the fetch fails, so a committed command
@@ -222,19 +237,16 @@ const WorkshopDataScopeContext = createContext<string | undefined>(undefined);
  * an untouched entry's error is an earlier read's and no view shows it.
  */
 export function useWorkshopDataReload(): (keys: readonly Arguments[]) => Promise<void> {
-  const { cache, mutate } = useSWRConfig();
-  const scopeKey = useContext(WorkshopDataScopeContext);
+  const { mutate } = useSWRConfig();
+  const entry = useWorkshopDataCacheEntry();
   return useCallback((keys) => runPromise(Effect.gen(function* () {
-    const cacheKeys = keys.map((key) => unstable_serialize(
-      scopeKey === undefined ? key : scopeResolvedWorkshopDataKey(scopeKey, key),
-    ));
-    const before = cacheKeys.map((cacheKey) => cache.get(cacheKey));
+    const before = keys.map(entry);
     yield* portStep(() => Promise.all(keys.map((key) => mutate(key))));
-    for (const [index, cacheKey] of cacheKeys.entries()) {
-      const cached = cache.get(cacheKey);
-      if (cached !== before[index] && cached?.error !== undefined) return yield* Effect.fail(cached.error as unknown);
+    for (const [index, key] of keys.entries()) {
+      const cached = entry(key);
+      if (cached !== before[index] && cached?.error !== undefined) return yield* Effect.fail(cached.error);
     }
-  })), [cache, mutate, scopeKey]);
+  })), [entry, mutate]);
 }
 
 function WorkshopScopedDataConfiguration({

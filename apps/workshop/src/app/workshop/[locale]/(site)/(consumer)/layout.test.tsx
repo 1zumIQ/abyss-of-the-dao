@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import RegistryLayout from './(registry)/layout';
 import WorkshopConsumerLayout from './layout';
 
 const lifecycle = vi.hoisted(() => ({
@@ -75,23 +76,30 @@ vi.mock(
 );
 
 describe('WorkshopConsumerLayout', () => {
-  it('keeps one provider across child navigation and destroys it on layout exit', () => {
+  it('keeps the dock across Registry pages and only the shared sessions on Configurations', () => {
     const rendered = render(
-      <WorkshopConsumerLayout><p>目录</p></WorkshopConsumerLayout>,
+      <WorkshopConsumerLayout><RegistryLayout><p>目录</p></RegistryLayout></WorkshopConsumerLayout>,
     );
 
     expect(screen.getByText('目录')).toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: '共享预览面板' }))
-      .toBeInTheDocument();
+    const dock = screen.getByRole('complementary', { name: '共享预览面板' });
     expect(lifecycle.mounted).toHaveBeenCalledTimes(1);
     expect(lifecycle.registryMounted).toHaveBeenCalledTimes(1);
 
     rendered.rerender(
-      <WorkshopConsumerLayout><p>发布者</p></WorkshopConsumerLayout>,
+      <WorkshopConsumerLayout><RegistryLayout><p>发布者</p></RegistryLayout></WorkshopConsumerLayout>,
     );
     expect(screen.getByText('发布者')).toBeInTheDocument();
+    expect(screen.getByRole('complementary')).toBe(dock);
     expect(lifecycle.mounted).toHaveBeenCalledTimes(1);
     expect(lifecycle.registryMounted).toHaveBeenCalledTimes(1);
+    expect(lifecycle.unmounted).not.toHaveBeenCalled();
+    expect(lifecycle.registryUnmounted).not.toHaveBeenCalled();
+
+    rendered.rerender(
+      <WorkshopConsumerLayout><p>Configurations</p></WorkshopConsumerLayout>,
+    );
+    expect(screen.queryByRole('complementary')).toBeNull();
     expect(lifecycle.unmounted).not.toHaveBeenCalled();
     expect(lifecycle.registryUnmounted).not.toHaveBeenCalled();
 

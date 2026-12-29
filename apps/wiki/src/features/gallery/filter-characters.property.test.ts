@@ -45,7 +45,7 @@ const GAME_ORDER: Partial<Record<GalleryFacet, readonly string[]>> = { gender: G
 
 const shownBy = (...input: Parameters<typeof filterCharacters>) => filterCharacters(...input).shown;
 
-const noOtherFilters = { packageIds: null, locationIds: new Set(), favoritesOnly: false, favoriteIds: new Set<never>() };
+const noOtherFilters = { packageIds: null, favoritesOnly: false, favoriteIds: new Set<never>() };
 
 describe('Workshop gallery filters', () => {
   it('offers each carried value exactly once, the game values first in game order', () => {

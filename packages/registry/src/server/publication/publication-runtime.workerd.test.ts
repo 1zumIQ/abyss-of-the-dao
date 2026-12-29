@@ -114,9 +114,8 @@ export default { async fetch(request, env) {
   const context = {
     runTransaction: async operation => { locked = true; try { return await operation({}); } finally { locked = false; } },
     publicationPersistence: { readFinalization: async () => ({ ok: true, value: read }),
-      relockFinalization: async () => ({ ok: true, value: read }),
-      lockCurrentEligibility: async () => ({ ok: true, value: { state: 'eligible' } }),
-      lockFinalization: async () => ({ ok: true, value: { publishedAt: read.build.data.builtAt } }) },
+      relockFinalization: async () => ({ ok: true, value: { ...read, publishedAt: read.build.data.builtAt } }),
+      lockFinalization: async () => ({ ok: true, value: { ...read, publishedAt: read.build.data.builtAt } }) },
     registryPersistence: { readReleasePackageProjection: async () => ({
       package: { packageRecordId: plan.sourceLineage.packageRecordId, packageId: pkg.id, type: pkg.type, publisher },
       availability: 'available', releases: [], publisherAuthority: pkg.type === 'dlc' ? { type: 'dlc', publisher: null } : {

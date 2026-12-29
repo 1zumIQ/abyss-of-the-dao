@@ -63,7 +63,7 @@ export function EmbedAccessGate({
         action={(
           <>
             {state === 'unauthenticated' || accountDenied ? (
-              <LoginAction returnTo={safeReturnTo}>
+              <LoginAction refreshOnLogin={false} returnTo={safeReturnTo}>
                 {translateCopy(accountDenied ? 'switchAccount' : 'signIn')}
               </LoginAction>
             ) : null}

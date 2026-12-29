@@ -114,7 +114,7 @@ function relationRows(diff: Diff, locale: Locale): ReleaseChangeRow[] {
 
 function entryRows(
   diff: Diff,
-  entryLabels: ReadonlyMap<string, string>,
+  entryLabels: WorkshopAuthoringDraftDiffTransport['entryLabels'],
   locale: Locale,
 ): ReleaseChangeRow[] {
   return diff.entryChanges.map((change) => {
@@ -131,7 +131,7 @@ function entryRows(
     return {
       key: change.entryId,
       op: change.kind,
-      label: entryLabels.get(change.entryId) ?? change.entryId,
+      label: entryLabels[change.entryId] ?? change.entryId,
       path: `/entries/${change.entryId}`,
       value: parts.join(' · '),
     };
@@ -179,7 +179,7 @@ function readmeRows(diff: Diff, locale: Locale): ReleaseChangeRow[] {
 /** Groups the bounded draft diff into the five change categories of the release page. */
 export function releaseChangeCategories(
   diff: Diff,
-  entryLabels: ReadonlyMap<string, string>,
+  entryLabels: WorkshopAuthoringDraftDiffTransport['entryLabels'],
   locale: Locale,
 ): Readonly<Record<ReleaseChangeCategoryId, ReleaseChangeCategory>> {
   const totals = reviewDiffChangeTotals(diff);

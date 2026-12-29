@@ -1,4 +1,5 @@
 import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import 'server-only';
 
@@ -46,6 +47,7 @@ import {
 } from '@daoyuan/validation/server/canonical';
 import {
   loadWorkshopSubmissionLineage,
+  submissionContentRowVersion,
   type WorkshopSubmissionLineage,
 } from '@daoyuan/validation/server/drizzle-submission-lineage';
 import {
@@ -358,41 +360,51 @@ function decisionMatchesWorkflow(
     : workflowStatus === 'approved';
 }
 
-/**
- * Verifies the frozen submission content against its recorded identity and
- * its package. Decoding throws; the caller maps that to an integrity failure.
- */
+// Keep a single verified submission per reader, with no actor or transaction.
+// Both its decoded tree and original envelope stay live, so bound the canonical source bytes.
+const MAX_RETAINED_SUBMISSION_BYTES = 2 * 1024 * 1024;
+type FrozenContent = Pick<ReviewSubmissionRead, 'content' | 'contentEnvelope' | 'storedContent'>;
+type ContentCache = { last?: { submissionId: string; version: string; value: FrozenContent } };
+
+/** Every read checks the current submission binding. A changed run row must verify its bytes anew. */
 function verifyFrozenSubmissionContent(
-  row: Pick<SubmissionRow, 'contentEnvelope' | 'payloadBytes' | 'contentHash' | 'packageId' | 'version'>,
+  row: Pick<SubmissionRow, 'submissionId' | 'contentRowVersion' | 'contentEnvelope' | 'payloadBytes' | 'contentHash' | 'packageId' | 'version'>,
   packageType: WorkshopPackageType,
-): ReviewPersistenceResult<Pick<ReviewSubmissionRead, 'contentEnvelope' | 'content' | 'storedContent'>> {
-  if (row.contentEnvelope === null || row.payloadBytes === null) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-  const persistedContent = canonicalJsonIdentity(row.contentEnvelope);
-  if (!frozenRecordIdentityMatches(
-    row.contentEnvelope,
-    { sha256: persistedContent.sha256, payloadBytes: Buffer.byteLength(persistedContent.canonicalJson, 'utf8') },
-    { sha256: row.contentHash, payloadBytes: row.payloadBytes },
-  )) {
+  cache?: ContentCache,
+  known?: ContentCache['last'],
+): ReviewPersistenceResult<FrozenContent> {
+  let value: FrozenContent;
+  let retain = false;
+  if (known && known.version === row.contentRowVersion) {
+    value = known.value;
+    if (value.storedContent.sha256 !== row.contentHash || value.storedContent.payloadBytes !== row.payloadBytes) {
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
+  } else {
+    if (row.contentEnvelope === null || row.payloadBytes === null) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    const actual = canonicalJsonIdentity(row.contentEnvelope);
+    const recorded = { sha256: row.contentHash, payloadBytes: row.payloadBytes };
+    if (!frozenRecordIdentityMatches(row.contentEnvelope, actual, recorded)) {
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
+    const contentEnvelope = submissionContentCodec.decode(row.contentEnvelope);
+    value = {
+      contentEnvelope,
+      content: contentEnvelope.data,
+      storedContent: { envelope: row.contentEnvelope, storedSha256: actual.sha256, ...recorded },
+    };
+    // Count the stored form. A marked record's original bytes still require
+    // verification when an entry read opens its bodies.
+    retain = actual.payloadBytes <= MAX_RETAINED_SUBMISSION_BYTES;
+  }
+  const pkg = value.content.package;
+  if (pkg.id !== row.packageId || pkg.version !== row.version || pkg.type !== packageType) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   }
-  const contentEnvelope = submissionContentCodec.decode(row.contentEnvelope);
-  const content = contentEnvelope.data;
-  if (
-    content.package.id !== row.packageId
-    || content.package.version !== row.version
-    || content.package.type !== packageType
-  ) {
-    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  if (cache && retain) {
+    cache.last = { submissionId: row.submissionId, version: row.contentRowVersion, value: deepFreeze(value) };
   }
-  return reviewPersistenceSuccess({
-    contentEnvelope,
-    content,
-    storedContent: Object.freeze({
-      envelope: row.contentEnvelope,
-      sha256: row.contentHash,
-      payloadBytes: row.payloadBytes,
-    }),
-  });
+  return reviewPersistenceSuccess(value);
 }
 
 /**
@@ -456,6 +468,7 @@ function verifyCompletedValidationReport(
 export const projectPersistedReviewSubmission = Effect.fn('review.project-persisted-review-submission')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: ReviewSubmissionContextRows,
+  cache?: ContentCache,
 ): Effect.fn.Return<ReviewPersistenceResult<ReviewSubmissionRead>, unknown> {
   const row = context.submission;
   const lineage = submissionLineage(row);
@@ -471,7 +484,7 @@ export const projectPersistedReviewSubmission = Effect.fn('review.project-persis
   const decision = decisionResult.value;
 
   try {
-    const verifiedContent = verifyFrozenSubmissionContent(row, context.packageType);
+    const verifiedContent = verifyFrozenSubmissionContent(row, context.packageType, cache);
     if (!verifiedContent.ok) return verifiedContent;
     const { contentEnvelope, content, storedContent } = verifiedContent.value;
     const verifiedReport = verifyCompletedValidationReport(row);
@@ -960,9 +973,16 @@ export function readReviewPublicationApprovals(
 const readSubmissionContent = Effect.fn('review.read-submission-content')(function* (
   transaction: WorkshopDatabaseTransaction,
   submission: ReviewSubmissionAccessRead,
+  cache: ContentCache,
 ): Effect.fn.Return<ReviewPersistenceResult<ReviewSubmissionContentRead>, unknown> {
-  const row = yield* readSubmissionSource(transaction, submission.queueItem.submissionId, {
-    contentEnvelope: workshopValidationRuns.submissionCandidateEnvelope,
+  const { submissionId, packageType } = submission.queueItem;
+  const known = cache.last?.submissionId === submissionId ? cache.last : undefined;
+  const row = yield* readSubmissionSource(transaction, submissionId, {
+    contentRowVersion: submissionContentRowVersion,
+    contentEnvelope: known
+      ? sql<unknown>`case when ${submissionContentRowVersion} <> ${known.version}
+          then ${workshopValidationRuns.submissionCandidateEnvelope} end`
+      : workshopValidationRuns.submissionCandidateEnvelope,
     payloadBytes: workshopValidationRuns.submissionPayloadBytes,
     baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
   });
@@ -970,13 +990,10 @@ const readSubmissionContent = Effect.fn('review.read-submission-content')(functi
   const lineage = row ? submissionLineage(row) : null;
   if (!row || !lineage) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   try {
-    const verified = verifyFrozenSubmissionContent(row, submission.queueItem.packageType);
+    const verified = verifyFrozenSubmissionContent(row, packageType, cache, known);
     if (!verified.ok) return verified;
     return reviewPersistenceSuccess(Object.freeze({
-      queueItem: Object.freeze({
-        submissionId: lineage.submissionId,
-        packageRecordId: lineage.packageRecordId,
-      }),
+      queueItem: Object.freeze({ submissionId, packageRecordId: lineage.packageRecordId }),
       baseReleaseId: row.baseReleaseId,
       ...verified.value,
     }));
@@ -1030,6 +1047,7 @@ const readSubmissionDecision = Effect.fn('review.read-submission-decision')(func
 
 export function createDrizzleWorkshopReviewReadPersistence():
 WorkshopReviewReadPersistence<WorkshopDatabaseTransaction> {
+  const cache: ContentCache = {};
   return Object.freeze({
     listQueue: promiseFunction(listQueue),
     listDecisions: promiseFunction(listDecisions),
@@ -1042,11 +1060,13 @@ WorkshopReviewReadPersistence<WorkshopDatabaseTransaction> {
         if (!context || context.packageDeletedAt !== null) {
           return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
         }
-        return yield* projectPersistedReviewSubmission(transaction, context);
+        return yield* projectPersistedReviewSubmission(transaction, context, cache);
       }));
     },
     readSubmissionAccess: promiseFunction(readSubmissionAccess),
-    readSubmissionContent: promiseFunction(readSubmissionContent),
+    readSubmissionContent(transaction: WorkshopDatabaseTransaction, submission: ReviewSubmissionAccessRead) {
+      return runPromise(readSubmissionContent(transaction, submission, cache));
+    },
     readSubmissionValidationReport: promiseFunction(readSubmissionValidationReport),
     readSubmissionDecision: promiseFunction(readSubmissionDecision),
   });

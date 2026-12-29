@@ -1,0 +1,22 @@
+/* Character and Lore details appear on the site and in entry embeds. */
+@import "@daoyuan/ui/markdown.css";
+@import "@daoyuan/modal/portrait-controls.css";
+@import "../shared/character/character.css";
+@import "../features/preferences/favorites.css";
+@import "../features/modal/loading/modal-loading.css";
+@import "../features/modal/loading/modal-loading-skeleton.css";
+@import "../features/modal/modal.css";
+@import "./[locale]/[version]/characters/[name]/_components/portrait-variant-toggle.css";
+@import "../shared/search/search-highlight.css";
+@import "@daoyuan/sharing/ui/styles.css";
+@import "../shared/character/detail-content.css";
+@import "@daoyuan/term-popover/markdown.css";
+@import "../features/modal/back-navigation.css";
+@import "../features/modal/responsive.css";
+@import "../features/modal/modal-navigation.css";
+@import "@daoyuan/sharing/ui/share-dialog.css";
+@import "../features/modal/transitions.css";
+@import "../features/lore/lore-keywords.css";
+@import "@daoyuan/modal/lore.css";
+@import "../features/modal/lore/lore-modal.css";
+@import "@daoyuan/ui/image-lightbox.css";

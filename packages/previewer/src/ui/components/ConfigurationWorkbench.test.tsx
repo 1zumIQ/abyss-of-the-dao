@@ -416,12 +416,21 @@ describe('ConfigurationWorkbench search', () => {
   function renderWithEntry() {
     const graph = heavyConfigurationGraph();
     const detail = configurationNodeDetailFixture(graph, { nodeKind: 'package', ownerId: ids.zongmen.slice('package:'.length) });
-    const loadNodeDetail = async () => ({
+    const loadNodeDetail = vi.fn(async () => ({
       ...detail,
       entries: [{ ...detail.entries[0]!, title: '宗门势力表' }],
-    });
+    }));
     return renderWorkbench({ graph, loadNodeDetail, initialSelectedNodeId: ids.zongmen, baseline: 1 });
   }
+
+  it('keeps the selected detail when a check finishes without a projection change', async () => {
+    const { props, rerender } = renderWithEntry();
+    search('势力');
+    await screen.findByRole('group', { name: t('search.scope.entry') });
+    rerender(<ConfigurationWorkbench {...props} checking />);
+    rerender(<ConfigurationWorkbench {...props} />);
+    expect(props.loadNodeDetail).toHaveBeenCalledOnce();
+  });
 
   it('keeps loaded titles searchable while the same card refreshes', async () => {
     const { props, rerender } = renderWithEntry();
@@ -972,6 +981,29 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           await act(async () => { fireEvent.click(button); });
         }
         expect(restoreReplacementTargets.mock.calls).toEqual([[[target]], [[target]]]);
+      });
+
+      it('reads an interrupted diff again after a check that changes nothing', async () => {
+        const target = { packageId: 'dlc:daoyuan.taohuazhuozhuo', entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc' };
+        const entry = detailEntry('daoyuan.character.桃幽', '桃幽', true, {
+          kind: 'character', replacement: { ...coreDetail().entries[0]!.replacement!, target },
+        });
+        const loadReplacementBody = vi.fn(async () => ({ target, original: 'Original', body: 'Edited' }));
+        loadReplacementBody.mockRejectedValueOnce(new Error('superseded'));
+        const { props, rerender } = renderWorkbench({
+          initialSelectedNodeId: ids.core,
+          loadNodeDetail: async () => coreDetail({ entries: [entry], entryGroups: [] }),
+          entryContent: { ...entryContent, loadReplacementBody },
+        });
+        const row = (await screen.findByText('桃幽')).closest('li')!;
+        await act(async () => { fireEvent.click(within(row).getByRole('button', { name: t('replacement.showChanges') })); });
+        expect(screen.queryByRole('group', { name: 'Line changes' })).not.toBeInTheDocument();
+        rerender(<ConfigurationWorkbench {...props} checking />);
+        rerender(<ConfigurationWorkbench {...props} />);
+        await screen.findByRole('group', { name: 'Line changes' });
+        rerender(<ConfigurationWorkbench {...props} checking />);
+        rerender(<ConfigurationWorkbench {...props} />);
+        expect(loadReplacementBody).toHaveBeenCalledTimes(2);
       });
 
       it('restores an edited entry no patch touches, then shows what that changes', async () => {

@@ -80,6 +80,22 @@ export function patchEdgeBuild(source: string, signatures: readonly string[]): s
     ['var module2 = new WebAssembly.Module(bytes);', 'var module2 = harfbuzzCallbacks[sig.replace(/p/g, "i")];'],
     // Every card brings its own fonts, and a Worker may not fetch while it starts.
     ['fetch(\n  new URL("./Geist-Regular.ttf", import.meta.url)\n).then((res) => res.arrayBuffer())', 'Promise.resolve()'],
+    // The provider can answer 200 with HTML containing an SVG icon. Expect its
+    // complete SVG root (optionally after an XML declaration) before caching.
+    // A missing emoji leaves this card drawable, with neither asset nor PNG stored.
+    ['var loadDynamicAsset = ({ emoji }) => {', 'var loadDynamicAsset = ({ emoji, onEmojiUnavailable }) => {'],
+    ['loadDynamicAsset({\n      emoji: options.emoji\n    })', 'loadDynamicAsset(options)'],
+    [
+      'return `data:image/svg+xml;base64,` + btoa(await (await loadEmoji(getIconCode(text), emoji)).text());',
+      String.raw`const response = await loadEmoji(getIconCode(text), emoji);
+      const svg = await response.text();
+      if (!response.ok || !/^\s*(?:<\?xml\s[^?]*\?>\s*)?<svg(?:\s[^<>]*)?>.*<\/svg>\s*$/su.test(svg)) {
+        onEmojiUnavailable?.();
+        return;
+      }
+      return "data:image/svg+xml;base64," + btoa(svg);`,
+    ],
+    ['assetCache.set(key, asset);', 'if (asset) assetCache.set(key, asset);'],
   ];
   const imports = [
     'import harfbuzzWasm from "./hb.wasm";',

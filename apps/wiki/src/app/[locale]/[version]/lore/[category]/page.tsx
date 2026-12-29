@@ -11,6 +11,7 @@ import { isCanonicalLoreCategory, loreCategoryPath } from '@daoyuan/content/lore
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { wikiCatalog } from '@/platform/catalog';
+import { loreCategoryGroup } from '@/shared/catalog/lore-reads';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -41,11 +42,11 @@ export function generateMetadata({ params }: { params: Promise<LoreCategoryPageP
     const version = normalizeVersionKey(rawVersion);
     if (!locale || !version) return {};
 
-    const data = yield* portStep(() => wikiCatalog.getLoreCategoryData(version, rawCategory));
+    const data = loreCategoryGroup(yield* portStep(() => wikiCatalog.getLoreIndexData(version)), rawCategory);
     if (!data) return {};
 
     const page = localizedPageMetadata(loreCategoryPath(version, data.category), locale);
-    const description = translate(messages, locale, 'loreCategoryDescription', { p0: VERSION_LABELS[version], p1: data.category, p2: data.categoryEntries.length });
+    const description = translate(messages, locale, 'loreCategoryDescription', { p0: VERSION_LABELS[version], p1: data.category, p2: data.count });
 
     return {
       title: formatWikiTitle(data.category, VERSION_LABELS[version]),

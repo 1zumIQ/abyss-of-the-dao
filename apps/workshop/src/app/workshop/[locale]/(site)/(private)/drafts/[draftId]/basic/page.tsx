@@ -1,6 +1,7 @@
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 
+import { WorkshopImageAdapterProvider } from '@/platform/image/client/provider';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import { notFound } from 'next/navigation';
 
@@ -45,13 +46,14 @@ export default function DraftBasicPage({ params, searchParams }: {
     if (bundle.authoringMode === 'single_character') {
       const entry = bundle.entry;
       if (!entry || !quickCharacterEntry(entry.entry)) notFound();
-      return <QuickCharacterWorkspace {...assertWorkshopBrowserJsonSize({
+      const props = assertWorkshopBrowserJsonSize({
         initial: bundle.basic,
         entry,
         assets: bundle.assets,
         editable: bundle.editable,
         navigation,
-      })} />;
+      });
+      return <WorkshopImageAdapterProvider><QuickCharacterWorkspace {...props} /></WorkshopImageAdapterProvider>;
     }
     const props = assertWorkshopBrowserJsonSize({
       initial: bundle.basic,
@@ -59,6 +61,6 @@ export default function DraftBasicPage({ params, searchParams }: {
       editable: bundle.editable,
       focusPointer: navigation.focusPointer,
     });
-    return <BasicInformationForm {...props} />;
+    return <WorkshopImageAdapterProvider><BasicInformationForm {...props} /></WorkshopImageAdapterProvider>;
   }));
 }

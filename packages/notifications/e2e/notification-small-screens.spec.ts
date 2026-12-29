@@ -9,7 +9,7 @@ import {
 } from '@daoyuan/config/testing/browser-geometry';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 
-import { notificationRecipientDirectoryCodec } from '../src/contracts';
+import { notificationRecipientSearchCodec } from '../src/contracts';
 import { messages as administrationMessages } from '../src/administration/ui/messages';
 import { notificationMessages } from '../src/ui/messages';
 import { startNotificationFixture } from './fixtures/center/server';
@@ -80,10 +80,7 @@ test.describe('notification recipient picker on a narrow phone', () => {
       displayName: 'MidnightLanternKeeperOfTheEasternArchive', username: 'eastern_archive_lantern_keeper',
     };
     await page.route('**/api/admin/notifications/people?*', (route) => route.fulfill({
-      json: notificationRecipientDirectoryCodec.encode({
-        people: [person], roles: { moderator: 0, admin: 1 },
-        sender: { key: 'administrator:pub_v1_archive', kind: 'administrator', name: person.displayName, username: person.username },
-      }),
+      json: notificationRecipientSearchCodec.encode({ people: [person] }),
     }));
     await page.goto(`${fixture.origin}/?mode=recipients`);
     await page.getByRole('combobox', { name: administration('addRecipient') }).fill('lantern');

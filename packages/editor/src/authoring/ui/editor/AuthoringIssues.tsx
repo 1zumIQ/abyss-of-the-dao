@@ -239,6 +239,7 @@ export function AuthoringIssuesProvider({
       if (
         !validationRunId
         || validation?.status !== 'completed'
+        || validation.summary.errorCount + validation.summary.warningCount + validation.summary.infoCount === 0
         || previous?.nextOffset === null
       ) {
         return null;

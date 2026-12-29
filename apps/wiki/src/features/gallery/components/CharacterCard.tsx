@@ -11,7 +11,7 @@ import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { TextAvatar } from '@/shared/character/TextAvatar';
-import { CharacterCardApplausePill } from '@daoyuan/applause/ui';
+import type { CharacterCardApplausePill } from '@daoyuan/applause/ui';
 import { useImageComponents } from '@daoyuan/ui/image/components';
 import {
   decodedImageHandoffFrom,
@@ -35,7 +35,10 @@ export type CharacterCardRouteTarget = {
   displayPath?: import('next').Route;
 };
 
+export type CardApplause = typeof CharacterCardApplausePill;
+
 interface CharacterCardProps {
+  CardApplause?: CardApplause;
   transitionName?: string;
   /** Initial reveal delay derived from the grid row and column; inactive outside the reveal window. */
   revealDelay?: string;
@@ -80,6 +83,7 @@ function cardStyle(transitionName?: string, revealDelay?: string, entranceDelay?
 }
 
 function CharacterCardComponent({
+  CardApplause,
   character,
   transitionName,
   revealDelay,
@@ -160,7 +164,7 @@ function CharacterCardComponent({
           </div>
         </div>
       </IntentLink>
-      {isBuiltinGalleryCharacter(character) ? <CharacterCardApplausePill character={character} /> : null}
+      {CardApplause && isBuiltinGalleryCharacter(character) ? <CardApplause character={character} /> : null}
       <FavoriteButton
         characterName={character.name}
         favoriteId={character.entryId}

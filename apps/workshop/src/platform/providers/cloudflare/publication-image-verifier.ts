@@ -4,9 +4,8 @@ import { Buffer } from 'node:buffer';
 import { env } from 'cloudflare:workers';
 import * as Effect from 'effect/Effect';
 
-import { digestSha256Hex } from '@daoyuan/crypto/sha256';
-import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+import type { PublicationImageVerifier } from '@daoyuan/publication/server/service';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
@@ -132,22 +131,15 @@ const verifyProviderDecode = Effect.fn('workshop.publication-image.verify-provid
   });
 });
 
-export function verifyNormalizedPublicationImage(
-  bytes: Uint8Array,
-  rawExpected: NormalizedPrivateImageMetadataV1,
-): Promise<void> {
-  return runPromise(verifyNormalizedImage(bytes, rawExpected));
-}
-
 const verifyNormalizedImage = Effect.fn('workshop.publication-image.verify')(function* (
-  bytes: Uint8Array,
+  { bytes, sha256 }: Parameters<PublicationImageVerifier>[0],
   rawExpected: NormalizedPrivateImageMetadataV1,
 ) {
   const expected = normalizedPrivateImageMetadataSchemaV1.safeParse(rawExpected);
   if (!expected.success) return yield* refuse('metadata_invalid', { cause: expected.error });
   const { data } = expected;
   if (bytes.byteLength !== data.byteLength) return yield* refuse('byte_length_mismatch');
-  if ((yield* portStep(() => digestSha256Hex(bytes))) !== data.sha256) return yield* refuse('digest_mismatch');
+  if (sha256 !== data.sha256) return yield* refuse('digest_mismatch');
 
   const main = yield* inspectFrozenWebp(bytes, true, 'image_malformed');
   if (main.width !== data.width || main.height !== data.height) return yield* refuse('dimensions_mismatch');
@@ -160,3 +152,5 @@ const verifyNormalizedImage = Effect.fn('workshop.publication-image.verify')(fun
   if (lqip.width > maxEdge || lqip.height > maxEdge) return yield* refuse('lqip_dimensions_invalid');
   yield* verifyProviderDecode(lqipBytes, lqip, LQIP_MAX_BYTES, 'lqip');
 });
+
+export const verifyNormalizedPublicationImage: PublicationImageVerifier = promiseFunction(verifyNormalizedImage);

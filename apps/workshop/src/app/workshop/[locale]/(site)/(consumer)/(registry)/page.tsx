@@ -9,8 +9,8 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { WorkshopDirectoryProjection } from '../../../_components/WorkshopDirectoryProjection';
-import { createWorkshopPageMetadata } from '../../../_lib/workshop-metadata';
+import { WorkshopDirectoryProjection } from '@/app/workshop/_components/WorkshopDirectoryProjection';
+import { createWorkshopPageMetadata } from '@/app/workshop/_lib/workshop-metadata';
 
 // The document renders the default query, so the list's URL state cannot bail
 // it out to client rendering.

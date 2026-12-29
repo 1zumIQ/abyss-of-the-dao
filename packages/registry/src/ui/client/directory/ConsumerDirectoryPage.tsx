@@ -16,10 +16,8 @@ import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './Cons
 import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
-  useDirectoryScope,
 } from './DirectoryScopeFilters';
 import { PackageFavoriteButton } from '../favorites/PackageFavoriteButton';
-import { useDirectorySearchMode } from './use-directory-search-mode';
 
 import { ConsumerMissingContent } from '../ConsumerMissingContent';
 import { useConsumerRegistryActions } from '../ConsumerRegistryActionsContext';
@@ -28,7 +26,7 @@ import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 import { useDirectoryQueryState, useDirectorySortState } from './use-directory-query-state';
 import { usePinnedDirectoryProjection } from '../use-pinned-consumer-projection';
 import { useDirectoryCollection } from './use-directory-collection';
-import { useDirectoryEntrySearch } from './use-directory-entry-search';
+import { useDirectoryResults } from './use-directory-entry-search';
 import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';
 import { DirectoryLoadFailure } from './DirectoryLoadFailure';
 import { DirectoryFilterChips, hasDirectoryFilters, useDirectoryEmptyAction } from './DirectoryFilterChips';
@@ -73,8 +71,6 @@ export function ConsumerDirectoryPage({
   const t = useTranslations(registryMessages);
   const {
     slots: { DirectoryPackageAction, DirectoryPackageStatus, RegistryStatus },
-    installedPackageIds,
-    isPackageUpdatable,
   } = useConsumerRegistryActions();
   const {
     query,
@@ -96,13 +92,9 @@ export function ConsumerDirectoryPage({
   });
   const result = pinned.projection;
   const collection = useDirectoryCollection(result, useMemo(() => ({ type, tag }), [tag, type]));
-  const { searchMode } = useDirectorySearchMode();
-  const entrySearch = useDirectoryEntrySearch(collection.items, query.query, searchMode === 'detailed');
-  const { scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus } = useDirectoryScope(
-    entrySearch.items,
-    installedPackageIds,
-    isPackageUpdatable,
-  );
+  const {
+    scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus, entrySearch,
+  } = useDirectoryResults(collection.items, query.query);
   const filtersActive = hasDirectoryFilters(query);
   const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t, filtersActive, favoritesStatus);
   const hasActiveFilters = filtersActive || scope !== 'all';

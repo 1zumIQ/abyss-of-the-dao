@@ -11,7 +11,7 @@ export * from './lore';
 export type LoreRecord = z.output<typeof loreRecordSchema>;
 export type LoreIndexEntry = z.output<typeof loreIndexEntrySchema>;
 
-/** Keep the body, images and the dataset's search text out of public links. */
+/** Keep the body and images out of the directory index and public links. */
 export function loreIndexEntry({ id, category, title, keys }: LoreIndexEntry): LoreIndexEntry {
   return { id, category, title, keys: [...keys] };
 }

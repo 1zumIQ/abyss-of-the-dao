@@ -650,6 +650,15 @@ describe('senders', () => {
     expect(row).toMatchObject({ paused: false, lastWeek: 2, read: { read: 0, tracked: 2 }, lastBatch: { batchId, count: 2 } });
   });
 
+  it('counts announcements toward the latest send without creating a personal batch or read marks', async () => {
+    const sender = { ...SENDER, key: `administrator:pub_v1_${uuid().slice(-12)}` };
+    const sent = await harness.admin('send', envelope({
+      ...plainContent('Announcement'), batchId: uuid(), sender, audience: { type: 'global' },
+    })) as { data: { first: { publishedAt: number } } };
+    const row = (await senderList()).items.find((item) => item.sender.key === sender.key);
+    expect(row).toMatchObject({ lastSentAt: sent.data.first.publishedAt, lastWeek: 0, read: { read: 0, tracked: 0 }, lastBatch: null });
+  });
+
   it('refuses a paused sender\'s new sends until it resumes, and keeps what it already sent', async () => {
     const pauser = { ...SENDER, key: `administrator:pub_v1_${uuid().slice(-12)}`, name: 'Pauser' };
     const first = uuid();

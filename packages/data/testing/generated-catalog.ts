@@ -45,6 +45,8 @@ export const generatedCatalogSource: CatalogSource = Object.freeze({
     await readDecoded(generatedCatalogPath(catalogDataPackageRoot, 'changelog.json'), catalogChangelogCodec)
   ).entries,
   loadDatasetIndex: (version) => readArtifact(version, datasetIndexCodec, 'index.json'),
+  // The producer derives the gallery from these files when publishing the Dataset.
+  loadGalleryCharacters: async () => null,
   loadDatasetCharacter: (version, id) => readArtifact(version, datasetCharacterCodec, 'characters', `${id}.json`),
   loadLoreIndex: (version) => readArtifact(version, datasetLoreIndexCodec, 'lore', 'index.json'),
   loadLoreEntry: (version, id) => readArtifact(version, datasetLoreFileCodec, 'lore', `${id}.json`),

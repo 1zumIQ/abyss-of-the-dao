@@ -154,7 +154,7 @@ export function ReviewSubmissionFixture() {
       analysis={new URLSearchParams(window.location.search).has('scripts') ? (
         <ScriptReviewAnalysisSection
           analysis={scriptAnalysis}
-          readScriptSource={async (entryId) => scriptReviewScriptSourceFixtures[entryId] ?? null}
+          scriptSource={({ entryId, children }) => children(scriptReviewScriptSourceFixtures[entryId] ?? null)}
           submissionId={scriptReviewReportFixtureIds.submissionId}
         />
       ) : null}

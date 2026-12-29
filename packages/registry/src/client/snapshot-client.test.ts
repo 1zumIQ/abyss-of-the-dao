@@ -1,3 +1,4 @@
+import { deferred } from '../../testing/deferred';
 import { contentBaseUrl, createSignedChain, keyId, sha256 } from '../../testing/signed-snapshot';
 import { describe, expect, it, vi } from 'vitest';
 import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
@@ -480,25 +481,30 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     expect(headers.get('if-modified-since')).toBeNull();
   });
 
-  it('requests the current descriptor without waiting for the cached copy', async () => {
+  it('requests the descriptor immediately and skips the Index if disposed during the cache read', async () => {
     const chain = await createSignedChain();
     const fetchRegistry = chainFetch(chain);
-    const client = createClient(chain, { fetch: fetchRegistry, storage: new StalledRegistryCacheStorage() });
+    const storage = new StalledRegistryCacheStorage();
+    const open = vi.spyOn(storage, 'open');
+    const client = createClient(chain, { fetch: fetchRegistry, storage });
     const loading = client.load();
     const cancelled = expect(loading).rejects.toMatchObject({ reason: 'SNAPSHOT_ABORTED' });
 
-    await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(open).toHaveBeenCalled());
 
     client.dispose?.();
     await cancelled;
+    expect(fetchRegistry).toHaveBeenCalledTimes(1);
+    expect(fetchRegistry.mock.calls[0]![0].toString()).toBe(currentUrl);
   });
 
-  it('never decodes the cached Index once the current descriptor names another one', async () => {
+  it('does not read the old Index body when current names another one', async () => {
     const chain = await createSignedChain();
     const storage = new MemoryRegistryCacheStorage();
     await createClient(chain, { storage }).load();
     await awaitLkgPersisted(storage);
     const changed = await createSignedChain({ generation: '43' }, otherIndexBytes(), chain.keyPair);
+    storage.onlyCache().operations.length = 0;
     const digest = vi.spyOn(nativeSubtleForTest(), 'digest');
 
     try {
@@ -507,18 +513,106 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       const hashed = digest.mock.calls.map(([, bytes]) => (
         ArrayBuffer.isView(bytes) ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) : Buffer.from(bytes)
       ));
+      expect(storage.onlyCache().operations.filter(op => op.startsWith('match:') && op.includes('/indexes/'))).toEqual([]);
       expect(hashed.filter((bytes) => bytes.equals(Buffer.from(chain.indexBytes)))).toHaveLength(0);
       expect(hashed.filter((bytes) => bytes.equals(Buffer.from(changed.indexBytes)))).toHaveLength(1);
     } finally { digest.mockRestore(); }
   });
 
-  it('keeps the cached Index under a renewed descriptor and stores the new pointer', async () => {
+  it('accepts a new generation without waiting for a stalled recovery copy', async () => {
+    const chain = await createSignedChain();
+    const storage = new MemoryRegistryCacheStorage();
+    await createClient(chain, { storage }).load();
+    await awaitLkgPersisted(storage);
+    const changed = await createSignedChain({ generation: '43' }, otherIndexBytes(), chain.keyPair);
+    const clock = virtualClock();
+    const cache = storage.onlyCache();
+    const heldLocks = { held: false, refused: 0 };
+    const lockedStorage: WorkshopRegistryCacheStorage = {
+      open: (name) => storage.open(name),
+      async runExclusive(_name, task) {
+        if (heldLocks.held) {
+          heldLocks.refused += 1;
+          throw new Error('lock held');
+        }
+        heldLocks.held = true;
+        try { return await task(); } finally { heldLocks.held = false; }
+      },
+    };
+    const match = cache.match.bind(cache);
+    const recoveryRead = deferred<void>();
+    const interrupted = deferred<void>();
+    cache.match = (request) => request.url.includes('/indexes/')
+      ? Promise.resolve(new Response(new ReadableStream({
+          pull() { recoveryRead.resolve(); },
+          cancel() { interrupted.resolve(); },
+        })))
+      : match(request);
+    const newIndex = deferred<Response>();
+    const fetching = deferred<void>();
+    const loading = createClient(chain, {
+      clock, storage: lockedStorage,
+      fetch: async url => {
+        if (url.toString() === currentUrl) return bodyResponse(changed.descriptorBytes);
+        fetching.resolve();
+        return newIndex.promise;
+      },
+    }).load();
+    await fetching.promise;
+    clock.advance(NETWORK_DEADLINE_MS / 2);
+    await recoveryRead.promise;
+    newIndex.resolve(bodyResponse(changed.indexBytes));
+    await expect(loading).resolves.toMatchObject({ source: 'current', handle: { identity: { generation: '43' } } });
+    await interrupted.promise;
+    expect(clock.pending()).toBe(0);
+    // The write waits for the interrupted read, which held the cache lock.
+    await vi.waitFor(() => expect(cachedPointer(cache)).toMatchObject({ indexSha256: changed.descriptor.indexSha256 }));
+    expect(heldLocks.refused).toBe(0);
+  });
+
+  it.each([
+    ['serves', false],
+    ['reports a corrupt', true],
+  ] as const)('%s cached copy when both timers are overdue after a suspended load', async (_, corrupt) => {
+    const chain = await createSignedChain();
+    const storage = new MemoryRegistryCacheStorage();
+    await createClient(chain, { storage }).load();
+    await awaitLkgPersisted(storage);
+    const cache = storage.onlyCache();
+    if (corrupt) cache.replaceBody([...cache.entries.keys()].find((url) => url.includes('/indexes/'))!, otherIndexBytes());
+    const clock = virtualClock();
+    const onCacheFailure = vi.fn();
+    const fetchRegistry = vi.fn<WorkshopRegistryFetch>(() => new Promise<Response>(() => undefined));
+    const loading = createClient(chain, { clock, storage, fetch: fetchRegistry, onCacheFailure }).load()
+      .then(({ source }) => source, () => 'failed');
+    await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalled());
+
+    clock.advance(NETWORK_DEADLINE_MS);
+
+    await expect(loading).resolves.toBe(corrupt ? 'failed' : 'last-known-good');
+    expect(onCacheFailure.mock.calls.map(([failure]) => failure.reason)).toEqual(corrupt ? ['cache-unverified'] : []);
+    expect(clock.pending()).toBe(0);
+  });
+
+  it.each(['present', 'evicted'] as const)('rewrites the Index on descriptor renewal only if evicted (%s)', async (state) => {
     const chain = await createSignedChain();
     const storage = new MemoryRegistryCacheStorage();
     await createClient(chain, { storage }).load();
     await awaitLkgPersisted(storage);
     const renewed = await createSignedChain({ generation: '43' }, undefined, chain.keyPair);
     const fetchRegistry = chainFetch(renewed);
+    const cache = storage.onlyCache();
+    const indexKey = [...cache.entries.keys()].find((url) => url.includes('/indexes/'))!;
+    cache.operations.length = 0;
+    if (state === 'evicted') {
+      // Cache Storage can lose the object after handing out its response.
+      const match = cache.match.bind(cache);
+      cache.match = async (request) => {
+        const response = await match(request);
+        if (request.url === indexKey) cache.entries.delete(indexKey);
+        return response;
+      };
+    }
 
     const acceptance = await createClient(chain, { fetch: fetchRegistry, storage }).load();
 
@@ -527,6 +621,8 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     await vi.waitFor(() => expect(cachedPointer(storage.onlyCache())).toMatchObject({
       descriptorSha256: renewed.descriptorSha256, indexSha256: renewed.descriptor.indexSha256,
     }));
+    expect(cache.operations.includes(`put:${indexKey}`)).toBe(state === 'evicted');
+    expect(cache.entries.get(indexKey)?.body).toEqual(chain.indexBytes);
   });
 
   it('fetches the current Index and repairs the cache when the cached bytes are not that Index', async () => {
@@ -558,6 +654,9 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     }).load();
     const failed = expect(loading).rejects.toMatchObject({ reason: 'DESCRIPTOR_SOURCE_UNAVAILABLE' });
     await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalled());
+
+    // The failed load gives the cached copy a grace period of its own.
+    await vi.waitFor(() => expect(clock.pending()).toBe(3));
 
     clock.advance(NETWORK_DEADLINE_MS);
 
@@ -856,10 +955,11 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       ).resolves.toMatchObject({ source: 'last-known-good' });
       await vi.waitFor(() => {
         expect(fetchRegistry, testCase.label).toHaveBeenCalledTimes(testCase.requests);
-        // The cache read ends by sweeping other generations.
-        expect(operations, testCase.label).toContain('keys');
       });
-      clock.advance(NETWORK_DEADLINE_MS);
+      clock.advance(NETWORK_DEADLINE_MS / 2);
+      // The recovery copy is ready before the network deadline.
+      await vi.waitFor(() => expect(operations, testCase.label).toContain('keys'));
+      clock.advance(NETWORK_DEADLINE_MS / 2);
       await acceptanceExpectation;
       expect(clock.pending(), testCase.label).toBe(0);
       const signals = fetchRegistry.mock.calls.map(([, init]) => init?.signal);

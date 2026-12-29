@@ -7,7 +7,7 @@ import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { mergeImportedFavoriteLists, migrationFailure, migrationOk, type MigrationResult } from '@/features/preferences/migration/preference-migration';
 import { DEFAULT_IMAGE_PREFERENCES, DEFAULT_PORTRAIT_PREFERENCES, DEFAULT_VERSION_COOKIE_NAME, FAVORITES_STORAGE_KEY, IMAGE_PREFERENCES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY, buildDefaultVersionCookie, readCookieValue, writeDefaultVersionCookie, type AlternatePortraitVariant, type ImagePreferenceKey, type ImagePreferences, type PortraitPreferences } from '@/features/preferences/preferences';
 import { encodeFavoriteListPreference, encodeVersionPreference, favoriteListStorageCodec, imagePreferencesStorageCodec, portraitStorageCodec, versionStorageCodec } from '@/features/preferences/preference-storage-codecs';
-import { unreadableStoredValue, useLocalStorageState, type LocalStorageStatus } from "./useLocalStorage";
+import { useLocalStorageState, type LocalStorageStatus } from "./useLocalStorage";
 
 type ImportedPreferences = {
   favorites: WikiEntryId[];
@@ -94,8 +94,8 @@ export function UserPreferencesProvider({
   const imagePreferences = storedImagePreferences;
 
   useEffect(() => {
-    writeDefaultVersionCookie(defaultVersion);
-  }, [defaultVersion]);
+    if (isVersionHydrated) writeDefaultVersionCookie(defaultVersion);
+  }, [defaultVersion, isVersionHydrated]);
 
   const setPortraitPreference = useCallback((
     variant: AlternatePortraitVariant,
@@ -142,13 +142,10 @@ export function UserPreferencesProvider({
       return migrationFailure('migration_storage_unavailable');
     }
     // Another tab, possibly running a newer build, may have written since hydration.
-    if (unreadableStoredValue(previousFavoriteListRaw, favoriteListStorageCodec) !== null) {
-      return migrationFailure('migration_favorites_unreadable');
-    }
-    // Favorites another tab stored may not have reached this tab yet; keep them.
     const stored = previousFavoriteListRaw === null
       ? null
       : favoriteListStorageCodec.safeDecodeJson(previousFavoriteListRaw);
+    if (stored && !stored.success) return migrationFailure('migration_favorites_unreadable');
     const nextFavoriteList = mergeImportedFavoriteLists(
       preferences.favorites,
       mergeImportedFavoriteLists(favoriteList, stored?.success ? stored.data.data : []),

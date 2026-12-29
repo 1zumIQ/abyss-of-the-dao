@@ -17,7 +17,7 @@ import { flushSync } from 'react-dom';
 
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Flame } from 'lucide-react';
-import { CharacterCard, type CharacterCardRouteTarget } from "./CharacterCard";
+import { CharacterCard, type CardApplause, type CharacterCardRouteTarget } from "./CharacterCard";
 import { INITIAL_STATIC_CARD_COUNT } from "./grid-window";
 import { revealDelayMs } from '@daoyuan/ui/reveal';
 import { GALLERY_REVEAL_TIMING, galleryRevealDelay } from './gallery-reveal';
@@ -33,6 +33,7 @@ import { gallerySourceKey } from '@/features/gallery/gallery-source';
 import type { DecodedImageHandoff } from '@/shared/character/portrait';
 
 interface VirtualizedCharacterGridProps {
+  CardApplause?: CardApplause;
   characters: GalleryCharacter[];
   source: GallerySource;
   favoriteIds: Set<WikiEntryId>;
@@ -174,6 +175,7 @@ function measureGrid(element: HTMLElement): CharacterGridMetrics {
  * while the grid's props follow the deferred query.
  */
 export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
+  CardApplause,
   characters,
   source,
   favoriteIds,
@@ -431,7 +433,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
   const featuredVirtualRow = featuredCount > 0 ? laidOutRows.find((row) => row.index === 0) : undefined;
   const featuredCharacters = featuredVirtualRow ? characters.slice(0, featuredCount) : [];
   const renderCharacter = (character: GalleryCharacter, firstRow: boolean, revealRow: number, revealColumn: number) => (
-    <CharacterCard character={character} source={source}
+    <CharacterCard character={character} source={source} CardApplause={CardApplause}
       transitionName={cardTransitionName(source, character)}
       revealDelay={galleryRevealDelay(revealRow, revealColumn)}
       entranceDelay={revealDelayMs(revealRow * metrics.columns + revealColumn)}

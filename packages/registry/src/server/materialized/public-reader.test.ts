@@ -21,11 +21,8 @@ import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fix
 import {
   createMaterializedRegistryPublicReader,
 } from './public-reader';
-import {
-  MaterializedReleaseDocumentReadError,
-  type MaterializedReleaseDocumentByteFetcher,
-} from './release-document';
-import type { MaterializedRegistrySnapshot, MaterializedReleaseDocumentEvidence } from './registry-reader';
+import { MaterializedReleaseDocumentReadError } from './release-document';
+import type { MaterializedRegistryByteFetcher, MaterializedRegistrySnapshot, MaterializedReleaseDocumentEvidence } from './registry-reader';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.public_reader`;
@@ -225,7 +222,7 @@ async function fixture(input: Readonly<{
 
 function reader(
   snapshot: MaterializedRegistrySnapshot,
-  fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher,
+  fetchReleaseDocumentBytes: MaterializedRegistryByteFetcher,
   releaseDocuments = noReleaseDocuments,
 ) {
   return createMaterializedRegistryPublicReader({
@@ -254,7 +251,7 @@ function keptReleaseDocuments(): MaterializedReleaseDocumentEvidence {
 
 function fetchFrom(
   bytesByUrl: ReadonlyMap<string, Uint8Array>,
-): MaterializedReleaseDocumentByteFetcher {
+): MaterializedRegistryByteFetcher {
   return async (url, options) => {
     const bytes = bytesByUrl.get(url);
     if (bytes === undefined || bytes.byteLength !== options.expectedByteLength) {
@@ -589,7 +586,7 @@ describe('materialized Registry public reader', () => {
 
   it('treats withdrawn packages as 404-compatible before fetching any RD', async () => {
     const current = await fixture({ withdrawn: true });
-    const fetchReleaseDocumentBytes = vi.fn<MaterializedReleaseDocumentByteFetcher>();
+    const fetchReleaseDocumentBytes = vi.fn<MaterializedRegistryByteFetcher>();
     const registry = reader(current.snapshot, fetchReleaseDocumentBytes);
 
     await expect(registry.getLatestPackage({ packageId: withdrawnPackageId }))

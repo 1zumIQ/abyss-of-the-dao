@@ -47,6 +47,7 @@ export interface CharacterDetailContentProps {
   /** The characters and Lore entries the body links, which `characterEntryTermLinks` answers. */
   characterLinks?: readonly MarkdownTermLink[];
   loreLinks?: readonly MarkdownTermLink[];
+  linksNotice?: ReactNode;
   /** Switches a game version's character to another version; without it the version is a static tag. */
   onVersionChange?: (version: VersionKey, characterName: string) => void;
   /** The release switch of a Workshop character; without it the source is a static tag. */
@@ -179,6 +180,7 @@ export function CharacterDetailContent({
   entry,
   characterLinks,
   loreLinks,
+  linksNotice,
   onVersionChange,
   workshopRelease,
   availableVersions,
@@ -310,6 +312,7 @@ export function CharacterDetailContent({
               SharedFragmentHighlightComponent={SharedFragmentHighlight}
             />
           </SharedMessageDismissProvider>
+          {linksNotice}
         </div>
       </div>
     </div>

@@ -4,13 +4,31 @@ import dynamic from 'next/dynamic';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Map as MapIcon, RotateCcw } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { useModalPageScrollLock } from '@daoyuan/modal/frame';
+import { useModalPageScrollLock } from '@daoyuan/modal/frame/page-scroll-lock';
 import type { MapSize, WorldMapProps } from '@daoyuan/world-map/ui';
-import { onMap } from '@/features/gallery/filter-characters';
+import { characterAffiliations } from '@daoyuan/content/character/domain';
+import { characterLocations, LOCATION_IDS, LOCATIONS, type MapCharacter } from '@daoyuan/world-map/atlas';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 import { messages as mapMessages } from '@daoyuan/world-map/ui/messages';
 import { MapOpening } from '@daoyuan/world-map/ui/opening';
 import { messages } from './messages';
+import './world-map-filter.css';
+
+const onMap = (character: GalleryCharacter): MapCharacter => ({ name: character.name, affiliations: characterAffiliations(character) });
+
+export function selectedPlaces(selection: readonly string[]) {
+  const named = new Set(selection);
+  return new Set(LOCATION_IDS.filter((id) => named.has(id)));
+}
+
+export const placeName = (id: string) => LOCATIONS.get(id)?.name;
+
+export function inPlaces(locationIds: ReadonlySet<string>) {
+  return (character: GalleryCharacter) => {
+    for (const id of characterLocations(onMap(character))) if (locationIds.has(id)) return true;
+    return false;
+  };
+}
 
 // The map and its artwork load when a reader opens it.
 const WorldMap = dynamic(() => import('@daoyuan/world-map/ui'), { ssr: false });

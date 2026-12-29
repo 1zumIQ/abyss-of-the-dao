@@ -66,7 +66,7 @@ export function useDirectoryScope<Item extends ScopeItem>(
   onScopeChange: (scope: DirectoryScope) => void;
   onInstalledScopeChange: (scope: DirectoryInstalledScope) => void;
   visibleItems: readonly Item[];
-  updatableCount: number;
+  updatableItems: readonly Item[];
   favoritesStatus: FavoritePackagesStatus;
 } {
   const [scope, setScopeState] = useQueryState('scope', directoryScopeParser);
@@ -92,7 +92,7 @@ export function useDirectoryScope<Item extends ScopeItem>(
     onScopeChange: setScope,
     onInstalledScopeChange: setInstalledScope,
     visibleItems,
-    updatableCount: updatableItems.length,
+    updatableItems,
     favoritesStatus,
   };
 }

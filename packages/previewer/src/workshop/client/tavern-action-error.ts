@@ -7,7 +7,7 @@ import {
   isWorkshopTavernRefusalAfterSubmission,
   type WorkshopTavernConflictOrigin,
   type WorkshopTavernFailureDiagnostic,
-} from '@daoyuan/domain/tavern';
+} from '@daoyuan/domain/tavern/apply-status';
 
 import {
   WorkshopTavernBridgeActionError,

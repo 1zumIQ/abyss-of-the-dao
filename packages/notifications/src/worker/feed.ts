@@ -615,32 +615,41 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
     const sql = this.ctx.storage.sql;
     const now = Date.now();
     const weekAgo = now - NOTIFICATION_ADMIN_SENT_WINDOWS['7d'];
-    const rows = sql.exec<SenderColumns & Readonly<{ paused: number; last_week: number; last_sent: number | null; tracked: number; read: number }>>(
-      `SELECT key, kind, name, username, paused,
-         (SELECT COUNT(*) FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND published_at >= ?) AS last_week,
-         (SELECT MAX(published_at) FROM notifications WHERE sender = senders.key) AS last_sent,
-         (SELECT COUNT(*) FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND read_stage IS NOT NULL) AS tracked,
-         (SELECT COUNT(*) FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND ${READ_STATE} IN ('read', 'dismissed')) AS read
-       FROM senders ORDER BY name, key LIMIT ?`,
+    // Announcements count toward the latest send, but only personal messages have recipients and read marks.
+    // The sender index finds the latest personal batch. Only that batch needs its recipients counted.
+    const rows = sql.exec<SenderColumns & Readonly<{
+      paused: number; last_week: number; last_sent: number | null; tracked: number; read: number;
+    } & ({ batch_id: null } | { batch_id: string; batch_count: number; sent_at: number })>>(
+      `WITH activity AS (
+         SELECT sender, MAX(published_at) AS last_sent,
+           COUNT(*) FILTER (WHERE recipient IS NOT NULL AND published_at >= ?) AS last_week,
+           COUNT(*) FILTER (WHERE recipient IS NOT NULL AND read_stage IS NOT NULL) AS tracked,
+           COUNT(*) FILTER (WHERE recipient IS NOT NULL AND ${READ_STATE} IN ('read', 'dismissed')) AS read
+         FROM notifications WHERE sender IS NOT NULL GROUP BY sender
+       )
+       SELECT key, kind, name, username, paused, last_sent, COALESCE(last_week, 0) AS last_week,
+         COALESCE(tracked, 0) AS tracked, COALESCE(read, 0) AS read,
+         latest.batch_id, latest.published_at AS sent_at,
+         (SELECT COUNT(*) FROM notifications WHERE batch_id = latest.batch_id
+           AND sender = senders.key AND recipient IS NOT NULL) AS batch_count
+       FROM senders
+       LEFT JOIN activity ON activity.sender = senders.key
+       LEFT JOIN notifications AS latest ON latest.id = (
+         SELECT id FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND batch_id IS NOT NULL
+         ORDER BY published_at DESC, batch_id LIMIT 1
+       )
+       ORDER BY name, key LIMIT ?`,
       weekAgo, ADMIN_SENDER_LIMIT,
     ).toArray();
     return {
-      items: rows.map((row) => {
-        const batch = sql.exec<Readonly<{ batch_id: string; count: number; sent_at: number }>>(
-          `SELECT batch_id, COUNT(*) AS count, MAX(published_at) AS sent_at FROM notifications
-           WHERE sender = ? AND recipient IS NOT NULL AND batch_id IS NOT NULL
-           GROUP BY batch_id ORDER BY sent_at DESC LIMIT 1`,
-          row.key,
-        ).toArray()[0];
-        return {
-          sender: toSender(row),
-          paused: row.paused === 1,
-          lastWeek: row.last_week,
-          lastSentAt: row.last_sent,
-          read: { read: row.read, tracked: row.tracked },
-          lastBatch: batch ? { batchId: batch.batch_id, count: batch.count, sentAt: batch.sent_at } : null,
-        };
-      }),
+      items: rows.map((row) => ({
+        sender: toSender(row),
+        paused: row.paused === 1,
+        lastWeek: row.last_week,
+        lastSentAt: row.last_sent,
+        read: { read: row.read, tracked: row.tracked },
+        lastBatch: row.batch_id === null ? null : { batchId: row.batch_id, count: row.batch_count, sentAt: row.sent_at },
+      })),
       now,
       tabs: this.adminTabs(),
     };

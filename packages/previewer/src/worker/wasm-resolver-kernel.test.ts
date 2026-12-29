@@ -41,7 +41,7 @@ describe('browser local Preview WASM resolver kernel', () => {
     const encoded = encodeWorkshopResolverWorkerRequest({
       kind: 'solve',
       requestId: 1,
-      input: solverInput,
+      input: JSON.stringify(solverInput),
     });
 
     expect(decodeWorkshopResolverWorkerRequest(structuredClone(encoded))).toEqual(encoded);
@@ -151,7 +151,7 @@ describe('browser local Preview WASM resolver kernel', () => {
           data: encodeWorkshopResolverWorkerResponse({
             kind: 'result',
             requestId: request.requestId,
-            output,
+            output: JSON.stringify(output),
           }),
         });
         for (const listener of this.messages) listener(event);
@@ -243,8 +243,8 @@ describe('browser local Preview WASM resolver kernel', () => {
     const selected = subject.solve(solverInput);
     expect(workers).toHaveLength(3);
     // A reply from a failed Worker never settles a later selection.
-    workers[1]!.reply({ kind: 'result', requestId: workers[2]!.requests[0]!.requestId, output: { status: 'stale' } });
-    workers[2]!.reply({ kind: 'result', requestId: workers[2]!.requests[0]!.requestId, output: { status: 'resolved' } });
+    workers[1]!.reply({ kind: 'result', requestId: workers[2]!.requests[0]!.requestId, output: '{"status":"stale"}' });
+    workers[2]!.reply({ kind: 'result', requestId: workers[2]!.requests[0]!.requestId, output: '{"status":"resolved"}' });
     await expect(selected).resolves.toEqual({ status: 'resolved' });
   });
 

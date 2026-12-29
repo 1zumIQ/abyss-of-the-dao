@@ -112,7 +112,7 @@ describe('route error screen', () => {
     const { error } = renderScreen({ report: async () => diagnostics, upload });
 
     await openDiagnostics();
-    const toggle = screen.getByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically });
+    const toggle = await screen.findByRole('switch', { name: diagnosticsUploadMessages.en.sendAutomatically });
     expect(upload).not.toHaveBeenCalled();
     fireEvent.click(toggle);
 

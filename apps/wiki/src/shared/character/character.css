@@ -45,3 +45,44 @@
     0 0.0625rem 0.0625rem color-mix(in srgb, var(--shadow-color) 72%, transparent),
     0 0 0.35rem color-mix(in srgb, var(--jade) 38%, transparent);
 }
+
+.c-text-avatar {
+  display: grid;
+  place-items: center;
+  color: var(--gold-bright);
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.c-text-avatar--large {
+  min-height: 20rem;
+}
+
+.c-character-card__body h2,
+.c-character-modal__content h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.c-skeleton--icon-button {
+  width: var(--icon-button-size, 2.125rem);
+  height: var(--icon-button-size, 2.125rem);
+  border-radius: var(--radius-full);
+}
+
+.c-skeleton--line {
+  width: 100%;
+  height: 0.75rem;
+}
+
+.c-skeleton--line-medium {
+  width: 78%;
+}
+
+.c-skeleton--line-short {
+  width: 56%;
+}

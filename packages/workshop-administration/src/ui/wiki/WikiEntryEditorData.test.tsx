@@ -22,6 +22,9 @@ const tShell = (key: keyof typeof workshopShellMessages.en) => translate(worksho
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
 }));
+vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
+  useWorkshopBrowserAuth: () => ({ snapshot: { status: 'authenticated' } }),
+}));
 vi.mock('next/link', () => ({
   default: ({ prefetch: _prefetch, replace: _replace, scroll: _scroll, ...props }: ComponentProps<'a'> & {
     prefetch?: boolean | null;
@@ -119,7 +122,7 @@ function stubServer({ reads, commands = [published()], revisions = [] }: Readonl
   reads: readonly (WikiEntryEditorView | null)[];
   commands?: readonly Answer[];
   /** The answers of successive revision reads. */
-  revisions?: readonly (() => Response)[];
+  revisions?: readonly (() => Response | Promise<Response>)[];
 }>) {
   let revisionReads = 0;
   const sent: RevisionCommand[] = [];
@@ -145,7 +148,7 @@ function stubServer({ reads, commands = [published()], revisions = [] }: Readonl
       ? Response.json({ schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'down' } }, { status: 503 })
       : Response.json({ schemaVersion: 1, data: read });
   }));
-  return { sent, reads: () => readCount };
+  return { sent, reads: () => readCount, revisionReads: () => revisionReads };
 }
 
 function renderEditor() {
@@ -225,21 +228,74 @@ describe('Wiki entry editor', () => {
     expect(body()).toHaveValue('My correction');
   });
 
-  it('names a revision read that failed by its reference and reads it again on request', async () => {
+  it.each(['head', 'close'])('keeps a late revision out of the preview after choosing %s', async (choice) => {
+    let finish!: (response: Response) => void;
+    const delayed = new Promise<Response>((resolve) => { finish = resolve; });
+    const server = stubServer({ reads: [restorableView()], revisions: [() => delayed] });
+    renderEditor();
+    const [head, earlier] = await screen.findAllByRole('button', { name: t('history.view') });
+    fireEvent.click(earlier!);
+    const preview = () => screen.queryByRole('region', { name: t('history.viewing') });
+    await waitFor(() => expect(server.revisionReads()).toBe(1));
+    fireEvent.click(choice === 'head' ? head! : screen.getByRole('button', { name: t('history.close') }));
+
+    await act(async () => {
+      finish(Response.json({
+        schemaVersion: 1,
+        data: { revisionId: earlierId, content: view(earlierId, 'Earlier text').head!.content, images: [] },
+      }));
+    });
+
+    if (choice === 'head') {
+      expect(preview()).toHaveTextContent(t('history.source', { version: release.version }));
+      expect(preview()).toHaveTextContent('Body');
+      expect(server.revisionReads()).toBe(1);
+    } else {
+      expect(preview()).not.toBeInTheDocument();
+    }
+  });
+
+  it('withdraws the editor and cached revisions when another revision loses access', async () => {
+    const initial = restorableView();
+    stubServer({
+      reads: [{ ...initial, history: [...initial.history, revision(otherId, 'Another revision')] }, view(headId, 'After retry')],
+      revisions: [
+        () => Response.json({
+          schemaVersion: 1,
+          data: { revisionId: earlierId, content: view(earlierId, 'Earlier text').head!.content, images: [] },
+        }),
+        () => Response.json({ schemaVersion: 1, data: { code: 'FORBIDDEN', message: 'denied' } }, { status: 403 }),
+      ],
+    });
+    renderEditor();
+    const [, earlier, other] = await screen.findAllByRole('button', { name: t('history.view') });
+    fireEvent.click(earlier!);
+    await screen.findByText('Earlier text');
+    fireEvent.click(other!);
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: t('form.body') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: t('history.title') })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: t('history.retry') }));
+    expect(await screen.findByRole('textbox', { name: t('form.body') })).toHaveValue('After retry');
+  });
+
+  it.each([404, 503])('names a revision read that failed with %s and reads it again on request', async (status) => {
     const failureId = '018f0000-0000-4000-8000-0000000000f1';
     stubServer({
-      reads: [view(headId)],
+      reads: [restorableView()],
       revisions: [
         () => Response.json(
-          { schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'down' } },
-          { status: 503, headers: { 'X-DaoYuan-Failure-Id': failureId } },
+          { schemaVersion: 1, data: { code: status === 404 ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE', message: 'failed' } },
+          { status, headers: { 'X-DaoYuan-Failure-Id': failureId } },
         ),
-        () => Response.json({ schemaVersion: 1, data: { revisionId: headId, content: view(headId).head!.content, images: [] } }),
+        () => Response.json({ schemaVersion: 1, data: { revisionId: earlierId, content: view(earlierId).head!.content, images: [] } }),
       ],
     });
     renderEditor();
 
-    fireEvent.click(await screen.findByRole('button', { name: t('history.view') }));
+    fireEvent.click((await screen.findAllByRole('button', { name: t('history.view') }))[1]!);
     const viewer = await screen.findByRole('region', { name: t('history.viewing') });
     expect(await within(viewer).findByText(t('history.loadFailed'))).toBeInTheDocument();
     expect(viewer).toHaveTextContent(failureId);

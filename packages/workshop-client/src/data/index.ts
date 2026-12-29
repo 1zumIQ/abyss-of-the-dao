@@ -27,7 +27,11 @@ export type {
 export {
   createWorkshopDataRetryConfiguration,
   isWorkshopDataPaused,
+  retryWorkshopDataAfter,
+  useWorkshopDataCacheEntry,
   useWorkshopDataReload,
+  useWorkshopDataScope,
   WorkshopDataProvider,
+  workshopDataRetryDelay,
   workshopDataRetryConfiguration,
 } from './provider';

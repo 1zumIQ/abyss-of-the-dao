@@ -1,3 +1,5 @@
+import '@/app/entry.css';
+import '@daoyuan/release-presentation/ui/workshop-modal.css';
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 

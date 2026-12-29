@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { LoreCatalogShell } from './LoreCatalogShell';
 import { LoreCategoryPage, LoreIndexPage } from './LoreDirectoryPages';
+import { useSeedWorkshopLoreDirectory } from './useWorkshopLoreDirectory';
 import {
   listedLoreGroups,
   useLoreLocation,
@@ -19,6 +20,7 @@ export function WorkshopLoreCatalog({
   source: listSource,
   groups,
 }: WorkshopLoreList) {
+  useSeedWorkshopLoreDirectory({ source: listSource, groups });
   const source = useWorkshopLoreSource(listSource);
   const listedGroups = useMemo(() => listedLoreGroups(source, groups), [groups, source]);
   const { category } = useLoreLocation(source, listedGroups);

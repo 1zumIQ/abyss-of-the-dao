@@ -40,6 +40,11 @@ const characterLinksRequestSchema = z.object({
 
 type CardRow = { displayName: string | null; primary: string | null | undefined; regexes?: readonly CharacterRegexSwitch[] };
 
+/** Only a full /characters/all row can stand in for an addressed card read. */
+export function isCompleteRosterCard(row: Readonly<Record<string, unknown>>): boolean {
+  return row.shallow !== true && isRecord(row.data);
+}
+
 /**
  * Every card's Workshop links: additional links from persisted settings and
  * primary links from the characters, which also name the cards. Lists
@@ -53,12 +58,16 @@ export function describeWorkshopCharacterLinks(
   readSettings: PersistedSettingsReader,
   readCharacter = (avatar: string) => hostCall((signal) => frame.fetchCharacter(avatar, { signal })),
   readRoster = () => hostCall((signal) => frame.fetchCharacters({ signal })),
+  fallbackMs?: number,
 ): Effect.Effect<WorkshopTavernCharacterLinks, unknown> {
   return Effect.suspend(() => {
     const { characterIds, signal, migration } = characterLinksRequestSchema.parse(input);
     // The caller bounds the read and aborts it through `signal`. A read scope
     // shares its settings read with the scan that asked for these links.
-    return untilAborted(collectCharacterLinks(frame, characterIds, readSettings, readCharacter, readRoster, migration), signal);
+    return untilAborted(
+      collectCharacterLinks(frame, characterIds, readSettings, readCharacter, readRoster, migration, fallbackMs),
+      signal,
+    );
   }).pipe(thrownAsFailure);
 }
 
@@ -69,6 +78,7 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   readCharacter: (avatar: string) => Effect.Effect<unknown, unknown>,
   readRoster: () => Effect.Effect<unknown, unknown>,
   migration?: boolean,
+  fallbackMs?: number,
 ): Effect.fn.Return<WorkshopTavernCharacterLinks, unknown> {
   // The page is told the first failure. The Console lists them all when there are more.
   let diagnostic: WorkshopTavernFailureDiagnostic | undefined;
@@ -151,9 +161,21 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
     })),
     Effect.catch((error) => Effect.sync(() => { failed('character-read', error); })),
   );
-  // One batch at a time, as SillyTavern's own character loads go.
-  for (let i = 0; i < fallback.length; i += concurrency) {
-    yield* Effect.forEach(fallback.slice(i, i + concurrency), readFallback, { concurrency: 'unbounded', discard: true });
+  if (fallback.length > 0) {
+    // One deadline covers all batches. Interrupting the reads still leaves
+    // saved links and completed cards available to the projection below.
+    const fillMissing = Effect.gen(function* () {
+      for (let i = 0; i < fallback.length; i += concurrency) {
+        yield* Effect.forEach(fallback.slice(i, i + concurrency), readFallback, { concurrency: 'unbounded', discard: true });
+      }
+    });
+    const expired = () => Effect.sync(() => failed(
+      'character-read', new WorkshopTavernHostError('host-operation-timeout', 'Character link reads timed out'),
+    ));
+    if (fallbackMs === undefined) yield* fillMissing;
+    else if (fallbackMs > 0) yield* fillMissing.pipe(Effect.timeoutOrElse({ duration: fallbackMs, orElse: expired }));
+    // A zero-duration race could still dispatch the first batch.
+    else if (!diagnostic) yield* expired();
   }
   for (const [avatar, { displayName, primary }] of candidates) {
     const key = workshopTavernCharacterLinkKey(avatar);

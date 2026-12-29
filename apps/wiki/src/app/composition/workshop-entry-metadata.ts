@@ -4,7 +4,6 @@ import type { Metadata } from 'next';
 import { parseLocale } from '@daoyuan/i18n/core';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryMetadata } from '@/features/workshop-dataset/metadata';
-import { workshopEntryView } from '@/features/workshop-dataset/projection';
 import { wikiWorkshopDatasets } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -21,7 +20,7 @@ export function workshopEntryRouteMetadata(
     const { locale: rawLocale, entryId } = yield* portStep(() => params);
     const locale = parseLocale(rawLocale);
     if (!locale) return {};
-    const entry = yield* portStep(() => wikiWorkshopDatasets.findEntry(entryId, kind));
-    return entry ? workshopEntryMetadata(workshopEntryView(entry), locale) : {};
+    const entry = yield* portStep(() => wikiWorkshopDatasets.findSubject(entryId, kind));
+    return entry ? workshopEntryMetadata(entry, locale) : {};
   }));
 }

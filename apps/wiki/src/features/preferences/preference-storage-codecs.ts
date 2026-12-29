@@ -93,6 +93,7 @@ export const imagePreferencesStorageCodec = createCurrentVersionedEnvelopeCodec(
 export type PreferenceStorageCodec<Data> = VersionedEnvelopeStorageCodec<Data> & Readonly<{
   /** The version this build writes; a stored higher version comes from a newer build. */
   schemaVersion: number;
+  safeDecode(value: unknown): ReturnType<VersionedEnvelopeStorageCodec<Data>['safeDecodeJson']>;
 }>;
 
 export function encodeFavoriteListPreference(value: WikiEntryId[]): string {

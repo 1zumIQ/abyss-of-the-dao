@@ -19,7 +19,7 @@ import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from '.
 
 export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
   cache((): Promise<AuthoringDashboardInitialState> => runPromise(Effect.gen(function* () {
-    const request = yield* portStep(() => createPrivateWorkshopPageRequest('/workshop/dashboard'));
+    const request = yield* portStep(() => createPrivateWorkshopPageRequest());
     // Both lookups share the same verified cookie on this Request.
     const [outcome, sessionKey] = yield* Effect.all([portStep(() => workshopPageRequestIdentity.withReadOnlyActor(
         request,
@@ -27,7 +27,9 @@ export const loadAuthoringDashboardInitialState = privateWorkshopPageLoader(
           transaction,
           actor,
           DEFAULT_AUTHORING_DASHBOARD_QUERY,
-          { reportUnreadableCard: dashboardCardUnreadableReporter(request, 'render') },
+          { reportUnreadableCard: dashboardCardUnreadableReporter(
+            new Request(new URL('/workshop/dashboard', request.url), request), 'render',
+          ) },
         ),
       )), portStep(() => readWorkshopSessionKey(request))], { concurrency: 'unbounded' });
     if (sessionKey === null) {

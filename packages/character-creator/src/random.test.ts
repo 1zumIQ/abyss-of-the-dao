@@ -95,6 +95,18 @@ describe('original random behavior', () => {
     expect(second.random.selected).toEqual([extra]);
     expect(selectOpeningFortune(second, extra!, '5.6.0').random.selected).toEqual([]);
   });
+  it('keeps free-choice candidates isolated from picks and drops choices when their pool is disabled', () => {
+    const draft = setOpeningRandomOptions(createOpeningDraft(), { customSelection: true, ero: true });
+    const pool = getOpeningSelectableFortunes(draft, '5.6.0');
+    const extra = pool.find((candidate) => candidate.kind === 'ero')!;
+    const picked = selectOpeningFortune(draft, extra, '5.6.0');
+    picked.random.selected[0]!.fortune.name = 'Edited';
+    expect(getOpeningSelectableFortunes(picked, '5.6.0')).toBe(pool);
+    expect(extra.fortune.name).not.toBe('Edited');
+    const standardOnly = setOpeningRandomOptions(draft, { ero: false });
+    expect(() => selectOpeningFortune(standardOnly, extra, '5.6.0')).toThrow(ruleError('fortuneUnavailable'));
+  });
+
   it('allows original simple-mode multi-selection but never accepts Workshop fortunes as random candidates', () => {
     let draft = setOpeningRandomOptions(createOpeningDraft(), { customSelection: true });
     const choices = getOpeningSelectableFortunes(draft, '5.3.0');

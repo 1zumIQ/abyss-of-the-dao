@@ -1,3 +1,4 @@
+import type { Workspace } from '@cloudflare/computer';
 import { vi } from 'vitest';
 
 import type { AgentSandbox, AgentSandboxCommandResult } from '@daoyuan/agent-runtime/sandbox';
@@ -24,10 +25,13 @@ export function memoryAttemptAgentState(agent: object, name: string) {
     writeFile: async (path: string, content: string) => {
       files.set(path, content);
     },
-    readFile: vi.fn(async (path: string) => {
+    readFile: vi.fn(async (path: string, options: 'utf8' | Parameters<Workspace['fs']['readFile']>[1]) => {
       const content = files.get(path);
       if (content === undefined) throw Object.assign(new Error('no such path'), { code: 'ENOENT' });
-      return content;
+      if (options === 'utf8' || options.encoding === 'utf8') return content;
+      const { byteOffset = 0, byteLength } = options;
+      const bytes = new TextEncoder().encode(content).subarray(byteOffset, byteLength === undefined ? undefined : byteOffset + byteLength);
+      return new Response(bytes).body;
     }),
   };
   Object.defineProperty(agent, 'workspace', { value: { fs } });

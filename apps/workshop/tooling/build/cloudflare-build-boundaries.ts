@@ -13,6 +13,8 @@ import type { Plugin } from 'vite';
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
 const source = (relative: string) => path.join(appRoot, 'src', relative);
 const consumer = 'app/workshop/[locale]/(site)/(consumer)';
+const registry = `${consumer}/(registry)`;
+const accessGate = 'app/workshop/[locale]/(access-gate)/access-gate';
 const create = 'app/workshop/[locale]/(site)/(private)/create';
 const draft = 'app/workshop/[locale]/(site)/(private)/drafts/[draftId]';
 const embed = 'app/workshop/[locale]/(embed)/embed';
@@ -47,21 +49,29 @@ export function workshopCloudflareClientBoundaries(): Plugin {
       ));
       if (!browserEntry) throw new Error('Workshop Vinext browser entry is missing');
       for (const [root, route, packages, modules] of [
-        [consumer, 'page.tsx', ['react-markdown', '@codemirror', '@sentry'], [
+        [registry, 'page.tsx', ['react-markdown', '@codemirror', '@sentry'], [
+          // The session reads action status. Only a loaded bridge needs the snapshot and plan codecs.
+          tavernProtocol,
           // The directory's Preview dock loads its configuration workbench and model only when it needs them.
           '/previewer/src/workshop/panel/PreviewDockWorkbench',
           '/previewer/src/view-model/contracts.',
         ]],
         // A README and an opened entry load their Markdown code themselves.
-        [consumer, 'packages/[packageId]/page.tsx', ['react-markdown', 'micromark'], []],
-        [consumer, 'packages/[packageId]/releases/[version]/page.tsx', ['react-markdown', 'micromark'], []],
-        [consumer, 'share/[id]/page.tsx', ['react-markdown', 'micromark'], []],
-        [consumer, 'configurations/page.tsx', ['@zip.js/zip.js', 'postcss', 'postcss-value-parser', '@sentry'], ['/workshop-dymod/transport-verifier']],
+        [registry, 'packages/[packageId]/page.tsx', ['react-markdown', 'micromark'], []],
+        [registry, 'packages/[packageId]/releases/[version]/page.tsx', ['react-markdown', 'micromark'], []],
+        [registry, 'share/[id]/page.tsx', ['react-markdown', 'micromark'], []],
+        [consumer, 'configurations/page.tsx', ['@zip.js/zip.js', 'postcss', 'postcss-value-parser', '@sentry'], [
+          '/workshop-dymod/transport-verifier',
+          '/_components/RegistryActionsProvider.',
+          '/previewer/src/workshop/panel/PreviewPanel.',
+        ]],
+        ['app/workshop/[locale]/(site)/(private)/review/submissions/[submissionId]', 'page.tsx', ['react-markdown', 'micromark'], []],
         // Only consumer pages talk to Tavern. The schemas its host protocol shares are leaves beside it.
         [create, 'page.tsx', [], [tavernProtocol]],
         [create, 'dlc/page.tsx', [], [tavernProtocol]],
         [create, 'character/page.tsx', [], [tavernProtocol]],
-        [embed, 'access-gate/[state]/page.tsx', [], [tavernProtocol]],
+        [accessGate, 'preparing/page.tsx', ['@unpic/react'], [tavernProtocol, '/ui/src/components/toast.']],
+        [embed, 'access-gate/[state]/page.tsx', ['@unpic/react'], [tavernProtocol, '/ui/src/components/toast.']],
         [embed, 'opening-presets/page.tsx', [], [tavernProtocol]],
         [embed, 'packages/[packageId]/releases/[version]/entries/[entryId]/page.tsx', [], [tavernProtocol]],
         // Draft pages load the text editors and the script parser only once an author needs them.
@@ -75,7 +85,7 @@ export function workshopCloudflareClientBoundaries(): Plugin {
         const layouts = layoutSources.filter(file => (
           routeSource.startsWith(`${path.dirname(file)}${path.sep}`)
         ));
-        const entries = [browserEntry, ...clientChunksForRoutes(graph, [...layouts, routeSource], chunks)];
+        const entries = [browserEntry, ...clientChunksForRoutes(graph, [source('app/global-error.tsx'), ...layouts, routeSource], chunks)];
         const forbidden = findStaticClosureModule(entries, fileName => {
           const imported = bundle[fileName];
           return imported?.type === 'chunk' ? imported : undefined;

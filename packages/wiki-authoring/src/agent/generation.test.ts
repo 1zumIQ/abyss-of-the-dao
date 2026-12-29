@@ -1137,18 +1137,19 @@ describe('runWikiGenerationLane', () => {
     expect(runtime.observeInterruption).toHaveBeenCalledAfter(runtime.failPending);
   });
 
-  it('repeats image preparation until nothing is pending', async () => {
+  it('resumes the remaining images of the lane from a recorded preparation batch', async () => {
     const prepareImages = vi.fn<WikiGenerationLaneRuntime['prepareImages']>()
-      .mockResolvedValueOnce({ document: release, pending: 30, created: 24, images: {} })
       .mockResolvedValueOnce({ document: release, pending: 6, created: 24, images: {} })
       .mockResolvedValueOnce({ document: release, pending: 0, created: 6, images: { [A]: [image] } });
     const { run, runtime } = lane([{ entries: [document(A), document(B)] }], {
+      checkpoints: { 'prepare images 1': { pending: 30, created: 24, images: null, startedAt: 100 } },
       overrides: { prepareImages },
     });
     await run();
     expect(runtime.select).toHaveBeenCalledWith(expect.objectContaining({ entryId: A, images: [image] }));
-    // Each round asks for the lane's own entries only.
-    for (const [, entryIds] of prepareImages.mock.calls) expect(entryIds).toEqual([A, B]);
+    expect(prepareImages.mock.calls.map(([, ids, remaining]) => [ids, remaining])).toEqual([
+      [[A, B], 30], [[A, B], 6],
+    ]);
   });
 
   it.each<[string, Partial<WikiGenerationLaneRuntime>, string]>([

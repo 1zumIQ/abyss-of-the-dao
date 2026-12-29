@@ -21,10 +21,8 @@ export function revalidateWorkshopConsumerCache(
     if (plan.kind === 'none') return;
     const environment = resolveWorkshopDeploymentEnvironment();
     if (plan.kind === 'all') {
-      revalidatePath('/workshop/[locale]/(site)/(consumer)', 'page');
+      revalidatePath('/workshop/[locale]/(site)/(consumer)/(registry)', 'layout');
       revalidatePath(WORKSHOP_SITEMAP_PATH);
-      revalidatePath('/workshop/[locale]/(site)/(consumer)/packages', 'layout');
-      revalidatePath('/workshop/[locale]/(site)/(consumer)/publishers', 'layout');
       yield* portStep(() => purgeWorkshopCdnTags([workshopRegistryPublicCacheTag(environment)]));
       return;
     }

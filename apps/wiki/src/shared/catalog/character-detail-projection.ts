@@ -66,16 +66,19 @@ export function getCharacterPageRouteData(
   rawName: string,
 ): Promise<CharacterPageRouteData | null> {
   return runPromise(Effect.gen(function* () {
-    const routeData = yield* portStep(() => getCharacterDetailRouteData(catalog, version, rawName));
-    if (!routeData) return null;
+    // Only a Modal offers version switches. An unrelated version may be unavailable.
+    const [character, navigation, lore] = yield* Effect.all([
+      portStep(() => catalog.findDatasetCharacterByName(version, rawName)),
+      portStep(() => catalog.getCharacterNavigationEntries(version)),
+      portStep(() => catalog.getLoreIndexData(version)),
+    ], { concurrency: 'unbounded' });
+    if (!character) return null;
 
-    const { character, charactersForNavigation, characterLinks, loreEntriesForLinks } = routeData;
     return {
       character,
       version,
-      neighbours: characterNeighbours(version, character, charactersForNavigation),
-      characterLinks,
-      loreEntriesForLinks,
+      neighbours: characterNeighbours(version, character, navigation),
+      ...bodyLinkSources(version, character.rawText, navigation, lore.entries),
     };
   }));
 }
