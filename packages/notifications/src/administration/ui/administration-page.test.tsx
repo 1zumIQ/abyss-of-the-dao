@@ -298,7 +298,7 @@ describe('notification management', () => {
       if (isList(path)) return announcements(sent ? [announcement] : []);
       people++;
       return Response.json(notificationRecipientDirectoryCodec.encode({
-        people: [], roles: { admin: 1, moderator: 0 },
+        roles: { admin: 1, moderator: 0 },
         sender: { key: 'administrator:demo', kind: 'administrator', name: 'Demo', username: null },
       }));
     });

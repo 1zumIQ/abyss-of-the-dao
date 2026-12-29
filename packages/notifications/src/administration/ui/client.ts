@@ -17,6 +17,7 @@ import {
   encodeAdminMessageQuery,
   notificationErrorCodec,
   notificationRecipientDirectoryCodec,
+  notificationRecipientSearchCodec,
   notificationSendResultCodec,
   retractNotificationsCommandCodec,
   retractNotificationsResultCodec,
@@ -170,10 +171,12 @@ export function createNotificationAdministrationClient(host: Pick<
   function sendNotification(command: unknown) {
     return request('notifications_send', `${base}/sends`, (raw) => notificationSendResultCodec.decode(raw).data, 'POST', command);
   }
-  /** People matching a name or @username, each role's size, and who the form sends as. */
-  function loadRecipients(search: string) {
-    const path = search === '' ? `${base}/people` : `${base}/people?${new URLSearchParams({ q: search })}`;
-    return request('notifications_recipients', path, (raw) => notificationRecipientDirectoryCodec.decode(raw).data);
+  function loadRecipientDirectory() {
+    return request('notifications_recipients', `${base}/people`, (raw) => notificationRecipientDirectoryCodec.decode(raw).data);
+  }
+  function searchRecipients(search: string) {
+    const path = `${base}/people?${new URLSearchParams({ q: search })}`;
+    return request('notifications_recipients', path, (raw) => notificationRecipientSearchCodec.decode(raw).data.people);
   }
   function editNotification(id: string, command: unknown): Promise<AdminNotification> {
     return request('notifications_edit', `${base}/${encodeURIComponent(id)}`, (raw) => adminNotificationCodec.decode(raw).data, 'PUT', command);
@@ -197,7 +200,8 @@ export function createNotificationAdministrationClient(host: Pick<
     sendNotification,
     loadSenders,
     pauseSender,
-    loadRecipients,
+    loadRecipientDirectory,
+    searchRecipients,
     editNotification,
     deleteNotification,
   });

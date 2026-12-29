@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NOTIFICATION_ADMIN_SEARCH_MAX_CHARS, pauseSenderCommandCodec, notificationRecipientDirectoryCodec, sendNotificationCommandCodec, adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import { NOTIFICATION_ADMIN_SEARCH_MAX_CHARS, pauseSenderCommandCodec, notificationRecipientDirectoryCodec, notificationRecipientSearchCodec, sendNotificationCommandCodec, adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { createNotificationAdministrationHandlers, type NotificationAdministrationFailureReport } from './handlers';
 
 afterEach(() => {
@@ -146,11 +146,23 @@ describe('notification administration HTTP boundary', () => {
     expect((await lookup(query + 'a')).status).toBe(400);
   });
 
-  it('answers the recipient directory with matches, role sizes and the sender', async () => {
+  it('answers the empty recipient query with role sizes and the sender', async () => {
     const { handlers } = setup();
-    const response = await handlers.recipients(listRequest(`/people?${new URLSearchParams({ q: '清风' })}`));
-    expect(notificationRecipientDirectoryCodec.decode(await response.json()).data).toEqual({ people: [qingfeng], roles: { moderator: 0, admin: 1 }, sender });
+    const response = await handlers.recipients(listRequest('/people'));
+    expect(notificationRecipientDirectoryCodec.decode(await response.json()).data).toEqual({ roles: { moderator: 0, admin: 1 }, sender });
     expect((await handlers.recipients(listRequest('/people?role=admin'))).status).toBe(400);
+  });
+  it('searches recipients without reading role memberships or the sender again', async () => {
+    const readSender = vi.fn(async () => sender);
+    const roleMembers = vi.fn(async () => [qingfeng]);
+    const { handlers } = setup({
+      readSender,
+      people: { byDiscordIds: async () => [], search: async () => [qingfeng], roleMembers },
+    });
+    const response = await handlers.recipients(listRequest(`/people?${new URLSearchParams({ q: '清风' })}`));
+    expect(await response.json()).toEqual(notificationRecipientSearchCodec.encode({ people: [qingfeng] }));
+    expect(readSender).not.toHaveBeenCalled();
+    expect(roleMembers).not.toHaveBeenCalled();
   });
   it('pauses a sender only through a checked mutation, and answers a paused send as a conflict', async () => {
     const { handlers, backend } = setup({ rejectMutation: (_request, _environment, _operation, errorResponse) => errorResponse('NOT_FOUND') });

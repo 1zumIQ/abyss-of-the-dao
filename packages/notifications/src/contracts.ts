@@ -216,10 +216,13 @@ const adminNotificationPersonSchema = z.object({
   displayName: z.string().min(1).max(100),
   username: z.string().min(1).max(80),
 });
-/** People the form can address, found by name or @username, with each role's size and the sender. */
-export const notificationRecipientDirectorySchema = z.object({
+/** Suggestions for a nonempty name or @username query. */
+const notificationRecipientSearchSchema = z.object({
   people: z.array(z.object({ discordId: discordIdSchema, ...adminNotificationPersonSchema.shape }))
     .max(NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT),
+});
+/** The audience sizes and sender shown when the form opens. */
+export const notificationRecipientDirectorySchema = z.object({
   roles: z.object({
     moderator: countSchema,
     admin: countSchema,
@@ -444,7 +447,8 @@ export const adminMessageListCodec = createCurrentVersionedEnvelopeCodec({ schem
 export const notificationSendRequestCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationSendRequestSchema });
 export const notificationSendResultCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationSendResultSchema });
 export const sendNotificationCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: sendNotificationCommandSchema });
-export const notificationRecipientDirectoryCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: notificationRecipientDirectorySchema });
+export const notificationRecipientDirectoryCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 2, dataSchema: notificationRecipientDirectorySchema });
+export const notificationRecipientSearchCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 2, dataSchema: notificationRecipientSearchSchema });
 export const adminSenderListCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: adminSenderListSchema });
 export const pauseSenderCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: pauseSenderCommandSchema });
 export const retractNotificationsCommandCodec = createCurrentVersionedEnvelopeCodec({ schemaVersion: 1, dataSchema: retractNotificationsCommandSchema });
@@ -471,6 +475,7 @@ export type AdminMessageReadState = z.infer<typeof adminMessageReadStateSchema>;
 export type NotificationSender = z.infer<typeof notificationSenderSchema>;
 export type NotificationRecipientRole = z.infer<typeof notificationRecipientRoleSchema>;
 export type NotificationRecipientDirectory = z.infer<typeof notificationRecipientDirectorySchema>;
+export type NotificationRecipientSearch = z.infer<typeof notificationRecipientSearchSchema>;
 export type SendNotificationCommand = z.infer<typeof sendNotificationCommandSchema>;
 export type PauseSenderCommand = z.output<typeof pauseSenderCommandSchema>;
 export type AdminSenderList = z.infer<typeof adminSenderListSchema>;

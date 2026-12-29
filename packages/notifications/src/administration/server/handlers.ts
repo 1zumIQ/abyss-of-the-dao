@@ -13,6 +13,7 @@ import {
   adminNotificationSearchSchema,
   NOTIFICATION_SEND_RECIPIENT_LIMIT,
   notificationRecipientDirectoryCodec,
+  notificationRecipientSearchCodec,
   notificationSendRequestCodec,
   notificationSendResultCodec,
   sendNotificationCommandCodec,
@@ -35,6 +36,7 @@ import {
   type NotificationRecipientRole,
   type NotificationSender,
   type NotificationRecipientDirectory,
+  type NotificationRecipientSearch,
 } from '@daoyuan/notifications/contracts';
 import * as Effect from 'effect/Effect';
 import type { z } from 'zod';
@@ -53,7 +55,7 @@ type Environment = Readonly<Record<string, string | undefined>>;
 const NOTIFICATION_ADMIN_JSON_MAX_BYTES = 1024 * 1024;
 
 /** A person administration names: the profile behind a Discord account. */
-export type NotificationPerson = Readonly<NotificationRecipientDirectory['people'][number]>;
+export type NotificationPerson = Readonly<NotificationRecipientSearch['people'][number]>;
 
 /** The delivery's profiles, which notifications know only by Discord account. */
 export type NotificationPeopleDirectory = Readonly<{
@@ -282,22 +284,26 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
         });
       }));
     })),
-    /** People to address by name or @username, each role's size, and who the form sends as. */
+    /** The form reads its sender and roles once. Subsequent searches need only the matches. */
     recipients: (request: Request) => execute(request, 'recipients', (_, publisherId) => Effect.gen(function* () {
       const parameters = listParameters(request);
       if (!parameters || [...parameters.keys()].some((name) => name !== 'q') || parameters.size > 1) return invalidRequest();
       const parsed = adminNotificationSearchSchema.safeParse(parameters.get('q') ?? '');
       if (!parsed.success) return invalidRequest();
       const search = parsed.data;
-      const [found, roles, sender] = yield* Effect.all([
-        search === '' ? Effect.succeed([]) : portStep(() => people.search(search)),
+      if (search !== '') {
+        const found = yield* portStep(() => people.search(search));
+        return dependencies.validatedJson(notificationRecipientSearchCodec.encode({
+          people: found.slice(0, NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT),
+        }), { headers: noStoreHeaders });
+      }
+      const [roles, sender] = yield* Effect.all([
         Effect.forEach(notificationRecipientRoleSchema.options, (role) => (
           Effect.map(portStep(() => people.roleMembers(role)), (members) => [role, members.length] as const)
         ), { concurrency: 'unbounded' }),
         portStep(() => dependencies.readSender(publisherId)),
       ], { concurrency: 'unbounded' });
       return dependencies.validatedJson(notificationRecipientDirectoryCodec.encode({
-        people: found.slice(0, NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT),
         roles: Object.fromEntries(roles) as NotificationRecipientDirectory['roles'],
         sender,
       }), { headers: noStoreHeaders });
