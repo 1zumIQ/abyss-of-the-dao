@@ -12,6 +12,7 @@ import {
   wikiBulkResponseSchema,
   wikiGenerationResponseCodec,
   wikiQueueResponseSchema,
+  wikiQueueWorksResponseSchema,
   wikiRunResponseSchema,
   wikiRunsResponseSchema,
   type WikiBulkCommand,
@@ -64,15 +65,23 @@ function readWikiQueue(query: WikiQueueQuery): Promise<WikiQueueView> {
   ));
 }
 
-/**
- * A queue's page and counts. The previous page stays shown while the next one loads. A null query
- * reads nothing, for a page that needs the queue only once a dialog opens.
- */
-export function useWikiQueue(query: WikiQueueQuery | null) {
+/** A queue's page and counts. The previous page stays shown while the next one loads. */
+export function useWikiQueue(query: WikiQueueQuery) {
   return useSWR<WikiQueueView, WorkshopDataError>(
-    query === null ? null : wikiAdministrationDataKeys.queue(query),
-    () => readWikiQueue(query!),
+    wikiAdministrationDataKeys.queue(query),
+    () => readWikiQueue(query),
     { keepPreviousData: true },
+  );
+}
+
+export function useWikiQueueWorks(open: boolean) {
+  return useSWR<Pick<WikiQueueView, 'works'>, WorkshopDataError>(
+    open ? ['workshop-data', 'administration', 'wiki-queue-works'] : null,
+    () => envelopeData(requestWorkshopData(
+      `${API_ROOT}/queue?view=works`,
+      wikiQueueWorksResponseSchema,
+      { subsystem: 'administration', operation: 'list_wiki_queue' },
+    )),
   );
 }
 

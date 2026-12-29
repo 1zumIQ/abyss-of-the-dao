@@ -26,6 +26,7 @@ const runs = vi.hoisted(() => ({
 const queue = vi.hoisted(() => ({
   countWikiQueues: vi.fn(),
   listWikiQueue: vi.fn(),
+  listWikiQueueWorks: vi.fn(),
   markWikiRevisionsReviewed: vi.fn(),
   readWikiQueueEntries: vi.fn(),
   readWikiQueueTargets: vi.fn(),
@@ -91,6 +92,20 @@ beforeEach(() => {
 });
 
 describe('the Wiki queue read', () => {
+  it('offers works to the generation dialog without loading entries or their releases', async () => {
+    const works = [{
+      packageRecordId: WORK, packageId: 'dlc:daoyuan.pack', title: '青云宗扩展', publisherDisplayName: null,
+      version: '0.9.4', entries: 5, missing: 1, outdated: 0,
+    }];
+    queue.listWikiQueueWorks.mockResolvedValue(works);
+    const { http, dependencies } = handlers();
+    const response = await http.listQueue(get('/workshop/api/admin/wiki/queue?view=works'));
+
+    expect(await response.json()).toEqual({ schemaVersion: 1, data: { works } });
+    expect(queue.listWikiQueue).not.toHaveBeenCalled();
+    expect(dependencies.loadRelease).not.toHaveBeenCalled();
+  });
+
   it('reads a queue page with its counts and the entries\' names from their release', async () => {
     queue.listWikiQueue.mockResolvedValue({
       items: [{
