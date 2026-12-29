@@ -5,26 +5,28 @@ import { BECKONS, lightAt, lineAt, LINK_TIME, weavingAt, type Login } from '../l
 import { smooth } from '../math';
 import type { Device } from './device';
 import type { Encounter, Drawing } from './encounter';
+import { createLoginPicture, LOGIN_FIRST, LOGIN_PIPELINES } from './login';
 import { areaOf, type Look } from './look';
 import { gridOf, WHOLE } from './meshes';
 import type { Draw } from './recorder';
 
 /** What the first frames of the login are drawn with, and then all of it. */
-const FIRST = ['bleach'] as const;
-const PIPELINES = [...FIRST, 'woven'] as const;
+const FIRST = ['bleach', ...LOGIN_FIRST] as const;
+const PIPELINES = [...FIRST, ...LOGIN_PIPELINES, 'woven'] as const;
 /** From this second on the login needs all of them. Until then the first ones will do, and the white can stand a little longer. */
 const READY_BY = .4;
 
 /** Whether the rift is in sight and near enough to be told from the wall. */
 const isNear = (look: Look) => LINK.reach * 2 * look.view.scale > LINK.meantFrom * .7 && overlap(look.ground, LINK.body);
 
-type Palette = Pick<Parameters<Encounter['mount']>[0], 'mesh' | 'quad' | 'surroundings' | 'show' | 'blank'> & Readonly<{ device: Pick<Device, 'ready'> }>;
+type Palette = Pick<Parameters<Encounter['mount']>[0], 'mesh' | 'quad' | 'surroundings' | 'show' | 'blank'> & Readonly<{ device: Pick<Device, 'ready' | 'texture'> }>;
 
-export function createLink({ mesh, quad, surroundings, show, blank, device }: Palette, login: Pick<Login, 'stay' | 'beckoning'>): Drawing {
+export function createLink({ mesh, quad, surroundings, show, blank, device }: Palette, login: Pick<Login, 'stay' | 'beckoning' | 'legend'>): Drawing {
   const whole = mesh({ row: 'corner', data: WHOLE });
   const strand = mesh({ row: 'corner', data: gridOf(1, 40) });
   const { grainMap, scene } = surroundings;
   const textures = { grainMap, scene };
+  const picture = createLoginPicture({ mesh, quad, surroundings, device });
 
   /** The light washes the painting off the silk, from the rift outwards and from the middle, where the reader logs in. */
   function washing(draw: Draw, since: number, look: Look) {
@@ -98,8 +100,8 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
         arrival(draw, since, now);
         return;
       }
-      // What the reader logs in with goes over this, and has the white silk to itself from `bare` until `weaves`.
       washing(draw, since, look);
+      picture.paint(draw, since, look, login.legend);
     },
   };
 }

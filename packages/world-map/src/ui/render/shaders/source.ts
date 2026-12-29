@@ -25,6 +25,7 @@ import { HUNDRED } from './hundred';
 import { DROPLETS, FLECKS, KUN, RUNOFF, SHEEN, SKIN, TIDE, WATER } from './kun';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GHOSTS, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SHROUD, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
 import { BLEACH, GUIDE, GUIDES, HAIRLINE, LEGEND, LEGENDS, WOVEN } from './link';
+import { BAR, BARS, DISC, DISCS, LETTER, LETTERS, PLATE, PLATES, VOID } from './login';
 import { MARKET, STALLS } from './market';
 import { DRIFT, DRIFTS, GATE, LEAF, LEAVES } from './monk';
 import { BEADS as DROPS, CARP, EDDY, MOON, MOONLIGHT, SCALES, SILK as MOON_TRAIL, SPLASH, SPRAY, THREAD } from './moons';
@@ -94,6 +95,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   renewed: [THROUGH, RENEWED], body: [RECTANGLE, BODY], standing: [RECTANGLE, STANDING], gaze: [LID, GAZE], flock: [FLOCK, BIRD], pollen: [SEEDS, SEED],
   drizzle: [RECTANGLE, DRIZZLE], silk: [STRANDS, SILK], dew: [BEADS, DEW],
   hairline: [RECTANGLE, HAIRLINE], guide: [GUIDES, GUIDE], bleach: ['', BLEACH], legend: [LEGENDS, LEGEND], woven: ['', WOVEN],
+  loginVoid: [WHOLE, VOID], loginBars: [BARS, BAR], loginDiscs: [DISCS, DISC], loginPlates: [PLATES, PLATE], loginLetters: [LETTERS, LETTER],
 };
 
 const structOf = (name: string, sizes: Sizes) => `struct ${name} {\n${Object.entries(sizes).map(([number, size]) => (

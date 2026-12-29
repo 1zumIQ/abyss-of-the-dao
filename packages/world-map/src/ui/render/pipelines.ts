@@ -88,6 +88,14 @@ export const ROWS = {
   pollen: [4, 4],
   /** Where a star is, its width, and a number of its own. */
   star: [4],
+  /** The way of a bar from the middle, how far off the way of the reader it lies, half its breadth as an angle and a number of its own, then where it begins and ends, its hue and where its two sides meet. */
+  bar: [4, 4],
+  /** Where a disc is, its radius and how far it has turned, then a number of its own, how green it is, how far its rings have opened and how strongly it answers, and last how hollow it is, how much of it its dark heart takes, and whether it lies flat on another without a shadow. */
+  disc: [4, 4, 3],
+  /** The middle and half the size of a plate, its colour, then that of its rim and the radius of its corners. */
+  plate: [4, 4, 4],
+  /** The foot of a letter, its height and its number in the face, then its colour. */
+  letter: [4, 4],
   /** Offset from the cliff, tilt and time of contact. */
   footprint: [4],
   /** Where a place is in pixels, the size of its star and its breath, and its colour. */
@@ -437,6 +445,15 @@ const ON_DEMAND = {
   bleach: { ...LOGIN, textures: ['scene', 'grainMap'], numbers: { source: 4, reach: 3, line: 1 } },
   /** The middle and the size of a text, its cell on the sheet in shares of that, its ink, and how far from half height it is uncovered. */
   legend: { ...LOGIN, textures: ['picture'], numbers: { area: 4, cell: 4, ink: 4, within: 1 } },
+  /** The white in which the reader logs in: how far they have flown, how fast, and how far the line of light at the end has come. */
+  loginVoid: { ...LOGIN, numbers: { gone: 1, pace: 1, line: 1, opacity: 1, aside: 1 } },
+  /** `cleared` is how far from the middle the white has come back over the bars, and `aside` how far from there the way of the reader begins. */
+  loginBars: { ...LOGIN, instances: 'bar', textures: [], numbers: { since: 1, gone: 1, cleared: 1, aside: 1 } },
+  /** `squash` is how high all of it still stands as it folds into the horizon, from 1 to 0. */
+  loginDiscs: { ...LOGIN, instances: 'disc', textures: [], numbers: { since: 1, squash: 1 } },
+  loginPlates: { ...LOGIN, instances: 'plate', textures: [], numbers: {} },
+  /** Half the breadth of a stroke in heights of a capital, and the level strip in which letters show: its middle and half its height. */
+  loginLetters: { ...LOGIN, instances: 'letter', textures: [], numbers: { weight: 1, window: 2, squash: 1 } },
   /** How far the weft has gone in and the land has taken its ink, and how much light there is on fresh threads. */
   woven: { ...LOGIN, textures: ['scene', 'grainMap', 'sea'], numbers: { weft: 1, ink: 1, lit: 1, line: 1 } },
 } as const satisfies Readonly<Record<string, Layout>>;

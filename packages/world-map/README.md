@@ -711,15 +711,22 @@ it is a hairline between the strands of the wall, and what shows in it runs agai
 reader in. Seven seconds later it shows its ordinary view of 玄天界 again, with a seal on the close button. The only way
 out is the way in: find the rift a second time.
 
-Light washes the painting off the silk, from the rift outwards and from the middle of the picture. What the reader logs in
-with then has the white to itself, and leaves a level line of light on it. From that line the world is woven again: sea and
-sky first, then bare land that takes its ink, then the names.
+Light washes the painting off the silk, from the rift outwards and from the middle of the picture. On the white the reader logs
+in as in Sword Art Online: Link Start, a dive between bars of light, one check for each of the five senses, and a login that
+leads to 玄天界. It folds into a level line of light, and from that line the world is woven again: sea and sky first, then bare
+land that takes its ink, then the names.
 
 - [`life/link.ts`](src/ui/life/link.ts) has every time by name, and [`render/link.ts`](src/ui/render/link.ts) draws in lengths of
   the shorter side, so that a phone shows the same composition. What the login says the page writes in its own faces on
   [a sheet](src/ui/stage/legend.ts) as soon as the reader comes near the rift.
-- White covers the whole screen twice. Run `tooling/kit/flashes.py` over a film of the login after every change, in landscape and
-  portrait.
+- The login itself was never painted, filmed or keyed. [`life/login.ts`](src/ui/life/login.ts) says where everything is at a moment,
+  [`render/login.ts`](src/ui/render/login.ts) lays it out for the shape of the screen, and [its shaders](src/ui/render/shaders/login.ts)
+  work out bars in true perspective, rings, plates and letters for every pixel. The letters are
+  [strokes and quarter circles](src/ui/art/login-type.ts), sharp at any size. What they cannot write comes from the page's sheet.
+- **So much light must not flash.** Every broad bar keeps to one of 26 directions, and in each of these there is one every
+  0.6 seconds. Silver bars are as bright as the void. The turning rings of a disc differ in hue and not in brightness. What changes
+  its size or crosses the picture is small or nothing but thin lines. Run `tooling/kit/flashes.py` over a film of the login after every
+  change, in landscape and portrait and in both languages.
 - [`life/stay.ts`](src/ui/life/stay.ts) says how the reader stands with the login: free, entering, held or leaving. The encounter
   owns that for as long as the map is open and tells the page every change. The page then shuts every way out: the close button,
   Escape, the minimap and the button that shows the characters. It leaves the browser's own navigation alone. A try to leave

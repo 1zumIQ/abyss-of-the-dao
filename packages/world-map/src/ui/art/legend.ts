@@ -3,8 +3,8 @@
  * the plain face of the page. Only the name of the destination, which is large enough for it, is in the page's serif.
  */
 export const SAYS = {
-  touch: { face: 'plain', size: .054, spread: .06 }, sight: { face: 'plain', size: .054, spread: .06 }, hearing: { face: 'plain', size: .054, spread: .06 },
-  taste: { face: 'plain', size: .054, spread: .06 }, smell: { face: 'plain', size: .054, spread: .06 },
+  touch: { face: 'plain', size: .076, spread: .06 }, sight: { face: 'plain', size: .076, spread: .06 }, hearing: { face: 'plain', size: .076, spread: .06 },
+  taste: { face: 'plain', size: .076, spread: .06 }, smell: { face: 'plain', size: .076, spread: .06 },
   tongue: { face: 'plain', size: .044, spread: .08 }, language: { face: 'plain', size: .044, spread: .08 }, login: { face: 'plain', size: .044, spread: .08 },
   bound: { face: 'plain', size: .034, spread: .3 }, destination: { face: 'serif', size: .165, spread: .16 },
 } as const;
