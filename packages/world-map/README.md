@@ -251,7 +251,8 @@ Each instance supplies only the [callbacks](src/ui/render/encounter.ts) it needs
   finger moves the camera no more, and the click as it lifts off does nothing else. The press says that it is `held`, and
   `loosen` whether the hand was lifted or lost to a second finger, another window or the edge of the picture. One that moves
   before pans as always, and a quick tap arrives as an ordinary press. Only the page knows how a touch has ended, so
-  [the gestures](src/ui/stage/gestures.ts) tell the map of it with `grasp` and `loosen`.
+  [the gestures](src/ui/stage/gestures.ts) tell the map of it with `grasp` and `loosen`. A course that `covers` the map sets
+  down what is held, and a finger that is on it at any time does nothing more until it has lifted off.
 - For a timed action, attach a [Course](src/ui/life/course.ts). A press starts it by default. A custom `press`
   can wait for more gestures or react during playback. The [stage](src/ui/stage/runtime.ts) advances the clock
   when resources are ready, lends the camera for a shot and updates the land when the action ends. Each encounter owns its
@@ -271,7 +272,8 @@ A still map shows the painting alone.
 **The camera belongs to the reader.** A [course](src/ui/life/course.ts) can specify a camera shot with four times.
 They mark when the camera sets out, arrives, turns back and returns to the original view.
 
-1. Large scenes use a shot to show the whole action. These are the veins, the city, the monk, the Kun, the deer, the army and the web.
+1. Large scenes use a shot to show the whole action. These are the veins, the city, the monk, the Kun, the deer, the army,
+   the web, the explosion and the duel.
    Small scenes play where the reader found them. The feather and the desk have their own paintings and need a close view every time.
 2. [`closestAt`](src/ui/art/index.ts) limits magnification for both the reader and the camera. A shot with its own painting supplies its density in `paint`.
    Ground that an encounter lays over the tiles and that is finer than these is listed in [`BEDS`](src/ui/art/beds.ts), which lets a reader come closer there.

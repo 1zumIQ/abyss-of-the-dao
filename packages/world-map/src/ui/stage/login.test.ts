@@ -126,7 +126,7 @@ describe('the login behind the rift', () => {
     play(LINK_TIME.bare + .1);
     const settled = view;
     map.grasp(at, true);
-    for (const order of [() => map.pan(80, 40, 'move'), () => map.glide(900, 0), () => map.zoom(3), () => map.approach(1), () => map.ascend(), () => map.visit('kunlun'), () => map.release(), () => map.press(at, false, 1), () => map.touch()]) {
+    for (const order of [() => map.pan(80, 40, 'move'), () => map.pan(90, 0), () => map.glide(900, 0), () => map.zoom(3), () => map.approach(1), () => map.ascend(), () => map.visit('kunlun'), () => map.release(), () => map.press(at, false, 1), () => map.touch()]) {
       order();
       play(.1);
     }
