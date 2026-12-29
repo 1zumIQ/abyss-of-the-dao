@@ -15,6 +15,8 @@ describe('createPictures', () => {
   /** The textures on the graphics card. */
   const held = new Set<object>();
   const requests: string[] = [];
+  /** The requests that the decoder has been told to end. */
+  const ended: number[] = [];
   const decoders: Decoder[] = [];
   let answers: (url: string, signal: AbortSignal) => Promise<unknown>;
   /** Pixels along a side of every picture that comes, unless it is asked for smaller. */
@@ -32,6 +34,7 @@ describe('createPictures', () => {
     }
     postMessage({ id, url, width = side }: Asked) {
       if (url === undefined) {
+        ended.push(id);
         this.asked.get(id)?.abort();
         return;
       }
@@ -66,6 +69,7 @@ describe('createPictures', () => {
     life.current = createLifetime(liveRunner);
     held.clear();
     requests.length = 0;
+    ended.length = 0;
     decoders.length = 0;
     answers = () => Promise.resolve();
     side = 8;
@@ -146,6 +150,31 @@ describe('createPictures', () => {
     expect(shelf.pending).toBe(true);
     shelf.take(size, moment(32), 1);
     expect(shelf.pending).toBe(false);
+  });
+
+  it('gives a decoded picture back once all of it is on the graphics card, so that the decoder has room for others', async () => {
+    const shelf = pictures();
+    steps = 2;
+    shelf.want([picture('large')], 0);
+    await vi.waitFor(() => { expect(arrived).toBe(1); });
+    shelf.take(size, moment(16), 1);
+    expect(ended).toEqual([]);
+    shelf.take(size, moment(32), 1);
+    expect(ended).toEqual([1]);
+  });
+
+  it('keeps only what the last frame asked for while the page is out of sight', async () => {
+    const shelf = pictures();
+    const all = ['shown', 'passed'].map((key) => picture(key));
+    await vi.waitFor(() => {
+      shelf.want(all, 0);
+      shelf.take(size, moment(0), 10);
+      expect(all.every((each) => shelf.pace(each) === 'goes')).toBe(true);
+    });
+    shelf.want([all[0]], 16);
+    shelf.keepShown();
+    expect(all.map(shelf.pace)).toEqual(['goes', 'waits']);
+    expect(held.size).toBe(1);
   });
 
   it('gives up on a picture that no view needs any more', async () => {

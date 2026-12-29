@@ -57,6 +57,8 @@ export type Painting = Readonly<{
   pending: boolean;
   /** Takes a new canvas, and how many of its pixels the painting on it is worked out with while it rests and while it moves. */
   resize(size: Size, shares: Shares): void;
+  /** Gives back all that no reader would miss while the page is out of sight. It has to be sized again before it goes on. */
+  doze(): void;
   /** Loads what a view will need before the camera arrives there, on a canvas that may have another size by then. */
   prepare(view: View, on: Size): void;
   /** Gives up on that, for the reader has taken the camera elsewhere. */
@@ -224,6 +226,10 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       device.resize(next.width, next.height, by);
       recorders = {};
     },
+    doze() {
+      pictures.keepShown();
+      device.strip();
+    },
     letter: signs.letter,
     able: encounters.able,
     hands: encounters,
@@ -268,7 +274,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       const pace = shares.moving < shares.resting && moment.moving ? 'moving' : 'resting';
       const grain = [width, height].map((side) => side / sideOf(side, shares[pace]));
       const record = recorders[pace] ??= createRecorder(device, rectangle, pace);
-      record({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, dusk: encounters.dusk(frame), hushed: hushing(Number(moment.unnamed), now, HUSHES), detail, patternLevel }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
+      record({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, dusk: encounters.dusk(frame), hushed: hushing(Number(moment.unnamed), now, HUSHES), detail, patternLevel }, { seen: [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], watched: Object.keys(moment.awake).length > 0 }, within, (pass) => {
         pass('ground', { rests: (draw) => {
           paintTiles(draw, frame, contents.tiles);
           encounters.ground(draw, frame);

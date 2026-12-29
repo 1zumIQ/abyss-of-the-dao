@@ -396,6 +396,11 @@ export function runMap({ canvas, ratio, still: asked, fallbackWoken, stay }: Beg
       tellStay();
     }),
     beckon(from) { runtime.encounters.link.beckon(from, last); },
+    doze() {
+      painting?.doze();
+      // The first frame that is seen again finds everything in place.
+      sheet = null;
+    },
     strand() {
       runtime.encounters.link.strand();
       tellStay();

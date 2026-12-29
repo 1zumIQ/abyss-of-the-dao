@@ -85,6 +85,8 @@ const orders = {
   /** A finger or the mouse goes down alone, and later lifts off again or is lost: to a second finger, to another window or beyond the edge of the picture. */
   grasp: z.tuple([point, flag]),
   loosen: z.tuple([flag]),
+  /** The page has been out of sight for a while. */
+  doze: z.tuple([]),
 };
 export type Orders = Methods<typeof orders>;
 export const receiveOrder = receiver(orders);

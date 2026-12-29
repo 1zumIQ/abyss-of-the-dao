@@ -1,5 +1,5 @@
 import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { liveRunner } from '@daoyuan/effect-kit/run';
+import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import * as Effect from 'effect/Effect';
 import { stayResumed, type Stay } from '../life/stay';
@@ -11,6 +11,8 @@ import { atRest, isGrowing, overlaysOf, sizeOf } from './overlays';
 
 /** The most pixels of the canvas to a CSS pixel. */
 const MOST_RATIO = 2;
+/** After so long out of sight the map gives its memory back. Who only looks at another page for a moment does not make it begin anew. */
+const DOZES_AFTER = '10 seconds';
 
 export type Scene = Pick<Orders, 'heed' | 'visit' | 'release' | 'ascend' | 'zoom' | 'approach' | 'hover' | 'point' | 'press' | 'touch' | 'beckon'> & Readonly<{
   /** Goes along with the stage as it sets out for a new size, or as something new lies over it. */
@@ -58,8 +60,8 @@ function runHere(beginning: Beginning, reports: Reports, life: Lifetime): Orders
  * what the reader does. The map runs beside the page, or on its thread where the browser cannot draw beside it. The stage holds a button for
  * each place (`data-mark`) and land (`data-land`), and one for the rift (`data-rift`), which React renders. They are brought to where the map shows them.
  */
-export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onStay }: Pick<Reports, 'onReady' | 'onPress' | 'onSight' | 'onStay'>): Scene {
-  const life = createLifetime(liveRunner);
+export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onStay }: Pick<Reports, 'onReady' | 'onPress' | 'onSight' | 'onStay'>, { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {}): Scene {
+  const life = createLifetime(runner);
   const still = prefersReducedMotion();
   const ratio = Math.min(MOST_RATIO, window.devicePixelRatio || 1);
   const host = stage.parentElement ?? stage;
@@ -160,6 +162,11 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onS
   observer.observe(stage);
   // The window may change while the stage is still on its way to fill it.
   life.listen(window, 'resize', arrange);
+  const away = life.slot();
+  life.listen(document, 'visibilitychange', () => {
+    if (document.hidden) away.arm(DOZES_AFTER, () => { orders.doze(); });
+    else away.clear();
+  });
   // The orders may go to another map later.
   const asked = sending<Orders>((call) => { carryOut(orders, call); });
   listenToGestures(stage, asked, life);

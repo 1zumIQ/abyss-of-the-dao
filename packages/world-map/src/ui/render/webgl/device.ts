@@ -1,6 +1,7 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Screen, type Shares, type Stream, type Texture } from '../device';
 import { AT_ONCE, FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
+import { createPacking } from './packing';
 import { DRAW_BLOCK, FRAME_BLOCK, program, UNITS, type Program } from './program';
 import { SHADERS } from './shaders.generated';
 
@@ -49,17 +50,22 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     for (const [unit, held] of bound.entries()) if (held === texture) bound[unit] = undefined;
   }
   /** A texture that is soft at every size down to so many levels. It ends at its edges, but for the grain, which repeats. */
-  function textureOf(levels: number): readonly [Texture, WebGLTexture] {
+  function make(levels: number): WebGLTexture {
     const made = gl.createTexture();
     hold(made);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, levels > 0 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels);
+    return made;
+  }
+  /** What the map knows a texture by. */
+  function handleOf(made: WebGLTexture): Texture {
     const texture: Texture = { release() { forget(made); } };
     textures.set(texture, made);
-    return [texture, made];
+    return texture;
   }
+  const packing = createPacking(gl, { hold, make, forget });
   const tiled = gl.createSampler();
   gl.samplerParameteri(tiled, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   for (const repeats of ['grainMap', 'hills'] as const) gl.bindSampler(UNITS.get(repeats) ?? 0, tiled);
@@ -80,7 +86,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       const frame = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
       const made = pictures.map(([plane, kind], index) => {
-        const [, texture] = textureOf(kind.levels ?? 0);
+        const texture = make(kind.levels ?? 0);
         const [stored, channels, type] = formats[kind.format];
         gl.texImage2D(gl.TEXTURE_2D, 0, stored, across, up, 0, channels, type, null);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + index, gl.TEXTURE_2D, texture, 0);
@@ -92,11 +98,14 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     });
     return { pixels, targets, textures: held, small };
   }
-  function discard({ targets }: Easel) {
-    for (const { frame, planes: made } of Object.values(targets)) {
-      gl.deleteFramebuffer(frame);
-      for (const { texture } of made) forget(texture);
+  function strip() {
+    for (const { targets } of new Set(Object.values(easels ?? {}))) {
+      for (const { frame, planes: made } of Object.values(targets)) {
+        gl.deleteFramebuffer(frame);
+        for (const { texture } of made) forget(texture);
+      }
     }
+    easels = undefined;
   }
 
   /** One end of a copy between two textures. */
@@ -107,7 +116,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     return frame;
   }
   /** Where the pictures of all films arrive. It is there for as long as there are screens to show them. */
-  let reel: Readonly<{ texture: Texture; whole: WebGLTexture; frame: WebGLFramebuffer }> | undefined;
+  let reel: Readonly<{ whole: WebGLTexture; frame: WebGLFramebuffer }> | undefined;
   let screens = 0;
 
   const uploadRows = staticBuffers((data) => {
@@ -152,17 +161,18 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     resize(width, height, { resting, moving }) {
       // Even the same size would empty the canvas and make it anew.
       if (gl.canvas.width !== width || gl.canvas.height !== height) [gl.canvas.width, gl.canvas.height] = [width, height];
-      for (const easel of new Set(Object.values(easels ?? {}))) discard(easel);
+      strip();
       const easel = easelOf(resting);
       easels = { resting: easel, moving: moving === resting ? easel : easelOf(moving) };
     },
+    strip,
     // Every one is asked for, even if the first of them is not there yet.
-    ready: (...names) => names.map((name) => programOf(name).ready()).every(Boolean),
-    bytes: { exact: 4, packed: 4, apart: 4, grey: 1 },
+    ready: (...names) => names.map((name) => programOf(name).ready()).every(Boolean) && packing.ready,
+    bytes: packing.bytes,
     *texture(source, keeping = 'exact') {
       const { width, height } = source;
       const levels = levelsOf(width, height);
-      const [texture, made] = textureOf(levels - 1);
+      const made = make(levels - 1);
       const [stored, channels, type] = formats[keeping === 'grey' ? 'grey' : 'colour'];
       gl.texStorage2D(gl.TEXTURE_2D, levels, stored, width, height);
       if ('data' in source) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, channels, type, source.data);
@@ -178,28 +188,32 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
         hold(made);
       }
       gl.generateMipmap(gl.TEXTURE_2D);
-      return texture;
+      if (keeping === 'exact' || !packing.packs(keeping)) return handleOf(made);
+      yield;
+      const packed = yield* packing.pack(made, source, levels, keeping);
+      forget(made);
+      return handleOf(packed);
     },
     screen(width, height) {
-      const [texture, made] = textureOf(0);
+      const made = make(0);
       gl.texStorage2D(gl.TEXTURE_2D, 1, formats.colour[0], width, height);
       const frame = frameOf(gl.DRAW_FRAMEBUFFER, made);
       screens += 1;
       const screen: Screen = {
         release() {
           gl.deleteFramebuffer(frame);
-          texture.release();
+          forget(made);
           screens -= 1;
           if (screens > 0 || !reel) return;
           gl.deleteFramebuffer(reel.frame);
-          reel.texture.release();
+          forget(reel.whole);
           reel = undefined;
         },
         show(picture) {
           // Only as a whole does it stay on the graphics card, so it comes to one place for all of them first.
           if (!reel) {
-            const [arrives, whole] = textureOf(0);
-            reel = { texture: arrives, whole, frame: frameOf(gl.READ_FRAMEBUFFER, whole) };
+            const whole = make(0);
+            reel = { whole, frame: frameOf(gl.READ_FRAMEBUFFER, whole) };
           }
           const [stored, channels, type] = formats.colour;
           hold(reel.whole);

@@ -1,6 +1,7 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
 import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
+import { PACKED_BYTES } from '../packing';
 import { AT_ONCE, FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type RowName, type TargetName } from '../pipelines';
 import { shadersOf } from '../shaders/source';
 import './globals';
@@ -49,6 +50,8 @@ const BLENDS: Readonly<Record<(typeof PIPELINES)[Pipeline]['blend'], GPUBlendSta
 };
 /** The bind groups of a pipeline: what holds for a whole frame, what it reads pictures from, and the numbers of one draw. */
 const [FRAME_GROUP, TEXTURES_GROUP, NUMBERS_GROUP] = [0, 1, 2];
+/** Where the time stands among the numbers of a frame. */
+const TIME = FRAME_PLACES.places.find(({ name }) => name === 'time')!.from;
 const planesOf = (name: TargetName) => Object.entries<Plane>(TARGETS[name].planes);
 /** The most numbers that any draw brings. A bind group shows as many of them to every shader. */
 const LARGEST = Math.max(...Object.values(PLACES).map(({ length }) => length)) * BYTES;
@@ -197,9 +200,13 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
       small: texture && { texture, enlarge: enlarging(texture) },
     };
   }
-  function discard({ targets, small }: Easel) {
-    for (const { textures } of Object.values(targets)) for (const texture of textures) texture.destroy();
-    small?.texture.destroy();
+  function strip() {
+    for (const { targets, small } of new Set(Object.values(easels ?? {}))) {
+      for (const { textures } of Object.values(targets)) for (const texture of textures) texture.destroy();
+      small?.texture.destroy();
+    }
+    easels = undefined;
+    keptScene.strip();
   }
 
   /** Draws with the streams of a frame, each with its own or all `through` one. */
@@ -237,14 +244,15 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
     planes,
     resize(width, height, { resting, moving }) {
       if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
-      for (const easel of new Set(Object.values(easels ?? {}))) discard(easel);
+      strip();
       const easel = easelOf(resting);
       easels = { resting: easel, moving: moving === resting ? easel : easelOf(moving) };
       keptScene.resize(sideOf(width, resting), sideOf(height, resting));
     },
+    strip,
     // Every one is asked for, even if the first of them is not there yet.
     ready: (...names) => names.map(isReady).every(Boolean) && packing.ready,
-    bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 },
+    bytes: PACKED_BYTES,
     *texture(source, keeping = 'exact') {
       const { width, height } = source;
       const plain = gpu.createTexture({
@@ -277,7 +285,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
       meshes.set(mesh, { vertices: bufferOf(vertices), instances: instances && bufferOf(instances) });
       return mesh;
     },
-    submit({ numbers, streams, areas, pace, seen: [across, up], steady, passes }) {
+    submit({ numbers, streams, areas, pace, seen: [across, up], steady, watched, passes }) {
       const easel = easels?.[pace];
       if (!easel) return;
       const { targets, small } = easel;
@@ -317,7 +325,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
         } else if (on === 'canvas') {
           const [scene, ...others] = moves;
           const keeps = steady && keptScene.ready && pace === 'resting';
-          if (keeps) works.push((pass) => { share(pass, scene); keptScene.work(pass, groupOf(easel, scene.textures)); });
+          if (keeps) works.push((pass) => { share(pass, scene); keptScene.work(pass, groupOf(easel, scene.textures), { time: numbers[TIME], watched }); });
           else keptScene.skip();
           const working = encoder.beginComputePass({ label: 'works' });
           for (const work of works) work(working);

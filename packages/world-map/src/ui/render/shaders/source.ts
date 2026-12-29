@@ -144,11 +144,10 @@ ${Object.keys(numbers).length > 0 ? `${structOf('Its', numbers)}\n@group(2) @bin
 fn clip(pixel: vec2f) -> vec4f { return vec4f((pixel / frame.pixels * 2. - 1.) * vec2f(1., ${upsideDown ? '-1.' : '1.'}), 0., 1.); }
 /** The pixel of the canvas that a fragment paints. */
 fn pixelOf(position: vec4f) -> vec2f { let spot = position.xy * frame.grain; return ${upright ? 'vec2f(spot.x, frame.pixels.y - spot.y)' : 'spot'}; }
-/** What a map holds whose colours are numbers of their own. Where they are packed they stand side by side. */
+/** What a map holds whose colours are numbers of their own, which stand side by side. */
 fn apart(map: texture_2d<f32>, at: vec2f, level: f32) -> vec3f {
-  ${rowsFrom === 'north'
-    ? 'let q = vec2f(at.x / 3., at.y); let next = vec2f(1. / 3., 0.);\n  return vec3f(textureSampleLevel(map, clamped, q, level).r, textureSampleLevel(map, clamped, q + next, level).r, textureSampleLevel(map, clamped, q + 2. * next, level).r);'
-    : 'return textureSampleLevel(map, clamped, at, level).rgb;'}
+  let q = vec2f(at.x / 3., at.y); let next = vec2f(1. / 3., 0.);
+  return vec3f(textureSampleLevel(map, clamped, q, level).r, textureSampleLevel(map, clamped, q + next, level).r, textureSampleLevel(map, clamped, q + 2. * next, level).r);
 }
 /** The rest of a division, which has the sign of the divisor. */
 fn wrapped(value: f32, by: f32) -> f32 { return value - by * floor(value / by); }

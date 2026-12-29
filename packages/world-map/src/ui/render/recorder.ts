@@ -123,8 +123,8 @@ export function createRecorder(device: Device, rectangle: Mesh, pace: keyof Shar
     return start;
   }
 
-  /** `seen` is how much of the canvas shows, and `within` where on it something moves over what rests. */
-  return (frame: Values<typeof FRAME>, seen: Recording['seen'], within: readonly Area[], paint: (pass: Pass) => void) => {
+  /** `within` is where on the canvas something moves over what rests. */
+  return (frame: Values<typeof FRAME>, { seen, watched }: Pick<Recording, 'seen' | 'watched'>, within: readonly Area[], paint: (pass: Pass) => void) => {
     [numbers, before] = [before, numbers];
     [streams, streamsBefore] = [streamsBefore, streams];
     numbers.empty();
@@ -180,6 +180,6 @@ export function createRecorder(device: Device, rectangle: Mesh, pace: keyof Shar
     last = recorded;
     if (shown) return;
     complete = passes.every(({ rests, moves }) => [rests, moves].every((draws) => draws.every(({ pipeline }) => device.ready(pipeline))));
-    device.submit({ numbers: numbers.filled, streams: streams.filled, areas: squares.length / AREA, pace, seen, steady, passes });
+    device.submit({ numbers: numbers.filled, streams: streams.filled, areas: squares.length / AREA, pace, seen, steady, watched, passes });
   };
 }

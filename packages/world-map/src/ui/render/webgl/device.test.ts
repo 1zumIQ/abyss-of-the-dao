@@ -28,7 +28,7 @@ it('brings the areas that many draws share to the graphics card once a frame', (
   const own: RecordedDraw = { ...tile, stream: { from: 8, length: 4 } };
   const [squares, whole] = [{ from: 0, length: 4 }, { from: 4, length: 4 }];
   const frame: Recording = {
-    numbers: new Float32Array(256), streams: new Float32Array(12), areas: 1, pace: 'resting', seen: [1, 1], steady: false,
+    numbers: new Float32Array(256), streams: new Float32Array(12), areas: 1, pace: 'resting', seen: [1, 1], steady: false, watched: false,
     passes: [
       { on: 'ground', rests: [tile, tile, tile], through: whole, moves: [own], resting: false },
       { on: 'maps', rests: [tile, tile], through: whole, moves: [], resting: false },

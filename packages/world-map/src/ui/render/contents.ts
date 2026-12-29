@@ -20,6 +20,8 @@ export type Contents = ReturnType<typeof contentsOf>;
  * level of a larger one, so nothing is lost.
  */
 export const widthFor = (whole: number, shown: number) => whole >> Math.max(0, Math.floor(Math.log2(whole / shown)));
+/** How many times as large as its pixels a window may show. All that a map tells is soft, so nobody sees a third; an outline has to stay as sharp as the paint. */
+const ENLARGED = { maps: 4 / 3, fronts: 1 } as const;
 /** A picture on the ground as large as it is worth loading where an 亿里 has so many pixels, halved no more often than so many times. */
 export const fitted = ({ width, units, ...picture }: Sized, scale: number, halves = Infinity): Picture => ({ ...picture, width: Math.max(Math.ceil(width / 2 ** halves), widthFor(width, units * scale)) });
 
@@ -30,9 +32,10 @@ export const finestIn = ({ level }: Pick<Look, 'level'>) => clamp(Math.floor(lev
 export function contentsOf(look: Look, still: boolean, changed: Changed) {
   const { view, ground } = look;
   const near = <Each extends Readonly<{ at: Window }>>(windows: readonly Each[]) => (still ? [] : windows.filter(({ at }) => at[2] * 2 * view.scale > MOVING_FROM && overlap(around(at), ground)));
-  const shown = <Each extends Readonly<{ at: Window; width: number }>>(windows: readonly Each[], on: 'maps' | 'fronts') => near(windows).map((each) => {
+  // The maps of a window lie one under the other in its picture.
+  const shown = <Each extends Readonly<{ at: Window; width: number }>>(windows: readonly Each[], on: keyof typeof ENLARGED) => near(windows).map((each) => {
     const area = windowOf(look, each.at);
-    return { ...each, area, width: widthFor(each.width, area[2] * TARGETS[on].scale) };
+    return { ...each, area, width: widthFor(each.width, (area[2] * TARGETS[on].scale) / ENLARGED[on]), tall: Object.keys(TARGETS[on].planes).length };
   });
   return { tiles: tilesOver(finestIn(look), ground, changed), windows: shown(motionOn(changed), 'maps'), fronts: shown(frontsOn(changed), 'fronts'), sheets: near(SHEETS) } as const;
 }

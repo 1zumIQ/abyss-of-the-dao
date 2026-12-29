@@ -1106,9 +1106,11 @@ finds out by itself (`Names.under`), so it is right in the middle of a movement 
 through one scene shader. The ground and the moving pieces share the loaded windows and their positions.
 Each window records where its finer neighbours begin in one list of opaque interiors.
 `contents.ts` says which pictures a view needs, and how many pixels of a map or an outline show
-in it: a file is loaded only as large as that, and once more when the reader comes closer. A flight loads the painting it
+in it: a file is loaded only as large as that, and once more when the reader comes closer. A map is soft, so it may show a third larger than it is
+(`ENLARGED`), which takes a quarter of the memory wherever it saves the next size. A flight loads the painting it
 passes and the pictures at its destination. Interrupting a flight drops requests and unstarted uploads that the new view no longer needs. 天机阁 is loaded only while it drifts through the view. `pictures.ts` loads them and keeps
-those that are out of view as long as all together fit a budget of graphics memory, counted in bytes.
+those that are out of view as long as all together fit a budget of graphics memory, counted in bytes. `decoder.ts` loads many files beside each other but decodes
+only as many as there is `ROOM` for until the map has taken them, for a decoded sheet can take 60 MB.
 `stage/labels.ts` names a place only where its name stands right beside it with air around it, the places with the
 most characters first. The others are small points, which name themselves under the pointer and grow into marks as
 the reader comes closer. The minimap names no places until then, but for the chosen one and the one the reader points at.
@@ -1169,12 +1171,16 @@ asks for one. Where the device cannot keep up while the map moves, the painting 
 (`SWIFT` in `stage/map.ts`); shaders go on counting in pixels of the canvas, and `frame.grain` says how many of them one of the painting stands
 for. While the map changes its size only the part that shows is painted.
 
-**Memory.** Pictures take most of it. `Picture.keeping` says how each may lie on the graphics card, and `webgpu/packing.ts`
-packs it there, with all its levels, into blocks that the card reads directly. The painting is `packed` into a quarter of its size
+**Memory.** Pictures take most of it. `Picture.keeping` says how each may lie on the graphics card. The card itself packs it
+there, with all its levels, into blocks that it reads directly: `render/packing.ts` says what a block holds and `shaders/packing.ts` works it out, in a compute shader for
+`webgpu/packing.ts`, and for `webgl/packing.ts` as a drawing whose pixels are the blocks. The painting is `packed` into a quarter of its size
 (BC7 on desktops, ASTC on phones). In a map every colour is a number of its own, so they are packed `apart`, one by one and side by side
 (BC4 or EAC), into three eighths. **Do not pack a map like the painting**: it is enlarged on the screen, and the water then shows
-bubbles of four pixels. Cut-outs are transparent and stay `exact`. WebGL has no compute shaders to pack with and keeps all pictures as they are.
-`shaders/source.ts` hides the difference: `apart` reads a map either way.
+bubbles of four pixels. **Do not pack what is transparent either**: a block has too few colours for an inked edge, its cover and what lies behind it, and drawn figures lose
+their outlines. Cut-outs and drawn sheets stay `exact`. Where WebGL reads nothing that is packed, only the colours of a map still stand side by side, so that `apart` reads it the same way.
+
+A page that has been out of sight for ten seconds lets the map doze (`Orders.doze`). It gives back all that the painting is made on and every picture that the last frame did not show.
+The canvas keeps its last frame, and the next one is made without loading anything.
 
 Of a [film](#wonders) only the picture that shows is a texture, and the next one where the shader draws it along to that. The few after it wait where their decoder has left them.
 Meshes sharing the same immutable rows share one buffer per device, including the strips of water that run off the Kun and the drops that leave them.
@@ -1187,7 +1193,8 @@ so everything they call has to give it.
 **What is kept.** While the view rests, WebGPU works out only the parts of the scene that have changed enough to be seen.
 `webgpu/kept-scene.ts` cuts the canvas into tiles of 8 pixels and measures by how many of the 255 steps of a colour each
 has moved since it was last worked out. From that follows for how many frames it can be left alone, so what a
-tile shows is hardly ever more than two steps off. A tile is due at once when the painting under it changes or lightning strikes beside it.
+tile shows is hardly ever more than two steps off. Unless a reader watches something they have woken, that is done about sixty times a second at most (`BEAT`), and only what lies over
+the scene goes with every frame of a faster screen. A tile is due at once when the painting under it changes or lightning strikes beside it.
 An effect that begins suddenly would come late in a tile that has been still for long. Every part of the scene therefore
 says with `stir` that it goes with the time, `SUDDENLY` or `SLOWLY`; **a new effect has to do so as well**, right after
 the line that returns where it has nothing to do. While the camera moves, the scene is drawn straight to the canvas.

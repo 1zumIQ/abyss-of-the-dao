@@ -19,6 +19,8 @@ export type Device = Readonly<{
   planes: Readonly<Record<PlaneName, Texture>>;
   /** Sizes the canvas, and all that it is painted from: with that share of its pixels along each side while it rests, and while it moves. */
   resize(width: number, height: number, shares: Shares): void;
+  /** Gives back all that the painting is made on, until it is sized again. The canvas goes on showing the last frame. */
+  strip(): void;
   /** Whether pictures can be taken and pipelines can draw. What does either is made in the background, so asking never waits, and what is asked for the first time is made then. */
   ready(...pipelines: readonly Pipeline[]): boolean;
   /** Takes a picture step by step, each of which leaves a frame room for all else. */
@@ -107,6 +109,8 @@ export type Recording = Readonly<{
   seen: readonly [across: number, up: number];
   /** Whether the view and all that rests in it are as they were in the last frame, so that only time has gone by. */
   steady: boolean;
+  /** Whether a reader watches something they have woken, which moves with every frame. */
+  watched: boolean;
   passes: readonly RecordedPass[];
 }>;
 /** A part of the streams. */
