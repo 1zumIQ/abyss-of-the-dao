@@ -32,18 +32,6 @@ export type PackageCardItem = Readonly<{
   latestRelease: Readonly<Omit<PackageCardRelease, 'tags'> & { tags: Readonly<PackageCardRelease['tags']> }>;
 }>;
 
-/** Cover widths of the directory's auto-filled columns. Its sidebar may be open or hidden, so each is that of the wider cards. */
-const DIRECTORY_COVER_SIZES = [
-  '(max-width: 40rem) calc(50vw - 1.5rem)',
-  '(max-width: 45.75rem) calc(100vw - 15rem)',
-  '(max-width: 49.25rem) calc((100vw - 2.75rem) / 2)',
-  '(max-width: 64rem) calc((100vw - 15.75rem) / 2)',
-  '(max-width: 80.25rem) calc((100vw - 19.5rem) / 3)',
-  '(max-width: 96rem) calc((100vw - 20.25rem) / 4)',
-  '(max-width: 111.75rem) calc((100vw - 21rem) / 5)',
-  '17.5rem',
-].join(', ');
-
 interface PackageCardProps {
   item: PackageCardItem;
   downloadCount: number | null;
@@ -88,7 +76,6 @@ export function PackageCard({
       <PackageCardMedia
         deferImage={deferCover}
         packageId={item.packageId}
-        sizes={DIRECTORY_COVER_SIZES}
         seal={seal}
         thumbnail={item.thumbnail}
         title={item.latestRelease.displayName}

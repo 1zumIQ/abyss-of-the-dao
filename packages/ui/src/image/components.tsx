@@ -42,6 +42,7 @@ type ImageResourceProp =
 export type ThumbnailImageProps = Omit<ImageProps, ImageResourceProp> & {
   source?: ImageSource;
   fill?: boolean;
+  /** The shape of a box that the image covers. With it a lazy image that is not cropped at its sides takes its width from the layout, where the browser can. */
   coverAspectRatio?: number;
   fallback?: ReactNode;
   onError?: ImageProps['onError'];
@@ -127,7 +128,7 @@ function scaleSourceSizeClause(clause: string, scale: number): string {
   }
 
   const sourceSize = trimmedClause.slice(sourceSizeStart);
-  if (!sourceSize || sourceSize === 'auto') return trimmedClause;
+  if (!sourceSize) return trimmedClause;
 
   return [
     trimmedClause.slice(0, sourceSizeStart),
@@ -139,6 +140,7 @@ function coverAdjustedSizes(
   sizes: string | undefined,
   source: ImageSource,
   coverAspectRatio: number | undefined,
+  lazy: boolean,
 ): string | undefined {
   if (
     !sizes
@@ -151,7 +153,8 @@ function coverAdjustedSizes(
   }
 
   const scale = source.width / source.height / coverAspectRatio;
-  if (scale <= 1) return sizes;
+  // The layout knows the width of the box, but not how much wider an image is that it crops.
+  if (scale <= 1) return lazy ? `auto, ${sizes}` : sizes;
 
   const roundedScale = Math.ceil(scale * SIZE_SCALE_PRECISION) / SIZE_SCALE_PRECISION;
   return splitSourceSizeList(sizes)
@@ -198,7 +201,7 @@ export function createImageComponents(
           {...placeholderFor(source)}
           ref={ref}
           src={sourceUrl}
-          sizes={coverAdjustedSizes(sizes, source, coverAspectRatio)}
+          sizes={coverAdjustedSizes(sizes, source, coverAspectRatio, imageProps.loading === 'lazy')}
           onError={(event) => {
             setFailedSource(sourceUrl);
             onError?.(event);

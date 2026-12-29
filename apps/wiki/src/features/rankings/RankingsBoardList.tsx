@@ -54,6 +54,7 @@ export function RankingsBoardList({
               {entry.rank <= RANK_BADGE_LIMIT ? (
                 <>
                   <ApplauseRankBadge
+                    size="2.03125rem"
                     visual={{
                       state: 'ranked',
                       tier: getApplauseBadgeTier(entry.rank),

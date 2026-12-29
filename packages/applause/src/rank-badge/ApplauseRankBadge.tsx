@@ -55,14 +55,14 @@ export function applauseRankBadgeLabel(visual: ApplauseRankBadgeVisual, locale: 
 export function ApplauseRankBadge({
   visual,
   compact = false,
-  size = '2.125rem',
+  size,
   shadow,
   className = '',
 }: {
   visual: ApplauseRankBadgeVisual;
   compact?: boolean;
-  /** The widest that its slot shows it, as a CSS length. */
-  size?: string;
+  /** The widest that its picture is shown there, as a CSS length. The stylesheet draws most pictures larger than their slot. */
+  size: string;
   shadow?: ApplauseRankBadgeShadow;
   className?: string;
 }) {

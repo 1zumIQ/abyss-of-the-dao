@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { declaredWidth, styledNumber } from '@daoyuan/config/testing/image-sizes';
+import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -57,6 +60,40 @@ function expectPortraitSource(name: string, expectedUrl: string) {
 describe('CharacterCard', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  describe('the width that an eager portrait declares', () => {
+    const [gallery, mobile, topbar] = ['./gallery.css', './mobile.css', '../../../shared/styles/topbar.css'].map((path) => readFileSync(`${import.meta.dirname}/${path}`, 'utf8'));
+    const PHONE = 45 * 16;
+    const PANEL = styledNumber(topbar, '  .c-gallery-page', '--desktop-filter-width') * 16;
+    /** What the stylesheets make of a viewport. The page keeps 1rem at each side, and one more between the panel and the cards. */
+    const cardWidth = (viewport: number, open: boolean, bar = 0) => {
+      const phone = viewport <= PHONE;
+      const [styles, beside] = phone ? [mobile, 20] : [gallery, 32 + (open ? PANEL + 16 : 0)];
+      const token = (name: string) => styledNumber(styles, '.c-character-virtual-grid', name) * 16;
+      return resolveGridGeometry({ width: viewport - bar - beside, cardMinPx: token('--character-grid-card-min'), gapPx: token('--character-grid-gap') }).columnWidth;
+    };
+    const declared = () => {
+      render(<CharacterCard character={character} source={{ kind: 'builtin', version: 'v51' }} favorite={false} onToggleFavorite={() => undefined} onOpen={() => undefined} imageLoading="eager" />);
+      return declaredWidth(screen.getByRole('img', { name: character.name }));
+    };
+    const widths = Array.from({ length: 2560 - 320 + 1 }, (_, index) => 320 + index);
+
+    it('is never less than that of a card, beside the filter panel or without it', () => {
+      const width = declared();
+      const soft = widths.filter((viewport) => [true, false].some((open) => width(viewport) < cardWidth(viewport, open) - 1));
+      expect(soft).toEqual([]);
+    });
+
+    it('allows for a scroll bar on desktops', () => {
+      const width = declared();
+      const soft = widths.filter((viewport) => viewport > 1000 && [true, false].some((open) => width(viewport) < cardWidth(viewport, open, 15) - 1));
+      expect(soft).toEqual([]);
+    });
+
+    it.each([320, 390, 430, 768, 810, 820, 1024, 1180, 1280, 1440, 1512, 1728, 1920])('is that of a card beside the filter panel on a screen of %i', (viewport) => {
+      expect(declared()(viewport) / cardWidth(viewport, true)).toBeLessThan(1.05);
+    });
   });
 
   it('keeps applause standalone until the weekly rank is available', () => {

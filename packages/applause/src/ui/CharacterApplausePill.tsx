@@ -48,6 +48,7 @@ export function CharacterApplausePill({
         <ApplauseStatsPopover
           character={character}
           className="c-character-card__rank-trigger"
+          badgeSize={variant === 'modal' ? '1.875rem' : '1.375rem'}
           triggerRef={triggerRef}
           open={open}
           onOpenChange={onOpenChange}

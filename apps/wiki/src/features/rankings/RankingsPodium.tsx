@@ -15,6 +15,8 @@ import { useImageComponents } from '@daoyuan/ui/image/components';
 const PODIUM_PORTRAIT_ASPECT_RATIO = 2 / 3;
 const FIRST_PORTRAIT_SIZES = '(max-width: 45rem) 36vw, 15rem';
 const PODIUM_PORTRAIT_SIZES = '(max-width: 45rem) 28vw, 12rem';
+/** Only phones show the medals. */
+const [FIRST_BADGE_SIZE, PODIUM_BADGE_SIZE] = ['3.3125rem', '2.46875rem'];
 
 /**
  * Top-three stage: DOM order stays 1-2-3 for reading and assistive tech; CSS
@@ -56,7 +58,7 @@ export function RankingsPodium({
             </span>
             <ApplauseRankBadge
               className="c-rankings-board__podium-badge"
-              size="3.5rem"
+              size={entry.rank === 1 ? FIRST_BADGE_SIZE : PODIUM_BADGE_SIZE}
               shadow="lg"
               visual={{
                 state: 'ranked',
