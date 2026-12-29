@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
 
 import { APPLAUSE_API_PATHS } from '@daoyuan/applause/protocol';
 import { SHARE_OG_IMAGE_PATH } from '@daoyuan/sharing/domain';
@@ -55,7 +56,7 @@ describe('Wiki Worker request boundaries', () => {
     );
   });
 
-  it('for every modal path shape and transport, lets only RSC requests through the current Modal namespace', () => {
+  it.each(['', ...SUPPORTED_LOCALES.map((locale) => `/${locale}`)])('for every modal path and transport under "%s", lets only RSC requests through the current Modal namespace', (prefix) => {
     const versions = [REGISTERED_VERSION_KEYS[0]!, 'not-a-version'];
     const shapes = [
       '/modal',
@@ -70,7 +71,7 @@ describe('Wiki Worker request boundaries', () => {
     ];
     for (const path of shapes) {
       for (const rscHeader of [false, true]) {
-        const request = new Request(`${ORIGIN}${path}`, { headers: rscHeader ? { RSC: '1' } : {} });
+        const request = new Request(`${ORIGIN}${prefix}${path}`, { headers: rscHeader ? { RSC: '1' } : {} });
         const current = path === '/modal' || path.startsWith('/modal/');
         const legacy = path.split('/')[2] === 'modal' && path.split('/')[1] === versions[0];
         const rsc = rscHeader || path.endsWith('.rsc');

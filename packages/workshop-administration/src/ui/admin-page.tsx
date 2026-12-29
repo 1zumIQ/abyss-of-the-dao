@@ -6,7 +6,7 @@ import { Button } from '@daoyuan/ui/button';
 import { ArrowLeft, Compass } from 'lucide-react';
 
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
-import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 import { messages as dataMessages } from './data/messages';
 
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
@@ -20,16 +20,16 @@ export function AdministrationReturnActions() {
   const copy = useTranslations(dataMessages);
   return <>
     <Button asChild>
-      <NavigationLink href={publicPageRoute('/workshop/dashboard')}>
+      <ReturnLink href={publicPageRoute('/workshop/dashboard')}>
         <ArrowLeft aria-hidden="true" />
         {copy('administrationdatafailure.returnToCreationCenter')}
-      </NavigationLink>
+      </ReturnLink>
     </Button>
     <Button asChild variant="outline">
-      <NavigationLink href={publicPageRoute('/workshop')}>
+      <ReturnLink href={publicPageRoute('/workshop')}>
         <Compass aria-hidden="true" />
         {copy('administrationdatafailure.returnToPublicDirectory')}
-      </NavigationLink>
+      </ReturnLink>
     </Button>
   </>;
 }

@@ -23,6 +23,7 @@ import { catalogListPath } from '@/shared/routing/catalog-list-path';
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
+import { returnToEarlierEntry } from '@daoyuan/ui/return-navigation';
 import { RankingsToggle } from '@/shared/shell/RankingsToggle';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
 import { wikiMainNavigation, type WikiMainSection } from '@/shared/shell/main-navigation';
@@ -89,9 +90,9 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
         {hasSidebar ? <button type="button" className="c-topbar__icon" aria-label={collapsed ? t('expandDirectory') : t('collapseDirectory')}
           aria-expanded={!collapsed} aria-controls={`${section}-directory`}
           onClick={() => setCollapsed((value) => !value)}><Menu aria-hidden="true" /></button> : null}
-        {section === 'rankings' ? (
+        {isRankings ? (
           // Rankings are a view of the gallery: Back takes the filter toggle's place and returns there.
-          <WikiMainNavigationLink href={galleryHref} className="c-back-button"
+          <WikiMainNavigationLink href={galleryHref} onClick={returnToEarlierEntry} className="c-back-button"
             aria-label={t('returnToCharacters')} title={t('returnToCharacters')}>
             <ArrowLeft aria-hidden="true" />
           </WikiMainNavigationLink>
@@ -123,7 +124,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
         </Form>
         <div className="c-topbar__actions">
           <NotificationBell className="c-topbar__icon" />
-          {section === 'rankings' ? <RankingsToggle href={galleryHref} current /> : null}
+          {isRankings ? <RankingsToggle href={galleryHref} current /> : null}
           <ThemeToggle />
           <button type="button" className="c-topbar__icon" aria-label={t('settings')} aria-haspopup="dialog" onClick={openSettings}>
             <Settings aria-hidden="true" />

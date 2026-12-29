@@ -384,6 +384,7 @@
         "src/ui/components/sortable-list/*",
         "!**/*.test.*",
         "$TURBO_ROOT$/packages/config/testing/fail-on-unexpected-console.ts",
+        "$TURBO_ROOT$/packages/config/testing/next-navigation.ts",
         "$TURBO_ROOT$/packages/config/testing/server-only.ts",
         "$TURBO_ROOT$/packages/config/testing/setup/dom.ts",
         "$TURBO_ROOT$/packages/config/testing/setup/intersection-observer.ts",

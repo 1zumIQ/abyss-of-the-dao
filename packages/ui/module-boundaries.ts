@@ -142,6 +142,8 @@ export default {
     'ui.live-grid-reflow': ['effect-kit.lifetime', 'effect-kit.ports', 'effect-kit.run', 'ui.app-entrance', 'ui.grid-reflow'],
     'ui.grid-reflow': ['effect-kit.defect', 'effect-kit.ports', 'effect-kit.run', 'ui.reduced-motion'],
     'ui.reveal': ['effect-kit.react'],
+    'ui.return-navigation': ['ui.plain-primary-click'],
+    'ui.scroll-to-top-on-navigation': ['i18n.routing', 'ui.return-navigation'],
     'ui.app-entrance': ['effect-kit.lifetime', 'effect-kit.ports', 'effect-kit.react', 'effect-kit.run'],
     'ui.use-document-shuffle-seed': ['ui.stable-random'],
     'ui.document-link': ['i18n.react'],

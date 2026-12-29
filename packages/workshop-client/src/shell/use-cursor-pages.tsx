@@ -1,6 +1,7 @@
 'use client';
 import type { Route } from 'next';
 import { useState, type ReactNode } from 'react';
+import { useLocale } from '@daoyuan/i18n/react';
 
 import { ListPager } from './ListPager';
 import { useHistoryEntryState } from './use-history-entry-state';
@@ -81,6 +82,7 @@ export function useCursorPages<Lanes extends CursorPagesLanes>(
   }>) => ReactNode;
 }> {
   const { hrefFor, initial } = options;
+  const { localizeHref } = useLocale();
   const syncKey = hrefFor ? hrefFor(initial) : JSON.stringify(initial);
   const [stacks, recordStacks, resetStacks] = useHistoryEntryState<CursorPageStacks<Lanes>>(
     `cursor-pages:${lanesKey(initial)}`,
@@ -94,7 +96,7 @@ export function useCursorPages<Lanes extends CursorPagesLanes>(
   }
 
   function setStacks(nextStacks: CursorPageStacks<Lanes>): void {
-    recordStacks(nextStacks, { url: hrefFor?.(stackTips(nextStacks)) });
+    recordStacks(nextStacks, { url: hrefFor && localizeHref(hrefFor(stackTips(nextStacks))) });
   }
 
   function canPrevious(lane: keyof Lanes & string): boolean {

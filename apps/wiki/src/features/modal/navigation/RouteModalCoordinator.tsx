@@ -22,6 +22,7 @@ import type { ImageSource } from '@daoyuan/ui/image';
 import type { DecodedImageHandoff } from '@/shared/character/portrait';
 import type { InfoGridCharacter } from '@/shared/character/InfoGrid';
 import { prefetchFullModalRoute } from "./prefetch";
+import { clearModalCloseToPath } from './modal-history';
 
 export type ModalOpeningImage = Readonly<{
   portrait: ImageSource;
@@ -192,6 +193,8 @@ export function RouteModalCoordinatorStateProvider({
     };
 
     cancelledRef.current = null;
+    // Browser Back can leave the previous modal's close target in session storage.
+    clearModalCloseToPath();
     patchModalInteractionState(input.context);
     // Capture the background scroll offset before the route commit can clamp it.
     primeModalPageScrollLock();

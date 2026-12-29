@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { act, renderHook } from '@testing-library/react';
 import type { Route } from 'next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -144,6 +145,23 @@ describe('useCursorPages', () => {
     expect(returned.result.current.cursors.list).toEqual(secondCursor);
     expect(returned.result.current.canPrevious('list')).toBe(true);
     act(() => returned.result.current.previous('list'));
+    expect(window.location.search).toBe('');
+  });
+
+  it('keeps the localized list address through both paging directions', () => {
+    window.history.replaceState(null, '', '/workshop/zh/review');
+    const { result } = renderHook(() => useCursorPages<TestLanes>({
+      initial: { list: null },
+      hrefFor: ({ list }) => list ? `/workshop/review?cursor=${list.at}` : '/workshop/review',
+    }), {
+      wrapper: ({ children }) => <LocaleProvider initialLocale="zh" localeAddress="/workshop">{children}</LocaleProvider>,
+    });
+
+    act(() => result.current.advance('list', firstCursor));
+    expect(window.location.pathname).toBe('/workshop/zh/review');
+    expect(window.location.search).toBe(`?cursor=${firstCursor.at}`);
+    act(() => result.current.previous('list'));
+    expect(window.location.pathname).toBe('/workshop/zh/review');
     expect(window.location.search).toBe('');
   });
 

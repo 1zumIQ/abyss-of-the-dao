@@ -154,6 +154,7 @@ export default {
       'ui.plain-primary-click',
       'ui.popover',
       'ui.reduced-motion',
+      'ui.return-navigation',
       'ui.search-shortcut',
       'ui.section-head',
       'ui.select',

@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 
+import { stubNavigationHistory } from '@daoyuan/config/testing/next-navigation';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
@@ -56,6 +57,11 @@ vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({
 
 beforeEach(() => {
   mocks.snapshot = { status: 'unauthenticated' };
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const missingWork: AdministrationMissingRecord = {
@@ -142,6 +148,21 @@ describe('AdministrationDataState', () => {
       .toBeInTheDocument();
     expect(within(alert).getByRole('link', { name: t('administrationmissing.backToWorks') }))
       .toHaveAttribute('href', '/workshop/admin/packages');
+  });
+
+  it.each([missingWork.back.list, missingWork.back.label])('returns to the filtered list via %s', (name) => {
+    const go = stubNavigationHistory([
+      '/workshop/admin/packages?q=sect',
+      `/workshop/admin/packages/${missingWork.requested}`,
+    ]);
+    renderDataState({
+      data: undefined,
+      error: new WorkshopDataError('http-status', 'Missing', 404),
+    }, missingWork);
+
+    fireEvent.click(screen.getByRole('link', { name }));
+
+    expect(go).toHaveBeenCalledWith(-1);
   });
 
   it('names the requested ID without offering to copy it', () => {
