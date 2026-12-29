@@ -515,8 +515,9 @@ type SillyTavernHost = Readonly<
 > & Readonly<{
   /** Current owners can defer Worldbook verification to the apply's readback. */
   applyWorldbookWrites?: ApplyWorldbookWrites;
-  /** Read scopes supply these two; a bridge itself never does. */
+  /** Read scopes supply these capabilities; a bridge itself never does. */
   describeWorkshopReads?: HostFunction;
+  loadWorkshopCharacterRoster?: HostFunction;
   /** Absent from scopes released before discovery released unrelated books. */
   releaseWorkshopWorldbook?: HostFunction;
 }>;
@@ -1431,6 +1432,12 @@ function createReadAdapter(
   });
 
   const scanInstallations = Effect.fn('tavern.adapter.scan-installations')(function* () {
+    // Only maintenance reads every card. Bound that optional read separately:
+    // on failure bindings still use /get, and the link scan reports the gap.
+    const load = host.loadWorkshopCharacterRoster;
+    if (load && host.describeWorkshopCharacterLinks) {
+      yield* Effect.result(withDeadline(timers, 'loadWorkshopCharacterRoster', (signal) => load({ signal })));
+    }
     const { characterId, cardName, bindings, names } = yield* readCharacterWorldbooks(
       host,
       timers,
@@ -1722,6 +1729,9 @@ export function createSillyTavernWorkshopAdapter(
       return createReadAdapter({
         ...host,
         ...reads,
+        ...(typeof scope.loadWorkshopCharacterRoster === 'function'
+          ? { loadWorkshopCharacterRoster: scope.loadWorkshopCharacterRoster as HostFunction }
+          : {}),
         releaseWorkshopWorldbook: releaseWorkshopWorldbook === undefined
           ? undefined
           : (name) => releaseWorkshopWorldbook.call(scope, name),

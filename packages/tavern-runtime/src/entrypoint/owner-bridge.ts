@@ -73,7 +73,7 @@ import {
 } from './capture-read-scope';
 import { prepareBindingWrite, type BindingWriteSlot } from './binding-write-slot';
 import { hostCall, kernelTask, thrownAsFailure } from '../shared/host-effect';
-import { describeWorkshopCharacterLinks } from './character-links';
+import { describeWorkshopCharacterLinks, isCompleteRosterCard } from './character-links';
 import {
   captureWorkshopRegexExecution,
   getExtensionSettings,
@@ -680,7 +680,7 @@ const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
   const cards = new Map<string, Effect.Effect<unknown, unknown>>();
   const addCard = (avatar: string, row?: Readonly<Record<string, unknown>>) => {
     if (cards.has(avatar) || !workshopTavernCharacterIdSchema.safeParse(avatar).success) return;
-    cards.set(avatar, row !== undefined && row.shallow !== true && isRecord(row.data)
+    cards.set(avatar, row !== undefined && isCompleteRosterCard(row)
       ? Effect.succeed(row)
       : hostCall(() => frame.fetchCharacter(avatar)));
   };

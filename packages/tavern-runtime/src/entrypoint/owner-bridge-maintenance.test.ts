@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { NATIVE_WORLDBOOK_SAVE_DELAY_MS } from '../host-operations/__fixtures__/silly-tavern-world-info';
+import { HOST_READ_TIMEOUT_MS } from '../host-operations/errors';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { createOwnerHost, jsonResponse } from './__fixtures__/owner-host';
 import { createWorkshopTavernControlEntry } from '../domain';
@@ -328,6 +329,47 @@ describe('Workshop owner bridge installation maintenance', () => {
       cards: [{ characterKey: 'bob', worldbookNames: [`${prefix}b`] }],
     });
     expect(page.host.requestPaths().filter((path) => path === '/api/settings/get')).toHaveLength(1);
+  });
+
+  it.each([
+    ['complete', 0],
+    ['shallow', 1],
+    ['omitted', 1],
+    ['invalid', 1],
+  ] as const)('shares a %s roster with the current card during maintenance', async (kind, addressed) => {
+    const card = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Primary' } } };
+    const page = tavernPage({
+      characters: [card],
+      persistedCharacters: { 'alice.png': card },
+      roster: kind === 'invalid' ? {} : kind === 'omitted' ? [] : [{ ...card, shallow: kind === 'shallow' }],
+    });
+    page.host.page.characterName = card.name;
+    const reader = createSillyTavernWorkshopAdapter(page.bridge).createReadScope();
+    const scan = await runPromise(reader.scanInstallations());
+    const links = await runPromise(reader.describeCharacterLinks([]));
+    reader.close();
+    expect(scan.bindings.primary).toBe('Primary');
+    expect(links.complete).toBe(kind !== 'invalid');
+    const paths = page.host.requestPaths();
+    expect(paths.filter((path) => path === '/api/characters/all')).toHaveLength(1);
+    expect(paths.filter((path) => path === '/api/characters/get')).toHaveLength(addressed);
+  });
+
+  it('keeps the current card available when the one roster request times out', async () => {
+    const card = { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Primary' } } };
+    const page = tavernPage({ characters: [card], persistedCharacters: { 'alice.png': card } });
+    page.host.page.characterName = card.name;
+    const respond = page.host.hooks.respond!;
+    page.host.hooks.respond = (request) => request.pathname === '/api/characters/all'
+      ? new Promise<never>(() => undefined) : respond(request);
+    const reader = createSillyTavernWorkshopAdapter(page.bridge, { timers: page.timers.port }).createReadScope();
+    const scan = runPromise(reader.scanInstallations());
+    await vi.waitFor(() => expect(page.host.requestPaths()).toContain('/api/characters/all'));
+    page.timers.advance(HOST_READ_TIMEOUT_MS);
+    expect((await scan).bindings.primary).toBe('Primary');
+    expect((await runPromise(reader.describeCharacterLinks([]))).complete).toBe(false);
+    reader.close();
+    expect(page.host.requestPaths().filter((path) => path === '/api/characters/all')).toHaveLength(1);
   });
 
   it('finds switch-only sources from durable primary links only for migration', async () => {

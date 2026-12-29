@@ -52,7 +52,7 @@ import {
 import type { CharacterRegexCapture, CharacterScriptCapture } from '../shared/character-bridge';
 import type { CharacterScriptSynchronization } from '../domain/character-script-synchronization';
 import type { ReadEvidence, WorkshopTavernReadFreshness, WorldbookSnapshot } from '../shared/read-bridge';
-import { describeWorkshopCharacterLinks } from './character-links';
+import { describeWorkshopCharacterLinks, isCompleteRosterCard } from './character-links';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
 
 const MAX_TRACKED_READS = 2_048;
@@ -188,9 +188,7 @@ function readSessionCharacter(
   frame: TavernFrame,
 ): ReturnType<typeof getCurrentCharacterRegexState> | null {
   const state = getCurrentCharacterRegexState(frame);
-  return state.character.shallow === true || !isRecord(state.character.data)
-    ? null
-    : state;
+  return isCompleteRosterCard(state.character) ? state : null;
 }
 
 function captureSessionCharacterBindings(
@@ -437,15 +435,21 @@ export function createWorkshopReadScope(
     bindingSettings ? Effect.succeed(bindingSettings)
       : track('settings', (onResponse) => hostCall((signal) => frame.fetchSettings({ signal, onResponse }))),
   );
-  const readCharacter: PersistedCharacterReader = (avatar) => share(
-    `character:${avatar}`,
-    track('character', (onResponse) => hostCall((signal) => frame.fetchCharacter(avatar, { signal, onResponse }))),
-  );
-  const readRoster = () => share(
+  // The initial maintenance deadline bounds the roster itself. A timeout
+  // stays a failed read for the later link scan, just like an HTTP error.
+  const readRoster = (deadline?: AbortSignal) => share(
     'roster',
-    track('character', (onResponse) => hostCall((signal) => frame.fetchCharacters({ signal, onResponse }))),
+    untilAborted(track('character', (onResponse) => hostCall((signal) => frame.fetchCharacters({ signal, onResponse }))), deadline),
   );
   let characterAvatar: string | undefined;
+  const readCharacter: PersistedCharacterReader = (avatar) => share(`character:${avatar}`, Effect.suspend(() => {
+    const addressed = track('character', (onResponse) => hostCall((signal) => frame.fetchCharacter(avatar, { signal, onResponse })));
+    if (avatar !== characterAvatar || !reads.get('roster')?.succeeded) return addressed;
+    return readRoster().pipe(Effect.flatMap((roster) => {
+      const card: unknown = Array.isArray(roster) && roster.find((row: unknown) => isRecord(row) && row.avatar === avatar);
+      return isRecord(card) && isCompleteRosterCard(card) ? Effect.succeed(card) : addressed;
+    }));
+  }));
   const readCurrentCharacter: PersistedCharacterReader = (avatar) => Effect.suspend(() => {
     if (characterAvatar !== undefined && characterAvatar !== avatar) {
       return Effect.fail(new WorkshopTavernHostError('character-changed', 'SillyTavern character changed while reading'));
@@ -512,6 +516,10 @@ export function createWorkshopReadScope(
       readSettings,
       freshness,
       readCachedWorldbook,
+    ),
+    /** Maintenance needs the roster anyway. Keep the raw cards inside this scope. */
+    loadWorkshopCharacterRoster: (options: unknown) => runPromise(
+      Effect.asVoid(readRoster(readOptionalSignal(options))), { runner },
     ),
     /** Shares settings and character reads with the rest of this scope. */
     describeWorkshopCharacterLinks: (input: unknown) => runPromise(
