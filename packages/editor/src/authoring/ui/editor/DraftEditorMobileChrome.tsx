@@ -13,6 +13,7 @@ import {
   MobileShellChrome,
   type MobileShellMenuRegistration,
 } from '@daoyuan/ui/mobile-shell';
+import { traverseToEarlierEntry } from '@daoyuan/ui/return-navigation';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -39,7 +40,7 @@ export function DraftEditorMobileChrome({
   title,
 }: DraftEditorMobileChromeProps) {
   const translateCopy = useTranslations(messages);
-  const { locale } = useLocale();
+  const { locale, localizeHref } = useLocale();
   const sectionGroups = useMemo(() => groups ?? getEditorSectionGroups(locale), [groups, locale]);
   const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const router = useRouter();
@@ -49,8 +50,10 @@ export function DraftEditorMobileChrome({
   const menu = useMemo<MobileShellMenuRegistration>(() => {
     const navigate = (href: Route) => runPromise(Effect.gen(function* () {
       if (!(yield* awaitPort(prepareProtectedNavigation()))) return;
-      router.prefetch(href);
-      router.push(href);
+      const target = localizeHref(href) as Route;
+      if (href === authoringDashboardPath && traverseToEarlierEntry(target)) return;
+      router.prefetch(target);
+      router.push(target);
     }));
 
     return {
@@ -80,7 +83,7 @@ export function DraftEditorMobileChrome({
         ]),
       ],
     };
-  }, [draftId, sectionGroups, prepareProtectedNavigation, router, selectedSection, translateCopy]);
+  }, [localizeHref, draftId, sectionGroups, prepareProtectedNavigation, router, selectedSection, translateCopy]);
 
   return (
     <MobileShellChrome

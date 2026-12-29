@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { normalizeVersionKey } from '@daoyuan/content/versioning';
+import { publicPathname } from '@daoyuan/i18n/routing';
 import {
   canonicalizePrewarmableRscRequestHeaders,
   createCanonicalRscRequestUrl,
@@ -29,7 +30,7 @@ function isLegacyModalNamespace(pathname: string): boolean {
  */
 export function rejectDirectModalRouteRequest(request: Request): Response | null {
   const { pathname } = new URL(request.url);
-  const requested = boundaryPathname(request) ?? pathname;
+  const requested = publicPathname(boundaryPathname(request) ?? pathname);
 
   if (isLegacyModalNamespace(requested)) return notFoundResponse();
   // The transport suffix is read as sent: an encoded one is an ordinary document path.
@@ -43,8 +44,8 @@ export function normalizeModalRscRequest(request: Request): Request {
   const url = new URL(request.url);
   if (
     (request.method !== 'GET' && request.method !== 'HEAD')
-    || !isCurrentModalNamespace(url.pathname)
     || !isRscRequest(request, url.pathname)
+    || !isCurrentModalNamespace(publicPathname(url.pathname))
   ) return request;
 
   const normalized = new Request(new URL(createCanonicalRscRequestUrl(request.url), url), request);

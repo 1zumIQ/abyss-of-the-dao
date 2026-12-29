@@ -1,3 +1,4 @@
+import { publicPathname } from '@daoyuan/i18n/routing';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
@@ -59,8 +60,11 @@ export function cleanModalRoutePath(path: string): string {
   return `${pathname}${hash}`;
 }
 
-function cleanOptionalModalRoutePath(path: string | null | undefined): string | undefined {
-  return path ? cleanModalRoutePath(path) : undefined;
+/** A locale prefix and a view query select how to show a route. Keep the original path for navigation. */
+export function modalRouteKey(path: string | null | undefined): string | undefined {
+  if (!path) return undefined;
+  const { pathname, hash } = parseModalRoutePath(path);
+  return `${publicPathname(pathname)}${hash}`;
 }
 
 /**
@@ -68,23 +72,28 @@ function cleanOptionalModalRoutePath(path: string | null | undefined): string | 
  * query (`?portrait=`), which selects a view of the route and never another route.
  */
 export function isSameModalRoute(left: string | null | undefined, right: string | null | undefined): boolean {
-  const route = cleanOptionalModalRoutePath(left);
-  return route !== undefined && route === cleanOptionalModalRoutePath(right);
+  const route = modalRouteKey(left);
+  return route !== undefined && route === modalRouteKey(right);
 }
 
 export function buildActiveModalRoutePathSet(...paths: Array<string | null | undefined>): Set<string> {
-  return new Set(paths.map(cleanOptionalModalRoutePath).filter((path): path is string => Boolean(path)));
+  const keys = new Set<string>();
+  for (const path of paths) {
+    const key = modalRouteKey(path);
+    if (key) keys.add(key);
+  }
+  return keys;
 }
 
 export function modalRoutePathSetHas(paths: ReadonlySet<string>, path: string | null | undefined): boolean {
-  const cleanPath = cleanOptionalModalRoutePath(path);
-  return Boolean(cleanPath && paths.has(cleanPath));
+  const key = modalRouteKey(path);
+  return Boolean(key && paths.has(key));
 }
 
 /** The address bar's route with its fragment; empty on the server. */
 export function currentModalAddress(): string {
   if (typeof window === 'undefined') return '';
-  return cleanModalRoutePath(`${window.location.pathname}${window.location.search}${window.location.hash}`);
+  return `${window.location.pathname}${window.location.hash}`;
 }
 
 export const MODAL_ROUTE_NAVIGATION_OPTIONS = { scroll: false } as const;

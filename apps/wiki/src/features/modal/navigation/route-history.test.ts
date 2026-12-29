@@ -95,6 +95,17 @@ describe('modal display path scheduling', () => {
     return { canonicalPath, cancel };
   }
 
+  it('projects the canonical portrait address as soon as the localized modal transport commits', () => {
+    const frames = stubAnimationFrames();
+    const { canonicalPath } = scheduleFemalePortrait();
+    window.history.replaceState({}, '', `/zh/modal${canonicalPath}`);
+
+    frames.paint();
+
+    expect(window.location.pathname).toBe(canonicalPath);
+    expect(window.location.search).toBe('?portrait=female');
+  });
+
   it('cancels animation-frame retries before they can overwrite a later portrait selection', () => {
     const frames = stubAnimationFrames();
     const { canonicalPath, cancel } = scheduleFemalePortrait();

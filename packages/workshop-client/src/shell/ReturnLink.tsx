@@ -2,7 +2,7 @@
 import type { Route } from 'next';
 import type { ComponentProps, MouseEvent } from 'react';
 
-import { returnToEarlierEntry } from '@daoyuan/workshop-client/browser/return-navigation';
+import { returnToEarlierEntry } from '@daoyuan/ui/return-navigation';
 
 import { NavigationLink } from './NavigationLink';
 
@@ -22,7 +22,7 @@ export function ReturnLink({ href, onClick, ...props }: ReturnLinkProps) {
       href={href}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(event);
-        returnToEarlierEntry(event, href);
+        returnToEarlierEntry(event);
       }}
     />
   );

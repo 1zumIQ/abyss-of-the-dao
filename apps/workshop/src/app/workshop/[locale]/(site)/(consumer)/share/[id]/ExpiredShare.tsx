@@ -4,7 +4,7 @@ import { Clock } from 'lucide-react';
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
-import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
@@ -20,7 +20,7 @@ export function ExpiredShare() {
         description={translateCopy('sharelanding.expiredDescription')}
         action={(
           <Button asChild>
-            <IntentPrefetchLink href={publicPageRoute('/workshop')} prefetchMode="full">{translateCopy('returnToPublicDirectory')}</IntentPrefetchLink>
+            <ReturnLink href={publicPageRoute('/workshop')}>{translateCopy('returnToPublicDirectory')}</ReturnLink>
           </Button>
         )}
       />

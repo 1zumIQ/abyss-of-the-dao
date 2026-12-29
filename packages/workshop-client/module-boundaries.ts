@@ -48,6 +48,7 @@ export default {
       'ui.loading-icon',
       'ui.mobile-shell',
       'ui.refresh-action-button',
+      'ui.return-navigation',
       'ui.route-error',
       'ui.side-drawer',
       'ui.sidebar-state',
@@ -64,7 +65,7 @@ export default {
       'monitoring.request-failure',
     ],
     'workshop-client.access-gate': ['i18n.core', 'i18n.react', 'ui.button', 'ui.state-panel', 'workshop-client.shell'],
-    'workshop-client.browser': ['embed.host', 'ui.plain-primary-click'],
+    'workshop-client.browser': ['embed.host'],
     'workshop-client.data': [
       'effect-kit.ports',
       'effect-kit.react',

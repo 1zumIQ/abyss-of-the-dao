@@ -4,6 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';
 import { PageLink } from '@daoyuan/ui/page-link';
+import { returnToEarlierEntry } from '@daoyuan/ui/return-navigation';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Flame, Moon } from 'lucide-react';
 
@@ -52,6 +53,7 @@ export function RankingsMobileChrome({ periods }: { periods: ApplauseBoardPeriod
     <MobileShellTopBarBack>
       <PageLink
         href={versionPath(defaultVersion) as Route}
+        onClick={returnToEarlierEntry}
         prefetch={false}
         className="c-back-button"
         aria-label={t('returnToCharacterCatalog')}

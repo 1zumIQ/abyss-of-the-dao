@@ -179,20 +179,21 @@ describe('ScrollToTopOnNavigation', () => {
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
   });
 
-  it('preserves scroll for skipped path prefixes in both modal directions', () => {
+  it.each(['', '/zh', '/en'])('preserves scroll in both directions for %s/modal/ routes', (prefix) => {
     const { rerender } = renderComponent(['/modal/']);
 
     // Opening a modal pushes an entry and preserves background scroll.
     pushNavigate(
       () => rerender(<ScrollToTopOnNavigation skipPathnamePrefixes={['/modal/']} />),
-      '/modal/v53/characters/%E5%A7%9C%E6%A2%A6',
+      `${prefix}/modal/v53/characters/%E5%A7%9C%E6%A2%A6`,
     );
     expect(window.scrollTo).not.toHaveBeenCalled();
 
-    // Closing the modal replaces the background entry and preserves scroll.
-    window.history.replaceState({}, '', '/v53');
-    mockUsePathname.mockReturnValue('/v53');
-    rerender(<ScrollToTopOnNavigation skipPathnamePrefixes={['/modal/']} />);
+    // A close that navigates to the background still leaves its scroll alone.
+    pushNavigate(
+      () => rerender(<ScrollToTopOnNavigation skipPathnamePrefixes={['/modal/']} />),
+      `${prefix}/v53`,
+    );
     expect(window.scrollTo).not.toHaveBeenCalled();
 
     // Ordinary navigation after closing the modal scrolls to the top.
