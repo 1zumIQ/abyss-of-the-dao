@@ -112,6 +112,8 @@ fn dithered(c: vec3f, at: vec2f) -> vec3f { return c + (fract(sin(dot(at * frame
 
 /** What the login begins and ends with. */
 const SILK = `
+/** The tips of the threads, whether light runs along them or the painting comes back. */
+const AZURE = vec3f(.247, .561, .878);
 /** Bare silk in the light, a little greyer towards the corners. */
 fn bareSilk(at: vec2f) -> vec3f { let corner = at - .5; return vec3f(.957, .974, .988) * (1. - .16 * dot(corner, corner) - .05 * smoothstep(.1, 1.1, length(spotOf(at)))); }
 /** The silk with the level line of light on it that the login leaves. */
@@ -152,10 +154,10 @@ fn litAt(p: vec2f, edge: f32, broad: f32, ahead: f32, seed: f32) -> Lit {
   let fine = litAt(p, edge, 2.7 * frame.ratio / short(), .24, 1.); let broad = litAt(p, edge, 6. * frame.ratio / short(), .3, 5.);
   let into = max(fine.into * step(.01, fine.cover), broad.into * step(.01, broad.cover));
   let cover = max(fine.cover, broad.cover);
-  var c = mix(vec3f(.247, .561, .878), vec3f(.749, .902, 1.), smoothstep(.0, .09, into));
+  var c = mix(AZURE, vec3f(.749, .902, 1.), smoothstep(0., .09, into));
   c = mix(c, linedSilk(in.at), smoothstep(.05, .2, into));
   // What it has not reached yet it shines upon.
-  let glow = vec3f(.247, .561, .878) * .42 * exp(-max(edge, 0.) * 9.);
+  let glow = AZURE * .42 * exp(-max(edge, 0.) * 9.);
   return vec4f(dithered(c, in.at) * cover + glow * (1. - cover), cover);
 }`;
 
@@ -185,7 +187,6 @@ ${GEOGRAPHY}
 ${SPACE}
 ${NOISE}
 ${SILK}
-const AZURE = vec3f(.247, .561, .878);
 fn lightOf(at: vec2f, level: f32) -> f32 { return dot(textureSampleLevel(scene, clamped, at, level).rgb, vec3f(.299, .587, .114)); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = spotOf(in.at); let half_ = .5 * frame.pixels / short();
