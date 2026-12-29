@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-for folder in dragon/ruin deer/untouched army/untouched market/tree map map/maps veins city monk dragon kun/body kun deer army alchemy web moons market tenth sunset wedding fox rabbit shed falls hundred bargain bottle feather ape desk chest peak; do
+for folder in dragon/ruin deer/untouched army/untouched market/tree map map/maps veins city monk dragon kun/body kun deer army alchemy web moons market tenth sunset wedding fox rabbit shed falls hundred bargain bottle feather ape desk chest explosion ginseng gourd suns duel peak; do
   echo "$folder"
   "$folder/make.sh"
 done

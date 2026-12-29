@@ -78,6 +78,9 @@ function flownTo({ course, planned, to }: Flight, share: number): View {
 /** A stage on its way to another size: what it had when it set out, and how far it has come. */
 type Growth = Readonly<{ size: Size; opening: Opening; view: View; share: number }>;
 
+/** How many pixels of the painting go to a CSS pixel where a reader comes closest to it. A screen with more of its own shows the same view, only sharper. */
+export const finestRatio = (ratio: number) => Math.min(2, ratio);
+
 /**
  * The camera over the scroll. It changes only in `step` and `grow`, which the scene calls once a frame, so drags, wheels
  * and flights never render React.
@@ -85,9 +88,9 @@ type Growth = Readonly<{ size: Size; opening: Opening; view: View; share: number
  * While the stage grows or shrinks, `size`, `mount` and `view` are already those it will have. What it shows until then
  * lies between them and what it set out with, as far along as the stage itself, so that the picture and its frame move as one.
  *
- * `changedNow` says which wonders have changed their land, for that is painted finer elsewhere than it was.
+ * `ratioNow` says how many pixels of the canvas make a CSS pixel, and `changedNow` which wonders have changed their land, for that is painted finer elsewhere than it was.
  */
-export function createCamera(ratio: number, changedNow: () => Changed) {
+export function createCamera(ratioNow: () => number, changedNow: () => Changed) {
   let size: Size = { width: 1, height: 1 };
   let view: View = { east: 0, north: 0, scale: scaleOf(0) };
   let mount: Mount = { left: 0, right: 0, bottom: 0 };
@@ -102,7 +105,7 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
 
   const farthest = ({ width, height } = size) => Math.min(height / (SCROLL[3] - SCROLL[1]), width / (SCROLL[2] - SCROLL[0])) * 0.98;
   const closest = () => mount.closest ?? Infinity;
-  const nearestPainted = ({ east, north }: View) => closestAt(changedNow(), [east, north]) / ratio;
+  const nearestPainted = ({ east, north }: View) => closestAt(changedNow(), [east, north]) / finestRatio(ratioNow());
   const nearest = (at: View) => Math.min(nearestPainted(at), closest());
   /** Keeps a view on the scroll. A dragged one may show some of the dark beyond the sides, so a place at the edge can stand in the middle. */
   const settle = (next: View, beyond = 0.5, on = size): View => {
@@ -233,6 +236,11 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
     },
     /** Flies to `bounds` in the time their distance asks for, or in so many milliseconds; 0 is at once. */
     flyTo(bounds: Extent, milliseconds?: number) { flyOn(() => fitting(bounds), milliseconds); },
+    /** Goes at once to the view with which the map opens, as that comes to rest once the page has laid out all that is on the stage. */
+    open() {
+      flyOn(() => fitting(WORLD), 0);
+      view = settle(view);
+    },
     /**
      * Lends the camera to a wonder, whose paint allows so many pixels of the canvas to an 亿里 (`closestAt`). Gives where it sets out, where it comes back to, which is what the reader has the map framed for or was on the way to, and how close it may come.
      * The first two are views on the stage as it is by then. A stage that changes in the meantime goes by the second.
@@ -243,7 +251,7 @@ export function createCamera(ratio: number, changedNow: () => Changed) {
       // It may have been on its way, or with another one.
       const start = sameView(view, home()) ? home : holding();
       goal = home;
-      return { start, home, most: finest / ratio };
+      return { start, home, most: finest / finestRatio(ratioNow()) };
     },
     /** Flies back to where it was lent, or on to where it was going then. */
     flyBack(home: () => View) { if (!sameView(view, home())) flyOn(home); },

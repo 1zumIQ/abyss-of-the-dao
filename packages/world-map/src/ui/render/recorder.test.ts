@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Device, Mesh, Recording, Texture } from './device';
-import { createRecorder, SQUARE, type Area } from './recorder';
+import { createRecorder, SQUARE, type Area, type Draw } from './recorder';
 
 const mesh: Mesh = { kind: 'mesh' };
 const texture = (): Texture => ({ release() {} });
 const frame = { camera: [1, 2, 3], level: 4, pixels: [5, 6], grain: [1, 1], time: 7, ratio: 8, scale: 9, alive: 1, dusk: 0.25, hushed: 0, detail: 0.5, patternLevel: 6 };
 /** The whole canvas shows. */
-const WHOLE = [1, 1] as const;
+const WHOLE = { seen: [1, 1], watched: false } as const;
 
 /** Records frames as a device with this alignment would get them. */
 function setup(alignment: number, ready = () => true) {
@@ -69,12 +69,12 @@ describe('createRecorder', () => {
   });
 
   describe('what rests', () => {
-    const still = { frame, seen: WHOLE as readonly [number, number], opacity: 1, picture: texture() };
+    const still = { frame, seen: WHOLE.seen as readonly [number, number], opacity: 1, picture: texture() };
     /** Records a frame after the other, and says of the last one whether what rests in it does, and whether only time has gone by. */
     function follow(...frames: readonly (typeof still)[]) {
       const { record, recordings } = setup(4);
       for (const { frame: of, seen, opacity, picture } of frames) {
-        record(of, seen, [], (pass) => { pass('ground', { rests: (draw) => { draw({ pipeline: 'outline', mesh, numbers: { area: [0, 0, 1, 1], opacity }, textures: { picture } }); }, moves: () => {} }); });
+        record(of, { ...WHOLE, seen }, [], (pass) => { pass('ground', { rests: (draw) => { draw({ pipeline: 'outline', mesh, numbers: { area: [0, 0, 1, 1], opacity }, textures: { picture } }); }, moves: () => {} }); });
       }
       const { steady, passes: [{ resting }] } = recordings[recordings.length - 1];
       return { steady, resting };
@@ -92,6 +92,24 @@ describe('createRecorder', () => {
       ['it was drawn with another picture', [{ ...still, picture: texture() }]],
     ])('is painted anew when %s', (_, before) => {
       expect(follow(...before, still)).toEqual({ steady: false, resting: false });
+    });
+
+    it('is painted anew after a frame that left its target out, and so is all that depends on it', () => {
+      const { record, recordings } = setup(4);
+      const rests = (draw: Draw) => { draw({ pipeline: 'outline', mesh, numbers: { area: [0, 0, 1, 1], opacity: 1 }, textures: { picture: still.picture } }); };
+      for (const [time, whole] of [[1, true], [2, false], [3, false], [4, true], [5, true]] as const) {
+        record({ ...frame, time }, WHOLE, [], (pass) => {
+          if (whole) {
+            pass('ground', { rests, moves: () => {} });
+            // What nothing rests on may have held something before.
+            pass('fronts', { rests: () => {}, moves: () => {} });
+          }
+          pass('signs', { moves: () => {} });
+        });
+      }
+      expect(recordings.map(({ steady, passes }) => [steady, ...passes.flatMap(({ on, resting }) => (on === 'signs' ? [] : [resting]))])).toEqual([
+        [false, false, false], [true], [true], [false, false, false], [true, true, true],
+      ]);
     });
 
     it('is drawn all over the canvas at first, and then only where something moves, once that is bare again', () => {

@@ -127,7 +127,7 @@ export function createArmy({ mesh, quad, rectangle, surroundings: { grainMap, sc
       const playing = since === undefined ? { film: 'army-fall', at: -1 } as const : fallAt(since);
       return {
         pictures: since !== undefined && since > FALL.hidden ? tiles : [bared(look), ARMY_PICTURES.times, ...tiles],
-        ...(playing && { films: [{ ...playing, width: finely(playing.film, scaleOver(look, FARTHEST), look.ratio) }] }),
+        ...(playing && { films: [{ ...playing, width: finely(playing.film, scaleOver(look, FARTHEST)) }] }),
         waits: since === 0,
       };
     },

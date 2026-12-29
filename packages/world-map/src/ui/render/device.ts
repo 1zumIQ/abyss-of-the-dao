@@ -19,10 +19,14 @@ export type Device = Readonly<{
   planes: Readonly<Record<PlaneName, Texture>>;
   /** Sizes the canvas, and all that it is painted from: with that share of its pixels along each side while it rests, and while it moves. */
   resize(width: number, height: number, shares: Shares): void;
+  /** Gives back all that the painting is made on, until it is sized again. The canvas goes on showing the last frame. */
+  strip(): void;
   /** Whether pictures can be taken and pipelines can draw. What does either is made in the background, so asking never waits, and what is asked for the first time is made then. */
   ready(...pipelines: readonly Pipeline[]): boolean;
-  /** Takes a picture step by step, each of which leaves a frame room for all else. */
-  texture(source: ImageBitmap | Pixels, keeping?: Keeping): Loading;
+  /** Whether it is in vain to wait until they are ready. The driver has refused one, which is for good, or shaders that are drawn with on demand could not be loaded. Those are asked for anew after a while. */
+  missing(...pipelines: readonly Pipeline[]): boolean;
+  /** Takes a picture step by step, each of which leaves a frame room for all else. Of `pairs` only red and green count, and they are never read any coarser. */
+  texture(source: ImageBitmap | Pixels, keeping?: Keeping | 'pairs'): Loading;
   /** Makes a texture for the pictures of a film, which is empty until the first of them. */
   screen(width: number, height: number): Screen;
   /** Bytes that a pixel takes in each way of keeping it. */
@@ -75,6 +79,17 @@ export function createPlanes(): Device['planes'] {
 /** One of each target. */
 export const createTargets = <Target>(make: (name: TargetName) => Target) => Object.fromEntries((Object.keys(TARGETS) as TargetName[]).map((name) => [name, make(name)])) as Record<TargetName, Target>;
 
+/**
+ * Tells of each frame on an easel whether the mist has to be gathered in it. That is so soft and heaves so slowly that every second frame is enough while the view is `steady`.
+ */
+export function createMistTurns() {
+  let frames = 0;
+  return (steady: boolean) => {
+    frames = steady ? frames + 1 : 0;
+    return frames % 2 === 0;
+  };
+}
+
 /** The same immutable rows may serve as vertices of one mesh and instances of another.
  * Share their upload on this device without holding onto the CPU copy. */
 export function staticBuffers<Buffer>(upload: (data: Float32Array) => Buffer) {
@@ -107,6 +122,8 @@ export type Recording = Readonly<{
   seen: readonly [across: number, up: number];
   /** Whether the view and all that rests in it are as they were in the last frame, so that only time has gone by. */
   steady: boolean;
+  /** Whether a reader watches something they have woken, which moves with every frame. */
+  watched: boolean;
   passes: readonly RecordedPass[];
 }>;
 /** A part of the streams. */

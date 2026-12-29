@@ -6,16 +6,13 @@ import { BREATHES, DEER, EYES, FILMED, LANDS as BEAST_LANDS, SCENES, STANDS_ON, 
 import { DRAGON, FIRES, sheetOf } from './dragon';
 import { TARGET_IDS, TARGETS, type Target } from './encounters';
 import { FILMS, FRAMES_A_SECOND, SHEETS, type FilmId } from './films';
-import { holds } from './ground';
+import { EXPLOSION } from './explosion';
+import { around, holds } from './ground';
 import { motionOn, tileAt, tilesOver, unhidden, type Picture } from './index';
-import { changedBy } from './lands';
+import { TILT } from './kun';
+import { changedBy, type ChangeId } from './lands';
 import { CHANGED_MOTION, MOTION } from './motion';
-import {
-  ALCHEMY_PICTURES, APE_PICTURES, ARMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CARP, CITY_PICTURES, DEER_PICTURES,
-  DESK_PICTURES, DRAGON_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES,
-  MARKET_PICTURES, MONK_PICTURES, PEAK_PICTURE, printsOf, RABBIT_PICTURE, SHED_PICTURES, SUNSET_PICTURES,
-  TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES, WEDDING_PICTURE,
-} from './pictures';
+import * as PICTURES from './pictures';
 import { PRECINCTS } from './precincts';
 import { FINEST_LEVEL, SCROLL, TILE_UNITS, WHOLE_LEVEL } from './scroll';
 import { depthIn, SITES, wandererAt } from './sites';
@@ -101,11 +98,12 @@ describe('the painting', () => {
   });
 
   it('keeps fire on the bones of the dragon', () => {
-    const { line, fire, glow, eye, ridges } = DRAGON;
+    const { line, fire, glow, body, eye, ridges } = DRAGON;
     for (const ground of [fire, glow]) expect(holds(ground, eye)).toBe(true);
+    expect(depthIn(line, eye)).toBeGreaterThan(0);
     expect(tileAt(untouched, FINEST_LEVEL - 1, ...eye)).toBeDefined();
     for (const ridge of ridges) {
-      for (const [east, north] of ridge) expect(depthIn(line, [east, north]), `fire at ${east}, ${north}`).toBeGreaterThan(-20);
+      for (const [east, north] of ridge) expect(holds(body, [east, north]), `fire at ${east}, ${north}`).toBe(true);
       // Flames that stood on a line that turns back would stand in each other.
       const ways = ridge.slice(1).map(([east], joint) => Math.sign(east - ridge[joint][0]));
       expect(new Set(ways).size, `at ${ridge[0].join()}`).toBe(1);
@@ -120,7 +118,7 @@ describe('the painting', () => {
     expect(holds(bounds, [BREATHES[land][0], BREATHES[land][1]])).toBe(true);
   });
 
-  it.each([['deer', BEAST_LANDS], ['army', BARED]] as const)('changes the land over the %s only where that is shown while it moves, and on every level', (id, [west, south, east, north]) => {
+  it.each([['deer', BEAST_LANDS], ['army', BARED], ['explosion', around([...EXPLOSION.impact, 2.2 * EXPLOSION.crater])]] as const)('changes the land over the %s only where that is shown while it moves, and on every level', (id, [west, south, east, north]) => {
     const [before, after] = [untouched, changedBy([id])].map((changed) => tilesOver(FINEST_LEVEL, SCROLL, changed));
     const known = new Set(before.map(({ key }) => key));
     const repainted = after.filter(({ key }) => !known.has(key));
@@ -140,25 +138,20 @@ describe('the painting', () => {
     expect(edge(untouched)).toBe(0b111);
   });
 
-  it('has a tile that shows all that several wonders have changed, wherever more than one of them has', () => {
+  it.each([['army', 'deer'], ['army', 'explosion'], ['deer', 'explosion'], ['army', 'deer', 'explosion']] as const)('has a tile that shows all that several wonders have changed, wherever more than one of them has: %s %s %s', (...all) => {
+    const ids: readonly ChangeId[] = all;
     const squaresOf = (changed: Parameters<typeof tilesOver>[2]) => new Map(tilesOver(FINEST_LEVEL, SCROLL, changed).map(({ square, key }) => [square, key]));
-    const [none, deer, army, both] = [untouched, changedBy(['deer']), changedBy(['army']), changedBy(['army', 'deer'])].map(squaresOf);
-    for (const [square, key] of both) {
-      const by = [deer, army].filter((one) => one.get(square) !== none.get(square));
-      if (by.length === 2) expect(key).toMatch(/changed\/army-deer\//);
-      else expect(key).toBe((by[0] ?? none).get(square));
+    const [none, together, ...alone] = [untouched, changedBy(ids), ...ids.map((id) => changedBy([id]))].map(squaresOf);
+    for (const [square, key] of together) {
+      const by = ids.filter((_, index) => alone[index].get(square) !== none.get(square));
+      if (by.length > 1) expect(key).toContain(`changed/${by.join('-')}/`);
+      else expect(key).toBe((by.length ? alone[ids.indexOf(by[0])] : none).get(square));
     }
   });
 
-  it.each(Object.entries({
-    dragon: DRAGON_PICTURES, kun: KUN_PICTURES, city: CITY_PICTURES, monk: MONK_PICTURES,
-    veins: VEIN_PICTURES, deer: DEER_PICTURES, army: ARMY_PICTURES, alchemy: ALCHEMY_PICTURES, moons: { CARP },
-    web: WEB_PICTURES, tenth: TENTH_PICTURES, sunset: SUNSET_PICTURES, fox: FOX_PICTURES,
-    rabbit: { RABBIT_PICTURE }, shed: SHED_PICTURES, market: MARKET_PICTURES, wedding: { WEDDING_PICTURE },
-    falls: { FALLS_ROCK }, hundred: { HUNDRED_PICTURE }, bargain: BARGAIN_PICTURES, bottle: BOTTLE_PICTURES,
-    feather: FEATHER_PICTURES, ape: APE_PICTURES, desk: DESK_PICTURES, peak: { PEAK_PICTURE },
-  }))('has every picture that the %s shows, and can pack what is packed at every size it is loaded in', (_, pictures) => {
-    for (const { key, url, width, keeping } of Object.values(pictures) as readonly Picture[]) {
+  it.each(Object.entries(PICTURES).filter(([, shown]) => typeof shown === 'object'))('has every picture of %s, and can pack what is packed at every size it is loaded in', (_, shown) => {
+    const pictures: readonly Picture[] = 'key' in shown ? [shown] : Object.values(shown);
+    for (const { key, url, width, keeping } of pictures) {
       expect(url, key).toBeDefined();
       if (keeping === 'packed' && width !== undefined) expect((width / 4) % 4, key).toBe(0);
     }
@@ -166,7 +159,7 @@ describe('the painting', () => {
 
   it.each(Object.keys(FILMS) as FilmId[])('has the film %s in both of the ways in which browsers decode one, each laid out as its shader reads it', (film) => {
     const { area: [west, south, east, north], sheet } = FILMS[film];
-    const ways = printsOf(film);
+    const ways = PICTURES.printsOf(film);
     expect(ways.map(([{ codec }]) => codec.split('.')[0])).toEqual(['av01', 'hvc1']);
     const [, , across, down] = SHEETS[sheet].colour;
     for (const { url, codec, width, height } of ways.flat()) {
@@ -209,7 +202,14 @@ describe('the painting', () => {
     expect(Math.hypot(east - capital[0], north - capital[1])).toBeCloseTo(statement?.distance ?? 0, 0);
   });
 
-  it.each([[], ['deer'], ['army'], ['army', 'deer']] as const)('has a picture for every window of the motion map where these have changed their land, the widest first: %s %s', (...ids) => {
+  it('tells anew how the land moves in every window that reaches over the crater, or the old mist would drift across it', () => {
+    const [[east, north], thrown] = [EXPLOSION.impact, 1.5 * EXPLOSION.crater];
+    const rim = Array.from({ length: 64 }, (_, index) => [east + thrown * Math.cos(index * Math.PI / 32), north + TILT * thrown * Math.sin(index * Math.PI / 32)] as const);
+    const over = Object.entries(MOTION).filter(([, [x, y, half]]) => rim.some((spot) => Math.max(Math.abs(spot[0] - x), Math.abs(spot[1] - y)) < half));
+    expect(Object.keys(CHANGED_MOTION.explosion)).toEqual(over.map(([id]) => id));
+  });
+
+  it.each([[], ['deer'], ['army'], ['explosion'], ['army', 'deer', 'explosion']] as const)('has a picture for every window of the motion map where these have changed their land, the widest first: %s %s %s', (...ids) => {
     const windows = motionOn(changedBy(ids));
     expect(windows).toHaveLength(Object.keys(Object.assign({}, MOTION, ...ids.map((id) => CHANGED_MOTION[id]))).length);
     for (const [index, { at: [, , half] }] of windows.entries()) expect(half).toBeLessThanOrEqual(windows[index - 1]?.at[2] ?? Infinity);

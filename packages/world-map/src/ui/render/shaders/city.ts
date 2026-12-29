@@ -1,6 +1,8 @@
 import { CITY_SHEET } from '../../art/city';
 import { CITY_TIME } from '../../life/city';
 import { constants, LUMA } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 /** The sheet, including its unpainted margins, is the common frame for the stones, travellers and wind. */
 const BASIN = `
@@ -16,7 +18,7 @@ fn gust(at: vec2f) -> f32 {
 `;
 
 /** The shadows lengthen along the dunes before any stone moves. When the wind returns, colour goes first, then the stone itself. */
-export const CITY = `
+const CITY = `
 ${BASIN}
 ${LUMA}
 /** Light through one arched opening, reflected on the tiles below. The tower itself is already in the painting. */
@@ -99,7 +101,7 @@ fn lastLight(at: vec2f, t: f32) -> vec3f {
 }`;
 
 /** Reverse a fall to the foot of each wall. The coloured face meets its original pixels just as the intact course takes over. */
-export const BLOCKS = `
+const BLOCKS = `
 ${BASIN}
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) light: vec2f,
@@ -120,7 +122,7 @@ struct Between {
   return Between(atPixel(p), (stone.xy + slot) / SHEET, vec2f(light, opacity));
 }`;
 
-export const MASONRY = `
+const MASONRY = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let colour = textureSample(picture, clamped, in.at);
   let rock = mix(colour.rgb, vec3f(.74, .5, .32) * colour.a, .39) * in.light.x;
@@ -128,7 +130,7 @@ export const MASONRY = `
 }`;
 
 /** Loose grains rise westward from the exposed stones. In the gust, each grain takes the colour and release time of its birthplace. */
-export const GRAINS = `
+const GRAINS = `
 ${BASIN}
 struct Between {
   @builtin(position) position: vec4f, @location(0) q: vec2f, @location(1) @interpolate(flat) dye: vec4f,
@@ -167,13 +169,13 @@ struct Between {
   return Between(clip(pixel), q, vec4f(hue, min(1., amount * its.opacity) * min(1., size * its.area.z / WIDTH)));
 }`;
 
-export const SAND = `
+const SAND = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   return vec4f(in.dye.rgb, 1.) * in.dye.a * smoothstep(1., .04, dot(in.q, in.q));
 }`;
 
 /** The strip under the city holds the steps of each walk. */
-export const TRAVELLERS = `
+const TRAVELLERS = `
 ${BASIN}
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) amount: f32,
@@ -196,8 +198,12 @@ struct Between {
   return Between(atPixel(spot + offset * who.y), at, moving * arrival * fade * its.opacity * its.arrival);
 }`;
 
-export const STREET = `
+const STREET = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let level = clamp(log2(length(fwidth(in.at) * SHEET) * .7), 0., 3.);
   return textureSampleLevel(picture, clamped, in.at, level) * in.amount;
 }`;
+
+export const STAGES = {
+  city: [RECTANGLE, CITY], masonry: [BLOCKS, MASONRY], sand: [GRAINS, SAND], street: [TRAVELLERS, STREET],
+} satisfies Stages;

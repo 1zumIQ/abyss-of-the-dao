@@ -1,0 +1,51 @@
+<!-- The shore on a crop of the tiles, 1536 x 1024, 16 pixels to a map unit from (2988, -252). Only calm masses in the map's own colours and without any line, for `collage.py`
+     blurs them like the tiles and the painter resolves both. The crown at the top is the old one. The middle of the hollow lies at 752,568. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 1536 1024">
+  <defs>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="wide" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="20"/></filter>
+    <filter id="edge" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+    <linearGradient id="pool" x1="0" y1="400" x2="0" y2="690" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0d4f58"/><stop offset=".45" stop-color="#0c545a"/><stop offset="1" stop-color="#1b7a5f"/>
+    </linearGradient>
+    <linearGradient id="earth" x1="380" y1="560" x2="900" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#27332b"/><stop offset=".45" stop-color="#4a4a3c"/><stop offset=".72" stop-color="#5d5a49"/><stop offset="1" stop-color="#39463d"/>
+    </linearGradient>
+  </defs>
+  <!-- The bushes on the spit are gone: open water in their place. -->
+  <path filter="url(#wide)" fill="url(#pool)" d="M462 418 Q620 416 760 424 Q940 432 1060 458 Q1186 500 1172 566 Q1150 632 1060 650 Q980 676 860 690 L700 700 L560 690 L380 560 L440 500 Z"/>
+  <!-- Clear shallow water in which the ground goes on, out to the rocks on the right. -->
+  <path filter="url(#wide)" fill="#44735f" opacity=".85" d="M350 560 Q470 470 700 462 Q850 462 930 526 Q990 580 1080 660 L1070 706 Q900 716 700 720 L560 690 L380 700 Z"/>
+  <path filter="url(#soft)" fill="#62735c" opacity=".75" d="M780 490 Q880 500 926 546 Q962 596 1040 650 Q1060 684 1010 690 Q900 690 790 706 L660 706 L760 640 Q850 590 830 520 Z"/>
+  <!-- The tongue itself, low and uneven. It comes out from under the crowns on the left, and those in front lie over its near edge. -->
+  <path filter="url(#edge)" fill="url(#earth)" d="M300 612 Q352 544 420 526 Q452 502 498 512 Q536 490 590 498 Q628 474 676 484 Q722 466 772 488 Q826 484 838 512 Q880 522 878 552 Q900 580 884 606 Q900 636 842 648 Q808 684 746 684 Q706 706 660 690 Q620 664 560 658 Q486 664 450 694 L410 656 Z"/>
+  <!-- Late light on it. -->
+  <path filter="url(#soft)" fill="#a39a73" opacity=".62" d="M560 560 Q640 512 760 508 Q850 520 856 570 Q838 630 740 648 Q610 640 560 600 Z"/>
+  <!-- Wet gravel at the water. -->
+  <g fill="#7f8574" opacity=".8">
+    <ellipse cx="548" cy="634" rx="13" ry="7"/><ellipse cx="584" cy="648" rx="9" ry="5"/><ellipse cx="612" cy="634" rx="11" ry="6"/><ellipse cx="640" cy="664" rx="13" ry="7"/><ellipse cx="806" cy="656" rx="11" ry="6"/>
+    <ellipse cx="846" cy="630" rx="9" ry="6"/><ellipse cx="872" cy="596" rx="12" ry="7"/><ellipse cx="900" cy="618" rx="8" ry="5"/><ellipse cx="872" cy="642" rx="10" ry="6"/><ellipse cx="838" cy="672" rx="12" ry="6"/>
+    <ellipse cx="910" cy="580" rx="9" ry="5"/><ellipse cx="934" cy="640" rx="12" ry="6"/><ellipse cx="966" cy="622" rx="8" ry="4"/><ellipse cx="984" cy="654" rx="11" ry="6"/><ellipse cx="1022" cy="668" rx="9" ry="5"/><ellipse cx="900" cy="676" rx="10" ry="5"/>
+    <ellipse cx="776" cy="688" rx="10" ry="5"/><ellipse cx="604" cy="516" rx="9" ry="5"/><ellipse cx="640" cy="498" rx="8" ry="4"/><ellipse cx="560" cy="528" rx="10" ry="5"/><ellipse cx="516" cy="600" rx="8" ry="5"/>
+  </g>
+  <!-- Moss. -->
+  <g filter="url(#soft)" fill="#5d7431"><ellipse cx="490" cy="556" rx="78" ry="22"/><ellipse cx="640" cy="506" rx="46" ry="8"/><ellipse cx="430" cy="622" rx="74" ry="20"/><ellipse cx="736" cy="668" rx="54" ry="9"/><ellipse cx="850" cy="546" rx="18" ry="11"/></g>
+  <!-- The old tree whose crown is up there leans out over the water. -->
+  <path fill="#3e4238" d="M584 514 Q596 500 600 470 Q608 434 650 410 Q700 386 742 372 L766 364 L770 376 Q712 394 670 418 Q632 446 626 480 Q624 502 640 514 Q622 510 612 518 Q600 510 584 514 Z M690 403 Q760 402 850 373 L856 380 Q770 411 700 411 Z M640 416 Q620 396 604 372 L612 368 Q632 392 654 408 Z"/>
+  <path fill="#7c7560" opacity=".8" d="M596 500 Q606 474 608 458 Q622 428 660 410 L668 408 Q630 430 618 462 Q612 486 606 504 Z"/>
+  <!-- The ring: some large stones and some small, two that touch, one that has sunk in. In it the open hollow of a flat stone. -->
+  <ellipse filter="url(#soft)" cx="752" cy="572" rx="80" ry="42" fill="#4a4433"/>
+  <ellipse cx="752" cy="570" rx="33" ry="16" fill="#1f1d17"/>
+  <g>
+    <g fill="#5b6353"><ellipse cx="745" cy="530" rx="18" ry="10"/><ellipse cx="780" cy="532" rx="12" ry="8"/><ellipse cx="814" cy="546" rx="17" ry="11"/><ellipse cx="832" cy="574" rx="13" ry="10"/><ellipse cx="815" cy="603" rx="20" ry="13"/><ellipse cx="775" cy="618" rx="14" ry="10"/><ellipse cx="741" cy="620" rx="21" ry="13"/><ellipse cx="700" cy="609" rx="13" ry="9"/><ellipse cx="675" cy="588" rx="17" ry="13"/><ellipse cx="674" cy="560" rx="11" ry="8"/><ellipse cx="700" cy="541" rx="16" ry="11"/></g>
+    <g fill="#a3a58d"><ellipse cx="741" cy="526" rx="12" ry="5"/><ellipse cx="777" cy="529" rx="8" ry="4"/><ellipse cx="810" cy="541" rx="11" ry="6"/><ellipse cx="829" cy="570" rx="8" ry="5"/><ellipse cx="810" cy="597" rx="13" ry="7"/><ellipse cx="772" cy="614" rx="9" ry="5"/><ellipse cx="735" cy="614" rx="14" ry="7"/><ellipse cx="697" cy="605" rx="8" ry="4"/><ellipse cx="670" cy="582" rx="11" ry="6"/><ellipse cx="672" cy="557" rx="7" ry="4"/><ellipse cx="696" cy="536" rx="10" ry="5"/></g>
+    <g fill="#6f8136"><ellipse cx="752" cy="526" rx="7" ry="3"/><ellipse cx="820" cy="596" rx="8" ry="4"/><ellipse cx="744" cy="612" rx="8" ry="4"/><ellipse cx="677" cy="580" rx="6" ry="4"/></g>
+  </g>
+  <!-- Reeds at both ends, with pale plumes. -->
+  <g filter="url(#soft)" fill="#53703a" opacity=".9"><ellipse cx="478" cy="492" rx="22" ry="26"/><ellipse cx="872" cy="508" rx="18" ry="24"/></g>
+  <g fill="none" stroke="#6d8a48" stroke-width="5" stroke-linecap="round">
+    <path d="M470 520 Q462 462 436 420 M476 520 Q474 456 472 402 M482 522 Q488 462 508 416 M488 524 Q500 480 528 446 M464 522 Q446 482 414 458"/>
+    <path d="M858 530 Q854 480 838 440 M864 530 Q864 470 872 418 M870 532 Q880 480 900 436 M876 536 Q892 500 916 472"/>
+  </g>
+  <g fill="none" stroke="#c2c4a4" stroke-width="7" stroke-linecap="round" opacity=".8"><path d="M437 424 L430 406 M472 404 L474 384 M508 418 L516 400 M838 442 L832 424 M872 420 L875 400 M900 438 L909 420"/></g>
+</svg>

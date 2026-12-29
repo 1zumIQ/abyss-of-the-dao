@@ -287,7 +287,7 @@ export function ApplauseCountPopover({
         data-pulse={shouldPulse ? 'true' : 'false'}
         data-state={rankBadgeVisual.state}
       >
-        <ApplauseRankBadge visual={rankBadgeVisual} compact />
+        <ApplauseRankBadge visual={rankBadgeVisual} size="1.75rem" compact />
       </span>
       <Heart
         key={shouldPulse ? transition.revision : 'resting-heart'}

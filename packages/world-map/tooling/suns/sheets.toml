@@ -1,0 +1,72 @@
+# Which drawings of the pilgrim stand on which sheet, row by row, by the run in `poses.py` and their number in it.
+[model]
+aspect = "3:2"
+rows = ["drop 5, praise 1, praise-aside 1, raise 4", "glance 4, trot 4, trot 8, palms 4", "sway 6, slump 3, sit 6, muse 4"]
+
+[praise]
+aspect = "3:2"
+rows = ["praise 1, praise 2, praise 3, praise 4", "praise 5, praise 6, praise 7, praise 8", "praise 9, praise 10, praise 11, praise 12"]
+
+[praise-aside]
+aspect = "3:2"
+rows = ["praise-aside 1, praise-aside 2, praise-aside 3, praise-aside 4", "praise-aside 5, praise-aside 6, praise-aside 7, praise-aside 8", "praise-aside 9, praise-aside 10, praise-aside 11, praise-aside 12"]
+
+[drop]
+aspect = "3:2"
+rows = ["drop 1, drop 2, drop 3, drop 4", "drop 5, mark 1, mark 2, mark 3", "mark 4, mark 5, mark 6, mark 7"]
+
+[glance]
+aspect = "3:2"
+rows = ["drop-aside 1, drop-aside 2, drop-aside 3, drop-aside 4, drop-aside 5", "glance 1, glance 2, glance 3, glance 4, glance 5", "glance 6, glance 7, glance 8, glance 9, ."]
+
+[trot]
+aspect = "4:3"
+rows = ["trot 1, trot 2, trot 3, trot 4", "trot 5, trot 6, trot 7, trot 8", "trot 9, trot 10, trot 11, trot 12", "trot 13, trot 14, trot 15, trot 16"]
+
+[halt]
+aspect = "3:2"
+rows = ["turn 1, turn 2, turn 3, turn 4", "halt 1, halt 2, halt 3, halt 4", "halt-aside 1, halt-aside 2, halt-aside 3, halt-aside 4"]
+
+[raise]
+aspect = "3:2"
+rows = ["raise 1, raise 2, raise 3, raise 4, raise 5", "raise 6, raise 7, raise 8, raise 9, raise 10", "raise 11, raise 12, raise 13, raise 14, raise 15"]
+
+[raise-aside]
+aspect = "3:2"
+rows = ["raise-aside 1, raise-aside 2, raise-aside 3, raise-aside 4, raise-aside 5", "raise-aside 6, raise-aside 7, raise-aside 8, raise-aside 9, raise-aside 10", "raise-aside 11, raise-aside 12, raise-aside 13, raise-aside 14, raise-aside 15"]
+
+[stretch]
+aspect = "3:2"
+rows = ["stretch 1, stretch 2, stretch 3, stretch 4", "stretch 5, stretch 6, stretch 7, stretch 8", "stretch 9, stretch 10, stretch 11, ."]
+
+[stretch-aside]
+aspect = "3:2"
+rows = ["stretch-aside 1, stretch-aside 2, stretch-aside 3, stretch-aside 4", "stretch-aside 5, stretch-aside 6, stretch-aside 7, stretch-aside 8", "stretch-aside 9, stretch-aside 10, stretch-aside 11, ."]
+
+[sway]
+aspect = "3:2"
+rows = ["about 1, about 2, about 3, about 4", "about 5, sway 1, sway 2, sway 3", "sway 4, sway 5, sway 6, ."]
+
+[palms]
+aspect = "3:2"
+rows = ["stop 1, stop 2, stop 3, stop 4", "palms 1, palms 2, palms 3, palms 4", "look 1, look 2, look 3, ."]
+
+[sit]
+aspect = "3:2"
+rows = ["sit 1, sit 2, sit 3, sit 4", "sit 5, sit 6, sit 7, sit 8", "sit 9, sit 10, sit 11, sit 12"]
+
+[sulk]
+aspect = "3:2"
+rows = ["slump 1, slump 2, slump 3, sulk 1", "sulk 2, sulk 3, sulk 4, sulk 5", "sulk 6, muse 1, muse 2, muse 3"]
+
+[gaze]
+aspect = "3:2"
+rows = ["muse 4, gaze 1, gaze 2, gaze 3", "gaze 4, gaze 5, gaze 6, gaze 7", "gaze 8, ., ., ."]
+
+[rise]
+aspect = "3:2"
+rows = ["rise 1, rise 2, rise 3, rise 4", "rise 5, rise 6, rise 7, rise 8", "rise 9, rise 10, rise 11, ."]
+
+[stone]
+aspect = "3:4"
+rows = ["praise 1"]

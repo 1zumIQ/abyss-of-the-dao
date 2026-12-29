@@ -1,6 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import * as z from 'zod/mini';
 import { TARGET_IDS } from '../art/encounters';
+import { STAYS, type Stay } from '../life/stay';
 import { bitmap } from '../render/bitmap';
 
 const number = z.number();
@@ -17,17 +18,19 @@ const fallbackWoken = z.readonly(z.array(z.enum(TARGET_IDS)));
 /** A map worker owns the transferred canvas. The same map can run directly on an HTML canvas. */
 export const beginning = z.object({
   canvas: z.custom<OffscreenCanvas>((value) => value instanceof OffscreenCanvas),
-  ratio: number, still: flag,
+  still: flag,
 });
 export type WorkerBeginning = Readonly<z.output<typeof beginning>>;
 export type Beginning = Omit<WorkerBeginning, 'canvas'> & Readonly<{
   canvas: HTMLCanvasElement | WorkerBeginning['canvas'];
   fallbackWoken?: z.output<typeof fallbackWoken>;
+  /** How the reader stood with the login on the map that this one goes on from. */
+  stay?: Stay;
 }>;
 
-/** Layout at rest, and the page's progress through a resize from the previous layout. */
+/** Layout at rest, with `ratio` pixels of the canvas to a CSS pixel, and the page's progress through a resize from the previous layout. */
 const layout = z.object({
-  size, labels: z.readonly(z.map(id, size)),
+  size, ratio: number, labels: z.readonly(z.map(id, size)),
   overlays: z.object({ mini: flag, tools: z.readonly(z.array(box)), tale: z.nullable(box) }),
   course: z.nullable(z.object({ from: size, begun: number, milliseconds: number, shares: z.readonly(z.array(number)) })),
 });
@@ -36,10 +39,16 @@ const lettering = z.object({
   sheet: bitmap,
   ratio: number, cells: z.readonly(z.map(id, z.object({ ...position, room: number }))),
 });
+/**
+ * All that the login says in one of the reader's languages: the texts, and a sheet on which the page has written those that the login cannot draw by itself. Its red channel tells what the letters cover, and a cell
+ * where a text lies on it, in pixels from its north-west corner.
+ */
+const legend = z.object({ sheet: bitmap, lines: z.readonly(z.map(id, id)), cells: z.readonly(z.map(id, box)) });
 const spot = z.object({ ...position, offset: number, named: flag, present: flag });
 export type Layout = Readonly<z.output<typeof layout>>;
 export type Choice = Readonly<z.output<typeof choice>>;
 export type Lettering = Readonly<z.output<typeof lettering>>;
+export type Legend = Readonly<z.output<typeof legend>>;
 export type Spot = Readonly<z.output<typeof spot>>;
 
 /** Calls are sent as [method, ...arguments]. Select the argument schema once by name, even for frequent pointer events. */
@@ -59,6 +68,7 @@ function receiver<Of extends Arguments>(args: Of) {
 const orders = {
   arrange: z.tuple([layout]),
   letter: z.tuple([lettering]),
+  legend: z.tuple([legend]),
   heed: z.tuple([choice]),
   visit: z.tuple([location]),
   release: z.tuple([]),
@@ -70,6 +80,17 @@ const orders = {
   hover: z.tuple([z.nullable(point), z.optional(flag)]),
   point: z.tuple([location]),
   press: z.tuple([point, flag, z.optional(number)]),
+  /** Touches the rift with a key, while the reader is held to it. */
+  touch: z.tuple([]),
+  /** Shows the way to the rift from a point of the stage. */
+  beckon: z.tuple([point]),
+  /** There are no graphics any more, so the rift is out of reach. */
+  strand: z.tuple([]),
+  /** A finger or the mouse goes down alone, and later lifts off again or is lost: to a second finger, to another window or beyond the edge of the picture. */
+  grasp: z.tuple([point, flag]),
+  loosen: z.tuple([flag]),
+  /** The page has been out of sight for a while. */
+  doze: z.tuple([]),
 };
 export type Orders = Methods<typeof orders>;
 export const receiveOrder = receiver(orders);
@@ -79,10 +100,12 @@ const reports = {
   onReady: z.tuple([]),
   onStill: z.tuple([flag]),
   onBare: z.tuple([fallbackWoken]),
-  onSight: z.tuple([z.object({ nearness: number, immortal: flag, away: flag })]),
+  /** `rift` is whether that is in sight and near enough to be touched. */
+  onSight: z.tuple([z.object({ nearness: number, immortal: flag, away: flag, rift: flag })]),
   onSpots: z.tuple([z.readonly(z.map(id, spot))]),
   onOpen: z.tuple([flag]),
   onPress: z.tuple([location, flag]),
+  onStay: z.tuple([z.enum(STAYS)]),
 };
 export type Reports = Methods<typeof reports>;
 export const receiveReport = receiver(reports);

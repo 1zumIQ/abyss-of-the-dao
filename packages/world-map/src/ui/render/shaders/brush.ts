@@ -1,3 +1,4 @@
+import type { Stages } from './source';
 /** One pressure stroke between the two ends, bowed across its chord. Even a hair keeps a pixel of room on either side. */
 export const BRUSH = `
 struct Between {
@@ -39,3 +40,7 @@ fn pigment(in: Between) -> vec4f {
   let tone = mix(cloth, in.colour.rgb, wet);
   return vec4f(tone, 1.) * (cover * in.colour.a);
 }`;
+
+export const STAGES = {
+  strokes: [BRUSH, '@fragment fn fragment(in: Between) -> @location(0) vec4f { return pigment(in); }'],
+} satisfies Stages;

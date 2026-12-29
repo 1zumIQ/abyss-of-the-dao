@@ -1,9 +1,11 @@
 import { VEIN_EDGE, VEIN_WALLS } from '../../art/veins';
 import { VEIN_TIME } from '../../life/veins';
 import { BELL, constants, float, LUMA } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 /** Beneath 神都洛阳. The strokes stay with the rock. Only their light runs, in the order painted into blue. */
-export const VEINS = `
+const VEINS = `
 ${constants(VEIN_TIME)}
 const WALLS = ${float(VEIN_WALLS)};
 ${LUMA}
@@ -111,3 +113,7 @@ fn glimmer(p: vec2f, along: f32) -> f32 {
   let night = vec4f(.018, .046, .085, 1.) * shade;
   return night + stone * (1. - shade) + vec4f(light, 0.);
 }`;
+
+export const STAGES = {
+  veins: [RECTANGLE, VEINS],
+} satisfies Stages;

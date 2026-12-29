@@ -1,11 +1,13 @@
 import { FEATHER as drawing } from '../../art/feather';
 import { FEATHER_TIME } from '../../life/feather';
 import { BELL, constants, float, OVER, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 const { sage, hand, sheet: { wide, high, cell } } = drawing;
 
 /** Everything is measured down the close painting, from the still point inside the bend. */
-export const FEATHER = `
+const FEATHER = `
 ${constants(FEATHER_TIME)}
 const BLUE = vec3f(.45, .87, 1.);
 const INK = vec3f(.019, .073, .158);
@@ -198,3 +200,7 @@ fn deep(p: vec2f, t: f32, n: vec3f, pixel: f32, quill: vec4f) -> vec3f {
   let painted = vec4f(water + glints * BLUE, 1.) * (edge * pool);
   return over(wake, over(painted, over(quill, base))) * its.opacity;
 }`;
+
+export const STAGES = {
+  feather: [RECTANGLE, FEATHER],
+} satisfies Stages;

@@ -10,11 +10,12 @@
  * Set `1440x900x2` for its size in CSS pixels and how many pixels of the screen make one, `webgl` for the other graphics API, `changed` for
  * the land as the wonder has left it, or as all of them have if this one leaves none, `at=EAST,NORTH,SCALE` for a camera that stands still,
  * `hand=EAST,NORTH` for where the pointer rests and presses, if not in its middle, `drawn` for the sea of the Kun as
- * `tooling/kun/water/bake.ts` has drawn it, before it is packed, and for `play` also `safari` for Safari's own engine.
+ * `tooling/kun/water/bake.ts` has drawn it, before it is packed, `en` for what a scene says in English instead of Chinese, and for `play` also `safari` for Safari's own engine.
  *
  * `way=SECOND:EAST,NORTH`, once for every spot on it, has the pointer come and go on over a wonder as a reader's does, and
  * shows it in the pictures. `again=SECOND` presses once more. So a whole visit is seen in one film: how the wonder answers
  * the pointer, its scene, and what a later press does to the land that it has left behind.
+ * `hold=FROM-TO`, once for each time, holds what can be held from one second to another, instead of the visit that the stage knows for it.
  *
  *     pnpm exec tsx packages/world-map/testing/stage/stage.ts film army -2.5 32 at=-766,1545,2.2 way=-1.5:-1015,1430 way=0:-850,1560 way=26:-640,1600 again=27
  *
@@ -29,7 +30,7 @@ import { inSafari } from './safari';
 import { SCENES, type Played, type Setting } from './setting';
 
 const [task, wonder, ...words] = process.argv.slice(2);
-const [SECOND, SIZE, PLACE, HAND, WAY, AGAIN] = [/^(-?[\d.]+)$/, /^(\d+)x(\d+)x([\d.]+)$/, /^at=(-?[\d.]+),(-?[\d.]+),([\d.]+)$/, /^hand=(-?[\d.]+),(-?[\d.]+)$/, /^way=(-?[\d.]+):(-?[\d.]+),(-?[\d.]+)$/, /^again=([\d.]+)$/];
+const [SECOND, SIZE, PLACE, HAND, WAY, AGAIN, HOLD] = [/^(-?[\d.]+)$/, /^(\d+)x(\d+)x([\d.]+)$/, /^at=(-?[\d.]+),(-?[\d.]+),([\d.]+)$/, /^hand=(-?[\d.]+),(-?[\d.]+)$/, /^way=(-?[\d.]+):(-?[\d.]+),(-?[\d.]+)$/, /^again=([\d.]+)$/, /^hold=([\d.]+)-([\d.]+)$/];
 const numbersOf = (pattern: RegExp, word: string) => pattern.exec(word)?.slice(1).map(Number) ?? [];
 const numbersIn = (pattern: RegExp) => words.flatMap((word) => numbersOf(pattern, word));
 const seconds = numbersIn(SECOND);
@@ -38,8 +39,9 @@ const [east, north, scale] = numbersIn(PLACE);
 const hand = numbersIn(HAND);
 const way = words.flatMap((word) => WAY.test(word) ? [numbersOf(WAY, word)] : []).sort(([one], [other]) => one - other);
 const again = numbersIn(AGAIN).sort((one, other) => one - other);
-const odd = words.find((word) => ![SECOND, SIZE, PLACE, HAND, WAY, AGAIN, /^(webgl|safari|changed|drawn)$/].some((pattern) => pattern.test(word)));
-if (odd !== undefined) throw new Error(`There is nothing like ${odd}: a size is written as 1440x900x2, a place as at=846,-3470,2.4, a hand as hand=846,-3470, and what it does as way=1.5:846,-3470 and again=27`);
+const holds = words.flatMap((word) => HOLD.test(word) ? [numbersOf(HOLD, word)] : []).sort(([one], [other]) => one - other);
+const odd = words.find((word) => ![SECOND, SIZE, PLACE, HAND, WAY, AGAIN, HOLD, /^(webgl|safari|changed|drawn|en|zh)$/].some((pattern) => pattern.test(word)));
+if (odd !== undefined) throw new Error(`There is nothing like ${odd}: a size is written as 1440x900x2, a place as at=846,-3470,2.4, a hand as hand=846,-3470, and what it does as way=1.5:846,-3470, again=27 and hold=0-4.5`);
 if (wonder === 'map' && scale === undefined) throw new Error('A map without a press needs a view, such as at=-332,-2145,16.5');
 if (!['look', 'film', 'play'].includes(task) || !SCENES.some((name) => name === wonder) || seconds.length < (task === 'look' ? 1 : 2)) {
   throw new Error(`It takes look, film or play, then ${SCENES.join(' or ')}, then seconds, two of them for a stretch`);
@@ -50,8 +52,8 @@ function drawnFor(film: string) {
   return Object.fromEntries((existsSync(folder) ? readdirSync(folder) : []).map((file) => [Number.parseInt(file, 10), path.join(folder, file)]));
 }
 const setting = {
-  wonder, changed: words.includes('changed'), width, height, ratio, webgl: words.includes('webgl'), ...(words.includes('drawn') ? { drawn: { 'kun-breach': drawnFor('breach'), 'kun-dive': drawnFor('dive') } } : {}), ...(scale === undefined ? {} : { view: { east, north, scale } }),
-  ...(hand.length > 0 && { hand }), ...(way.length > 0 && { way }), again,
+  wonder, changed: words.includes('changed'), width, height, ratio, webgl: words.includes('webgl'), lang: words.includes('en') ? 'en' : 'zh', ...(words.includes('drawn') ? { drawn: { 'kun-breach': drawnFor('breach'), 'kun-dive': drawnFor('dive') } } : {}), ...(scale === undefined ? {} : { view: { east, north, scale } }),
+  ...(hand.length > 0 && { hand }), ...(way.length > 0 && { way }), again, ...(holds.length > 0 && { holds }),
 } as Setting;
 const PAGE = 'testing/stage/index.html';
 const folder = path.join(MADE, 'stage');

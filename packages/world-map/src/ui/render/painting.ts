@@ -24,13 +24,16 @@ import { latest, lookAt, rectangleOf, touches, type Frame, type Look, type Momen
 import { QUAD, WHOLE } from './meshes';
 import { noise } from './noise';
 import { createPictures, paintOpacity } from './pictures';
-import { createRecorder, type Draw } from './recorder';
+import type { Pipeline } from './pipelines';
+import { createRecorder, type Area, type Draw } from './recorder';
 import { beaconsIn, boatsIn, flashesIn, placesIn } from './scene-lights';
 import { createSigns } from './signs';
 import { createSpotlight } from './spotlight';
 
 /** The pictures every view needs. */
 const ALWAYS: readonly Picture[] = [EFFECTS_PICTURE, SEA_PICTURE];
+/** What the map itself is painted with. Until all of it is there nothing shows. */
+const PAINTED_WITH = ['tile', 'window', 'outline', 'bareGround', 'bareMaps', 'bareFronts', 'haze', 'scene', 'inset', 'beacon', 'mark', 'name', 'veil'] as const satisfies readonly Pipeline[];
 /** How much shows of the maps and the outlines of a window so many milliseconds after they came. */
 const cameIn = (milliseconds: number) => smooth(milliseconds / 900);
 /** Steps a second in which pictures go to the graphics card once the map shows, and all else is prepared that a frame has no time to make. */
@@ -41,6 +44,8 @@ const TAKING = 5;
 const WAITING = 5;
 /** Milliseconds in which the clouds before the map part. */
 const PARTING = 1900;
+/** A square of the canvas that is painted anew for the sake of something that nobody sees: where nothing moves the painting stays as it is, and nothing at all is drawn on it. */
+const CORNER: Area = [0, 0, 1, 1];
 /** The way in which names and marks step aside in the dark, and come back. */
 const HUSHES = [450, EASE.soft] as const;
 
@@ -57,6 +62,8 @@ export type Painting = Readonly<{
   pending: boolean;
   /** Takes a new canvas, and how many of its pixels the painting on it is worked out with while it rests and while it moves. */
   resize(size: Size, shares: Shares): void;
+  /** Gives back all that no reader would miss while the page is out of sight. It has to be sized again before it goes on. */
+  doze(): void;
   /** Loads what a view will need before the camera arrives there, on a canvas that may have another size by then. */
   prepare(view: View, on: Size): void;
   /** Gives up on that, for the reader has taken the camera elsewhere. */
@@ -77,7 +84,7 @@ export type Painting = Readonly<{
  * The painting on a device: the tiles and what was cut out of them, the maps of what may move in them, the mist,
  * the scene that brings all of it to life, and what lives over it. For a reader who wants it `still` nothing moves by itself.
  */
-export function createPainting(device: Device, life: Lifetime, still: boolean, cast: Encounters, pageNow?: () => number): Painting {
+export function createPainting(device: Device, life: Lifetime, still: boolean, cast: Encounters): Painting {
   const quad = device.mesh({ row: 'corner', data: QUAD });
   const rectangle = device.mesh({ row: 'corner', data: QUAD }, { row: 'area' });
   // A second set of frame buffers is only needed if this device switches resolution during motion.
@@ -90,7 +97,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
   /** What everything over the painting reads. */
   const surroundings = { ...device.planes, grainMap };
 
-  const pictures = createPictures(device, life, pageNow);
+  const pictures = createPictures(device, life);
   const cutouts = createCutouts(device, { grainMap, blank });
   const spotlight = createSpotlight(device, quad, surroundings, still);
   const living = createLivingLayers(device, surroundings, LAYERS, still, pictures.show);
@@ -224,8 +231,13 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       device.resize(next.width, next.height, by);
       recorders = {};
     },
+    doze() {
+      pictures.keepShown();
+      device.strip();
+    },
     letter: signs.letter,
-    able: encounters.able,
+    // Nobody comes near one on a map that is never painted.
+    able: (id) => !device.missing(...PAINTED_WITH) && encounters.able(id),
     hands: encounters,
     pace: encounters.pace,
     prepare(view, on) {
@@ -258,41 +270,52 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       let free = pictures.take(size, moment, steps, shows ? performance.now() + TAKING : Infinity);
       const until = performance.now() + (shows ? 0 : WAITING);
       while (free) free = !preparations.next().done && performance.now() < until;
-      if (!device.ready('tile', 'window', 'outline', 'bareGround', 'bareMaps', 'bareFronts', 'haze', 'scene', 'inset', 'beacon', 'mark', 'name', 'veil')) return false;
+      if (!device.ready(...PAINTED_WITH)) return false;
 
-      const motion = layMaps(frame, windows, parts);
-      const laid = [...layCutouts(frame, contents.sheets, motion.maps), ...encounters.lay(frame)];
+      const { warmUp } = encounters;
+      /** Whether all of the map lies hidden. It goes on loading, but only what hides it is painted. */
+      const hidden = encounters.hides(frame);
+      const motion = hidden ? undefined : layMaps(frame, windows, parts);
+      const laid = motion ? [...layCutouts(frame, contents.sheets, motion.maps), ...encounters.lay(frame)] : [];
       const within = laid.flatMap((sheet) => sheet.within);
+      if (warmUp.on === 'ground') within.push(CORNER);
       const { width, height, ratio, scale, level, detail, patternLevel } = look;
-      const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank };
+      const seen = { ...surroundings, regions: pictures.show(EFFECTS_PICTURE, now)?.texture ?? blank, sea: pictures.show(SEA_PICTURE, now)?.texture ?? blank, relief: encounters.relief ?? blank };
       const pace = shares.moving < shares.resting && moment.moving ? 'moving' : 'resting';
       const grain = [width, height].map((side) => side / sideOf(side, shares[pace]));
       const record = recorders[pace] ??= createRecorder(device, rectangle, pace);
-      record({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, dusk: encounters.dusk(frame), hushed: hushing(Number(moment.unnamed), now, HUSHES), detail, patternLevel }, [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], within, (pass) => {
-        pass('ground', { rests: (draw) => {
-          paintTiles(draw, frame, contents.tiles);
-          encounters.ground(draw, frame);
-        }, moves: (draw) => { cutouts.paint(draw, laid, frame); } });
-        pass('maps', { rests: (draw) => { paintMaps(draw, motion); }, moves: (draw) => { cutouts.hold(draw, laid); } });
-        // Where two outlines meet the plainer one counts.
-        pass('fronts', { rests: (draw) => { paintOutlines(draw, now, fronts, parts); }, moves: (draw) => { cutouts.stand(draw, laid); } });
-        pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
-        pass('canvas', { moves: (draw) => {
-          const strikes = still ? [] : strikesAt(clock);
-          encounters.lightning(frame, strikes);
-          const sweep = sweptAt(frame.awake.monk);
-          const throughClouds = still ? 0 : rushing(frame);
-          draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...encounters.moves(frame), sweep, rush: throughClouds }, textures: seen });
-          // What shines by itself does so in the light as well, and is not made to shine brighter.
-          spotlight.paint(draw, frame);
-          living.paint(draw, frame, strikes);
-          encounters.paint(draw, frame, laid, throughClouds);
-          if (wanderer) paintWanderer(draw, frame, wanderer);
-          living.weather(draw, frame, encounters.headwind, sweep);
-          paintBeacons(draw, frame);
-        } });
+      record({ camera: [view.east, view.north, 1 / scale], level, pixels: [width, height], grain, time: clock, ratio, scale, alive: still ? 0 : 1, dusk: encounters.dusk(frame), hushed: hushing(Number(moment.unnamed), now, HUSHES), detail, patternLevel }, { seen: [seenOf(moment.stage.width * ratio, width), seenOf(moment.stage.height * ratio, height)], watched: Object.keys(moment.awake).length > 0 }, within, (pass) => {
+        if (motion) {
+          pass('ground', { rests: (draw) => {
+            paintTiles(draw, frame, contents.tiles);
+            encounters.ground(draw, frame);
+          }, moves: (draw) => {
+            warmUp.paint('ground', draw, now);
+            cutouts.paint(draw, laid, frame);
+          } });
+          pass('maps', { rests: (draw) => { paintMaps(draw, motion); }, moves: (draw) => { cutouts.hold(draw, laid); } });
+          // Where two outlines meet the plainer one counts.
+          pass('fronts', { rests: (draw) => { paintOutlines(draw, now, fronts, parts); }, moves: (draw) => { cutouts.stand(draw, laid); } });
+          pass('mist', { moves: (draw) => { draw({ pipeline: 'haze', mesh: whole, numbers: {}, textures: seen }); } });
+          pass('canvas', { moves: (draw) => {
+            const strikes = still ? [] : strikesAt(clock);
+            encounters.lightning(frame, strikes);
+            const sweep = sweptAt(frame.awake.monk);
+            const throughClouds = still ? 0 : rushing(frame);
+            draw({ pipeline: 'scene', mesh: whole, numbers: { ...litBy(frame.look), ...flashesIn(frame.look, strikes), ...encounters.moves(frame), ...encounters.blast(frame), sweep, rush: throughClouds }, textures: seen });
+            // What shines by itself does so in the light as well, and is not made to shine brighter.
+            spotlight.paint(draw, frame);
+            living.paint(draw, frame, strikes);
+            warmUp.paint('canvas', draw, now);
+            encounters.paint(draw, frame, laid, throughClouds);
+            if (wanderer) paintWanderer(draw, frame, wanderer);
+            living.weather(draw, frame, encounters.headwind, sweep);
+            paintBeacons(draw, frame);
+          } });
+        }
         pass('signs', { moves: (draw) => {
-          signs.paint(draw, frame);
+          if (!hidden) signs.paint(draw, frame);
+          warmUp.paint('signs', draw, now);
           encounters.over(draw, frame);
           paintVeil(draw, frame);
         } });

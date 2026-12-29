@@ -1,18 +1,19 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
 import * as Effect from 'effect/Effect';
 import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Shares, type Stream, type Texture } from '../device';
+import { createOnDemand } from '../on-demand';
+import { PACKED_BYTES } from '../packing';
 import { AT_ONCE, FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Plane, type PlaneName, type RowName, type TargetName } from '../pipelines';
-import { shadersOf } from '../shaders/source';
+import { shadersOf, STAGES, type Stage } from '../shaders/source';
 import './globals';
-import { createEnlarging } from './enlarging';
 import { createKeptScene } from './kept-scene';
 import { createLevels, type Squares } from './levels';
-import { createMipmaps } from './mipmaps';
 import { createMist } from './mist';
 import { createPacking } from './packing';
 import { requestGpu } from './request';
+import { createResizing } from './resizing';
 import { createScreens } from './screens';
-import { createWhenMade } from './when-made';
+import { createMaking } from './when-made';
 
 type Buffer = Readonly<{ stride: number; /** Without one every draw brings its own rows. */ buffer?: GPUBuffer; rows: number }>;
 type Made = Readonly<{ vertices: Buffer; instances?: Buffer }>;
@@ -49,6 +50,8 @@ const BLENDS: Readonly<Record<(typeof PIPELINES)[Pipeline]['blend'], GPUBlendSta
 };
 /** The bind groups of a pipeline: what holds for a whole frame, what it reads pictures from, and the numbers of one draw. */
 const [FRAME_GROUP, TEXTURES_GROUP, NUMBERS_GROUP] = [0, 1, 2];
+/** Where the time stands among the numbers of a frame. */
+const TIME = FRAME_PLACES.places.find(({ name }) => name === 'time')!.from;
 const planesOf = (name: TargetName) => Object.entries<Plane>(TARGETS[name].planes);
 /** The most numbers that any draw brings. A bind group shows as many of them to every shader. */
 const LARGEST = Math.max(...Object.values(PLACES).map(({ length }) => length)) * BYTES;
@@ -69,7 +72,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   context.configure({ device: gpu, format: canvasFormat, alphaMode: 'opaque' });
   const linear = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' } as const;
   const [clamped, tiled] = [gpu.createSampler(linear), gpu.createSampler({ ...linear, addressModeU: 'repeat', addressModeV: 'repeat' })];
-  const [mipmapsOf, levels] = [createMipmaps(gpu, clamped), createLevels(gpu, clamped)];
+  const [resizing, levels] = [createResizing(gpu, clamped), createLevels(gpu, clamped)];
 
   const visibility = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE;
   const frameLayout = gpu.createBindGroupLayout({ entries: [{ binding: 0, visibility, buffer: {} }, { binding: 1, visibility, sampler: {} }, { binding: 2, visibility, sampler: {} }] });
@@ -83,20 +86,26 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
   };
   const layoutsOf = (name: Pipeline) => [frameLayout, texturesLayoutOf(PIPELINES[name].textures.length), numbersLayout];
 
-  const whenMade = createWhenMade(life);
+  const { whenMade, refused } = createMaking(life);
   // Nothing shows before these are there, so the driver begins with them.
   const packing = createPacking(gpu, whenMade);
   const mist = createMist(gpu, layoutsOf('haze'), FORMATS.fine, whenMade);
-  const enlarging = createEnlarging(gpu, clamped, canvasFormat);
   const screenOf = createScreens(gpu, clamped, FORMATS.colour);
 
+  let stages: Readonly<Partial<Record<Pipeline, Stage>>> = STAGES;
+  const wonders = createOnDemand(life, () => import('../shaders/wonders'), ({ WONDERS }) => { stages = { ...STAGES, ...WONDERS }; });
   /** Those that were asked for, and those of them that are there. */
   const [asked, pipelines] = [new Set<Pipeline>(), new Map<Pipeline, GPURenderPipeline>()];
   function pipelineOf(name: Pipeline): GPURenderPipeline | undefined {
     if (asked.has(name)) return pipelines.get(name);
+    const stage = stages[name];
+    if (!stage) {
+      wonders.ask();
+      return undefined;
+    }
     asked.add(name);
     const { on, blend, vertices, instances }: (typeof PIPELINES)[Pipeline] & { instances?: RowName } = PIPELINES[name];
-    const module = gpu.createShaderModule({ label: name, code: shadersOf(name, 'north') });
+    const module = gpu.createShaderModule({ label: name, code: shadersOf(name, 'north', stage) });
     const formats = on === 'canvas' || on === 'signs' ? [canvasFormat] : planesOf(on).map(([, { format }]) => FORMATS[format]);
     const made = gpu.createRenderPipelineAsync({
       label: name,
@@ -105,7 +114,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
       fragment: { module, targets: formats.map((format) => ({ format, blend: BLENDS[blend] })) },
       primitive: { topology: 'triangle-strip' },
     });
-    whenMade(made, (pipeline) => { pipelines.set(name, pipeline); });
+    whenMade(name, made, (pipeline) => { pipelines.set(name, pipeline); });
     return undefined;
   }
   // A compute shader gathers the mist.
@@ -194,12 +203,16 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
     const texture = share < 1 ? gpu.createTexture({ label: 'small', size: pixels, format: canvasFormat, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }) : undefined;
     return {
       pixels, targets, views: held, groups: { next: new WeakMap() }, mist: mist.on(targets.mist.textures),
-      small: texture && { texture, enlarge: enlarging(texture) },
+      small: texture && { texture, enlarge: resizing.resized(texture) },
     };
   }
-  function discard({ targets, small }: Easel) {
-    for (const { textures } of Object.values(targets)) for (const texture of textures) texture.destroy();
-    small?.texture.destroy();
+  function strip() {
+    for (const { targets, small } of new Set(Object.values(easels ?? {}))) {
+      for (const { textures } of Object.values(targets)) for (const texture of textures) texture.destroy();
+      small?.texture.destroy();
+    }
+    easels = undefined;
+    keptScene.strip();
   }
 
   /** Draws with the streams of a frame, each with its own or all `through` one. */
@@ -237,18 +250,20 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
     planes,
     resize(width, height, { resting, moving }) {
       if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
-      for (const easel of new Set(Object.values(easels ?? {}))) discard(easel);
+      strip();
       const easel = easelOf(resting);
       easels = { resting: easel, moving: moving === resting ? easel : easelOf(moving) };
       keptScene.resize(sideOf(width, resting), sideOf(height, resting));
     },
+    strip,
     // Every one is asked for, even if the first of them is not there yet.
     ready: (...names) => names.map(isReady).every(Boolean) && packing.ready,
-    bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 },
+    missing: (...names) => refused('packing') || names.some((name) => refused(name) || (wonders.missing && !stages[name])),
+    bytes: PACKED_BYTES,
     *texture(source, keeping = 'exact') {
       const { width, height } = source;
       const plain = gpu.createTexture({
-        size: [width, height], format: FORMATS[keeping === 'grey' ? 'grey' : 'colour'], mipLevelCount: levelsOf(width, height),
+        size: [width, height], format: keeping === 'pairs' ? 'rg8unorm' : FORMATS[keeping === 'grey' ? 'grey' : 'colour'], mipLevelCount: keeping === 'pairs' ? 1 : levelsOf(width, height),
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
       });
       if ('data' in source) gpu.queue.writeTexture({ texture: plain }, source.data, { bytesPerRow: source.data.byteLength / height }, [width, height]);
@@ -258,8 +273,9 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
           yield;
         }
       }
+      if (keeping === 'pairs') return textureOf(plain);
       const encoder = gpu.createCommandEncoder({ label: 'levels of a picture' });
-      mipmapsOf(plain)(encoder);
+      resizing.fillLevels(encoder, plain);
       gpu.queue.submit([encoder.finish()]);
       if (keeping === 'exact') return textureOf(plain);
       yield;
@@ -277,7 +293,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
       meshes.set(mesh, { vertices: bufferOf(vertices), instances: instances && bufferOf(instances) });
       return mesh;
     },
-    submit({ numbers, streams, areas, pace, seen: [across, up], steady, passes }) {
+    submit({ numbers, streams, areas, pace, seen: [across, up], steady, watched, passes }) {
       const easel = easels?.[pace];
       if (!easel) return;
       const { targets, small } = easel;
@@ -317,7 +333,7 @@ function createDevice(gpu: GPUDevice, canvas: HTMLCanvasElement | OffscreenCanva
         } else if (on === 'canvas') {
           const [scene, ...others] = moves;
           const keeps = steady && keptScene.ready && pace === 'resting';
-          if (keeps) works.push((pass) => { share(pass, scene); keptScene.work(pass, groupOf(easel, scene.textures)); });
+          if (keeps) works.push((pass) => { share(pass, scene); keptScene.work(pass, groupOf(easel, scene.textures), { time: numbers[TIME], watched }); });
           else keptScene.skip();
           const working = encoder.beginComputePass({ label: 'works' });
           for (const work of works) work(working);

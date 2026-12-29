@@ -1,9 +1,10 @@
 import { ALCHEMY as HOUSE } from '../../art/alchemy';
 import { ALCHEMY_TIME } from '../../life/alchemy';
 import { constants, GRAIN, OVER, POOL, vector } from './numbers';
+import type { Stages } from './source';
 
 /** Only the part that moves. Coordinates stay in pixels of the original painting throughout. */
-export const COURTYARD = `
+const COURTYARD = `
 const PAINTING = ${vector(HOUSE.wide, HOUSE.high)};
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
@@ -11,7 +12,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
   return Between(clip(its.area.xy + p / PAINTING * its.area.zw), p);
 }`;
 
-export const ALCHEMY = `
+const ALCHEMY = `
 ${constants(HOUSE.sheet)}
 ${constants(ALCHEMY_TIME)}
 const SHEET = vec2f(2. * WIDTH, HEIGHT + 4. * CELL);
@@ -29,8 +30,8 @@ fn wisp(p: vec2f, t: f32) -> vec4f {
   let flow = frame.time - age;
   let bend = h * (.27 + .14 * sin(flow * 1.85) + .1 * sin(3. * age - flow));
   let q = vec2f(p.x - 943. - bend, -114. * flow);
-  let eddy = grain(q / vec2f(166., 283.)) - .5;
-  let n = grain(q / vec2f(81., 158.) + eddy.xy * .18);
+  let eddy = grain(q / vec2f(166., 283.)).rgb - .5;
+  let n = grain(q / vec2f(81., 158.) + eddy.xy * .18).rgb;
   let width = 8. + .19 * h + its.gaze * 8.;
   let dx = (q.x + eddy.x * (.35 * h + 5.)) / width;
   let folds = .64 + .35 * eddy.y + .52 * n.g;
@@ -43,8 +44,8 @@ fn wisp(p: vec2f, t: f32) -> vec4f {
 fn soot(q: vec2f, age: f32, seed: f32) -> vec4f {
   if (dot(q, q) > 2.25) { return vec4f(0.); }
   let roll = age * vec2f(.12, .16);
-  let fold = grain(q * .48 + seed + roll) - .5;
-  let n = grain(q * .83 + .23 * fold.yz - roll);
+  let fold = grain(q * .48 + seed + roll).rgb - .5;
+  let n = grain(q * .83 + .23 * fold.yz - roll).rgb;
   let r = length(q + fold.xy * .47) + .26 * (n.r - .5);
   let cover = smoothstep(1.04, .44, r + .13 * age);
   let light = .046 + .13 * n.g + .10 * fold.y + .13 * max(0., -q.y - q.x) + .06 * age;
@@ -138,7 +139,7 @@ fn apprentice(p: vec2f, t: f32, level: f32) -> vec4f {
 }`;
 
 /** Flecks of glowing charcoal issue in two short spurts. The streak follows the tangent to the falling arc and shortens as it cools. */
-export const CINDERS = `
+const CINDERS = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) q: vec2f, @location(1) @interpolate(flat) fire: vec2f,
 }
@@ -159,10 +160,14 @@ struct Between {
   return Between(clip(its.area.xy + at * its.area.zw), q, vec2f(glow * its.opacity, exp(-2. * t)));
 }`;
 
-export const COAL = `
+const COAL = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let r = dot(in.q, in.q);
   let hot = vec3f(1., .37, .035) + vec3f(.09, .51, .27) * exp(-r * 6.);
   let dye = mix(vec3f(.12, .079, .047), hot, min(1., 2.1 * in.fire.y));
   return vec4f(dye, .87) * in.fire.x * smoothstep(1., .055, r);
 }`;
+
+export const STAGES = {
+  alchemy: [COURTYARD, ALCHEMY], cinders: [CINDERS, COAL],
+} satisfies Stages;

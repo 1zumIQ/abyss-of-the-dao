@@ -1,11 +1,12 @@
 import { LANDS } from '@daoyuan/world-map/atlas';
 import { SWEEP } from '../../life/monk';
-import { vector } from './numbers';
+import { LOTS, vector } from './numbers';
 
 const desert = LANDS.find(({ id }) => id === 'ximo')!.extent!;
 
 /** Dry sand, and loose snow like it: it pours over an edge and frays into dust, creeps along its ripples and blows over the crests in gusts. */
 export const SAND = `
+${LOTS}
 /** Patterns that run for ever lie along one of 32 ways, so a bend in the stream never drags them. */
 const WAYS = 32.;
 /** The angle of a way by its number. Due west is reached from both sides, as 16 and as -16, and has to be the same way. */
@@ -23,7 +24,7 @@ fn combedAlong(angle: f32, size: vec2f, speed: f32) -> f32 {
   for (var i = 0; i < 2; i++) {
     let q = p * f32(i + 1);
     // Leaning the rows against each other hides that the noise repeats.
-    found[i] = textureSampleLevel(grainMap, tiled, vec2f((q.x - frame.time * speed) / size.x + q.y * .382 / size.y, q.y / size.y) + angle * vec2f(1.7, 2.9), sharp + f32(i)).r;
+    found[i] = endless(vec2f((q.x - frame.time * speed) / size.x + q.y * .382 / size.y, q.y / size.y) + angle * vec2f(1.7, 2.9), sharp + f32(i)).r;
   }
   return mix(found.x, found.y, fract(frame.patternLevel));
 }
@@ -41,7 +42,7 @@ fn grains(way: vec2f, size: vec2f, speed: f32, often: f32) -> f32 {
   for (var i = 0; i < 2; i++) {
     var q = p * f32(i + 1);
     let row = floor(q.y);
-    let own = fract(sin(row * vec4f(12.9898, 78.233, 37.719, 93.989) + angle * 7.) * 43758.5453);
+    let own = lots(row, angle * 7.);
     q.x += own.x * 31. - frame.time * speed / size.x * (.75 + .5 * own.y);
     let one = fract(sin(vec2f(dot(vec2f(floor(q.x), row), vec2f(127.1, 311.7)), dot(vec2f(floor(q.x), row), vec2f(269.5, 183.3)))) * 43758.5453);
     let d = vec2f(fract(q.x) - .5, (fract(q.y) - .5 - (own.z - .5) * .5) * 2.4);

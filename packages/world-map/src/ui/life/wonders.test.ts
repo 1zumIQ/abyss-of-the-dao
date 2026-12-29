@@ -28,7 +28,7 @@ it('keeps the disciple indoors for two seconds after the blast and straightens t
 /** Those with which the camera goes. */
 const SHOWN = TARGET_IDS.flatMap((id) => {
   const { course }: Encounter = cast[id];
-  return course?.shot ? [{ id, shot: course.shot, lasts: course.lasts('untouched') }] : [];
+  return course?.shot ? [{ id, shot: course.shot, lasts: course.lasts('untouched'), plunges: course.covers !== undefined }] : [];
 });
 
 it('keeps every jump clear of the next drawing on the sheet, where the ape is back on the rock', () => {
@@ -90,9 +90,10 @@ describe('what the camera shows of a wonder', () => {
     expect([0, lasts].map((since) => shotAt(shot, since, 1.6).share)).toEqual([0, 0]);
   });
 
-  it.each(SHOWN)('gets there without a jump, and stays for a while for the $id', ({ shot, lasts }) => {
+  // Into what then covers the map it may plunge.
+  it.each(SHOWN)('gets there without a jump, and stays for a while for the $id', ({ shot, lasts, plunges }) => {
     const shares = Array.from({ length: Math.ceil(lasts * 60) }, (_, frame) => shotAt(shot, frame / 60, 1.6).share);
-    expect(Math.max(...shares.slice(1).map((share, index) => Math.abs(share - shares[index])))).toBeLessThan(0.03);
+    expect(Math.max(...shares.slice(1).map((share, index) => Math.abs(share - shares[index])))).toBeLessThan(plunges ? .045 : .03);
     expect(shares.filter((share) => share === 1).length).toBeGreaterThan(100);
   });
 

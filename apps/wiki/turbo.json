@@ -47,6 +47,7 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/tooling/verification/run-parallel.ts",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/testing/image-sizes.ts",
         "$TURBO_ROOT$/packages/config/tsconfig/cloudflare-runtime.d.ts",
         "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts"
       ]
@@ -56,6 +57,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/testing/image-sizes.ts",
         "$TURBO_ROOT$/packages/config/tsconfig/cloudflare-runtime.d.ts",
         "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts"
       ]

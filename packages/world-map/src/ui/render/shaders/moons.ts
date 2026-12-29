@@ -3,6 +3,8 @@ import { CARP_SHEET } from '../../art/moons';
 import { CARP_JOINTS, WATERLINE } from '../../life/moons';
 import { CARP_PARTS } from '../contract';
 import { BELL, constants, float, LUMA, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 /** The same curve carries the pearl and draws out the last threads of light behind it. */
 const TAKEN = `
@@ -13,7 +15,7 @@ fn pearlAt(from_: vec2f, arc: vec4f, t: f32) -> vec2f {
   return mix(from_, its.lip.xy, smoothstep(0., 1., t)) + 3. * t * (1. - t) * frame.scale * mix(arc.xy, bend, t);
 }`;
 
-export const MOON = `
+const MOON = `
 ${TAKEN}
 struct Between {
   @builtin(position) position: vec4f, @location(0) local: vec2f,
@@ -27,7 +29,7 @@ struct Between {
   return Between(clip(at + p * radius), p, vec2f(radius, disc.w), vec3f(water.x, lift, water.z));
 }`;
 
-export const SILK = `
+const SILK = `
 ${TAKEN}
 struct Between { @builtin(position) position: vec4f, @location(0) local: vec2f, @location(1) light: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) disc: vec4f, @location(2) water: vec3f, @location(3) arc: vec4f) -> Between {
@@ -41,7 +43,7 @@ struct Between { @builtin(position) position: vec4f, @location(0) local: vec2f, 
   let glow = smoothstep(.0, .31, t) * (1. - smoothstep(.80, 1., t));
   return Between(clip(pos), vec2f(corner.x, side), vec2f(disc.w * glow, water.z));
 }`;
-export const THREAD = `
+const THREAD = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = in.local;
   let silk = textureSample(grainMap, tiled, p * vec2f(.92, .33) + vec2f(-frame.time, in.light.y));
@@ -58,7 +60,7 @@ fn behind(t: f32, r: f32) -> f32 { return t * (1.54 - .59 * t) - r; }
 fn phaseAt(back: f32) -> f32 { return back * (40. + 47. * back); }`;
 
 /** Long horizontal strokes carry the reflection. A passing wave leaves only their brightest edges. */
-export const MOONLIGHT = `
+const MOONLIGHT = `
 ${LUMA}
 ${RINGS}
 ${BELL}
@@ -122,7 +124,7 @@ ${BELL}
 }`;
 
 /** Dark troughs and broken crests travel over the paint. The map and outlines keep them off the boats and the landing. */
-export const EDDY = `
+const EDDY = `
 ${RINGS}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = 2. * in.at - 1.;
@@ -158,7 +160,7 @@ ${RINGS}
 }`;
 
 /** The eye and gill cover turn with the head. The two halves of the tail twist on the last joint and trail the turn of the spine. */
-export const CARP = `
+const CARP = `
 ${constants(CARP_PARTS)}
 const SHEET = ${vector(CARP_SHEET.width, CARP_SHEET.height)};
 const SKIN = ${vector(...CARP_SHEET.flank)}; const CREST = ${vector(...CARP_SHEET.dorsal)};
@@ -245,7 +247,7 @@ fn girth(s: f32) -> f32 {
 }`;
 
 /** The lake lights the belly. As each moon goes in, a glint passes from the lip to the edge of the gill. */
-export const SCALES = `
+const SCALES = `
 fn fall(x: f32) -> f32 { return exp(-x * x); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let t = its.flight;
@@ -305,7 +307,7 @@ struct Between {
 }`;
 
 /** The first fans of water come apart into smaller drops, each with a different time of flight. */
-export const SPLASH = `
+const SPLASH = `
 ${DROP}
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) seed: vec4f) -> Between {
   let drop = seed.x < .78;
@@ -330,7 +332,7 @@ ${DROP}
 }`;
 
 /** The beads leave the body behind and fall back to the water. */
-export const BEADS = `
+const BEADS = `
 ${DROP}
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) start: vec4f, @location(2) bead: vec2f) -> Between {
   let t = its.age - bead.x;
@@ -344,7 +346,7 @@ ${DROP}
   let light = smoothstep(0., .065, t) * (1. - smoothstep(.47, .93, t)) * smoothstep(0., 1.4, at.y - ${float(WATERLINE)});
   return Between(clip(pos + shift * light), corner, vec3f(light, bead.y, 1.));
 }`;
-export const SPRAY = `
+const SPRAY = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = in.local;
   let r = abs(2. * p.y - 1.);
@@ -355,3 +357,7 @@ export const SPRAY = `
   let light = mix(veil * (.47 + .36 * noise.r), bead, in.light.z) * in.light.x * its.amount;
   return vec4f(bright, .72) * light;
 }`;
+
+export const STAGES = {
+  moon: [MOON, MOONLIGHT], moonTrail: [SILK, THREAD], eddy: [RECTANGLE, EDDY], carp: [CARP, SCALES], splash: [SPLASH, SPRAY], beads: [BEADS, SPRAY],
+} satisfies Stages;

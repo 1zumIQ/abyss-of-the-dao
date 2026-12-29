@@ -6,10 +6,18 @@ import { BOTTLE } from './bottle';
 import { CHEST, CHEST_SHEET } from './chest';
 import { CITY, CITY_SHEET } from './city';
 import { LANDS, LANDS_SIZE, STANDING_SCALE, STANDS_ON } from './deer';
+import type { Cut } from './cut';
 import { DESK } from './desk';
 import { DRAGON, EMBERS_SHEET, FIRES, GLOW_WIDTH, sheetOf } from './dragon';
+import { ARMS, BARE, DUSK, DUSK_SIZE, DUST, SKY, STROKES } from './duel';
+import { EXPLOSION } from './explosion';
+import { CELS } from './explosion-cels';
 import { FILMS, type FilmId } from './films';
 import { FOX } from './fox';
+import { DUST_SHEET, GINSENG, PROPS_SHEET, REST_SHEET, ROOT_SHEET } from './ginseng';
+import { FIRST_CELS, LATER_CELS } from './ginseng-cels';
+import { GOURD, GOURD_SHEET } from './gourd';
+import { PLAY_CELS } from './gourd-cels';
 import type { Keeping, Picture } from './index';
 import { KUN, KUN_DEEP, KUN_SHEET } from './kun';
 import { LAMPS, LIGHT_SPAN } from './market';
@@ -17,6 +25,9 @@ import { MONK, MONK_SHEET } from './monk';
 import { CARP_LENGTH, CARP_SHEET } from './moons';
 import { RABBIT_SHEET } from './rabbit';
 import { SHED } from './shed';
+import { AVATAR, SUNS, SUNS_SHEET } from './suns';
+import { ARMS_CELS } from './suns-arms-cels';
+import { PILGRIM_CELS } from './suns-cels';
 import { SUNSET } from './sunset';
 import { TENTH } from './tenth';
 import { BRIDGE_SCALE, WEDDING_SHEET } from './wedding';
@@ -28,6 +39,8 @@ const pictureOf = (name: string, keeping: Keeping, kind = 'avif'): Picture => ({
 export type Sized = Picture & Readonly<{ width: number; units: number }>;
 const across = (name: string, keeping: Keeping, width: number, units: number): Sized => ({ ...pictureOf(name, keeping), width, units });
 const wideOf = ([west, , east]: readonly number[]) => east - west;
+/** One whose drawings were cut close, with so many pixels to an 亿里. */
+const closely = (name: string, { size: [wide, high] }: Cut, scale: number): Sized => ({ ...across(name, 'exact', wide, wide / scale), tall: high / wide });
 
 const { cub: { grid: [acrossCub], size: [cubWidth], pixels: [cubPixels] }, hand: { grid: [acrossHand], size: [handWidth], pixels: [handPixels] } } = APE;
 export const APE_PICTURES = {
@@ -76,10 +89,35 @@ export const FOX_PICTURES = {
 } as const;
 
 const wideSheet = (name: string, { grid: [acrossSheet] }: Readonly<{ grid: readonly number[] }>, cell: number) => across(name, 'exact', acrossSheet * cell, acrossSheet * cell / CHEST_SHEET.scale);
+const plot = (name: string, ground: readonly number[], scale: number) => across(name, 'packed', wideOf(ground) * scale, wideOf(ground));
+/** The ridge on which 苏灿灿 waits and the ledge under her feet, what a quiet map shows of her, all the drawings of her scene, and what is known of the crater in which that ends. */
+export const EXPLOSION_PICTURES = {
+  ridge: plot('explosion-ridge', EXPLOSION.ridge, EXPLOSION.fine.ridge), ledge: plot('explosion-ledge', EXPLOSION.ledge, EXPLOSION.fine.ledge),
+  waits: across('explosion-waits', 'exact', CELS.rest[0], CELS.rest[0] / CELS.fine), acts: across('explosion', 'exact', CELS.acts[0], CELS.acts[0] / CELS.fine),
+  crater: across('explosion-crater', 'apart', EXPLOSION.cooling.size[0], wideOf(EXPLOSION.cooling.ground)),
+} as const;
+
 /** What shows of the chest at rest, the ground it stands on, and all the drawings of the scene. */
 export const CHEST_PICTURES = {
   quiet: wideSheet('chest-quiet', CHEST_SHEET.quiet, CHEST_SHEET.coffer.cell[0]), bed: across('chest-bed', 'packed', 1152, wideOf(CHEST.bed)),
   coffer: wideSheet('chest', CHEST_SHEET.coffer, CHEST_SHEET.coffer.cell[0]), people: wideSheet('chest-sisters', CHEST_SHEET.people, CHEST_SHEET.people.cell[0]),
+} as const;
+
+/** What lies on the shore at rest, the root in the first visit and in the three after that, and all else that flies. */
+export const GINSENG_PICTURES = {
+  /** The shore from afar and close up, and the land around it for whoever comes closer than the tiles are made for. */
+  far: plot('ginseng-far', GINSENG.bank, GINSENG.scales.far), bank: plot('ginseng-bank', GINSENG.bank, GINSENG.fine), land: plot('ginseng-land', GINSENG.land, GINSENG.scales.land),
+  /** What of that land is water, mist and leaves. */
+  lie: across('ginseng-lie', 'apart', wideOf(GINSENG.land) * GINSENG.scales.lie, wideOf(GINSENG.land)), rest: across('ginseng-rest', 'exact', REST_SHEET.size[0], REST_SHEET.size[0] / REST_SHEET.scale),
+  first: closely('ginseng', FIRST_CELS, ROOT_SHEET.scale), later: closely('ginseng-later', LATER_CELS, ROOT_SHEET.scale),
+  props: across('ginseng-props', 'exact', PROPS_SHEET.size[0], PROPS_SHEET.size[0] / PROPS_SHEET.scale),
+  /** A puff of dust is about six map units wide. */
+  dust: across('ginseng-dust', 'exact', DUST_SHEET.cell[0] * DUST_SHEET.grid[0], 6 * DUST_SHEET.grid[0]),
+} as const;
+
+const slope = (name: keyof typeof GOURD.beds) => across(`gourd-${name}`, 'packed', Math.round(wideOf(GOURD.beds[name].ground) * GOURD.beds[name].scale), wideOf(GOURD.beds[name].ground));
+export const GOURD_PICTURES = {
+  quiet: across('gourd-quiet', 'exact', GOURD_SHEET.quiet.grid[0] * GOURD_SHEET.cell[0], GOURD_SHEET.quiet.grid[0] * GOURD_SHEET.cell[0] / GOURD_SHEET.scale), play: closely('gourd', PLAY_CELS, GOURD_SHEET.scale), wide: slope('wide'), near: slope('near'), dragon: across('gourd-dragon', 'exact', wideOf(GOURD.dragon.ground) * GOURD.dragon.scale, wideOf(GOURD.dragon.ground)),
 } as const;
 
 /** The scales and translucent fins of the carp on a single sheet. */
@@ -104,6 +142,15 @@ export const PEAK_PICTURE = pictureOf('peak', 'exact');
 export const DRAGON_PICTURES = {
   glow: across('dragon-glow', 'exact', GLOW_WIDTH, wideOf(DRAGON.glow)), eye: across('dragon-eye', 'packed', sheetOf(FIRES.eyes).width, FIRES.eyes.columns * wideOf(DRAGON.fire)),
   embers: across('dragon-embers', 'packed', EMBERS_SHEET.light[0], wideOf(DRAGON.body)), flames: across('dragon-flames', 'packed', sheetOf(FIRES.bones).width, 1440),
+} as const;
+
+/** What stands before the red dusk over the sword heap, how much its edges catch of that, and how far it goes; then the weapons of both sides, how far these stand out from their middle, and the ground that eight of them leave bare. */
+export const DUEL_PICTURES = {
+  dusk: across('duel-dusk', 'apart', DUSK_SIZE[0], wideOf(DUSK)),
+  arms: across('duel-arms', 'exact', ARMS.size[0], ARMS.size[0] / ARMS.fine), relief: across('duel-relief', 'grey', ARMS.size[0], ARMS.size[0] / ARMS.fine),
+  bare: across('duel-bare', 'exact', BARE.size[0], BARE.size[0] / BARE.fine),
+  shafts: across('duel-shafts', 'grey', DUSK_SIZE[0] / 4, wideOf(DUSK)), dust: across('duel-dust', 'grey', DUST.size[0], DUST.size[0] / DUST.fine),
+  clouds: across('duel-clouds', 'grey', SKY.size[0], wideOf(SKY.over)), strokes: across('duel-strokes', 'grey', STROKES.size[0], STROKES.size[0] / 11),
 } as const;
 
 /** At rest only the small sheet is needed. Red holds the shadow in the deep and green the few glints that reach the surface. */
@@ -142,6 +189,18 @@ export const VEIN_PICTURES = {
 } as const satisfies Readonly<Record<string, Picture>>;
 
 export const WEB_PICTURES = { leg: pictureOf('web-leg', 'exact') } as const;
+
+const figure = (scale: number) => [scale * wideOf(AVATAR.ground), wideOf(AVATAR.ground)] as const;
+/**
+ * The pilgrim as he is found, turned to stone. All the rest comes with the first touch: his drawings, then the saddle with how much of it faces each sun and what of it the
+ * mist lets go, and the golden figure with the order in which melt climbs it and the drawings of its arms.
+ */
+export const SUNS_PICTURES = {
+  stone: across('suns-stone', 'exact', SUNS_SHEET.cell[0], SUNS_SHEET.cell[0] / SUNS_SHEET.scale), pilgrim: closely('suns', PILGRIM_CELS, SUNS_SHEET.scale),
+  saddle: across('suns-saddle', 'packed', SUNS.paint, wideOf(SUNS.bed)), light: across('suns-light', 'apart', SUNS.light, wideOf(SUNS.bed)), form: across('suns-form', 'apart', SUNS.light, wideOf(SUNS.bed)),
+  giant: across('suns-giant', 'exact', ...figure(AVATAR.scale)), melt: across('suns-melt', 'apart', ...figure(AVATAR.scale / 2)),
+  arms: closely('suns-arms', ARMS_CELS, AVATAR.arms.cell[0] / wideOf(AVATAR.arms.ground)),
+} as const;
 
 /** The ice, and the paths of the last sunlight through it. */
 export const SUNSET_PICTURES = {

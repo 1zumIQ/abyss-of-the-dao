@@ -1,33 +1,12 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { CHEST, CHEST_SHEET, type Run } from '../art/chest';
+import { CHEST, CHEST_SHEET } from '../art/chest';
 import { arch, chance, clamp, mix, smooth, TURN } from '../math';
+import { BEATS, of, round, strip, through, type Strip } from './exposure';
 
 const { waits, pulls, lands, trail, gap } = CHEST;
 const coffer = CHEST_SHEET.coffer.runs;
 const people = CHEST_SHEET.people.runs;
 const quiet = CHEST_SHEET.quiet.runs;
-
-/** Timed like a drawn film, in twenty-fourths of a second. Most drawings are seen for two of them, a fast one for one. */
-const BEATS = 24;
-/** A drawing by its number on the sheet, and for how many beats it is seen. */
-type Shown = readonly [drawing: number, beats: number];
-
-/** Chosen drawings of a run, each with its beats. */
-const of = ({ from }: Run, ...shown: readonly Shown[]): Shown[] => shown.map(([which, beats]) => [from + which, beats]);
-/** Neighbouring drawings of a run, all for as long, and backwards if the last lies before the first. */
-const through = ({ from }: Run, first: number, last: number, beats = 2) => Array.from(
-  { length: Math.abs(last - first) + 1 }, (_, step): Shown => [from + first + step * Math.sign(last - first), beats],
-);
-
-/** Drawings one after the other, with the beat at which each gives way to the next. */
-function strip(...parts: readonly (readonly Shown[])[]) {
-  let beats = 0;
-  const cuts = parts.flat().map(([drawing, long]) => ({ drawing, until: beats += long }));
-  return { beats, at: (beat: number) => (cuts.find(({ until }) => beat < until) ?? cuts[cuts.length - 1]).drawing };
-}
-type Strip = ReturnType<typeof strip>;
-/** The same without an end. */
-const round = ({ beats, at }: Strip, beat: number) => at(((beat % beats) + beats) % beats);
 
 /** The boots swing and the coffer chews, as they do all day. */
 const SWINGING = strip(through(quiet.rest, 0, 15, 3));

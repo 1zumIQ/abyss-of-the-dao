@@ -118,10 +118,11 @@ export const MOTION: Readonly<Record<string, Window>> = {
 };
 
 /**
- * Replacement motion maps, in `./changed/<id>/motion`: both over the coast that the deer has broken, with one more over each of its trees, and both over the glacier from which the ice has fallen. The trees
+ * Replacement motion maps, in `./changed/<id>/motion`: both over the coast that the deer has broken, with one more over each of its trees, both over the glacier from which the ice has fallen, and both that meet over the crater in the bend of the river. The trees
  * stand before open water, so they have an outline in `./changed/deer/fronts` as well.
  */
 export const CHANGED_MOTION: Readonly<Record<ChangeId, Readonly<Record<string, Window>>>> = {
   deer: { 'wide-e10': MOTION['wide-e10'], 'wide-e20': MOTION['wide-e20'], 'deer-west': [4640, 2385, 450], 'deer-east': [5320, 2290, 470] },
   army: { 'ground-g3': MOTION['ground-g3'], 'ground-g4': MOTION['ground-g4'] },
+  explosion: { 'ground-g8': MOTION['ground-g8'], 'ground-h5': MOTION['ground-h5'] },
 };

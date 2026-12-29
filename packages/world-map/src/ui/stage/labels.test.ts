@@ -11,7 +11,7 @@ const mark = (id: string, x: number, y: number, more: Partial<Mark> = {}): Mark 
 /** Every place on a stage of the mortal world, zoomed in by a factor, with names as wide as they are drawn. */
 function worldView(width: number, height: number, factor: number): Mark[] {
   const glyph = 13;
-  const camera = createCamera(2, () => changedBy([]));
+  const camera = createCamera(() => 2, () => changedBy([]));
   camera.resize({ width, height });
   camera.flyTo(WORLD, 0);
   camera.zoom(factor, undefined, undefined, false);

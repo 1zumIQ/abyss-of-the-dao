@@ -114,7 +114,7 @@ export function createKun({ mesh, quad, surroundings: { grainMap }, blank, show,
       const [time, scale] = [since ?? 0, Math.min(look.width, look.height) / NEAREST];
       return {
         pictures: time < SUBMERGED ? [KUN_PICTURES.body] : [],
-        films: watersAt(time).slice(0, since === undefined ? 1 : undefined).map((playing) => ({ ...playing, width: finely(playing.film, scale, look.ratio) })),
+        films: watersAt(time).slice(0, since === undefined ? 1 : undefined).map((playing) => ({ ...playing, width: finely(playing.film, scale) })),
         // The sea does not open without it.
         waits: time >= WATERS['kun-breach'],
       };

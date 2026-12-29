@@ -1,0 +1,76 @@
+# The form of the crater. All lengths are map units, and all places are told from the spot of the blast. How far out its rim is, how
+# deep and how wide its floor is and on which piece of the map it lies stands in `art/explosion.ts`, for the map has to know that as well.
+
+# The piece of the map that the painter sees, west, south, east and north, three to two and on whole pixels of level 6, and how many
+# pixels a map unit has for it.
+window = [624.375, 584.25, 924.375, 784.25]
+fine = 8
+
+# Two pieces of the land around, west, south, east and north, in which it is seen how stone is painted here.
+stones = [[650, 752, 742, 821], [880, 636, 960, 696]]
+
+# How high the rim stands over the meadow.
+lip = 5.0
+# By how much its outline leaves the circle: nothing that has been blasted is round. All that is told by chance follows from the seed.
+uneven = 0.085
+seed = 11
+# The floor falls by so much from one side to the other, to the east and to the north, so that water gathers below the falls.
+slopes = [8.5, 2.0]
+# How many ledges the wall has on which slabs have come to rest, how much of its height lies in these steps where there are any, and by
+# how much of a step they rise and fall around it. A wall with even ledges all around is that of a quarry.
+ledges = 2.6
+stepped = 0.62
+crooked = 0.95
+
+# Where whole pieces of the rim have slid in: in which direction, how wide to both sides, both in degrees, how far the rim has given way
+# there, and how much farther in the wall reaches with what lies at its foot.
+[[slides]]
+at = 33
+wide = 15
+gives = 0.075
+reaches = 0.34
+[[slides]]
+at = 104
+wide = 11
+gives = 0.060
+reaches = 0.28
+[[slides]]
+at = 143
+wide = 8
+gives = 0.045
+reaches = 0.20
+[[slides]]
+at = 312
+wide = 17
+gives = 0.055
+reaches = 0.30
+
+# Where the river breaks in, as a direction in degrees, and how it finds its way down: at which share of the way to the rim it is how
+# many degrees farther on and how wide to both sides.
+[falls]
+enters = 170.6
+way = [[1.30, -2.0, 2.3], [1.12, -0.6, 2.4], [1.0, 0.0, 2.4], [0.93, 0.6, 2.0], [0.84, 3.2, 1.9], [0.74, 3.6, 2.7], [0.66, 7.0, 2.0], [0.55, 7.5, 2.9], [0.47, 11.0, 2.3], [0.36, 14.0, 3.0], [0.24, 20.0, 3.6]]
+# How deep the first water stands on the floor.
+pool = 0.35
+
+# How far out, as a share of the way to the rim, the painter may still paint what has been thrown out, and between where that is lost in the
+# meadow. `burnt` is how much of its blue, green and red whatever grew there keeps once it has been singed, and `singes` how strongly it is.
+# Earth is at most so much as red as it is green: nothing dark on this land goes beyond 0.87, and next to all that green the least more of it
+# looks like rust.
+[thrown]
+reach = 1.46
+fades = [1.34, 1.88]
+burnt = [0.60, 0.66, 0.585]
+singes = 0.72
+reddest = 0.90
+
+# How much more or less blue, green and red the stone has than the painter gave it. Next to all that green, stone that is any less blue than
+# the crags to the north looks brown. `air` is how much of the air of this valley lies over all that is new.
+[tones]
+stone = [1.06, 0.99, 0.955]
+air = 0.05
+
+# Where the old bed leaves it again, as a direction in degrees. No water gets that far any more: below it the river begins anew among
+# the rubble.
+[bed]
+leaves = 236.0

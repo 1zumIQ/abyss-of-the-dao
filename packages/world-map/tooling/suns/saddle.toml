@@ -1,0 +1,27 @@
+# The saddle under the mist, in map units east and north of the spot where he stands before the middle sun.
+
+# The collage that the painter was shown: where its crest runs, from the spur of the hill in the west to the foot of the one in
+# the east. The painting has it a little higher in the west, and `SUNS.crest` tells where.
+collage = [
+  [-78, 17], [-66, 13.5], [-54, 9.5], [-43, 6], [-32, 3], [-20, 2], [-8, 1.6], [4, 2], [16, 1.6], [28, 2.4], [39, 4.2], [50, 7.5],
+  [62, 12], [78, 18],
+]
+
+# How far it can be seen below its crest, before the mist takes it.
+deep = 44
+
+# Where melt breaks out in the end. Nothing tells of it before that. The map has such cracks in the cliff above the palace, and these
+# are pieces of them, for lines drawn by hand looked like lightning. `from` is the middle of a piece in the map and `half` how far it
+# reaches from there, `to` is where it comes to lie, `turn` turns it to the left by so many degrees, and `mirror` shows it the other
+# way round. On both sides they run down towards the middle, as the strokes of the slopes do.
+melt = [
+  { from = [925, 7854], half = [22, 25], to = [-31, -8], turn = 6 },
+  { from = [857, 7873], half = [13, 17], to = [-58, 5], turn = -4 },
+  { from = [747, 7873], half = [12, 25], to = [-9, -20], turn = 40 },
+  { from = [967, 7864], half = [23, 38], to = [32, -10], turn = 4, mirror = true },
+  { from = [784, 7902], half = [13, 16], to = [1, -7], turn = -14 },
+  { from = [770, 7841], half = [18, 24], to = [10, -21], turn = -8 },
+  { from = [885, 7872], half = [16, 18], to = [62, 3], turn = 0, mirror = true },
+]
+# The cliff stands upright, and the ground lies so much flatter before us.
+flat = 0.62

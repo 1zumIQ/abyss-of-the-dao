@@ -1,6 +1,9 @@
+import { BRUSH } from './brush';
+import type { Stages } from './source';
+
 /** The pale eastern saddle and the dark spur with the lone tree. Along the tracing let the
  * actual edge of the paint break the line. The same rocks hide the skiff, the blade and the wake. */
-export const SKIFF = `
+const SKIFF = `
 fn aboveRidge(p: vec2f, light: f32) -> f32 {
   let x = p.x;
   if (x < -29.) {
@@ -45,3 +48,7 @@ fn aboveRidge(p: vec2f, light: f32) -> f32 {
   if (its.cut < .5) { show *= clamp(.89 + .73 * fleck.b + tooth.r * .31, .24, 1.); }
   return vec4f(colour, ink.a) * show;
 }`;
+
+export const STAGES = {
+  skiff: [BRUSH, SKIFF],
+} satisfies Stages;

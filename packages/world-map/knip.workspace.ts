@@ -10,7 +10,7 @@ export default {
     'tooling/hundred/paint.ts', 'tooling/bargain/{draw,ink}.ts', 'tooling/bottle/paint.ts',
     'tooling/feather/paint.ts', 'tooling/ape/{draw,ink}.ts', 'tooling/desk/{paint,hand}.ts',
     'tooling/market/{sheet,tree/paint}.ts', 'tooling/wedding/{draw,sheet}.ts', 'tooling/fox/sheet.ts',
-    'tooling/peak/paint.ts',
+    'tooling/peak/paint.ts', 'tooling/ginseng/{draw,ink}.ts', 'tooling/gourd/layout.ts',
   ],
   // Installed with the tools for making films and sheets in tooling/README.md.
   ignoreBinaries: ['ffmpeg', 'avifenc'],

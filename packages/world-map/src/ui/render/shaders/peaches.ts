@@ -1,3 +1,7 @@
+import { BRUSH } from './brush';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
+
 /** The ridge tiles, upturned corners and the finial at the bend stand in front of figures and vapour alike. */
 const ROOF = `
 fn beyondRoof(p: vec2f) -> f32 {
@@ -14,7 +18,7 @@ fn beyondRoof(p: vec2f) -> f32 {
 }
 `;
 
-export const PEACHES = `
+const PEACHES = `
 ${ROOF}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let pixel = pixelOf(in.position);
@@ -36,7 +40,7 @@ ${ROOF}
 }`;
 
 /** Three wisps of spray pass up the gully behind the eaves. The sun picks out their upper edges. */
-export const PEACH_MIST = `
+const PEACH_MIST = `
 ${ROOF}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = (in.at - .5) * its.area.zw / frame.scale;
@@ -55,3 +59,7 @@ ${ROOF}
   let cloud = mix(vec3f(.44, .53, .66), vec3f(.98, .89, .95), roll);
   return vec4f(cloud, 1.) * (its.amount * cover * smoothstep(.5, .39, edge) * beyondRoof(p));
 }`;
+
+export const STAGES = {
+  peaches: [BRUSH, PEACHES], peachMist: [RECTANGLE, PEACH_MIST],
+} satisfies Stages;

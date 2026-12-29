@@ -9,15 +9,22 @@ import { CITY_COURSE } from '../life/city';
 import { DEER_COURSE } from '../life/deer';
 import { DESK_COURSE } from '../life/desk';
 import { DRAGON_COURSE } from '../life/dragon';
+import { DUEL_COURSE } from '../life/duel';
+import { EXPLOSION_COURSE } from '../life/explosion';
 import { FALLS_COURSE } from '../life/falls';
 import { FEATHER_COURSE } from '../life/feather';
 import { createAttempts } from '../life/fox';
+import { createStone } from '../life/ginseng';
+import { GOURD_COURSE } from '../life/gourd';
 import { HUNDRED_COURSE } from '../life/hundred';
 import { KUN_COURSE } from '../life/kun';
+import { createLogin } from '../life/link';
 import { createKnocks } from '../life/monk';
 import { createLake } from '../life/moons';
 import { createTeasing } from '../life/rabbit';
+import type { Stay } from '../life/stay';
 import { SHED_COURSE } from '../life/shed';
+import { createPilgrimage } from '../life/suns';
 import { SUNSET_COURSE } from '../life/sunset';
 import { TENTH_COURSE } from '../life/tenth';
 import { createRidges } from '../life/veins';
@@ -34,16 +41,21 @@ import { createCranes } from './cranes';
 import { createDeer } from './deer';
 import { createDesk } from './desk';
 import { createDragon } from './dragon';
+import { createDuel } from './duel';
 import { createSandbank } from './dunes';
 import type { Encounter } from './encounter';
+import { createExplosion } from './explosion';
 import { createFallingIsle } from './falling-isle';
 import { createFalls } from './falls';
 import { createFeather } from './feather';
 import { createFerry } from './ferry';
 import { createFishing } from './fishing';
 import { createFox } from './fox';
+import { createGinseng } from './ginseng';
+import { createGourd } from './gourd';
 import { createHundred } from './hundred';
 import { createKun } from './kun';
+import { createLink } from './link';
 import { createMarket } from './market';
 import { createMonk } from './monk';
 import { createMoons } from './moons';
@@ -53,6 +65,7 @@ import { createPractice } from './practice';
 import { createRabbit } from './rabbit';
 import { createShed } from './shed';
 import { createSkiff } from './skiff';
+import { createSuns } from './suns';
 import { createSunset } from './sunset';
 import { createTails } from './tails';
 import { createTenth } from './tenth';
@@ -62,10 +75,13 @@ import { createWedding } from './wedding';
 import { createWoodcutter } from './woodcutter';
 
 /** One map, in paint order. A mount only runs when its device has something to show, including at rest. */
-export function createEncounters() {
+export function createEncounters(stay?: Stay) {
   const ridges = createRidges();
   const lake = createLake();
   const rabbit = createTeasing();
+  const login = createLogin(stay);
+  const stone = createStone();
+  const pilgrimage = createPilgrimage();
   return {
     dunes: { mount: ({ device, quad, surroundings, show }) => createSandbank(device, quad, surroundings, show) },
     practice: { mount: ({ device, surroundings }) => createPractice(device, surroundings) },
@@ -104,6 +120,13 @@ export function createEncounters() {
     ape: { course: APE_COURSE, still: true, mount: (palette) => createApe(palette, palette.still) },
     desk: { course: DESK_COURSE, still: true, mount: (palette) => createDesk(palette, palette.still) },
     chest: { course: CHEST_COURSE, still: true, mount: (palette) => createChest(palette, palette.still) },
+    explosion: { course: EXPLOSION_COURSE, mount: createExplosion },
+    ginseng: { ...stone, still: true, mount: (palette) => createGinseng(palette, palette.still, stone.story) },
+    gourd: { course: GOURD_COURSE, still: true, mount: (palette) => createGourd(palette, palette.still) },
+    suns: { ...pilgrimage, still: true, mount: (palette) => createSuns(palette, pilgrimage.story) },
+    duel: { course: DUEL_COURSE, mount: createDuel },
+    // Not a copy, which would stay as it is now: the login changes with the reader.
+    link: Object.assign(login, { mount: (palette: Parameters<Encounter['mount']>[0]) => createLink(palette, login) }),
   } satisfies Readonly<Record<EncounterId, Encounter>>;
 }
 export type Encounters = ReturnType<typeof createEncounters>;

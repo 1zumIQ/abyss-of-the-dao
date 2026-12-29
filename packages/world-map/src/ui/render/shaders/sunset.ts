@@ -1,9 +1,11 @@
 import { SUNSET as BAY } from '../../art/sunset';
 import { SUNSET_TIME } from '../../life/sunset';
 import { BELL, constants, GRAIN, LUMA, vector, WASH } from './numbers';
+import type { Stages } from './source';
+import { PICTURE, RECTANGLE, THROUGH } from './tiles';
 
 /** Pixels of the bay study, down from the snowfields towards the sea. The ice never moves. */
-export const SUNSET = `
+const SUNSET = `
 ${constants(SUNSET_TIME)}
 ${LUMA}
 const SIZE = ${vector(BAY.wide, BAY.high)};
@@ -16,8 +18,8 @@ ${WASH}
 fn reflection(p: vec2f, t: f32, water: f32, value: f32) -> vec4f {
   let down = p.y - 676.;
   let reach = smoothstep(.4, KINDLE, t) * (1. - smoothstep(SINK - 1.9, SINK + .45, t + down * .004));
-  let wave = grain(p / vec2f(241., 39.) + vec2f(.04, -.07) * t);
-  let cut = grain(p / vec2f(98., 21.) - vec2f(.09, -.04) * t + wave.rg * .18);
+  let wave = grain(p / vec2f(241., 39.) + vec2f(.04, -.07) * t).rgb;
+  let cut = grain(p / vec2f(98., 21.) - vec2f(.09, -.04) * t + wave.rg * .18).rgb;
   let pool = bell((p.x - 759. - down * .15 + (wave.r - .5) * 84.) / (34. + .16 * down)) * bell(down / 181.);
   let stroke = smoothstep(.56, .84, cut.r * .7 + wave.g * .3);
   let fleck = pool * water * reach;
@@ -57,14 +59,14 @@ fn reflection(p: vec2f, t: f32, water: f32, value: f32) -> vec4f {
   if (reach > 345.) { return c * its.opacity; }
 
   // The oblique layers refract separate slices of the disc. Thin streaks of cloud are caught behind them.
-  let frost = grain(p / vec2f(142., 86.)) - .5;
+  let frost = grain(p / vec2f(142., 86.)).rgb - .5;
   let layer = p.y + .64 * p.x;
   let facet = smoothstep(.27, .45, value) - .5;
   let bend = .5 * sin(layer * .21) + 7.6 * facet + 1.6 * frost.g;
   let across = offset + vec2f(25., -146.) * fall + vec2f(.51, 1.) * bend;
   let q = across / (SUN.z * vec2f(1., 1. - .08 * fall));
   let r = length(q);
-  let cloud = grain(vec2f(p.x / 350. + .014 * max(0., t), (p.y + frost.b * 2.3 + offset.x * .065) / 85.));
+  let cloud = grain(vec2f(p.x / 350. + .014 * max(0., t), (p.y + frost.b * 2.3 + offset.x * .065) / 85.)).rgb;
   let wisp = smoothstep(.51, .86, cloud.g) * (.12 + .43 * cloud.r);
   let pane = mix(1. - smoothstep(.31, .58, value), smoothstep(.014, .94, light.r), thaw);
   let front = max(0., light.g - .018);
@@ -93,3 +95,7 @@ fn reflection(p: vec2f, t: f32, water: f32, value: f32) -> vec4f {
   radiance += vec3f(1., .57, .12) * slit * bell((t - SINK + .56) / .63) * pane;
   return (c + vec4f(radiance, 0.)) * its.opacity;
 }`;
+
+export const STAGES = {
+  glacier: [THROUGH, PICTURE], sunset: [RECTANGLE, SUNSET],
+} satisfies Stages;

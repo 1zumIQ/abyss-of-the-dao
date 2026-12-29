@@ -1,10 +1,11 @@
 import { BRIDGE_SCALE, WEDDING_SHEET } from '../../art/wedding';
 import { float, LUMA, vector } from './numbers';
+import type { Stages } from './source';
 
 const { cell, foot, steps, rows, mask } = WEDDING_SHEET;
 
 /** The men, the box between them and both ends of each pole all use the same paving as the tracing. */
-export const WEDDING = `
+const WEDDING = `
 const GRID = ${vector(steps, rows.length + mask.high)};
 const CELL = ${float(cell)};
 struct Between {
@@ -20,7 +21,7 @@ struct Between {
   return Between(clip(p), uv, stone / GRID, pose);
 }`;
 
-export const ROAD = `
+const ROAD = `
 ${LUMA}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let next = select(1., 1. - GRID.x, in.pose.x >= GRID.x - 1.);
@@ -36,3 +37,7 @@ ${LUMA}
   let margin = smoothstep(.5, .45, max(edge.x, edge.y));
   return vec4f(colour, paint.a) * (its.opacity * in.pose.z * margin * (1. - cover));
 }`;
+
+export const STAGES = {
+  wedding: [WEDDING, ROAD],
+} satisfies Stages;

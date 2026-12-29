@@ -343,6 +343,7 @@
         "wiki-region-navigation.spec.ts",
         "wiki-scroll-navigation.spec.ts",
         "wiki-sidebar-reflow.spec.ts",
+        "world-map-login.spec.ts",
         "android/modal-display-analysis.ts",
         "$TURBO_ROOT$/apps/wiki/tooling/testing/messages.ts",
         "fixtures/app-copy.ts",

@@ -6,6 +6,7 @@ import type { Picture } from '../art/index';
 import { changedBy, CHANGING, onceForAll, type Changed, type ChangeId } from '../art/lands';
 import type { Pace } from '../life/course';
 import { swellsOf } from '../life/deer';
+import { blastAt } from '../life/explosion';
 import type { Drag, Hand } from '../life/interaction';
 import type { Strike } from '../life/storm';
 import type { Cutouts, Laid } from './cutouts';
@@ -18,6 +19,7 @@ import { latest, type Frame, type Look } from './look';
 import type { Needs, Palette } from './painter';
 import type { Pictures } from './pictures';
 import type { Draw } from './recorder';
+import { createWarmUp } from './warm-up';
 
 /** Whoever is over a wonder for so many milliseconds is not only passing by. */
 const STAYS_MS = 700;
@@ -38,6 +40,7 @@ type Mounted = Pick<Encounter, 'course'> & {
 /** One device session. All passes and gestures visit the same mounted instances in the order of the map. */
 export function mountEncounters(encounters: Encounters, device: Device, life: Lifetime, palette: Omit<Palette, 'films' | 'mesh'>, pictures: Pick<Pictures, 'pace'>, cutouts: Cutouts, still: boolean) {
   const films = createFilms(device, life);
+  const warmUp = createWarmUp(device, palette.surroundings, palette.blank);
   const kit = { ...palette, mesh: device.mesh, films, device, cutouts, still };
   const there: Mounted[] = [];
   for (const [id, encounter] of entriesOf(encounters)) {
@@ -94,18 +97,21 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
         }
         // The driver makes what is asked for, and that takes a moment as well.
         if (needs.prepare) device.ready(needs.prepare);
-        if ((stays || active) && painter.draws) device.ready(...painter.draws);
+        if (!still && (stays || active)) for (const names of [painter.draws, painter.later]) if (names) warmUp.ask(names);
         if (needs.pictures.length) (course ? urgent : wanted).push(...needs.pictures);
         if (needs.films) playing.push(...needs.films);
       }
-      if (!still) films.play(playing, frame.now);
+      if (!still) {
+        films.play(playing, frame.now);
+        warmUp.turn(frame.now);
+      }
       if (urgent.length) wanted.unshift(...urgent);
       return wanted;
     },
-    /** Whether a reader can wake one here. Not every browser can decode a film. */
+    /** Whether a reader can wake one here. Not every browser can decode a film, and what draws it may not be had, just now or at all. */
     able(id: EncounterId) {
       const painter = mounted[id]?.painter;
-      return !still && painter?.open !== false && (films.able !== false || !painter?.filmed);
+      return !still && painter?.open !== false && (films.able !== false || !painter?.filmed) && !(painter?.draws && device.missing(...painter.draws));
     },
     /** Whether time goes on for one that is awake, by what the last frame took. It waits for its first frame. */
     pace(id: EncounterId): Pace {
@@ -114,7 +120,8 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
       const entry = mounted[id];
       if (still || !entry) return 'ends';
       const { taken, painter } = entry;
-      if (!taken || (painter.draws && !device.ready(...painter.draws))) return 'waits';
+      if (!taken) return 'waits';
+      if (painter.draws && !device.ready(...painter.draws)) return device.missing(...painter.draws) ? 'ends' : 'waits';
       let waiting = false;
       if (taken.films) {
         for (const film of taken.films) {
@@ -148,7 +155,14 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
     /** How dark it is around the deer, what the scene has to know of the land over that, and how hard the wind blows against the weather over the city. */
     dusk: (frame: Frame) => mounted.deer?.painter.dusk(frame) ?? 0,
     moves: (frame: Frame) => mounted.deer?.painter.moves(frame) ?? FLAT,
+    /** What the blast over the river bend does to the land. */
+    blast: (frame: Frame) => blastAt(mounted.explosion && frame.awake.explosion),
+    get relief() { return mounted.explosion?.painter.relief; },
     get headwind() { return mounted.city?.painter.wind ?? 0; },
+    /** Whether one of them hides the whole map. */
+    hides: (frame: Frame) => there.some(({ painter }) => painter.hides?.(frame)),
+    /** What one of them is about to need is drawn with out of sight, in the pass for its target. */
+    warmUp,
     ground(draw: Draw, frame: Frame) { for (const { painter } of there) painter.ground?.(draw, frame); },
     paint(draw: Draw, frame: Frame, laid: readonly Laid[] = [], rush = 0) { for (const { painter } of there) painter.paint?.(draw, frame, laid, rush); },
     over(draw: Draw, frame: Frame) { for (const { painter } of there) painter.over?.(draw, frame); },

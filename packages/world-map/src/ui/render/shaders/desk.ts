@@ -1,6 +1,8 @@
 import { DESK as study } from '../../art/desk';
 import { CLOUDS } from './air';
 import { constants, EDGES, float, GEOGRAPHY, LEVEL, OVER, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 const { width, height, sky, dot, hand, paper, sheet, island, sea, pineWidth } = study;
 const materials = `
@@ -17,7 +19,7 @@ fn fromSheet(cell: vec4f, q: vec2f) -> vec4f {
 }`;
 
 /** Broken ink first. Ochre, celadon and the pine follow it up out of the water. */
-export const INK_ISLAND = `
+const INK_ISLAND = `
 ${materials}
 ${GEOGRAPHY}
 ${LEVEL}
@@ -61,7 +63,7 @@ const PINE = ${vector(...sheet.pine)};
   return vec4f(colour * edged(screen), 1.) * alpha;
 }`;
 
-export const DESK = `
+const DESK = `
 ${materials}
 ${constants(paper)}
 const TABLE = ${vector(...sheet.table)};
@@ -233,3 +235,7 @@ fn brush(p: vec2f, t: f32, grain: vec3f) -> vec4f {
   c = handOver(p, grain, c);
   return over(brush(p, t, grain), c) * its.opacity;
 }`;
+
+export const STAGES = {
+  desk: [RECTANGLE, DESK], inkIsland: [RECTANGLE, INK_ISLAND],
+} satisfies Stages;

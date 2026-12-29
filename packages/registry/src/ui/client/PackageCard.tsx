@@ -76,7 +76,6 @@ export function PackageCard({
       <PackageCardMedia
         deferImage={deferCover}
         packageId={item.packageId}
-        sizes="(min-width: 100rem) 15vw, (min-width: 80rem) 18vw, (min-width: 64rem) 22vw, (min-width: 40rem) 45vw, calc(50vw - 1.5rem)"
         seal={seal}
         thumbnail={item.thumbnail}
         title={item.latestRelease.displayName}

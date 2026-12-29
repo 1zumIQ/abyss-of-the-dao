@@ -21,7 +21,7 @@ import { lengthOf as rowLength, type Numbers, type Pipeline } from './pipelines'
 import type { Draw, DrawCall } from './recorder';
 import { airOf, curtainOf, forkedOf, linesOf, ribbonOf } from './ribbons';
 
-type LayerFrame = Pick<Frame, 'look' | 'clock' | 'seconds' | 'pan' | 'now' | 'moving'>;
+type LayerFrame = Pick<Frame, 'look' | 'clock' | 'seconds' | 'pan' | 'now' | 'moving' | 'awake'>;
 
 export type LivingLayers = Readonly<{
   /** Makes the layers ready before they first show, one in each step. */
@@ -170,17 +170,19 @@ export function createLivingLayers(device: Pick<Device, 'mesh' | 'ready'>, textu
   }
 
   function veinPainter(layer: Vein): Painter {
-    const { gap, tail, speed, width, surge, halo, body = 0, loose = false } = layer;
+    const { gap, tail, speed, width, surge, halo, body = 0, loose = false, hushed } = layer;
     const lines = linesOf(layer);
     const [line, air] = [ribbons(lines), ribbons(lines.map((each) => airOf(each, 2 * (halo ?? width / 2))))];
     return (brush) => {
-      const { look: { scale }, clock } = brush.frame;
+      const { look: { scale }, clock, awake } = brush.frame;
+      const lit = { ...brush, amount: brush.amount * (1 - (hushed?.(awake) ?? 0)) };
+      if (lit.amount === 0) return;
       const thick = (width / 2) * scale;
       const [wide, bright] = halo === undefined ? [thick / 1.48, 0.4] : [halo * scale, 0.75];
       // The row of lights repeats after so many of them, which keeps the number short.
       const lights = { width: thick, gap, tail, loose: Number(loose), speed, surges: [...surging(surge, clock), ...surging(surge, clock, 1)], phase: ((clock * speed) / gap) % 97 };
-      put(brush, 'air', air.mesh, layer, { ...lights, origin: brush.on(air.origin), reach: wide * 2, halo: [wide, bright] });
-      put(brush, 'vein', line.mesh, layer, { ...lights, origin: brush.on(line.origin), reach: thick * 1.7, body });
+      put(lit, 'air', air.mesh, layer, { ...lights, origin: brush.on(air.origin), reach: wide * 2, halo: [wide, bright] });
+      put(lit, 'vein', line.mesh, layer, { ...lights, origin: brush.on(line.origin), reach: thick * 1.7, body });
     };
   }
 

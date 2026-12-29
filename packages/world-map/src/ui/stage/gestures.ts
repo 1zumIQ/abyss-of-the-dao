@@ -10,15 +10,27 @@ const STEP = 90;
 const MOVES: Readonly<Record<string, readonly [x: number, y: number]>> = { ArrowLeft: [STEP, 0], ArrowRight: [-STEP, 0], ArrowUp: [0, STEP], ArrowDown: [0, -STEP] };
 const ZOOMS: Readonly<Record<string, number>> = { '+': 1.5, '=': 1.5, '-': 1 / 1.5 };
 
+const isBeyond = (stage: HTMLElement, { x, y }: Readonly<{ x: number; y: number }>) => {
+  const { left, top, right, bottom } = stage.getBoundingClientRect();
+  return x < left || x > right || y < top || y > bottom;
+};
+
 /**
  * Moves the map as the reader asks: one finger or the mouse drags, two fingers pinch, the wheel zooms where it points,
- * and the keyboard does both. A press that moved the map is no click.
+ * and the keyboard does both. A press that moved the map is no click. The map hears where a finger rests as well, for it
+ * alone knows whether something there can be held. It then takes no heed of what else that finger does until it is gone.
  */
-export function listenToGestures(stage: HTMLElement, map: Pick<Orders, 'pan' | 'glide' | 'zoom'>, life: Lifetime): void {
+export function listenToGestures(stage: HTMLElement, map: Pick<Orders, 'pan' | 'glide' | 'zoom' | 'grasp' | 'loosen'>, life: Lifetime): void {
   const fingers = new Map<number, { x: number; y: number }>();
   let trail: { x: number; y: number; at: number }[] = [];
   /** Whether the press, or the last one, has moved the map. */
   let dragging = false;
+  /** Whether the map counts on the finger that went down, and whether that is one on a screen. */
+  let [grasping, touching] = [false, false];
+  const loosen = (lifted: boolean) => {
+    if (grasping) map.loosen(lifted);
+    grasping = false;
+  };
   /** Where a pointer is on the screen: the stage itself may move under it while it changes size. */
   const pointOf = (event: MouseEvent) => ({ x: event.clientX, y: event.clientY });
   const spread = () => {
@@ -30,11 +42,17 @@ export function listenToGestures(stage: HTMLElement, map: Pick<Orders, 'pan' | '
     fingers.set(event.pointerId, pointOf(event));
     trail = [];
     dragging = false;
+    touching = event.pointerType === 'touch';
+    loosen(false);
+    if (fingers.size > 1) return;
+    grasping = true;
+    map.grasp(pointOn(stage, event.clientX, event.clientY), touching);
   });
   life.listen<PointerEvent>(stage, 'pointermove', (event) => {
     const from = fingers.get(event.pointerId);
     if (!from) return;
     const to = pointOf(event);
+    if (grasping && isBeyond(stage, to)) loosen(false);
     if (fingers.size === 1) {
       if (!dragging && Math.hypot(to.x - from.x, to.y - from.y) < DRAG_FROM) return;
       if (!dragging) stage.setPointerCapture(event.pointerId);
@@ -60,9 +78,15 @@ export function listenToGestures(stage: HTMLElement, map: Pick<Orders, 'pan' | '
       map.glide((latest.x - first.x) / seconds, (latest.y - first.y) / seconds);
     }
     trail = [];
+    // Last of all, or what is held would let the trembling finger throw the map.
+    loosen(event.type === 'pointerup');
   };
   life.listen<PointerEvent>(stage, 'pointerup', lift);
   life.listen<PointerEvent>(stage, 'pointercancel', lift);
+  life.listen(stage, 'pointerleave', () => { loosen(false); });
+  life.listen(window, 'blur', () => { loosen(false); });
+  // The menu of a long touch would take the finger away.
+  life.listen(stage, 'contextmenu', (event) => { if (touching && fingers.size > 0) event.preventDefault(); });
   // A key clicks as well, but presses nothing.
   life.listen<MouseEvent>(stage, 'click', (event) => { if (dragging && event.detail > 0) event.stopPropagation(); }, { capture: true });
   life.listen<WheelEvent>(stage, 'wheel', (event) => {

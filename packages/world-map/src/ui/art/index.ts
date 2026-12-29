@@ -1,4 +1,5 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import { bedAt } from './beds';
 import { CUTOUTS } from './cutouts';
 import type { Window } from './ground';
 import { changedBy, changesLand, onceForAll, type Changed, type ChangeId } from './lands';
@@ -26,8 +27,8 @@ const replacements = Object.keys(repainted).map((path) => ({ path, ids: path.spl
  * own, that would show when it is enlarged; or `grey`, its red alone. `exact` keeps it as it is.
  */
 export type Keeping = 'exact' | 'packed' | 'apart' | 'grey';
-/** A picture with a `width` can be requested smaller. */
-export type Picture = Readonly<{ key: string; url: string; keeping: Keeping; width?: number }>;
+/** A picture with a `width` can be requested smaller. `tall` is how many times as high as wide it is, where that is far from a square. */
+export type Picture = Readonly<{ key: string; url: string; keeping: Keeping; width?: number; tall?: number }>;
 /** A tile with what it shows beyond its square: its north-west corner and its width, in 亿里. */
 export type Tile = Picture & Readonly<{
   level: number;
@@ -108,7 +109,7 @@ function levelAt(changed: Changed, [east, north]: Point): number {
 /** How much farther than its painted pixels a spot may be enlarged. */
 const OVERZOOM = 1.7;
 /** The most pixels of the canvas to an 亿里 with which a spot is seen, whether a reader comes close or a wonder takes the camera. A wonder may bring a painting of its `own` that has so many. */
-export const closestAt = (changed: Changed, spot: Point, own = 0): number => Math.max(scaleOf(levelAt(changed, spot)), own) * OVERZOOM;
+export const closestAt = (changed: Changed, spot: Point, own = 0): number => Math.max(scaleOf(levelAt(changed, spot)), bedAt(spot), own) * OVERZOOM;
 
 /** The squares of a level whose tiles, with what they show beyond their edges, touch a piece of ground, row by row from the north-west. */
 function squaresOver(level: number, [west, south, east, north]: Extent): number[] {

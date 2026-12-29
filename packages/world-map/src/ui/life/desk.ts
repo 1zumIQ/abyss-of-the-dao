@@ -1,5 +1,5 @@
 import { DESK, deskSpot, onPaper } from '../art/desk';
-import { clamp, mix, sample, smooth, TURN } from '../math';
+import { clamp, mix, part, sample, smooth, TURN } from '../math';
 import { alongCurve, samplesOf } from './living';
 
 const { dot, hand } = DESK;
@@ -65,12 +65,11 @@ const axis = (pull: number) => 1 - .923 * pull;
 
 /** The cuff and the lip of the well, in the coordinates in which the sleeve is painted. */
 export function wristAt(pose: number) {
-  const part = (from: number, to: number) => clamp((pose - from) / (to - from));
-  const lift = part(hand.flat, hand.lifted);
-  const reach = part(hand.lifted, hand.reach);
-  const grip = part(hand.reach, hand.grip);
-  const pull = part(hand.grip, hand.release) * LET_GO;
-  const slip = smooth(part(hand.slip, hand.release));
+  const lift = part(pose, hand.flat, hand.lifted);
+  const reach = part(pose, hand.lifted, hand.reach);
+  const grip = part(pose, hand.reach, hand.grip);
+  const pull = part(pose, hand.grip, hand.release) * LET_GO;
+  const slip = smooth(part(pose, hand.slip, hand.release));
   const [rod, top] = onPaper(axis(pull), .47);
   const east = mix(x + 77 * lift, Math.max(566, rod - 241), reach) - 59 * slip;
   const down = mix(y - 106 * lift, top - 107 + 37 * grip, reach) + 226 * slip;

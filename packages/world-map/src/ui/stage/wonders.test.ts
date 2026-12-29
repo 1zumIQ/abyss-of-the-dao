@@ -8,6 +8,7 @@ import { holds } from '../art/ground';
 import { changedBy } from '../art/lands';
 import { REFLECTIONS } from '../art/moons';
 import { wandererAt } from '../art/sites';
+import { LEFT, MIDDLE, RIGHT, SUNS, THREE_SUNS, type Sun } from '../art/suns';
 import { ARMY_COURSE } from '../life/army';
 import type { Pace } from '../life/course';
 import { DARKENS, wakesFor } from '../life/deer';
@@ -46,8 +47,8 @@ vi.mock('../render/painting', async (original) => {
 
 const FULL = { width: 1440, height: 900 };
 const MINIMAP = { width: 380, height: 240 };
-/** The ribs of the dragon, and open ground of its land. */
-const RIBS: Point = [-10, -3240];
+/** The skull of the dragon, and open ground of its land. */
+const SKULL: Point = [838, -3496];
 const LAVA: Point = [-900, -3900];
 /** The eye of the Kun, just offshore. */
 const EYE: Point = [2213, 3983];
@@ -56,6 +57,8 @@ const LAKE = EYES.untouched.at;
 const CHIN: Point = [5480, 1640];
 /** The glacier over the host. */
 const ICE: Point = [-770, 1550];
+/** The palace of 炎极仙域, north of the pilgrim. */
+const GATE: Point = [737, 7780];
 /** The turn in the road just below the stairs. */
 const MONK: Point = [-1853, -410];
 
@@ -83,9 +86,9 @@ describe('a wonder', () => {
   /** Opens a map on the mortal world, or so many times closer about a spot, and tells where on the stage it shows one. */
   function begin(size = FULL, still = false, about?: Point, closer = 1, fallbackWoken?: Beginning['fallbackWoken']) {
     const onBare = vi.fn<Reports['onBare']>();
-    const page: Reports = { onReady() {}, onStill() {}, onBare, onSight() {}, onSpots() {}, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); } };
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still, fallbackWoken }, page, life.current);
-    map.arrange({ size, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
+    const page: Reports = { onReady() {}, onStill() {}, onBare, onSight() {}, onSpots() {}, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); }, onStay() {} };
+    const map = runMap({ canvas: {} as OffscreenCanvas, still, fallbackWoken }, page, life.current);
+    map.arrange({ size, ratio: 1, overlays: { mini: size === MINIMAP, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['nanli', 1]]), chosen: new Set() });
     play(6);
     const shownIn = ({ east: middle, north: height, scale }: View = { east: NaN, north: NaN, scale: NaN }) => ([east, north]: Point): Point => [size.width / 2 + (east - middle) * scale, size.height / 2 - (north - height) * scale];
@@ -114,7 +117,7 @@ describe('a wonder', () => {
     vi.restoreAllMocks();
   });
 
-  it.each([['dragon', RIBS, 1], ['kun', EYE, 1], ['deer', LAKE, 1], ['army', ICE, 6]] as const)('answers the mouse and wakes %s on a press without changing the choice', (id, spot, closer) => {
+  it.each([['dragon', SKULL, 1], ['kun', EYE, 1], ['deer', LAKE, 1], ['army', ICE, 6]] as const)('answers the mouse and wakes %s on a press without changing the choice', (id, spot, closer) => {
     const { map, at } = begin(FULL, false, spot, closer);
     map.hover(at(spot));
     play(3);
@@ -144,10 +147,10 @@ describe('a wonder', () => {
   it('is ground like any other where the browser cannot show it', () => {
     able = false;
     const { map, at } = begin();
-    map.hover(at(RIBS));
+    map.hover(at(SKULL));
     play(3);
     expect(moment?.pointed).toBeNull();
-    map.press(at(RIBS), false);
+    map.press(at(SKULL), false);
     expect(heard.pressed).toEqual([['nanli', false]]);
     expect(moment?.awake).toEqual({});
   });
@@ -183,7 +186,7 @@ describe('a wonder', () => {
     const { map, at } = begin();
     pace = 'waits';
     map.press(at(LAKE), true);
-    map.hover(at(RIBS));
+    map.hover(at(SKULL));
     play(3);
     expect(moment).toMatchObject({ pointed: 'dragon', awake: { deer: 0 } });
     map.press(at(LAVA), false);
@@ -232,6 +235,20 @@ describe('a wonder', () => {
     expect(moment?.moving).toBe(true);
   });
 
+  it('shakes the ground no farther on a small stage than its picture can take without flashing', () => {
+    const shaken = (size: typeof FULL) => {
+      const { map, at } = begin(size, false, LAKE, 3);
+      map.press(at(LAKE), true);
+      for (let frame = 0; frame < 60 * (DARKENS + 4.76); frame += 1) play(1, 1000 / 60);
+      return trembles();
+    };
+    const full = shaken(FULL);
+    life.current.close();
+    life.current = createLifetime(liveRunner);
+    [frames, moment, view] = [[], undefined, undefined];
+    expect(shaken({ width: FULL.width / 2, height: FULL.height / 2 }) / full).toBeCloseTo(.5, 1);
+  });
+
   it('is felt around it and nowhere else', () => {
     const { map, at, atNow } = begin();
     map.press(at(LAKE), true);
@@ -266,7 +283,7 @@ describe('a wonder', () => {
     pace = 'waits';
     map.press(at(EYE), true);
     play(3);
-    map.arrange({ size: { ...FULL, height: FULL.height - 56 }, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+    map.arrange({ size: { ...FULL, height: FULL.height - 56 }, ratio: 1, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
     play(3);
     const resized = view;
     // The smaller stage frames the world anew.
@@ -283,7 +300,7 @@ describe('a wonder', () => {
   it.each([['has the whole world before them', false], ['has moved the map', true]] as const)('goes on with the camera when the stage is resized under way, and brings a reader back who %s', (_, moved) => {
     const { map, atNow } = begin();
     const seenOn = (size: typeof FULL) => {
-      map.arrange({ size, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+      map.arrange({ size, ratio: 1, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
       play(1);
       return view;
     };
@@ -547,11 +564,55 @@ describe('a wonder', () => {
     expect(heard.pressed).toEqual([]);
   });
 
+  it('counts the three suns across a pan and a zoom, leaves the camera alone and the gate to the reader, and starts anew after the end', () => {
+    const { map, atNow } = begin();
+    map.visit('yanji');
+    play(40);
+    /** Drags the map until this sun stands in the middle, and touches it. */
+    const praise = (sun: Sun) => {
+      const [east, north] = THREE_SUNS[sun];
+      const [x, y] = atNow([east, north]);
+      map.pan(FULL.width / 2 - x, FULL.height / 2 - y);
+      play(2);
+      const before = view;
+      map.press(atNow([east, north]), true);
+      play(2);
+      expect(view).toEqual(before);
+    };
+    /** Drags it back to the pilgrim, for he only goes on while he is seen. */
+    const back = () => {
+      const [x, y] = atNow(SUNS.foot);
+      map.pan(FULL.width / 2 - x, FULL.height / 2 - y);
+      play(2);
+    };
+    praise(LEFT);
+    back();
+    play(100);
+    praise(LEFT);
+    back();
+    play(60);
+    map.zoom(1.4, [720, 450], false);
+    praise(RIGHT);
+    back();
+    play(200);
+    // Three touches, but only two suns: he goes on waiting for the third.
+    const waiting = moment?.awake.suns ?? 0;
+    expect(waiting).toBeGreaterThan(29);
+    map.press(atNow(GATE), true);
+    expect(heard.pressed).toEqual([['yanji', false]]);
+    praise(MIDDLE);
+    back();
+    play(550);
+    expect(moment?.awake.suns).toBeUndefined();
+    praise(RIGHT);
+    expect(moment?.awake.suns).toBeLessThan(1);
+  });
+
   it('keeps the selected capital’s distance lines off the nine veins and returns to the same view', () => {
     const { map, atNow } = begin(FULL, false, [0, -250], 8);
     map.heed({ people: new Map([['luoyang', 1]]), chosen: new Set(['luoyang']) });
     const tale = { x: 270, y: 450, width: 540, height: 610 };
-    map.arrange({ size: FULL, overlays: { mini: false, tools: [], tale }, labels: new Map(), course: null });
+    map.arrange({ size: FULL, ratio: 1, overlays: { mini: false, tools: [], tale }, labels: new Map(), course: null });
     play(3);
     const ridge = atNow([-132, -180]);
     map.hover(ridge);
@@ -724,9 +785,9 @@ describe('a wonder', () => {
 
   it('goes on when it is pressed while it is awake', () => {
     const { map, at } = begin();
-    map.press(at(RIBS), false);
+    map.press(at(SKULL), false);
     play(20);
-    map.press(at(RIBS), false);
+    map.press(at(SKULL), false);
     play(1);
     expect(moment?.awake.dragon).toBeGreaterThan(1);
   });
@@ -796,7 +857,7 @@ describe('a wonder', () => {
 
   it('leaves a press to its land where it is too small to be meant', () => {
     const { map, at } = begin(MINIMAP);
-    map.press(at(RIBS), false);
+    map.press(at(SKULL), false);
     play(1);
     expect(heard.pressed).toEqual([['nanli', false]]);
     expect(moment?.awake).toEqual({});
@@ -804,7 +865,7 @@ describe('a wonder', () => {
 
   it('is a part of the painting and no more where the reader wants nothing to move', () => {
     const { map, at } = begin(FULL, true);
-    map.press(at(RIBS), false);
+    map.press(at(SKULL), false);
     play(3);
     expect(heard.pressed).toEqual([['nanli', false]]);
     expect(moment?.awake).toEqual({});

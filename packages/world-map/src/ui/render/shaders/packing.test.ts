@@ -1,6 +1,7 @@
 import { parseWgsl, validate } from 'naga-wasm';
 import { describe, expect, it } from 'vitest';
-import { packingOf, type Way } from './packing';
+import type { Way } from '../packing';
+import { packingOf } from './packing';
 
 describe('packingOf', () => {
   // No single graphics card runs all of them, so a mistake in one would show on other people's devices alone.

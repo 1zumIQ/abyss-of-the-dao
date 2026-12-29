@@ -1,11 +1,13 @@
 import { BOTTLE as drawing } from '../../art/bottle';
 import { CORK_FLIGHT, LIP } from '../../life/bottle';
 import { float, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 const { width, height, left, axis, pivot, scale, mouth, stopper } = drawing.glass;
 
 /** The two pieces share a sheet. Carry the waterline straight across both, even as they turn. */
-export const BOTTLE = `
+const BOTTLE = `
 const SHEET = ${vector(width, height)};
 const DENSITY = ${float(scale)};
 fn upright(p: vec2f, angle: f32) -> vec2f {
@@ -68,7 +70,7 @@ fn glimmer(q: vec2f) -> f32 {
 }`;
 
 /** Each small triangle is drawn to the last hairline even at the edge of a turn. Distances to the three folds in pixels. */
-export const CREASES = `
+const CREASES = `
 struct Between {
   @builtin(position) position: vec4f,
   @location(0) sides: vec3f,
@@ -87,7 +89,7 @@ fn across(a: vec2f, b: vec2f) -> f32 { return a.x * b.y - a.y * b.x; }
   return Between(clip(its.origin + q), sides, d.yz / max(.001, abs(area)), ink);
 }`;
 
-export const PAPER = `
+const PAPER = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let d = min(in.sides.x, min(in.sides.y, in.sides.z));
   let fibre = textureSampleLevel(grainMap, tiled, in.uv * vec2f(.53, .32), 0.).rg - .5;
@@ -110,3 +112,7 @@ export const PAPER = `
   ink = mix(ink, ink * vec3f(.94, .88, .81) + vec3f(.13, .1, .04) * rim, its.lamp);
   return vec4f(ink, 1.) * (its.opacity * cover);
 }`;
+
+export const STAGES = {
+  bottle: [RECTANGLE, BOTTLE], paperCrane: [CREASES, PAPER],
+} satisfies Stages;

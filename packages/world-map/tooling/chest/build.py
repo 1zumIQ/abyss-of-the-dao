@@ -5,7 +5,7 @@ sister's and a pack as large as herself. So she is taken apart: head and pack ar
 `build.toml` and laid back smaller. What they covered goes on from what lies beside it, and the lid of the coffer comes
 from a drawing in which nobody stands before it.
 
-    uv run --env-file ../../../.env python -m chest.build "lift 3"
+    uv run python -m chest.build "lift 3"
 
 puts the drawing with its outlines and the finished cell side by side in `.daoyuan/world-map/chest/build.png`.
 """
@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 
 from chest.stand import Standing, coffers, people, sheet
+from kit.cels import covering
 from kit.facts import facts
 from kit.paths import MADE, TOOLING
 from kit.pictures import bytes_of, carried_on
@@ -69,7 +70,7 @@ def standing(name: str, number: int) -> Standing:
 def framed(name: str, number: int) -> np.ndarray:
     """A drawing at its place in the cell with the edge around it, as light times cover, and the cover."""
     cel, whole = standing(name, number).cel, sheet(name)
-    light = np.dstack([cel.paint[..., :3] * cel.paint[..., 3:], cel.paint[..., 3]])
+    light = covering(cel.paint)
     size = round(whole.paint.shape[1] / whole.columns) + 2 * EDGE, round(whole.paint.shape[0] / whole.rows) + 2 * EDGE
     return cv2.warpAffine(light, np.float32([[1, 0, cel.left + EDGE], [0, 1, cel.top + EDGE]]), size)
 

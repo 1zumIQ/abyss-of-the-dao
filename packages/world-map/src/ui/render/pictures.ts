@@ -3,7 +3,7 @@ import { type Keeping, type Picture } from '../art/index';
 import { TILE_PIXELS } from '../art/scroll';
 import type { Pace } from '../life/course';
 import { smooth } from '../math';
-import { createDecoding } from './decoding';
+import { createDecoding, type Decoded } from './decoding';
 import type { Device, Loading, Texture } from './device';
 import type { Moment, Size } from './look';
 
@@ -35,6 +35,8 @@ export type Pictures = Readonly<{
   want(wanted: readonly Picture[], now: number): void;
   /** Takes those that have arrived to the graphics card, as far as so many steps go and none begins after a time of the page, and drops those that have not been shown for longest. Tells whether anything is left of both. */
   take(size: Pick<Size, 'width' | 'height'>, moment: Pick<Moment, 'now' | 'clock'>, steps: number, until?: number): boolean;
+  /** Drops all but those that the last frame has asked for. */
+  keepShown(): void;
   /** One to show now, if it is there. */
   show(picture: Picture, now: number): Loaded | undefined;
   /** A smaller copy can still be shown while the requested one waits or fails. */
@@ -42,16 +44,18 @@ export type Pictures = Readonly<{
 }>;
 
 /** Loads the pictures of the map, and keeps as many as the canvas can use. */
-export function createPictures(device: Device, life: Lifetime, pageNow = () => performance.now()): Pictures {
+export function createPictures(device: Device, life: Lifetime): Pictures {
   const loaded = new Map<string, Kept>();
   let held = 0;
+  /** When pictures were last asked for. */
+  let wantedAt = -Infinity;
   const loading = new Map<string, Lifetime>();
   const decode = createDecoding(life);
   /** Those that wait for the graphics card, and whether a part of them is there already. */
-  const arrived = new Map<string, Readonly<{ bitmap: ImageBitmap; keeping: Keeping; steps: Loading }> & { begun: boolean }>();
-  /** When a picture failed to load. */
+  const arrived = new Map<string, Readonly<{ picture: Decoded; keeping: Keeping; steps: Loading }> & { begun: boolean }>();
+  /** When a picture failed to load, by the last frame before that. */
   const failed = new Map<string, number>();
-  life.defer(() => { for (const { bitmap } of arrived.values()) bitmap.close(); });
+  life.defer(() => { for (const { picture } of arrived.values()) picture.giveBack(); });
 
   // A prefetched picture can be needed for several seconds before it is first drawn.
   function use({ key }: Picture, now: number) {
@@ -60,9 +64,25 @@ export function createPictures(device: Device, life: Lifetime, pageNow = () => p
     return picture;
   }
 
+  /** Drops those that were last used before a time, the oldest first, until the others fit. A single busy view can exceed the budget for many frames, so only those are looked through that can leave. */
+  function dropTo(room: number, before: number) {
+    const oldest: [string, Kept][] = [];
+    loaded.forEach((picture, key) => {
+      if (picture.used < before) oldest.push([key, picture]);
+    });
+    oldest.sort(([, a], [, b]) => a.used - b.used);
+    for (const [key, { texture, bytes }] of oldest) {
+      if (held <= room) break;
+      texture.release();
+      loaded.delete(key);
+      held -= bytes;
+    }
+  }
+
   return {
     get pending() { return loading.size > 0 || arrived.size > 0; },
     want(wanted, now) {
+      wantedAt = now;
       if (loading.size + arrived.size > 0) {
         const keys = new Set(wanted.map(({ key }) => key));
         for (const [key, request] of loading) {
@@ -71,9 +91,9 @@ export function createPictures(device: Device, life: Lifetime, pageNow = () => p
           loading.delete(key);
         }
         // Its texture is made with the first step, so before that there is nothing else to give back.
-        for (const [key, { bitmap, begun }] of arrived) {
+        for (const [key, { picture, begun }] of arrived) {
           if (begun || keys.has(key)) continue;
-          bitmap.close();
+          picture.giveBack();
           arrived.delete(key);
         }
       }
@@ -88,8 +108,8 @@ export function createPictures(device: Device, life: Lifetime, pageNow = () => p
         request.await(decode(picture), (outcome) => {
           loading.delete(key);
           // A tile that cannot load leaves the coarser one in view, and anything else only stands still.
-          if (outcome.kind === 'failed') failed.set(key, pageNow());
-          else arrived.set(key, { bitmap: outcome.value, keeping, steps: device.texture(outcome.value, keeping), begun: false });
+          if (outcome.kind === 'failed') failed.set(key, wantedAt);
+          else arrived.set(key, { picture: outcome.value, keeping, steps: device.texture(outcome.value.bitmap, keeping), begun: false });
           request.close();
         });
       }
@@ -99,37 +119,26 @@ export function createPictures(device: Device, life: Lifetime, pageNow = () => p
       let left = steps;
       const goesOn = () => left > 0 && performance.now() < until;
       for (const [key, next] of arrived) {
-        const { bitmap, keeping, steps: loading } = next;
+        const { picture, keeping, steps: loading } = next;
         next.begun = true;
         let step = loading.next();
         for (left -= 1; !step.done && goesOn(); left -= 1) step = loading.next();
         if (!step.done) return false;
-        const [before, { width: across, height: down }] = [loaded.get(key), bitmap];
+        const [before, { width: across, height: down }] = [loaded.get(key), picture.bitmap];
         // A larger one takes the place of the smaller, and nothing comes in anew.
         const bytes = across * down * device.bytes[keeping] * LEVELS;
         held += bytes - (before?.bytes ?? 0);
         loaded.set(key, { since: before?.since ?? now, clock: before?.clock ?? clock, texture: step.value, width: across, bytes, used: now });
         before?.texture.release();
         arrived.delete(key);
-        bitmap.close();
+        picture.giveBack();
         if (!goesOn()) break;
       }
       const room = (Math.ceil((width * height) / TILE_PIXELS ** 2) * TILES + SPARE_TILES) * TILE_PIXELS ** 2 * device.bytes.packed * LEVELS;
-      if (held <= room) return goesOn();
-      // A single busy view can exceed the budget for many frames. Only collect candidates that can actually leave.
-      const oldest: [string, Kept][] = [];
-      loaded.forEach((picture, key) => {
-        if (picture.used < now - KEEP_MS) oldest.push([key, picture]);
-      });
-      oldest.sort(([, a], [, b]) => a.used - b.used);
-      for (const [key, { texture, bytes }] of oldest) {
-        if (held <= room) break;
-        texture.release();
-        loaded.delete(key);
-        held -= bytes;
-      }
+      if (held > room) dropTo(room, now - KEEP_MS);
       return goesOn();
     },
+    keepShown() { dropTo(0, wantedAt); },
     show: use,
     pace: (picture) => suffices(loaded.get(picture.key), picture) ? 'goes' : failed.has(picture.key) ? 'ends' : 'waits',
   };

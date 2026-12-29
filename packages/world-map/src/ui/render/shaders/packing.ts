@@ -1,11 +1,12 @@
+import { BLOCK, type Packing, type Way } from '../packing';
+import { WHOLE } from './whole';
+
 /**
  * Ways to write four by four pixels as one block that graphics cards read directly, worked out on the card itself.
  * `colours` puts them into sixteen bytes: a block holds two of them, and for each pixel in how many steps it lies between
  * the two. The colours of a painting nearly lie on such a line, but it has no room for what is transparent. `channel` does the
  * same with a single number for each pixel, more exactly and in eight bytes.
  */
-export type Way = 'bc7' | 'astc' | 'bc4' | 'eac';
-
 const PIXELS = `
 /** A pixel of a block. Beyond the picture its last row and column go on. */
 fn pixelOf(block: vec2i, index: i32) -> vec4f { return textureLoad(plain, min(block * 4 + vec2i(index & 3, index >> 2), vec2i(textureDimensions(plain)) - 1), 0); }
@@ -134,3 +135,31 @@ fn blockOf(block: vec2i, channel: u32) -> vec4u {
 
 /** Works out a block of the picture `plain`, for one of its channels where the way takes only one. */
 export const packingOf = (way: Way) => PIXELS + WAYS[way];
+
+/** Pixels in a row of what the shaders below draw, which hold sixteen bytes each. */
+export const BLOCKS_ROW = 1024;
+const DRAWN = `
+@group(1) @binding(0) var plain: texture_2d<f32>;
+${WHOLE}
+`;
+/** The same as a drawing, for WebGL, which has no compute shaders: all blocks follow one another row by row, as a graphics card takes them up. */
+export const drawnPacking = ({ way, bytes, channels }: Packing) => `
+${DRAWN}
+${packingOf(way)}
+fn blockAt(place: u32) -> vec4u {
+  let across = (textureDimensions(plain).x + ${BLOCK - 1}u) / ${BLOCK}u; let row = across * ${channels}u; let along = place % row;
+  return blockOf(vec2i(vec2u(along % across, place / row)), along / across);
+}
+@fragment fn fragment(@builtin(position) position: vec4f) -> @location(0) vec4u {
+  let place = u32(position.y) * ${BLOCKS_ROW}u + u32(position.x);
+  return ${bytes === 16 ? 'blockAt(place)' : 'vec4u(blockAt(place * 2u).xy, blockAt(place * 2u + 1u).xy)'};
+}
+`;
+/** The channels of a picture side by side, where the graphics card reads nothing that is packed. */
+export const BESIDE = `
+${DRAWN}
+@fragment fn fragment(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let at = vec2u(position.xy); let across = textureDimensions(plain).x;
+  return vec4f(textureLoad(plain, vec2u(at.x % across, at.y), 0)[at.x / across], 0., 0., 1.);
+}
+`;

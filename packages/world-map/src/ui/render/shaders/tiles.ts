@@ -39,26 +39,12 @@ export const PICTURE = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f { return textureSample(picture, clamped, in.at) * its.opacity; }
 `;
 
-/** Adjacent drawings of a figure, or a single cell for an integer pose. */
-export const POSES = `
-fn pose(at: vec2f, index: f32, level: f32) -> vec4f {
-  let row = floor(index / its.grid.x);
-  return textureSampleLevel(picture, clamped, (vec2f(index - row * its.grid.x, row) + at) / its.grid, level);
-}
-@fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let size = vec2f(textureDimensions(picture)) / its.grid;
-  let level = clamp(log2(size.x * frame.grain.x / its.area.z), 0., 3.);
-  let first = floor(its.pose);
-  let ink = mix(pose(in.at, first, level), pose(in.at, min(first + 1., its.grid.x * its.grid.y - 1.), level), fract(its.pose));
-  return ink * its.opacity;
-}`;
-
 /**
  * A tile of the painting. Every tile is compressed on its own, so two of them never meet quite evenly:
  * where they overlap one hands over to the other, and towards ground that was not painted this closely
- * the tile fades into the coarser one below. No edge of a tile shows.
+ * the tile fades into the coarser one below. No edge of a tile shows. `shares` may take away more of it.
  */
-export const TILE = `
+export const tileOf = (shares = '') => `
 fn wayTo(row: vec3f, bits: u32) -> vec3f { return select(vec3f(1.), row, (vec3u(bits) & vec3u(1u, 2u, 4u)) != vec3u(0u)); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let overlap = its.overlap; let spot = in.at * (1. + 2. * overlap) - overlap;
@@ -67,13 +53,14 @@ fn wayTo(row: vec3f, bits: u32) -> vec3f { return select(vec3f(1.), row, (vec3u(
   let across = vec3f(near.x, beyond.x, far.x) * vec3f(near.x, beyond.x, far.x); let down = vec3f(near.y, beyond.y, far.y) * vec3f(near.y, beyond.y, far.y);
   let bits = vec3u(u32(its.bare)) >> vec3u(0u, 3u, 6u);
   let ways = min(min(wayTo(across + down.x, bits.x), wayTo(across + down.y, bits.y)), wayTo(across + down.z, bits.z));
-  let shown = its.opacity * smoothstep(0., ${float(TILE_FADES)}, sqrt(min(ways.x, min(ways.y, ways.z))));
+  let shown = its.opacity * smoothstep(0., ${float(TILE_FADES)}, sqrt(min(ways.x, min(ways.y, ways.z))))${shares};
   // The shares of the neighbours. Those to the east and the south are drawn later and cover this one, so it gives way by that much less.
   let before = 1. - smoothstep(vec2f(-overlap), vec2f(overlap), spot); let after = smoothstep(vec2f(1. - overlap), vec2f(1. + overlap), spot); let own = 1. - before - after;
   let later = after.y + own.y * after.x;
   return textureSample(picture, clamped, in.at) * shown * own.x * own.y / max(1. - shown * later, .001);
 }
 `;
+export const TILE = tileOf();
 
 /** What a pass over the maps writes. */
 export const WRITTEN = `struct Written { ${MAPS.map((map, index) => `@location(${index}) ${map}: vec4f`).join(', ')} }`;

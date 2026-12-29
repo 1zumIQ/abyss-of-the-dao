@@ -1,6 +1,10 @@
+import { BRUSH } from './brush';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
+
 /** Keep the water across the planks when the boat settles. The ripples leave the ink
  * as it lifts clear. Between the last two banks of mist only lamplight carries. */
-export const FERRY = `
+const FERRY = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let pixel = pixelOf(in.position);
   let p = (pixel - its.origin) / frame.scale;
@@ -39,7 +43,7 @@ export const FERRY = `
 }`;
 
 /** Loose horizontal washes on the bend. The pointed rock and the white lilies stand in front. */
-export const RIVER_MIST = `
+const RIVER_MIST = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = (in.at - .5) * its.area.zw / frame.scale;
   let flow = frame.time * vec2f(.023, -.011);
@@ -55,3 +59,7 @@ export const RIVER_MIST = `
   let rim = smoothstep(.5, .4, max(abs(in.at.x - .5), abs(in.at.y - .5)));
   return vec4f(fog, 1.) * (its.amount * rim * min(1., cover) * (1. - rocks));
 }`;
+
+export const STAGES = {
+  ferry: [BRUSH, FERRY], riverMist: [RECTANGLE, RIVER_MIST],
+} satisfies Stages;

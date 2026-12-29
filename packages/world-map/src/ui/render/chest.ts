@@ -3,10 +3,11 @@ import { overlap } from '../art/ground';
 import { CHEST_PICTURES } from '../art/pictures';
 import { CHEST_ENDS, chestAt, quietAt, type Coin } from '../life/chest';
 import { smooth } from '../math';
+import { layBeds } from './beds';
 import { fitted } from './contents';
 import type { Mesh } from './device';
 import type { Drawing } from './encounter';
-import { areaOf, latest, rectangleOf, type Look } from './look';
+import { latest, rectangleOf, type Look } from './look';
 import { QUAD, seedsOf } from './meshes';
 import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
@@ -31,9 +32,9 @@ export function createChest({ mesh, quad, rectangle, show }: Palette, still: boo
     const strength = smooth((look.view.scale - FIGURES) / 2.4);
     if (!strength || !overlap(look.ground, bed)) return undefined;
     const small = fitted(CHEST_PICTURES.quiet, look.scale, 2);
-    const ground = look.scale > GROUND ? fitted(CHEST_PICTURES.bed, look.scale, 2) : undefined;
+    const beds = look.scale > GROUND ? [{ picture: fitted(CHEST_PICTURES.bed, look.scale, 2), ground: bed, shown: smooth((look.scale - GROUND) / 8) }] : [];
     return {
-      strength, small, ground, resting: ground ? [small, ground] : [small],
+      strength, small, beds, resting: [small, ...beds.map(({ picture }) => picture)],
       action: [fitted(CHEST_PICTURES.coffer, look.scale, 2), fitted(CHEST_PICTURES.people, look.scale, 2)] as const,
     };
   });
@@ -51,13 +52,7 @@ export function createChest({ mesh, quad, rectangle, show }: Palette, still: boo
       // Nobody moves before the turf under them is there as well.
       return seen && (stays || awake.chest !== undefined) ? { pictures: [...seen.resting, ...seen.action], waits: true } : undefined;
     },
-    ground(draw, { look, now }) {
-      const picture = visible(look)?.ground;
-      const shown = picture && show(picture, now);
-      if (!shown) return;
-      const opacity = paintOpacity(now - shown.since) * smooth((look.scale - GROUND) / 8);
-      draw({ pipeline: 'gate', mesh: rectangle, textures: { picture: shown.texture }, numbers: { area: areaOf(look, bed), opacity } });
-    },
+    ground(draw, frame) { layBeds(draw, frame, { rectangle, show }, visible(frame.look)?.beds ?? []); },
     paint(draw, { look, now, clock, pointed, awake: { chest: since } }) {
       const seen = visible(look);
       const small = seen && show(seen.small, now);

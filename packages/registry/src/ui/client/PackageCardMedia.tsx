@@ -18,11 +18,22 @@ const PLACEHOLDER_PALETTES = Object.freeze([
 /** The cover sets at most this many characters of the title; the body heading owns the complete name. */
 const COVER_TITLE_LENGTH = 5;
 
+/**
+ * A cover has the shape of its image and loads lazily, so its width comes from the layout where the browser can take it from there.
+ * The rest is as wide as a card of the directory gets beside its sidebar or without that, whichever is wider. From 64rem on a
+ * column more only counts once it fits beside a scroll bar of 1rem.
+ */
 const PACKAGE_CARD_IMAGE_SIZES = [
-  '(min-width: 64rem) 11.5rem,',
-  '(min-width: 40rem) 17vw,',
-  '36vw',
-].join(' ');
+  'auto',
+  '(width <= 40rem) calc((100vw - 2.125rem) / 2)',
+  '(width < 45.75rem) calc(100vw - 15rem)',
+  '(width < 48.5rem) calc((100vw - 2.75rem) / 2)',
+  '(width < 65.5rem) calc((100vw - 15.75rem) / 2)',
+  '(width < 81.25rem) max(15.25rem, (100vw - 19.5rem) / 3)',
+  '(width < 97rem) max(15.25rem, (100vw - 20.25rem) / 4)',
+  '(width < 112.75rem) max(15.25rem, (100vw - 21rem) / 5)',
+  '17.75rem',
+].join(', ');
 
 function paletteForPackage(packageId: string) {
   let hash = 2_166_136_261;
@@ -84,7 +95,6 @@ export function PackageCardMedia({
   deferImage = false,
   title,
   children,
-  sizes = PACKAGE_CARD_IMAGE_SIZES,
   seal,
   version,
 }: Readonly<{
@@ -95,13 +105,12 @@ export function PackageCardMedia({
   title: string;
   /** Cover overlays (badges, metadata) laid over media and placeholders alike. */
   children?: ReactNode;
-  sizes?: string;
 }> & PackageCoverArtMarks) {
   return (
     <div className="c-pub-card__media" style={{
       '--package-media-ratio': thumbnail ? `${thumbnail.width} / ${thumbnail.height}` : '2 / 3',
     } as CSSProperties}>
-      <CoverImage sizes={sizes} thumbnail={deferImage ? null : thumbnail} />
+      <CoverImage sizes={PACKAGE_CARD_IMAGE_SIZES} thumbnail={deferImage ? null : thumbnail} />
       <TitlePlaceholder packageId={packageId} seal={seal} title={title} version={version} />
       {children}
     </div>

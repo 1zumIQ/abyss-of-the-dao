@@ -1,6 +1,9 @@
 import { TIMES } from '../../art/lands';
 import { readsOf } from './films';
+import { BIRD } from './motes';
 import { EDGES, float } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE, THROUGH } from './tiles';
 
 /** What belongs to the beast lies in the same light as the painting. When it grows dark, it keeps a little more of the light than the land does. */
 const AIRY = `
@@ -12,7 +15,7 @@ fn shaded(c: vec3f, position: vec4f) -> vec3f {
 fn noise(p: vec2f, level: f32) -> vec4f { return textureSampleLevel(grainMap, tiled, p, level); }`;
 
 /** What was filmed of it. */
-export const BODY = `
+const BODY = `
 ${AIRY}
 ${readsOf('body')}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -22,7 +25,7 @@ ${readsOf('body')}
 }`;
 
 /** The beast as it stands, finer than any film shows it. The wind is in its crown, and in nothing else. `shade` is how much of the shadow on the land is its own: a film that shows beside it throws the same. */
-export const STANDING = `
+const STANDING = `
 ${AIRY}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let high = smoothstep(.36, .02, in.at.y) * its.loose; let own = noise(in.at * vec2f(.9, .7), 1.).b * 6.;
@@ -36,7 +39,7 @@ ${AIRY}
  * Land that takes the place of what the tiles show, every spot just before its own time, so that all of it is there in the last moment. That time is chosen so that rock or dust hides it just then. Where nothing
  * is new but the beast itself, that time is a little after the last moment.
  */
-export const RENEWED = `
+const RENEWED = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   // Of the scenes that count the first one in which it changes.
   let own = textureSampleLevel(home, clamped, in.at, 0.).rgb / ${float(TIMES.last / 255)} + 9. * (1. - its.by); let late = min(own.r, min(own.g, own.b));
@@ -49,13 +52,13 @@ export const RENEWED = `
  * An eye that opens in a little lake. Rings run out over the water, and under that the bottom falls away into a deep green, with a rift of darkness lying across it. It keeps to its painted shore, where nothing
  * of it is seen, and shows through moving water, so that no line of it is ever quite still.
  */
-export const LID = `
+const LID = `
 struct Between { @builtin(position) position: vec4f, @location(0) q: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
   let q = (corner * 2. - 1.) * vec2f(1.3, 1.4); let p = q * its.eye.zw;
   return Between(clip(its.eye.xy + vec2f(p.x * its.leans.x - p.y * its.leans.y, p.x * its.leans.y + p.y * its.leans.x)), q);
 }`;
-export const GAZE = `
+const GAZE = `
 ${AIRY}
 /** How far out a spot is, 0 in the middle of the lake and 1 at its shore. */
 fn outward(q: vec2f) -> f32 {
@@ -85,7 +88,7 @@ fn outward(q: vec2f) -> f32 {
 }`;
 
 /** How a flock leaves the trees: every bird from a spot of its own, up in a scare and then away on the wind, each at its own pace. */
-export const FLOCK = `
+const FLOCK = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) p: vec2f,
   @location(1) @interpolate(flat) left: vec4f, @location(2) @interpolate(flat) right: vec4f, @location(3) @interpolate(flat) ahead: vec3f, @location(4) @interpolate(flat) near: f32,
@@ -107,7 +110,7 @@ fn flown(seed: vec4f, t: f32) -> vec2f {
 /**
  * Pollen and seeds of ten thousand years. They are shaken off the crowns, sink, and are taken along by the wind, each over one of the valleys that lead away from here.
  */
-export const SEEDS = `
+const SEEDS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) shine: f32, @location(2) @interpolate(flat) own: f32, @location(3) @interpolate(flat) veil: f32 }
 fn valley(way: i32, along: f32) -> vec2f { let far = clamp(along, 0., 2.999); let i = i32(far); let a = its.valleys[way * 2 + i / 2]; let b = its.valleys[way * 2 + (i + 1) / 2]; let p = select(a.xy, a.zw, i % 2 == 1); let q = select(b.zw, b.xy, i % 2 == 1); let s = fract(far); return mix(p, q, s); }
 @vertex fn vertex(@location(0) corner: vec2f, @location(1) begins: vec4f, @location(2) seed: vec4f) -> Between {
@@ -117,7 +120,7 @@ fn valley(way: i32, along: f32) -> vec2f { let far = clamp(along, 0., 2.999); le
   let shows = step(0., t) * smoothstep(0., .5, t) * smoothstep(1., .72, along) * mix(.45 + .55 * sin(frame.time * (1.2 + seed.y * 2.4) + seed.w * 60.), 1., veil); let half_ = max(begins.w * frame.scale, 1.4 * frame.ratio);
   return Between(clip(its.origin + p * frame.scale + (corner * 2. - 1.) * half_ * 2.6), corner * 2. - 1., shows, seed.z, veil);
 }`;
-export const SEED = `
+const SEED = `
 ${AIRY}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let r = length(in.at); let c = mix(vec3f(.70, .92, .46), vec3f(1., .88, .52), in.own);
@@ -126,3 +129,7 @@ ${AIRY}
   let a = (exp(-r * r * 26.) * 1.1 + exp(-r * r * 5.) * .30 * smoothstep(1., .5, r)) * in.shine * its.amount;
   return vec4f(mix(c, vec3f(1.), exp(-r * r * 40.) * .6), .45) * a;
 }`;
+
+export const STAGES = {
+  renewed: [THROUGH, RENEWED], body: [RECTANGLE, BODY], standing: [RECTANGLE, STANDING], gaze: [LID, GAZE], flock: [FLOCK, BIRD], pollen: [SEEDS, SEED],
+} satisfies Stages;

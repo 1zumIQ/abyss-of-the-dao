@@ -1,9 +1,11 @@
 import { INK_SCALE } from '../../art/cranes';
+import { BRUSH } from './brush';
 import { float } from './numbers';
+import type { Stages } from './source';
 
 /** The outline of the valley already holds the rock, the roofs and the far parapet. On the deck only the
  * near rail stands in front. Let its dark uprights show through all the way up to the sunlit caps. */
-export const CRANES = `
+const CRANES = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let pixel = pixelOf(in.position);
   let uv = pixel / frame.pixels;
@@ -34,3 +36,7 @@ export const CRANES = `
   let fog = .057 + its.mist * (.23 + .2 * haze);
   return vec4f(mix(ink.rgb * light, vec3f(.38, .56, .62) * ink.a, fog), ink.a) * show;
 }`;
+
+export const STAGES = {
+  cranes: [BRUSH, CRANES],
+} satisfies Stages;

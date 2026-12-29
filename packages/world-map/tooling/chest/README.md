@@ -68,7 +68,7 @@ This shows one of them with its outlines, and beside it the finished cell:
 
 ```bash
 cd packages/world-map/tooling
-uv run --env-file ../../../.env python -m chest.build "lift 3"
+uv run python -m chest.build "lift 3"
 ```
 
 **Measure the model sheet before the first drawing is painted.** Every later sheet repeats its proportions, and in words

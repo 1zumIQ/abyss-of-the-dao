@@ -2,7 +2,9 @@ import { LANDS, type Point } from '@daoyuan/world-map/atlas';
 import { GHOSTS_PICTURE } from '../art/ghosts';
 import { REFLECTIONS } from '../art/moons';
 import { markOf, SITES } from '../art/sites';
+import { THREE_SUNS } from '../art/suns';
 import { clamp, smooth } from '../math';
+import { hushAt } from './duel';
 import type { Dial, Hue, Living, Motes, Patch, Ring, Storm, Surge, Swarm, Trail, Vein } from './living';
 import { PAINTED_LINES, PAINTED_POSTS, PAINTED_RIVER, PAINTED_SKYLINE, PAINTED_STARS } from './painted-light';
 import { FURNACE_WAYS, SWORD_WAYS } from './ways';
@@ -323,10 +325,10 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
     { kind: 'procession', look: 'soul', way: PAINTED_RIVER, count: 5, speed: 5, size: [11, 25], hue: [0.8, 0.92, 0.82], strength: 1.2 },
     vein(PAINTED_LINES.huangquan, [1, 0.4, 0.3], [2, 40, 18, 5]),
   ],
-  // Sword light wakes in the mound and passes from blade to blade.
+  // Sword light wakes in the mound and passes from blade to blade. It rests while the swords fight.
   jianzhong: [
-    { ...vein(PAINTED_LINES.swordsEast, [0.7, 0.9, 1], [3.4, 104, 15, 30], 3), onward: true, halo: 3.4, body: 0.7 },
-    { ...vein(PAINTED_LINES.swordsWest, [0.7, 0.9, 1], [3.4, 117, 15, 27], 3), onward: true, halo: 3.4, body: 0.7 },
+    { ...vein(PAINTED_LINES.swordsEast, [0.7, 0.9, 1], [3.4, 104, 15, 30], 3), onward: true, halo: 3.4, body: 0.7, hushed: ({ duel }) => hushAt(duel ?? 0) },
+    { ...vein(PAINTED_LINES.swordsWest, [0.7, 0.9, 1], [3.4, 117, 15, 27], 3), onward: true, halo: 3.4, body: 0.7, hushed: ({ duel }) => hushAt(duel ?? 0) },
   ],
   // 大地是映星虚空: its stars twinkle, light runs through its galaxy, and now and then one falls.
   jingxiang: [
@@ -348,7 +350,7 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   // 仙火熔岩长流不息
   yanji: [
     // Three suns hang over the burning land.
-    ...([[788, 8164, 88], [-141, 8022, 91], [1683, 8021, 87]] as const).map(([east, north, radius], seed): Patch => ({ kind: 'patch', look: 'sun', at: [east, north], size: [radius * 3.2, radius * 3.2], hue: [1, 0.55, 0.14], strength: 0.5, seed })),
+    ...THREE_SUNS.map(([east, north, radius], seed): Patch => ({ kind: 'patch', look: 'sun', at: [east, north], size: [radius * 3.2, radius * 3.2], hue: [1, 0.55, 0.14], strength: 0.5, seed })),
     { ...vein(PAINTED_LINES.yanji, LAVA, [4, 58, 24, 15], 2), halo: 4.5, body: 0.3 },
     { kind: 'fire', skyline: PAINTED_SKYLINE, height: 50, hue: [1, 0.52, 0.2], strength: 1, seed: 1 },
     breath([770, 7716], [150, 60], [1, 0.62, 0.24], 0.8, 2),

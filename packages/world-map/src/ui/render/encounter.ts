@@ -23,6 +23,10 @@ export type Encounter = Readonly<{
   part?(spot: Point, scale: number, room: number, since?: number): number;
   /** A press normally plays the course. Return false while waiting for more input. */
   press?(event: Press): boolean;
+  /** Seconds after which a finger or the mouse that rests on it takes hold of it. The press then says so, and until the hand is gone it moves the camera no more. */
+  holds?: number;
+  /** The hand has `lifted` off what it held, or was lost. */
+  loosen?(lifted: boolean, since?: number): void;
   /** The reader took the camera or pressed elsewhere. */
   interrupt?(): void;
   /** Keep the last touch lit while waiting for another. */
@@ -33,7 +37,12 @@ export type Encounter = Readonly<{
 export type Drawing = Readonly<{
   asleep?(look: Look, changed: Changed): readonly Picture[];
   needs?(frame: Frame, stays: boolean): Needs | undefined;
+  /** What it is drawn with, in the order in which it is needed. Its time waits until the driver has made all of that, and each is drawn with out of sight beforehand (`warm-up.ts`). */
   draws?: readonly Pipeline[];
+  /** What only a later part of it takes, from when the driver may see to that. Nothing waits for it. */
+  later?: readonly Pipeline[];
+  /** Whether it hides the whole map at this moment, of which then nothing is painted. */
+  hides?(frame: Frame): boolean;
   filmed?: boolean;
   /** Whether the pictured target is currently open to a press. */
   open?: boolean;

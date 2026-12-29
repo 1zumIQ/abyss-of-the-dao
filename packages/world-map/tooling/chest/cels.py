@@ -4,7 +4,7 @@ Nano Banana cannot leave the ground of a sheet transparent, so its sheets stand 
 has more red AND more blue than green, which makes the ground easy to take out again, also where it shines through the
 edge of a brush mark.
 
-    uv run --env-file ../../../.env python -m chest.cels SHEET ...
+    uv run python -m chest.cels SHEET ...
 
 shows the drawings of these sheets in `.daoyuan/world-map/chest/<sheet>`, each as it stood in its cell.
 """
@@ -16,11 +16,9 @@ from typing import NamedTuple
 import cv2
 import numpy as np
 
+from kit.cels import bounds, covering, lifted, uncovered
 from kit.paths import MADE, original
-from kit.pictures import bytes_of, eased, read
-
-# Below this much magenta it is the tongue or a rosy cheek, above it the ground shines through.
-ROSY, GROUND = 0.16, 0.93
+from kit.pictures import bytes_of, read
 
 
 class Cel(NamedTuple):
@@ -29,23 +27,6 @@ class Cel(NamedTuple):
     paint: np.ndarray
     left: float
     top: float
-
-
-def lifted(sheet: np.ndarray) -> np.ndarray:
-    """The sheet as light from 0 to 1 with its cover, and the ground gone."""
-    picture = np.float32(sheet) / 255
-    # The painter's magenta is never quite the one that was asked for.
-    ground = np.median(np.concatenate([picture[:20].reshape(-1, 3), picture[-20:].reshape(-1, 3)]), axis=0)
-    magenta = np.minimum(picture[..., 0], picture[..., 2]) - picture[..., 1]
-    magenta /= min(ground[0], ground[2]) - ground[1]
-    cover = 1 - eased(magenta, ROSY, GROUND)
-    paint = (picture - (1 - cover[..., None]) * ground) / np.maximum(cover[..., None], 0.05)
-    # What is left of it on an edge or in a puff of breath goes as well. Only what is truly red may keep its rosy tint.
-    rosy = 0.12 * eased(paint[..., 2] - paint[..., 0], 0.08, 0.3)
-    spill = np.maximum(np.minimum(paint[..., 0], paint[..., 2]) - paint[..., 1] - rosy, 0)
-    paint[..., 0] -= spill
-    paint[..., 2] -= spill
-    return np.dstack([np.clip(paint, 0, 1), cover])
 
 
 def golden(paint: np.ndarray) -> bool:
@@ -84,9 +65,8 @@ def apart(sheet: np.ndarray, columns: int = 4, rows: int = 3, *, coins: bool = T
     drawings = []
     for number in range(columns * rows):
         mine = np.where(owners == number, sheet[..., 3], 0)
-        up, bottom = np.flatnonzero(mine.max(1) > 0.02)[[0, -1]]
-        west, east = np.flatnonzero(mine.max(0) > 0.02)[[0, -1]]
-        box = np.s_[up : bottom + 1, west : east + 1]
+        up, west, bottom, east = bounds(mine)
+        box = np.s_[up:bottom, west:east]
         # Five cells do not divide a sheet into whole pixels, and a rounded corner would make the figure tremble.
         paint = np.dstack([sheet[..., :3][box], mine[box]])
         drawings.append(Cel(paint, west - number % columns * across, up - number // columns * down))
@@ -96,9 +76,7 @@ def apart(sheet: np.ndarray, columns: int = 4, rows: int = 3, *, coins: bool = T
 def smaller(paint: np.ndarray, share: float) -> np.ndarray:
     """A smaller drawing. Colours count by how much they cover, or the black under the ground would creep in."""
     size = max(1, round(paint.shape[1] * share)), max(1, round(paint.shape[0] * share))
-    light = cv2.resize(paint[..., :3] * paint[..., 3:], size, interpolation=cv2.INTER_AREA)
-    cover = cv2.resize(paint[..., 3], size, interpolation=cv2.INTER_AREA)
-    return np.dstack([light / np.maximum(cover[..., None], 1e-3), cover])
+    return uncovered(cv2.resize(covering(paint), size, interpolation=cv2.INTER_AREA))
 
 
 @cache

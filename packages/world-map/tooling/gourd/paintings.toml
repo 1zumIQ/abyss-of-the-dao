@@ -1,0 +1,298 @@
+# The tamer, the round beast and the gourd below the stone bridge of 灵墟宗. GPT Image has designed the beast and the place, and all else is by Nano Banana but the sleeve.
+[shared]
+# How many pixels wide a sheet is kept. That is still twice as fine as the map shows it.
+keeps = 2496
+hand = '''
+Miniature GOUACHE on silk with broken brush marks and fine LOST-AND-FOUND EDGES, like an animal from an old Chinese handscroll in mineral pigments, painted for a very small size: a clear silhouette, few big shapes. Fur is laid in as soft masses of three tones with dry brushed borders between them, and only then broken by a few long dry strokes along its growth. Dark accents only where the eye should stop. Shapes end where the paint ends. There is NO OUTLINE around the figure: only here and there, on the shaded side, a short broken stroke of the brush in the colour of what it borders, dusky violet on the coat, warm grey on the white fur, and none at all where the light falls. Overcast cool light from the UPPER LEFT: the top left of every round form is a tone lighter, its lower right a tone darker, slate-blue in the shadows. Seen from a little above. No contour line, no sticker border, no vector look, no flat fills, no glossy anime rendering, no airbrush, no photograph, no 3D render.
+'''
+beast = '''
+THE BEAST is the FEIFEI of the ancient Chinese Classic of Mountains and Seas: "its shape is like a raccoon dog, it has a white tail and a mane, and whoever keeps one forgets his sorrows". A living, plump little animal and no toy. From afar it is round as A BALL, for head and body lie hidden in ONE thick soft coat of a muted DUSKY VIOLET, clearly more violet than grey or blue, like a ripe plum with the bloom still on it, silvery and paler where the light falls and deep blue violet in the shade.
+HEAD: face and mane are ONE soft form of fur, like the head of a lion cub or of a small long-haired dog in an old court painting. The short fur of the face is warm IVORY, near white only on the forehead and the left cheek, and turns into pale grey violet towards the right cheek and below the chin. A small soft MUZZLE stands out around nose and mouth, with a little shade under it. Out of forehead, cheeks and chin the locks of the MANE grow without any border: long, uneven, pointed, overlapping locks, swept back like the white feathers of the grey dragons it lives among, cool white at their tips, with grey violet shade between them. NO circle, NO disc, NO plate and NO line around the face, no two locks alike, nothing like the petals of a sunflower.
+EYES: large, dark and wide-set, with a rim of warm matt AMBER that shows on the side from which the animal looks away, and one small light at the upper left. Lids and cheeks are folds of fur: a closed eye is one soft dark brush stroke, full in the middle and thin at its ends, with the cheek pushed up under it. Two small dark BROW DOTS high on the forehead, like those of a court lady of old. A tiny dark nose, a small mouth.
+EARS: two BIG leaf-shaped ears like those of a fawn, which grow out of the fur at the sides, dark violet outside, dusty rose inside, with a few pale hairs at their root. LEGS: short soft legs that come out of the coat in its own violet and darken GRADUALLY down to violet-black paws, without a hem, a cuff or any border where leg and coat meet, without claws. TAIL: a big loose brush of white fur, like a flame, grey violet in its depth. Clever, curious and a little too pleased with itself. No horns, no jewel, no clothes, no collar.
+'''
+
+keyed = '''
+Produce an animation cel sheet on ONE perfectly flat, even, pure GREEN background (#00FF00) from edge to edge, with no gradient, texture, floor, shadow or halo, and no green light on the figures. No grid lines, no frames, no numbers, no lettering, no scenery.
+'''
+over = '''
+The FIRST image is an animator's ROUGH: a sheet of FIVE columns by FOUR rows, TWENTY drawings in thin blue construction lines on white, all of the SAME small beast in successive moments of one hand-drawn animation. Do the CLEAN-UP AND PAINT of exactly this sheet: twenty finished drawings, each painted over its own blue drawing, at the same place in the same cell, in the same size, in the same pose.
+
+What the blue lines fix, drawing by drawing: the edge of the thick coat, how wide, how high and how tilted the body is; paint it as loose fur, never as a line. Where the locks of the mane, the ears and the tail end, and how they hang or fly. The faint line under the nose is the muzzle. Pale pink is the inside of an ear, dusty rose in the finished drawing, in every one. Pale orange is the amber of an eye. Every leg, paw and foot; where the two lines of a leg run out, it grows out of the coat. An arched line over the hind foot is the haunch. The expression: how far the eyes are open and where they look, the brow dots, the mouth. Neighbours differ only a little: do not move, enlarge, straighten, swap or repeat a drawing. Nothing blue and no construction line may remain.
+
+The SECOND image is the MODEL SHEET of this beast, larger. It decides HOW it is painted, not in what pose: the same furred head in which the face runs out into the mane, the same amber eyes, the same dusky violet, the same legs that darken towards the paws, the same loose white tail, the same soft broken edges. NOT flat shapes, NOT geometric circles, NOT sausages for limbs.
+'''
+sleeve = '''
+Produce an animation cel sheet on ONE perfectly flat, even, pure GREEN background (#00FF00) from edge to edge, with no gradient, texture, floor, shadow or halo, and no green light on the cloth. No grid lines, no frames, no numbers, no lettering, no scenery.
+
+The FIRST image is an animator's ROUGH: a sheet of THREE columns by TWO rows, SIX drawings in thin blue construction lines on white, all of the SAME piece of cloth in successive moments of one hand-drawn animation: the one WIDE SLEEVE of an old Chinese scholar's robe (guang xiu), stretched out from the right to our left with the arm inside it. Its upper edge lies on the arm. At its left end is the broad open mouth of the sleeve, from the wrist above down to a hanging corner, with a border of paler cloth along it; its lower seam runs from that corner back under the arm. Do the CLEAN-UP AND PAINT of exactly this sheet: six finished drawings, each painted over its own blue drawing, at the same place in the same cell, in the same size, with the same outline, the same mouth and the same folds. Neighbours differ only a little: do not move, enlarge, straighten, swap or repeat a drawing. Nothing blue of the rough may remain as a line.
+
+The cloth is thin old hemp in a deep muted INDIGO BLUE, washed out to a paler grey blue on the folds that catch the light and nearly black blue in their depth; along the mouth runs a narrow border of worn grey linen, as broad as in the rough; inside the mouth, where the rough is pale pink, one looks into the dark blue-black hollow of the sleeve. It falls softly and heavily like real cloth: its mouth ripples, its seam hangs in swags, long tapering folds run from the elbow to the mouth. No stiff tube, no ring, no rim, no pipe, no ruler-straight edge anywhere. There is NO hand, no fingers, no arm, no skin and no person to be seen: the sleeve is empty and dark inside. At its right end it simply stops in a ragged dry brush edge, for grass will cover that.
+'''
+quiet = '''
+The pose alone tells the movement: no speed lines, no tremble marks, no sweat drops, no stars, no puffs, no symbols, no props.
+'''
+
+[model]
+by = "gpt"
+size = "1536x1024"
+shows = ["made/model-layout", "before/slope"]
+prompt = '''
+{keyed}
+The FIRST image is an animator's ROUGH in blue construction lines on white: FOUR drawings, two columns by two rows, all of the SAME small beast. Paint from it the MODEL SHEET that shows everybody on the film how this animal is painted: four finished drawings, each over its own blue drawing, at the same place, in the same size, in the same pose. Upper left it looks down at something in the grass, curious. Upper right it has had a sly idea: lids half lowered, a small smile. Lower left something at the right drags it along by the fur, it braces its forelegs like a stubborn dog, eyes squeezed shut, wailing with the corners of its mouth pulled DOWN, ears and mane blown to the right. Lower right it laughs for joy and throws up its forepaws beside its head. Nothing blue may remain. The lines are only a scaffold: where they are stiff or cut off, draw what an animal has there.
+
+The SECOND image is a piece of the painted world in which it lives. Take from it the brushwork, the pigments and the light, and look closely at the white feathers of the sleeping dragon: mane and tail of the beast are of the same kind and painted by the same hand.
+
+{beast}
+
+{hand}
+'''
+
+[concept-rest]
+by = "gpt"
+size = "1536x1024"
+shows = ["before/slope", "made/rough"]
+prompt = '''
+The FIRST image is a piece of a finished hand-painted Chinese fantasy map, enlarged and therefore soft. Repaint exactly this place, same camera, same framing, same dragon, tree roots, path, cliffs and colours, but crisp and finished at this size, as a CONCEPT FRAME for a small hidden scene on the sunlit strip of grass in the middle of the picture, between the sleeping dragon and the edge of the cliff. Quiet, composed, beautiful light.
+
+What is new:
+1. Left of the middle, on the sunlit grass, sits the small round beast of the SECOND image, about 95 pixels tall, looking down at ONE red berry in the grass before it.
+2. Where the round green bush stands now, right of the middle, a stand of tall SILVER GRASS has grown around it, about 150 pixels tall and 300 wide: arching blue-green blades and a dozen slender silvery-lilac feathery plumes that catch the light. A person crouches inside it, but ONLY the top of a wide straw hat is to be seen between the blades, and a length of thin red cord that trails out of the grass towards the beast.
+3. The ground tells what happens here again and again: a worn, slightly trampled patch of shorter, paler grass in the middle, a few bent blades, a faint track from there to the silver grass, tiny white and violet wild flowers at the edges.
+
+{hand} Large quiet planes, detail only where the eye should stop. No text, no frame, no other figures.
+'''
+
+[bed]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["before/slope"]
+prompt = '''
+Restore this picture like an expert conservator. It is a small, heavily enlarged and therefore blurred piece of a finished hand-painted Chinese fantasy map: a grey dragon with white feathers asleep on a sloping meadow, the roots and trunk of a huge old tree at the left, small trees and a paved footpath behind, a sunlit strip of grass with one round green bush along the edge of a cliff, a pale stone path that runs down to that edge from the right, and below it tall slate-blue rock faces with light ridges. The result is laid back over the same painting, so it has to be the SAME picture from edge to edge: every contour, every feather, claw, root, rock ridge, hump of the meadow, every border between sun and shade at exactly the same place, size and angle, the same camera, the same light from the upper left, the same muted colours and brightness everywhere.
+
+Only repaint what is blurred with a fine brush, in gouache on silk: the meadow as calm broad washes with a few short soft blades where light meets shade, small cushions of moss along the edge, clean planes of rock with a few cracks, crisp feathers and claws, bark, worn paving stones. Soft and painterly, large quiet planes, detail only where the eye should stop, never photographic, no hard outlines, no added contrast, no noise.
+
+Nothing new: no people, no animals, no objects, no flowers, no plants that are not there, no lettering, no frame.
+'''
+
+[clearing]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/slope", { lines = "guides/clearing.svg", over = "made/slope" }, "concept-rest"]
+prompt = '''
+The FIRST image is a piece of a finished hand-painted Chinese fantasy map: a sunlit strip of grass between a sleeping dragon and the edge of a cliff. The SECOND is the same piece with orange lines drawn over it, which show where the ground is to change. The THIRD is a concept picture of the same place. Take from the THIRD image only how grass, stone, light and wild flowers are painted: crisp, calm, flat washes of gouache with brushed borders, soft short blades in groups, clean worn stone. Do not take over its little animal, its berry, its red cord, its hat or its tall plumes.
+
+Paint the FIRST image again, same camera, same framing, the same dragon, rocks, cliffs, roots and hills at exactly the same places and in the same colours, with these changes, exactly where the lines have them:
+
+1. The long flat shape on the grass, left of the middle: turf worn short by what happens there again and again, paler and yellower than around it, with a pool of warm late sunlight on it, a few pressed-down blades. In it two small spots are worn almost bare, with a little pale sandy earth.
+2. The small upright tufts along the near edge of that: single tufts of longer blades that stand up into the light, dark at the root.
+3. The round bush is GONE. In its place, inside the lines, lies a low dense cushion of broad arching dark blue-green leaves of silver grass, only knee-high, dark and shaded in its heart, its outer leaves bent outwards. No tall stalks, no plumes, no flowers on it, nothing and nobody in it: it is the foot of a tall stand of grass that is added later.
+4. The five flat shapes along the edge of the rock at the right: worn, pale, flat paving slabs, with grass in the joints between them.
+5. A few tiny white and violet wild flowers near the roots at the left and beside the slabs, no more than ten.
+
+The orange lines themselves must not be seen. No people, no animals but the dragon, no berry, no cord, no hat, no gourd, no other objects, no lettering, no frame. Soft and painterly, large quiet planes, never photographic, no hard outlines, no noise.
+'''
+
+[waits]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/waits-layout", "model"]
+prompt = '''
+{keyed} {over}
+
+{beast}
+
+{hand}
+
+{quiet}
+
+ROW 1: it sits and looks down at something small on the ground before it at the right; then it gets down on all fours, haunches and tail up, and sniffs at that, nose lower in each drawing; in the fifth its ears flick. ROW 2: it sits again, tips its head and lifts one ear, wondering; in the fourth and the fifth its eyes are shut for a blink. ROW 3: two drawings of sitting, only tail and ears move a little; then it turns to us and both ears go up; the last with eyes shut for a blink. ROW 4: it sits in a fright, eyes all white with pupils like pinheads; then something at the right pulls at its whole body, and it braces its straight forelegs against that like a stubborn dog on a leash, haunches low, eyes squeezed shut, wailing with the corners of its mouth pulled DOWN, both ears and all loose fur blown to the RIGHT; in the last drawing it has been lifted off the ground and flies to the right, forelegs ahead, hind legs trailing.
+'''
+
+[bait]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/bait-layout", "model"]
+prompt = '''
+{keyed} {over}
+
+{beast}
+
+{hand}
+
+{quiet}
+
+ROW 1: it sits and looks down at something small on the ground before it at the right; then it gets down on all fours to that, haunches and tail up, nose lower in each drawing, mouth opening. ROW 2: two drawings of the same, mouth wide open, one forepaw stretched out to the right; then it stops short: first one ear shoots up, then the other as well, eyes wide; then it sits up. ROW 3: it sits upright, startled, eyes wide, one forepaw still in the air, and leans back a little more in each drawing; then it calms down, one ear up and one hanging. ROW 4: it wonders; then it gets down on all fours and stretches itself out to the RIGHT, longer in each drawing, to pry at something there; its ears flick.
+'''
+
+[leaps]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/leaps-layout", "model"]
+prompt = '''
+{keyed} {over}
+
+{beast}
+
+{hand}
+
+{quiet}
+
+ROW 1 and the first three of ROW 2 are EIGHT drawings of the beast rolled up into a tight ball that turns over in the air, by one eighth of a turn from one to the next, CLOCKWISE: upright, on its right side in the third, upside down in the fifth, on its left side in the seventh. Eyes squeezed shut, paws and feet tucked in. Keep each turned exactly as far as its blue drawing. The last two of ROW 2: it ducks for joy; it leaps, both forepaws thrown up. ROW 3: high in the air, forepaws up, laughing with shut eyes; coming down; landed, pressed low; sitting and beaming; swaying to the left. ROW 4: swaying to the right; then four drawings of a sly idea: eyes half shut, one ear up and one hanging, then both rise, and a slow smile.
+'''
+
+[lands]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/lands-layout", "model"]
+prompt = '''
+{keyed} {over}
+
+{beast}
+
+{hand}
+
+{quiet}
+
+ROW 1: it has come down hard: ONE low wide loaf of fur, pressed flat like dough, ears flying up, eyes squeezed shut; then it springs up tall and thin; then it settles, dizzy: heavy lids, and its two amber eyes look into different directions. ROW 2: it sits with its legs apart, its head goes round, ears hanging, one eye looking up and the other down; in the fifth it begins to shake its head, face to our LEFT, eyes shut. ROW 3: face to the right, to the left, to the right, eyes shut, ears flying the other way each time; then it crouches on all fours, ready to leap. The fourth sits with a clear head. ROW 4: one long leap to the RIGHT: pushing off, stretched, nose up; gathered in the air; coming down, forepaws first; landed on all fours, pressed low; getting up.
+'''
+
+[turns]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/turns-layout", "model"]
+prompt = '''
+{keyed} {over}
+
+{beast}
+
+{hand}
+
+{quiet}
+
+ROW 1: it sits and lowers its gaze to something on the ground at the right; then it raises it to something farther off at the right, one ear up and one hanging. ROW 2: the same, looking; eyes shut for a blink; eyes half shut, suspicious; then two drawings from the front: it bends over something that lies before it and is NOT drawn, both forepaws on it, with a sly smile. ROW 3: with its left forepaw it pushes that thing round from the left to the right, and its body leans after it; its other forepaw stays pressed down on one and the same spot. ROW 4: it lets go with the left forepaw; then four drawings that hardly differ: it holds fast with one stiff forepaw, leans back, eyes squeezed shut with glee, both ears and all loose fur blown to the RIGHT.
+'''
+
+[aims]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/aims-layout", "model"]
+prompt = '''
+{keyed} {over}
+
+{beast}
+
+{hand}
+
+{quiet}
+
+ROW 1: from the front, it looks down at something that lies before it and is NOT drawn; it lifts one forepaw and plants it on that; then the other. ROW 2: both forepaws down, a sly smile; then it leans to the right and takes aim along that thing with half shut eyes; then it lifts its left forepaw. ROW 3: the left forepaw high above its head; it slaps it down; then it is surprised, ears up, mouth a small round o; a blink; one ear hangs. ROW 4: something bumps it: it jumps BACKWARDS to our left, off the ground, leaning back, in the first with a fright: eyes all white with pupils like pinheads; it lands on its seat, pressed low; it sits up.
+'''
+
+[watches]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/watches-layout", "model"]
+prompt = '''
+{keyed} {over}
+
+{beast}
+
+{hand}
+
+{quiet}
+
+ROW 1: it sits and watches something low at the right, two drawings alike; it starts, ears straight up; ears sinking; it bends forward. ROW 2: on all fours it leans closer and closer, then one ear hangs, wondering; then it sits up and holds its breath, both forepaws at its mouth, eyes wide. ROW 3: the same once more; then it beams with eyes shut for joy; sways to the left; sways to the right; then it begins to stick out its chest. ROW 4: chest out, chin up, both forepaws behind its back and out of sight, eyes half shut, very pleased with itself; the second with eyes shut; the third turned to the right; then two drawings of sitting with one ear up and one hanging, eyes half shut, a sly idea.
+'''
+
+[strolls]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/strolls-layout", "model"]
+prompt = '''
+{keyed} {over}
+
+{beast}
+
+{hand}
+
+{quiet}
+
+ROWS 1 and 2 and the first two of ROW 3 are TWELVE successive drawings of one leisurely WALK to the RIGHT, upright on its two hind legs like a small old gentleman, forepaws behind its back and out of sight, eyes shut in content, its round body rolling from side to side over its feet, ears bobbing. Then three drawings in which somebody has it by the SCRUFF OF ITS NECK and holds it up in the air (that hand is NOT drawn): it hangs long and stiff like a kitten, forepaws drooping before its chest, hind feet dangling, both above the ground: first in a fright, the eyes all white with pupils like pinheads; then with wide eyes that look up at somebody at the right; then with ears sunk to the sides and an innocent little smile. ROW 4: it sits and looks at us, the picture of innocence; a blink; a quick glance to the right with both ears up; then it looks down again at something small on the ground before it.
+'''
+
+# The sleeve is by the painter behind `agy -p`, which was called by hand with the two pictures that each sheet shows.
+[throws]
+by = "agy"
+aspect = "3:2"
+shows = ["made/throws-layout", "model"]
+prompt = '''
+{sleeve}
+
+The SECOND image shows only the hand of the painter: take from it the soft masses, the dry brushed borders, the broken edges and the pigments, not the animal and not its colours. The folds are tones of the cloth and no lines.
+
+{hand}
+
+{quiet}
+
+The SIX drawings: the sleeve is thrown up high, swings forward to the left in a wide arc and begins to sink, its heavy lower corner following late.
+'''
+
+[drags]
+by = "agy"
+aspect = "3:2"
+shows = ["made/drags-layout", "throws"]
+prompt = '''
+{sleeve}
+
+The SECOND image is a finished sheet of the SAME sleeve: the same cloth, the same blues, the same narrow grey border, the same soft tonal folds and the same hand, only in other poses.
+
+{hand}
+
+{quiet}
+
+The first TWO drawings: the sleeve sinks back and is drawn in to the right. The other FOUR: a strong pull drags it out to the left, longer in each, its mouth torn wide open.
+'''
+
+[tears]
+by = "agy"
+aspect = "3:2"
+shows = ["made/tears-layout", "throws"]
+prompt = '''
+{sleeve}
+
+The SECOND image is a finished sheet of the SAME sleeve: the same cloth, the same blues, the same narrow grey border, the same soft tonal folds and the same hand, only in other poses.
+
+{hand}
+
+{quiet}
+
+The SIX drawings: a strong pull holds it stretched out to the left, its mouth torn wide open, and its cloth flutters ever harder.
+'''
+
+[trophies]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/trophies-layout", "model"]
+prompt = '''
+{keyed} {over}
+
+{beast}
+
+{hand}
+
+{quiet}
+
+What it handles is NOT drawn. ROW 1: its far forepaw reaches out behind its cheek at the right for something; takes hold of that, eyes half shut; pulls it down, leaning back, eyes squeezed shut; flings it straight up into the air, stretched tall, looking up after it with wide eyes; follows it with its eyes, smiling. ROW 2: the same forepaw presses something in at the right, eyes half shut; once more, beaming; reaches lower for something; lifts that; and swings its forepaw up behind its own head, so that only the paw shows above the fur. ROW 3: it ducks under a cord, eyes shut, the paw still above its head; the cord slips down; it looks down at its chest; pats it with one forepaw, beaming; then it looks UP with a smile, and its TAIL, swung up high behind it at the left, throws something over. ROW 4: something drops onto its head: pressed low, eyes shut, both ears pushed down to the sides; it springs up again, eyes wide; content, ears level, eyes shut; it lifts its far forepaw to its forehead like an old gentleman who tips his hat, eyes half shut; beaming.
+'''

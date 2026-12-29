@@ -28,6 +28,11 @@ export type Course = Readonly<{
   /** How hard it shakes the ground at a spot, and how dark it makes the land around it, from 0 to 1. */
   quake?(since: number, land: Land, at: Point): number;
   dusk?(since: number, land: Land): number;
+  /**
+   * From this second on it covers all of the map. Unseen, the camera then goes to the view with which the map opens, and stays there, whatever shot it was on. Such a course takes the whole screen, for which its time
+   * waits, and until it is over the map takes no input.
+   */
+  covers?: number;
   /** Stop the clock here until another tap advances the action. */
   pauseAt?(): number;
   /** Once the reader takes back the camera some actions stop out of sight. */

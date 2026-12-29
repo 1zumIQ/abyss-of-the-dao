@@ -1,5 +1,8 @@
 import { LIP, PERCH, SPRAY } from '../../art/falling-isle';
+import { BRUSH } from './brush';
 import { EDGES, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 /** A tear in the blue current. Its shape is the same above the gate and in the clouds. */
 const FOLD = `
@@ -35,7 +38,7 @@ fn through(paint: vec4f, pixel: vec2f) -> vec4f {
   return vec4f(c * edged(at), paint.a) * (its.amount * cover * (1. - behind));
 }`;
 
-export const SHARD = `
+const SHARD = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) uv: vec2f, @location(1) surface: vec2f,
 }
@@ -43,7 +46,7 @@ struct Between {
   return Between(clip(its.origin + at.xy * frame.scale), at.zw, surface);
 }`;
 
-export const CLIFF = `
+const CLIFF = `
 ${THROUGH}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let pixel = pixelOf(in.position);
@@ -62,13 +65,13 @@ ${THROUGH}
   return through(vec4f(c.rgb * in.surface.x, c.a), pixel);
 }`;
 
-export const GILT = `
+const GILT = `
 ${THROUGH}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   return through(pigment(in), pixelOf(in.position));
 }`;
 
-export const RIFT = `
+const RIFT = `
 ${FOLD}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = (in.at - .5) * its.area.zw / frame.scale;
@@ -107,3 +110,7 @@ ${FOLD}
   let light = 1. - exp(-lit * 1.54);
   return vec4f(bank * haze * (1. - light) + light, haze + max(light.r, light.b) * (1. - haze)) * (edge * open * its.amount);
 }`;
+
+export const STAGES = {
+  shard: [SHARD, CLIFF], gilt: [BRUSH, GILT], rift: [RECTANGLE, RIFT],
+} satisfies Stages;

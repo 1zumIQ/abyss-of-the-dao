@@ -1,30 +1,47 @@
 import type { Lifetime } from '@daoyuan/effect-kit/lifetime';
-import { createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Screen, type Shares, type Stream, type Texture } from '../device';
-import { AT_ONCE, FRAME_PLACES, lengthOf, PIPELINES, PLACES, ROWS, TARGETS, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
+import { createMistTurns, createPlanes, createTargets, levelsOf, sideOf, staticBuffers, STRIP, type Device, type Graphics, type Mesh, type RecordedDraw, type Rows, type Screen, type Shares, type Stream, type Texture } from '../device';
+import { createOnDemand } from '../on-demand';
+import { AT_ONCE, FRAME_PLACES, lengthOf, PIPELINES, PLACES, REPEATING, ROWS, TARGETS, type OnDemand, type Pipeline, type Places, type Plane, type PlaneName, type TargetName } from '../pipelines';
+import { createPacking } from './packing';
 import { DRAW_BLOCK, FRAME_BLOCK, program, UNITS, type Program } from './program';
-import { SHADERS } from './shaders.generated';
+import { SHADERS, type Shaders } from './shaders.generated';
 
 type Buffer = Readonly<{ buffer: WebGLBuffer; stride: number; /** Rows it holds, or nothing where every draw brings them. */ rows?: number }>;
 type Made = Readonly<{ array: WebGLVertexArrayObject; vertices: Buffer; instances?: Buffer }>;
 type Target = Readonly<{ frame: WebGLFramebuffer | null; planes: readonly (Plane & Readonly<{ texture: WebGLTexture }>)[] }>;
 /** All that the painting is made on at one size. */
-type Easel = Readonly<{ pixels: readonly number[]; targets: Readonly<Record<TargetName, Target>>; /** What its planes hold. */ textures: ReadonlyMap<Texture, WebGLTexture>; /** Whether it has fewer pixels than the canvas. */ small: boolean }>;
+type Easel = Readonly<{ pixels: readonly number[]; targets: Readonly<Record<TargetName, Target>>; /** What its planes hold. */ textures: ReadonlyMap<Texture, WebGLTexture>; /** Whether it has fewer pixels than the canvas. */ small: boolean; /** Whether the mist has to be gathered in a frame. */ mistDue: ReturnType<typeof createMistTurns> }>;
 
 const BYTES = Float32Array.BYTES_PER_ELEMENT;
 
-function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
+function createDevice(gl: WebGL2RenderingContext, software: boolean, life: Lifetime): Device {
+  let shaders: Readonly<Partial<Record<Pipeline, Shaders>>> = SHADERS;
   const programs = new Map<Pipeline, Program>();
-  function programOf(name: Pipeline): Program {
-    const made = programs.get(name) ?? program(gl, name, SHADERS[name]);
+  function programOf(name: Pipeline): Program | undefined {
+    const known = programs.get(name);
+    if (known) return known;
+    const own = shaders[name];
+    if (!own) {
+      wonders.ask();
+      return undefined;
+    }
+    const made = program(gl, name, own);
     programs.set(name, made);
     return made;
   }
-  // Compiling starts at once, so that most of it is done when the first pictures have arrived. Where the driver does not tell when it is done, a frame would have to wait for what is asked for later, so there all of them start.
-  for (const name of gl.getExtension('KHR_parallel_shader_compile') ? AT_ONCE : Object.keys(PIPELINES) as Pipeline[]) programOf(name);
+  const inBackground = gl.getExtension('KHR_parallel_shader_compile') !== null;
+  const wonders = createOnDemand(life, () => import('./wonders.generated'), ({ WONDERS }) => {
+    shaders = { ...SHADERS, ...WONDERS };
+    // Where the driver does not tell when one is done, a frame would have to wait for what is asked for later, so there all of them start.
+    if (!inBackground) for (const name of Object.keys(WONDERS) as OnDemand[]) programOf(name);
+  });
+  // Compiling starts at once, so that most of it is done when the first pictures have arrived.
+  for (const name of AT_ONCE) programOf(name);
   const finer = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float');
   const formats = {
     colour: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE],
     grey: [gl.R8, gl.RED, gl.UNSIGNED_BYTE],
+    pairs: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE],
     fine: finer ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE],
   } as const;
   const [textures, meshes] = [new WeakMap<Texture, WebGLTexture>(), new WeakMap<Mesh, Made>()];
@@ -49,20 +66,32 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     for (const [unit, held] of bound.entries()) if (held === texture) bound[unit] = undefined;
   }
   /** A texture that is soft at every size down to so many levels. It ends at its edges, but for the grain, which repeats. */
-  function textureOf(levels: number): readonly [Texture, WebGLTexture] {
+  function make(levels: number): WebGLTexture {
     const made = gl.createTexture();
     hold(made);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, levels > 0 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels);
+    return made;
+  }
+  /** What the map knows a texture by. */
+  function handleOf(made: WebGLTexture): Texture {
     const texture: Texture = { release() { forget(made); } };
     textures.set(texture, made);
-    return [texture, made];
+    return texture;
   }
+  /** One end of a copy between two textures, or what is drawn onto one. */
+  function frameOf(end: GLenum, texture: WebGLTexture) {
+    const frame = gl.createFramebuffer();
+    gl.bindFramebuffer(end, frame);
+    gl.framebufferTexture2D(end, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    return frame;
+  }
+  const packing = createPacking(gl, { hold, make, forget, frameOf });
   const tiled = gl.createSampler();
   gl.samplerParameteri(tiled, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.bindSampler(UNITS.get('grainMap') ?? 0, tiled);
+  for (const repeats of REPEATING) gl.bindSampler(UNITS.get(repeats) ?? 0, tiled);
 
   const planes = createPlanes();
   let easels: Readonly<Record<keyof Shares, Easel>> | undefined;
@@ -80,7 +109,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       const frame = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
       const made = pictures.map(([plane, kind], index) => {
-        const [, texture] = textureOf(kind.levels ?? 0);
+        const texture = make(kind.levels ?? 0);
         const [stored, channels, type] = formats[kind.format];
         gl.texImage2D(gl.TEXTURE_2D, 0, stored, across, up, 0, channels, type, null);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + index, gl.TEXTURE_2D, texture, 0);
@@ -90,24 +119,20 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       gl.drawBuffers(made.map((_, index) => gl.COLOR_ATTACHMENT0 + index));
       return { frame, planes: made };
     });
-    return { pixels, targets, textures: held, small };
+    return { pixels, targets, textures: held, small, mistDue: createMistTurns() };
   }
-  function discard({ targets }: Easel) {
-    for (const { frame, planes: made } of Object.values(targets)) {
-      gl.deleteFramebuffer(frame);
-      for (const { texture } of made) forget(texture);
+  function strip() {
+    for (const { targets } of new Set(Object.values(easels ?? {}))) {
+      for (const { frame, planes: made } of Object.values(targets)) {
+        gl.deleteFramebuffer(frame);
+        for (const { texture } of made) forget(texture);
+      }
     }
+    easels = undefined;
   }
 
-  /** One end of a copy between two textures. */
-  function frameOf(end: GLenum, texture: WebGLTexture) {
-    const frame = gl.createFramebuffer();
-    gl.bindFramebuffer(end, frame);
-    gl.framebufferTexture2D(end, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    return frame;
-  }
   /** Where the pictures of all films arrive. It is there for as long as there are screens to show them. */
-  let reel: Readonly<{ texture: Texture; whole: WebGLTexture; frame: WebGLFramebuffer }> | undefined;
+  let reel: Readonly<{ whole: WebGLTexture; frame: WebGLFramebuffer }> | undefined;
   let screens = 0;
 
   const uploadRows = staticBuffers((data) => {
@@ -152,18 +177,20 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
     resize(width, height, { resting, moving }) {
       // Even the same size would empty the canvas and make it anew.
       if (gl.canvas.width !== width || gl.canvas.height !== height) [gl.canvas.width, gl.canvas.height] = [width, height];
-      for (const easel of new Set(Object.values(easels ?? {}))) discard(easel);
+      strip();
       const easel = easelOf(resting);
       easels = { resting: easel, moving: moving === resting ? easel : easelOf(moving) };
     },
+    strip,
     // Every one is asked for, even if the first of them is not there yet.
-    ready: (...names) => names.map((name) => programOf(name).ready()).every(Boolean),
-    bytes: { exact: 4, packed: 4, apart: 4, grey: 1 },
+    ready: (...names) => names.map((name) => programOf(name)?.ready()).every(Boolean) && packing.ready,
+    missing: (...names) => packing.refused || names.some((name) => programs.get(name)?.refused ?? (wonders.missing && !shaders[name])),
+    bytes: packing.bytes,
     *texture(source, keeping = 'exact') {
       const { width, height } = source;
-      const levels = levelsOf(width, height);
-      const [texture, made] = textureOf(levels - 1);
-      const [stored, channels, type] = formats[keeping === 'grey' ? 'grey' : 'colour'];
+      const levels = keeping === 'pairs' ? 1 : levelsOf(width, height);
+      const made = make(levels - 1);
+      const [stored, channels, type] = formats[keeping === 'grey' || keeping === 'pairs' ? keeping : 'colour'];
       gl.texStorage2D(gl.TEXTURE_2D, levels, stored, width, height);
       if ('data' in source) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, channels, type, source.data);
       else {
@@ -177,29 +204,34 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
         }
         hold(made);
       }
+      if (keeping === 'pairs') return handleOf(made);
       gl.generateMipmap(gl.TEXTURE_2D);
-      return texture;
+      if (keeping === 'exact' || !packing.packs(keeping)) return handleOf(made);
+      yield;
+      const packed = yield* packing.pack(made, source, levels, keeping);
+      forget(made);
+      return handleOf(packed);
     },
     screen(width, height) {
-      const [texture, made] = textureOf(0);
+      const made = make(0);
       gl.texStorage2D(gl.TEXTURE_2D, 1, formats.colour[0], width, height);
       const frame = frameOf(gl.DRAW_FRAMEBUFFER, made);
       screens += 1;
       const screen: Screen = {
         release() {
           gl.deleteFramebuffer(frame);
-          texture.release();
+          forget(made);
           screens -= 1;
           if (screens > 0 || !reel) return;
           gl.deleteFramebuffer(reel.frame);
-          reel.texture.release();
+          forget(reel.whole);
           reel = undefined;
         },
         show(picture) {
           // Only as a whole does it stay on the graphics card, so it comes to one place for all of them first.
           if (!reel) {
-            const [arrives, whole] = textureOf(0);
-            reel = { texture: arrives, whole, frame: frameOf(gl.READ_FRAMEBUFFER, whole) };
+            const whole = make(0);
+            reel = { whole, frame: frameOf(gl.READ_FRAMEBUFFER, whole) };
           }
           const [stored, channels, type] = formats.colour;
           hold(reel.whole);
@@ -220,7 +252,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       meshes.set(mesh, { array, vertices: bufferOf(vertices, 0, 0), instances: instances && bufferOf(instances, ROWS[vertices.row].length, 1) });
       return mesh;
     },
-    submit({ numbers, streams, areas, pace, seen: [across, up], passes }) {
+    submit({ numbers, streams, areas, pace, seen: [across, up], steady, passes }) {
       const easel = easels?.[pace];
       if (!easel) return;
       gl.bindBuffer(gl.UNIFORM_BUFFER, uniforms);
@@ -232,13 +264,15 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
       for (const { on, rests, through, moves, resting } of passes) {
         // What was painted for the last frame is still there.
         if (resting && areas === 0) continue;
+        if (on === 'mist' && !easel.mistDue(steady)) continue;
         const { frame, planes: painted } = easel.targets[on];
         const [width, height] = on === 'signs' ? [gl.canvas.width, gl.canvas.height] : sizeOn(easel, on);
         gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
         gl.viewport(0, 0, width, height);
         const [wide, high] = [Math.ceil(width * across), Math.ceil(height * up)];
         gl.scissor(width - wide, 0, wide, high);
-        if (on === 'signs' && easel.small) {
+        // Nothing is brought there where all of the map is hidden.
+        if (on === 'signs' && easel.small && passes.length > 1) {
           const [east, north] = easel.pixels;
           gl.bindFramebuffer(gl.READ_FRAMEBUFFER, easel.targets.canvas.frame);
           gl.blitFramebuffer(0, 0, east, north, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.LINEAR);
@@ -246,7 +280,7 @@ function createDevice(gl: WebGL2RenderingContext, software: boolean): Device {
         if (!resting) for (const [index, { clear }] of painted.entries()) gl.clearBufferfv(gl.COLOR, index, clear);
         const draw = ({ pipeline: name, mesh, textures: read, numbers: from, count }: RecordedDraw, stream?: Stream) => {
           const [pipeline, made, places] = [programOf(name), meshes.get(mesh), PLACES[name]];
-          if (!made || !pipeline.ready()) return;
+          if (!made || !pipeline?.ready()) return;
           const { array, vertices, instances } = made;
           blend(PIPELINES[name].blend);
           pipeline.use();
@@ -295,7 +329,7 @@ export const openWebgl: Graphics = (canvas, life, begin) => {
   const start = () => {
     session?.close();
     session = life.child();
-    begin(createDevice(gl, !swift), session);
+    begin(createDevice(gl, !swift, session), session);
   };
   // A phone may take the graphics away while the page is in the background.
   life.listen(canvas, 'webglcontextlost', (event) => { event.preventDefault(); });

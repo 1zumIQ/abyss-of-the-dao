@@ -1,10 +1,12 @@
 import { APE as peak } from '../../art/ape';
 import { float, POOL, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 const { cub, hand } = peak;
 
 /** A narrow band of the map, in pixels of the tracing, down from the toes. The two sheets meet at the star. */
-export const APE = `
+const APE = `
 const YOUNG = ${vector(...cub.grid)};
 const GIANT = ${vector(...hand.grid)};
 const TRACE = ${vector(...hand.tracing)};
@@ -109,3 +111,7 @@ fn glint(d: vec2f, step_: f32) -> vec3f {
   let fur = little(p, ray, level);
   return (fur + wash * (1. - fur.a) + vec4f(glint(ray, step_), 0.)) * its.opacity;
 }`;
+
+export const STAGES = {
+  ape: [RECTANGLE, APE],
+} satisfies Stages;

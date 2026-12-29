@@ -15,6 +15,8 @@ describe('createPictures', () => {
   /** The textures on the graphics card. */
   const held = new Set<object>();
   const requests: string[] = [];
+  /** The requests that the decoder has been told to end. */
+  const ended: number[] = [];
   const decoders: Decoder[] = [];
   let answers: (url: string, signal: AbortSignal) => Promise<unknown>;
   /** Pixels along a side of every picture that comes, unless it is asked for smaller. */
@@ -32,6 +34,7 @@ describe('createPictures', () => {
     }
     postMessage({ id, url, width = side }: Asked) {
       if (url === undefined) {
+        ended.push(id);
         this.asked.get(id)?.abort();
         return;
       }
@@ -46,14 +49,14 @@ describe('createPictures', () => {
     terminate() {}
   }
 
-  const pictures = (pageNow = () => 0) => createPictures({
+  const pictures = () => createPictures({
     ready: () => ready,
     bytes: { exact: 4, packed: 1, apart: 1.5, grey: 0.5 },
     texture() {
       arrived++;
       return upload();
     },
-  } as Partial<Device> as Device, life.current, pageNow);
+  } as Partial<Device> as Device, life.current);
 
   function* upload() {
     const texture: Texture = { release: () => { held.delete(texture); } };
@@ -66,6 +69,7 @@ describe('createPictures', () => {
     life.current = createLifetime(liveRunner);
     held.clear();
     requests.length = 0;
+    ended.length = 0;
     decoders.length = 0;
     answers = () => Promise.resolve();
     side = 8;
@@ -148,6 +152,31 @@ describe('createPictures', () => {
     expect(shelf.pending).toBe(false);
   });
 
+  it('gives a decoded picture back once all of it is on the graphics card, so that the decoder has room for others', async () => {
+    const shelf = pictures();
+    steps = 2;
+    shelf.want([picture('large')], 0);
+    await vi.waitFor(() => { expect(arrived).toBe(1); });
+    shelf.take(size, moment(16), 1);
+    expect(ended).toEqual([]);
+    shelf.take(size, moment(32), 1);
+    expect(ended).toEqual([1]);
+  });
+
+  it('keeps only what the last frame asked for while the page is out of sight', async () => {
+    const shelf = pictures();
+    const all = ['shown', 'passed'].map((key) => picture(key));
+    await vi.waitFor(() => {
+      shelf.want(all, 0);
+      shelf.take(size, moment(0), 10);
+      expect(all.every((each) => shelf.pace(each) === 'goes')).toBe(true);
+    });
+    shelf.want([all[0]], 16);
+    shelf.keepShown();
+    expect(all.map(shelf.pace)).toEqual(['goes', 'waits']);
+    expect(held.size).toBe(1);
+  });
+
   it('gives up on a picture that no view needs any more', async () => {
     let aborted = false;
     answers = (_, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }); });
@@ -176,9 +205,11 @@ describe('createPictures', () => {
   });
 
   it.each([0, 6000])('waits to retry from the time a picture fails after %i ms', async (failedAt) => {
-    answers = () => Promise.reject(new Error('offline'));
-    const shelf = pictures(() => failedAt);
-    shelf.want([picture('a')], 0);
+    let fail = () => {};
+    answers = () => new Promise((_, reject) => { fail = () => { reject(new Error('offline')); }; });
+    const shelf = pictures();
+    for (const now of [0, failedAt]) shelf.want([picture('a')], now);
+    fail();
     await vi.waitFor(() => { expect(shelf.pace(picture('a'))).toBe('ends'); });
     shelf.want([picture('a')], failedAt + 16);
     expect(shelf.pace(picture('a'))).toBe('ends');

@@ -1,10 +1,12 @@
 import { MONK_SHEET } from '../../art/monk';
 import { MONK_TIME, SWEEP } from '../../life/monk';
 import { float, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE, THROUGH } from './tiles';
 
 const { down, rest } = MONK_SHEET;
 /** The centre of the paving comes into focus first. Leave the ends to the old stone. */
-export const GATE = `
+const GATE = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let c = textureSample(picture, clamped, in.at).rgb;
   let edge = min(in.at, 1. - in.at);
@@ -14,7 +16,7 @@ export const GATE = `
 }`;
 
 /** The leaves lie along the two kerbs or in a small drift ahead of the broom. A few more flutter down from the tree. */
-export const LEAVES = `
+const LEAVES = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) dye: vec4f,
 }
@@ -81,7 +83,7 @@ struct Between {
   return Between(clip(p), at, vec4f(colour, alpha * min(1., radius)));
 }`;
 
-export const LEAF = `
+const LEAF = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = in.at; let u = abs(p.x); let v = p.y + .65;
   let notch = .38 * smoothstep(.24, 0., u);
@@ -98,7 +100,7 @@ export const LEAF = `
 }`;
 
 /** Each veil starts on a painted lip. It folds over the ridge, then thins into long loose strands. */
-export const DRIFTS = `
+const DRIFTS = `
 struct Between {
   @builtin(position) position: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) own: vec2f,
 }
@@ -111,7 +113,7 @@ struct Between {
   return Between(clip(pixel), p, vec2f(fract(crest.x * .73 + crest.y * .11), 310. / crest.z));
 }`;
 
-export const DRIFT = `
+const DRIFT = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = in.at;
   let seed = in.own.x;
@@ -136,3 +138,21 @@ export const DRIFT = `
   let a = min(1., body * .88 + hair * .52) * fade * its.sweep * (1. - rock) * glow;
   return vec4f(sun * a, a);
 }`;
+
+/** Adjacent drawings of a figure, or a single cell for an integer pose. */
+const POSES = `
+fn pose(at: vec2f, index: f32, level: f32) -> vec4f {
+  let row = floor(index / its.grid.x);
+  return textureSampleLevel(picture, clamped, (vec2f(index - row * its.grid.x, row) + at) / its.grid, level);
+}
+@fragment fn fragment(in: Between) -> @location(0) vec4f {
+  let size = vec2f(textureDimensions(picture)) / its.grid;
+  let level = clamp(log2(size.x * frame.grain.x / its.area.z), 0., 3.);
+  let first = floor(its.pose);
+  let ink = mix(pose(in.at, first, level), pose(in.at, min(first + 1., its.grid.x * its.grid.y - 1.), level), fract(its.pose));
+  return ink * its.opacity;
+}`;
+
+export const STAGES = {
+  gate: [THROUGH, GATE], poses: [RECTANGLE, POSES], leaves: [LEAVES, LEAF], drifts: [DRIFTS, DRIFT],
+} satisfies Stages;

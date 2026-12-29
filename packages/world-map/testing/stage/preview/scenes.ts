@@ -6,7 +6,7 @@ import { BARGAIN } from '../../../src/ui/art/bargain';
 import { BOTTLE } from '../../../src/ui/art/bottle';
 import { ENCOUNTER_IDS, isTarget, TARGET_IDS, TARGETS, type EncounterId } from '../../../src/ui/art/encounters';
 import { middleOf, under } from '../../../src/ui/art/ground';
-import { closestAt, tileAt } from '../../../src/ui/art/index';
+import { tileAt } from '../../../src/ui/art/index';
 import { changedBy, changesLand } from '../../../src/ui/art/lands';
 import { FINEST_LEVEL, levelOf } from '../../../src/ui/art/scroll';
 import { FALL } from '../../../src/ui/life/army';
@@ -17,8 +17,9 @@ import { LEDGE } from '../../../src/ui/life/practice';
 import { VEIN_TIME } from '../../../src/ui/life/veins';
 import { FORD } from '../../../src/ui/life/woodcutter';
 import type { View } from '../../../src/ui/render/look';
+import { finestRatio } from '../../../src/ui/stage/camera';
 import views from '../../../tooling/studies/views.toml?raw';
-import { createSequence } from '../sequence';
+import { closestTo, createSequence } from '../sequence';
 import { SCENES, type Setting } from '../setting';
 
 const details = ['ghosts', 'footprints'] as const;
@@ -66,12 +67,12 @@ function framing(id: SceneId, { width, height, ratio }: Size): View | undefined 
   if (path) {
     const [east, north] = middleOf(path);
     const [west, south, right, top] = path;
-    return { east, north, scale: Math.min(width / (right - west + 14), height / (top - south + 14), closestAt(untouched, [east, north]) / ratio) };
+    return { east, north, scale: Math.min(width / (right - west + 14), height / (top - south + 14), closestTo(untouched, [east, north], ratio)) };
   }
   const at = studyFor(id)?.at;
   if (!at) return;
   const [x, y, scale] = at;
-  const zoom = Math.min(scale, closestAt(untouched, [x, y])) / ratio;
+  const zoom = Math.min(scale / finestRatio(ratio), closestTo(untouched, [x, y], ratio));
   // These walks only start when the meeting point is on screen, even in a narrow viewport.
   const start = id === 'practice' ? LEDGE : id === 'woodcutter' ? FORD : undefined;
   const fit = (centre: number, point: number, side: number) => centre + Math.sign(point - centre) * Math.max(0, Math.abs(point - centre) - side * .36 / zoom);
@@ -92,7 +93,9 @@ export function sceneAt(id: SceneId, size: Size, webgl: boolean, changed: boolea
   const { cast, home } = createSequence(stage, true);
   const course = isTarget(id) ? cast[id].course : undefined;
   const from = Math.min(0, frames[0] ?? 0);
-  const to = Math.max(frames.at(-1) ?? 0, course?.lasts(settings.changed ? 'changed' : 'untouched') ?? 0);
+  const lasts = course?.lasts(settings.changed ? 'changed' : 'untouched') ?? 0;
+  // One that waits for the reader has no end until they have done their part.
+  const to = Math.max(frames.at(-1) ?? 0, Number.isFinite(lasts) ? lasts : 0);
   return { id, stage, home, from, to, markers: frames.filter((at) => at > from && at < to) };
 }
 export type Scene = ReturnType<typeof sceneAt>;

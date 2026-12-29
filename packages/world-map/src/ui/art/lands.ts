@@ -2,7 +2,7 @@ import type { EncounterId } from './encounters';
 import type { Land } from './ground';
 
 // These are the only encounters with replacement land.
-export const CHANGING = ['deer', 'army'] as const satisfies readonly EncounterId[];
+export const CHANGING = ['deer', 'army', 'explosion'] as const satisfies readonly EncounterId[];
 export type ChangeId = typeof CHANGING[number];
 export type Changed = ReadonlySet<ChangeId>;
 export const changesLand = (id: string): id is ChangeId => CHANGING.some((one) => one === id);

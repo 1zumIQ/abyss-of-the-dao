@@ -32,6 +32,11 @@ preview or the tests needs only the finished art. Rebuilding the art also needs 
 | [`ape`](ape/README.md) | the young ape, the hand behind the ridge and the light on the ore in 万妖山脉 |
 | [`desk`](desk/README.md) | the painting table beyond the wall, the ink island and the hand that rolls up 玄天界 |
 | [`chest`](chest/README.md) | the coffer that swallows treasure hunters in 陨圣乱墟, both sisters and the ground under them |
+| [`explosion`](explosion/README.md) | 苏灿灿 and the ledge on which she stands, north-east of 神都洛阳, and the crater that her spell leaves in the river bend. All that burns there is computed by the map |
+| [`ginseng`](ginseng/README.md) | the shore by the forest pool in 东极青木域, the ginseng spirit in all its drawings, its leaves, its pot and the stone |
+| [`gourd`](gourd/README.md) | the round beast that catches its tamer at 灵墟宗, his sleeve, and the slope and the sleeping dragon behind them |
+| [`suns`](suns/README.md) | the pilgrim who praises the three suns of 炎极仙域, the saddle under the mist on which he stands and the colossus behind it |
+| [`duel`](duel/README.md) | the red dusk over the sword heap of 庚金剑冢, the weapons of both armouries, their dust and the clouds behind them |
 | [`studies`](studies/README.md) | earlier views beside the current map, details for tracing, key frames and films of the hidden scenes |
 | `kit` | what they share |
 | `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs. What was not chosen stays [out of the repository](#originals) |
@@ -68,6 +73,10 @@ Some scenes are drawn as the map runs. They need no separate picture to fetch or
   [city camel](city/travellers.py) as a study. The [road and rocks](../src/ui/art/caravan.ts) were traced on a
   1920 by 1008 view at `-1584,105,16`. The [two walks](../src/ui/life/caravan.ts) use the same poses.
   The [shadow](../src/ui/render/shaders/caravan.ts) takes its colour from the sand under each stroke.
+
+- At the rift in the north-west wall the reader flies through the wall, and in the end the map is woven again. Both follow [the login's times](../src/ui/life/link.ts)
+  in [shaders of their own](../src/ui/render/shaders/link.ts). `stage.ts` takes `en` for a reader of English, `at=` for where they stand when they touch the rift, and with
+  `changed` it shows the wall as a reader sees it who is held there.
 
 The walkers on 黄泉冥河引 have a [sheet drawn with the other maps](map/maps/README.md).
 Across from them, the [boat and the travellers](../src/ui/render/ferry.ts) and
@@ -129,6 +138,13 @@ and so far only ever on Apple silicon.
 
   ```bash
   uv run kit/recording.py
+  ```
+
+  At `ginseng` the stage holds the stone four times, each time until a little after a berry was offered. `hold=FROM-TO`, once
+  for each time, holds it otherwise. This goes straight to the third drop:
+
+  ```bash
+  pnpm exec tsx ../testing/stage/stage.ts look ginseng 14.2 15.8 16.9 at=3034,-284,20 hold=0-1.2 hold=3-4.9 hold=7-14
   ```
 
   For an unpressed map use `map` with a fixed view. This follows the red scarf on the bank of 黄泉冥河引 for one round.
@@ -227,9 +243,12 @@ and so far only ever on Apple silicon.
 | `piece.py` | the piece of the painting that a wonder changes: the land there as it was before, and what is new on every level. **As a program it keeps that land, once, before anything new gets into the painting** |
 | `joining.py` | how a painted window is laid over the land and joined to it, so that nobody sees where |
 | `pictures.py` | how pictures are read and kept, and what is done to them everywhere: how bright they look, how a mask grows, how paint goes on into a hole |
+| `cels.py` | how drawings come off the plain ground on which a painter put them, and how they get onto the sheets of the map: in a grid, or cut close and side by side |
 | `twins.py` | finds what a painter has painted twice, for he copies what he is shown. **Run it over whatever has been painted anew**: over a take before it is chosen, and over the map after that |
 | `films.py`, `pops.py` | packs the sheets of a film into the files that the map plays, and compares these with what was packed; and finds what appears or vanishes in a film from one frame to the next |
 | `recording.py` | looks through a film of the stage: how much moves in it from second to second, and where it jumps |
+| `flashes.py` | counts how often a film of the stage flashes in a second. **Run it over every scene that gets bright**: the map allows two, because flashing light can harm readers |
+| `repeats.py` | finds a pattern that lies side by side like tiles in what moves. **Run it over every shader that spreads noise over broad ground**, at several zooms |
 | `sheet.py` | lays pictures side by side, such as the takes of a painting or moments of a scene |
 | `raster.py` | draws painted triangles with a depth of their own |
 | `physics.py` | moves things by their weight, in Blender |
@@ -290,9 +309,10 @@ to replace. What a finished painting has under it now, or what was read from it 
 - The tiles are cut from the painting, and what moves is cut out of the tiles (`map`, `map/maps`).
 - The market's lamps and travellers are drawn and packed separately from the same hollow and four pose sheets (`market`).
 - Everything else begins with the tiles as they are published: the city, the veins, the coast before which the Kun
-  leaps, and the land that the deer and the army change. **So whoever renews tiles there runs their `make.sh` once
+  leaps, and the land that the deer, the army and the explosion change. **So whoever renews tiles there runs their `make.sh` once
   more.** Where nothing has changed they write the same files. The changed lands have to follow wherever in the mortal
-  world that is, for from afar their tiles show all of it (`deer/make.sh land`, `army/make.sh land`).
+  world that is, for from afar their tiles show all of it (`deer/make.sh land`, `army/make.sh land`,
+  `explosion/make.sh`).
 
 **`make.sh` in this folder makes all of it in this order**, from the originals to the last film, in half an hour, and
 lists what has come out otherwise than it is committed. In an empty checkout that proves that nothing is missing here:
@@ -329,7 +349,9 @@ What holds for all of them:
   wrong, and so is what outshines the map. Under the pointer something small answers, and a press does the rest.
 - **What is new in the land is painted by Nano Banana**, which keeps everything else in its place. GPT Image shifts what
   it should keep and leaves a grain that makes land restless. So it is for designs, and for what is cut out of its
-  painting and gets a sheet of its own: the rock of the veins, the buried city, the Kun and the wanderer.
+  painting and gets a sheet of its own: the rock of the veins, the buried city, the Kun and the wanderer. It can also paint
+  over a collage in the tones of the land, if that is laid back over the land afterwards: [the saddle](suns/README.md#the-saddle)
+  of the suns and [the crater](explosion/README.md#the-crater) of the explosion, for which it had a mask.
 - **What moves is designed, and drawn anew for every picture**, in the hand of the map: neither simulated nor a painting
   that is moved. A simulation has no composition, and a painting that is stretched, bent or faded looks like a toy. Only
   how it looks counts, not whether it could be. The fires of the dragon are older than this rule and were accepted.

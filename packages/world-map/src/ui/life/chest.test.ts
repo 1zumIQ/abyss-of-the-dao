@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHEST_SHEET, type Run } from '../art/chest';
+import { CHEST_SHEET } from '../art/chest';
+import type { Run } from '../art/runs';
 import { CHEST_ENDS, chestAt, quietAt } from './chest';
 
 const { coffer, people, quiet } = CHEST_SHEET;

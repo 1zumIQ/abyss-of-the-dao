@@ -34,7 +34,7 @@ fn misty(step: f32) -> f32 {
   return cloudy + hazy + unmapped * pale;
 }
 /**
- * Four smooth fields from -1 to 1 that wander along 'way', at 'pace' CSS pixels a second at the closest zoom. Their heaps are 'size' CSS pixels
+ * Four smooth fields from -1 to 1 that wander along 'way', at 'pace' CSS pixels a second at the closest zoom of a screen with two pixels to each. Their heaps are 'size' CSS pixels
  * wide at the closest zoom and smaller from afar, where the painted ones are as well.
  */
 fn swell(spot: vec2f, size: f32, way: vec2f, pace: f32) -> vec4f {
@@ -42,8 +42,8 @@ fn swell(spot: vec2f, size: f32, way: vec2f, pace: f32) -> vec4f {
   var fields: array<vec4f, 2>;
   for (var i = 0; i < 2; i++) {
     let n = floor(frame.level) + f32(i); let wide = 4. * size * exp2((n - 7.) * .5) * sqrt(frame.ratio);
-    let q = (spot * COARSEST * exp2(n) - way * pace * frame.ratio * exp2((n - 7.) * .5) * frame.time) / wide * 16. + .5; let f = fract(q);
-    fields[i] = textureSampleLevel(grainMap, tiled, (floor(q) + f * f * f * (f * (f * 6. - 15.) + 10.) - .5) / 16., 4.) * 2. - 1.;
+    let q = (spot * COARSEST * exp2(n) - way * pace * sqrt(2. * frame.ratio) * exp2((n - 7.) * .5) * frame.time) / wide * 16. + .5; let f = fract(q);
+    fields[i] = endless((floor(q) + f * f * f * (f * (f * 6. - 15.) + 10.) - .5) / 16., 4.) * 2. - 1.;
   }
   return mix(fields[0], fields[1], part) / length(vec2f(1. - part, part));
 }
@@ -259,7 +259,7 @@ fn clouds(c_: vec3f, ground: vec2f, open: f32) -> vec3f {
   let sea = textureSampleLevel(regions, clamped, (ground - SCROLL.xw) / (SCROLL.zy - SCROLL.xw), 3.6).r;
   c *= 1. - .22 * smoothstep(.55, .78, cloud(ground + vec2f(420., -520.), frame.camera.z)) * open * (1. - smoothstep(3., 5., frame.level)) * (1. - sea * .8);
   // The nearer the camera comes the faster they part before it.
-  let near = 1. - 1.25 * frame.ratio / 2. / frame.camera.z; let over = smoothstep(.10, .45, near) * open;
+  let near = 1. - 2.5 / frame.ratio / frame.camera.z; let over = smoothstep(.10, .45, near) * open;
   if (over <= .01) { return c; }
   let spot = frame.camera.xy + (ground - frame.camera.xy) * near;
   let dense = cloud(spot, frame.camera.z * near); let thick = smoothstep(.58, .86, dense + its.rush * .10 - (1. - sea) * .09);

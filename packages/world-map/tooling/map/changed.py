@@ -2,8 +2,8 @@
 
     uv run map/changed.py WONDER [FOLDER]
 
-WONDER is `deer` or `army`. Its `land.py` has written the land (`Changed`). A tile is the published one with what is new
-laid over it. From afar the map is painted softer than close up, and so is what is new there. Writes
+WONDER is `deer`, `army` or `explosion`. Its `land.py` has written the land (`Changed`). A tile is the published one
+with what is new laid over it. From afar the map is painted softer than close up, and so is what is new there. Writes
 `art/changed/<wonder>/tiles/<level>-<column>-<row>.avif` into the package, or the same into another folder. After it
 `together.py` has to see to the tiles that another wonder has changed as well.
 """

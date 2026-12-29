@@ -1,0 +1,10 @@
+<!-- What the flat stone has lain on, over the middle of the painted land (`near` in `collage.py`): 2496 x 1664, 26 pixels to a map unit from (2988, -252). The burrow has its middle at 1247,922. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="2496" height="1664" viewBox="0 0 2496 1664">
+  <defs>
+    <filter id="soft" x="-20%" y="-30%" width="140%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>
+    <filter id="edge" x="-20%" y="-30%" width="140%" height="160%"><feGaussianBlur stdDeviation="2.4"/></filter>
+  </defs>
+  <path filter="url(#soft)" fill="#2f281e" opacity=".85" d="M1184 922 Q1186 902 1216 897 Q1250 890 1284 897 Q1312 904 1311 922 Q1310 941 1280 947 Q1246 953 1212 947 Q1184 941 1184 922 Z"/>
+  <path filter="url(#edge)" fill="#0f0d0a" d="M1201 923 Q1202 907 1222 904 Q1247 900 1272 904 Q1293 908 1293 922 Q1292 937 1271 940 Q1246 944 1222 940 Q1201 937 1201 923 Z"/>
+  <path filter="url(#edge)" fill="none" stroke="#7b6547" stroke-width="3.4" stroke-linecap="round" opacity=".8" d="M1206 936 Q1222 945 1246 946 Q1274 945 1287 936 M1197 914 Q1199 908 1206 904"/>
+</svg>

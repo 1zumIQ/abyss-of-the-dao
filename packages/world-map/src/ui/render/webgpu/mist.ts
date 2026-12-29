@@ -1,11 +1,10 @@
+import { createMistTurns } from '../device';
 import { TARGETS } from '../pipelines';
 import { HAZE } from '../shaders/scene';
 import { headOf } from '../shaders/source';
 import './globals';
 import type { WhenMade } from './when-made';
 
-/** Mist is so soft and heaves so slowly that every second frame is enough for it while the view rests. */
-const EVERY = 2;
 /** Pixels along a side of a workgroup. */
 const SIDE = 8;
 const PLANES = Object.keys(TARGETS.mist.planes);
@@ -24,7 +23,7 @@ ${PLANES.map((plane) => `  textureStore(${plane}, id.xy, mist.${plane});`).join(
 export function createMist(gpu: GPUDevice, layouts: readonly GPUBindGroupLayout[], format: GPUTextureFormat, whenMade: WhenMade) {
   const own = gpu.createBindGroupLayout({ entries: PLANES.map((_, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, storageTexture: { format } })) });
   let pipeline: GPUComputePipeline | undefined;
-  whenMade(gpu.createComputePipelineAsync({
+  whenMade('haze', gpu.createComputePipelineAsync({
     label: 'haze', layout: gpu.createPipelineLayout({ bindGroupLayouts: [...layouts, own] }), compute: { module: gpu.createShaderModule({ label: 'haze', code: shaderOf(format) }) },
   }), (made) => { pipeline = made; });
 
@@ -34,13 +33,9 @@ export function createMist(gpu: GPUDevice, layouts: readonly GPUBindGroupLayout[
     on(textures: readonly GPUTexture[]) {
       const [{ width, height }] = textures;
       const group = gpu.createBindGroup({ layout: own, entries: textures.map((texture, binding) => ({ binding, resource: texture.createView({ mipLevelCount: 1 }) })) });
-      let frames = 0;
       return {
         /** Whether it has to be gathered in this frame. */
-        due(steady: boolean) {
-          frames = steady ? frames + 1 : 0;
-          return frames % EVERY === 0;
-        },
+        due: createMistTurns(),
         /** Gathers it. The bind groups that it shares with all that is drawn have to be set. */
         gather(pass: GPUComputePassEncoder) {
           if (!pipeline) return;

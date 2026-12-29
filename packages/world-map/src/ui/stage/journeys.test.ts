@@ -6,6 +6,7 @@ import { createSurroundings } from '../../../testing/map';
 import { atSpan } from '../art/cranes';
 import { EYES } from '../art/deer';
 import { changedBy } from '../art/lands';
+import { LINK } from '../art/link';
 import { HOLLOW } from '../art/market';
 import { REFLECTIONS } from '../art/moons';
 import { onPeak, PEAK_ROOT } from '../art/peak';
@@ -13,8 +14,10 @@ import { CARP, HUNDRED_PICTURE, MARKET_PICTURES, TENTH_PICTURES } from '../art/p
 import { RABBIT, RABBIT_SHEET } from '../art/rabbit';
 import { TENTH } from '../art/tenth';
 import { WEDDING_SHEET } from '../art/wedding';
+import { LINK_TIME } from '../life/link';
 import { MOON_TIME } from '../life/moons';
 import { BEND } from '../life/peaches';
+import type { Stay } from '../life/stay';
 import { contentsOf, picturesIn } from '../render/contents';
 import type { Graphics } from '../render/device';
 import { lookAt, type Moment, type View } from '../render/look';
@@ -39,12 +42,11 @@ vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => 
 vi.mock('../render/painting', async (original) => {
   const { createPainting } = await original<typeof import('../render/painting')>();
   return {
-    createPainting: (device, life, still, cast) => {
-      // The decoder replies between simulated frames, on the same clock as the stage.
-      const painting = createPainting(device, life, still, cast, () => last?.moment.now ?? 0);
+    createPainting: (...given: Parameters<typeof createPainting>) => {
+      const painting = createPainting(...given);
       return { ...painting, draw: (view: View, moment: Moment) => { last = { view, moment, hands: painting.hands }; return painting.draw(view, moment); } };
     },
-  } satisfies Pick<typeof import('../render/painting'), 'createPainting'>;
+  };
 });
 
 const STAGE = { width: 1440, height: 900 };
@@ -60,9 +62,9 @@ describe('a map as a whole', () => {
       await new Promise((done) => { setImmediate(done); });
     }
   };
-  async function begin(onPress: Reports['onPress'] = () => {}, still = false) {
-    const map = runMap({ canvas: {} as OffscreenCanvas, ratio: 1, still }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress }, life.current);
-    map.arrange({ size: STAGE, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+  async function begin(onPress: Reports['onPress'] = () => {}, still = false, { stay, onStay = () => {} }: { stay?: Stay; onStay?: Reports['onStay'] } = {}) {
+    const map = runMap({ canvas: {} as OffscreenCanvas, still, stay }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress, onStay }, life.current);
+    map.arrange({ size: STAGE, ratio: 1, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
     map.heed({ people: new Map([['kunlun', 1]]), chosen: new Set() });
     await pass(1);
     return map;
@@ -99,6 +101,48 @@ describe('a map as a whole', () => {
     life.current.close();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  describe('where the driver refuses a shader', () => {
+    /** It takes the driver a moment to come to that. */
+    const refuses = (...refused: readonly Pipeline[]) => {
+      let asked = 0;
+      Object.assign(surroundings.device, {
+        ready: (...names: readonly Pipeline[]) => { asked += Number(names.some((name) => refused.includes(name))); return !names.some((name) => refused.includes(name)); },
+        missing: (...names: readonly Pipeline[]) => asked > 20 && names.some((name) => refused.includes(name)),
+      });
+    };
+    const approach = async (map: Awaited<ReturnType<typeof begin>>) => {
+      for (let step = 0; step < 6; step += 1) {
+        const { view: { east, north, scale } } = last!;
+        map.zoom(.5 / scale, undefined, false);
+        map.pan((east - LINK.rift[0]) * scale, (LINK.rift[1] - north) * scale);
+        await pass(.1);
+      }
+    };
+
+    it.each<readonly [string, Pipeline]>([['the way into the rift', 'passage'], ['what lies behind it', 'loginDiscs'], ['the world that is woven at the end', 'woven']])('lets the reader go who has touched the rift, if it is one for %s', async (_, name) => {
+      const stays: Stay[] = [];
+      const map = await begin(undefined, false, { onStay: (stay) => { stays.push(stay); } });
+      await approach(map);
+      map.press(at(LINK.rift), false, 1);
+      expect(stays).toEqual(['entering']);
+      refuses(name);
+      await pass(LINK_TIME.stands + 1);
+      expect(stays).toEqual(['entering', 'free']);
+      expect(awake().link).toBeUndefined();
+      // The rift does not take them in once more.
+      await approach(map);
+      map.press(at(LINK.rift), false, 1);
+      expect(stays).toHaveLength(2);
+    });
+
+    it.each<readonly [string, Pipeline]>([['the rift', 'loginVoid'], ['the map itself', 'scene']])('holds nobody to the rift, if it is one for %s', async (_, name) => {
+      const stays: Stay[] = [];
+      refuses(name);
+      await approach(await begin(undefined, false, { stay: 'held', onStay: (stay) => { stays.push(stay); } }));
+      expect(stays).toEqual(['free']);
+    });
   });
 
   it('pauses the ripple while the device is lost and resumes it on the replacement', async () => {

@@ -5,7 +5,8 @@
 EVERY TAKE COSTS MONEY. WONDER is a folder of programs, such as `dragon` or `kun/body`. Its `paintings.toml` says for
 each painting who paints it, what it is told, whether the ground is to stay transparent, and what the painter is shown:
 originals by their names, outlines (`guides/<name>.svg`), what other programs have made for it, which lies in
-.daoyuan/world-map/<wonder> (`made/<name>`), and lines on top of any of these (`{ lines = ..., over = ... }`).
+.daoyuan/world-map/<wonder> (`made/<name>`), and lines on top of any of these (`{ lines = ..., over = ... }`). GPT Image
+also takes a `mask`, a picture that is transparent where it may paint.
 
 The takes go to `originals/takes/<wonder>` as `<painting>-<mark>-<number>.webp`. TAKES says how many there are to be,
 one if nothing is said, and **those that are there already count**, fetched or not: none is ever painted again. The
@@ -94,7 +95,8 @@ def mark_of(painting: dict, prompt: str, shown: list[bytes]) -> str:
 
 def by_gpt(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
     """GPT Image. Good at designs, and at what gets a sheet of its own. It shifts what it should keep and leaves grain,
-    so nothing is painted into the land with it."""
+    so what it paints into the land has to be laid back over that (`kit/joining.py`). A `mask` is the last that it is
+    shown: it paints where that is transparent."""
     address = os.environ["OPENAI_BASE_URL"].rstrip("/")
     key = {"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"}
     asked = {
@@ -110,7 +112,8 @@ def by_gpt(painting: dict, prompt: str, shown: list[bytes]) -> bytes:
         field = f"--{border}\r\nContent-Disposition: form-data; name="
         parts = [f'{field}"{name}"\r\n\r\n{value}\r\n'.encode() for name, value in asked.items()]
         for number, picture in enumerate(shown):
-            head = f'{field}"image[]"; filename="{number}.png"\r\nContent-Type: image/png\r\n\r\n'
+            name = "mask" if "mask" in painting and number == len(shown) - 1 else "image[]"
+            head = f'{field}"{name}"; filename="{number}.png"\r\nContent-Type: image/png\r\n\r\n'
             parts += [head.encode(), picture, b"\r\n"]
         body = b"".join([*parts, f"--{border}--\r\n".encode()])
         answer = answered(f"{address}/images/edits", body, f"multipart/form-data; boundary={border}", key)
@@ -181,7 +184,8 @@ if __name__ == "__main__":
     # What several paintings are told stands under [shared] once.
     prompt = prose(painting["prompt"].format(**listed["shared"]))
     # None of the painters takes anything but PNG.
-    shown = [cv2.imencode(".png", picture_of(wonder, one))[1].tobytes() for one in painting["shows"]]
+    shows = [*painting["shows"], *([painting["mask"]] if "mask" in painting else [])]
+    shown = [cv2.imencode(".png", picture_of(wonder, one))[1].tobytes() for one in shows]
     mark = mark_of(painting, prompt, shown)
     outs = [TAKES / wonder / f"{name}-{mark}-{take + 1}.webp" for take in range(takes)]
     with ThreadPoolExecutor(8) as painters:

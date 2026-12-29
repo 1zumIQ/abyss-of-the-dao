@@ -1,6 +1,8 @@
+import { BRUSH } from './brush';
 import { OPEN } from './living';
+import type { Stages } from './source';
 
-export const INK = `
+const INK = `
 var<private> pixel: vec2f;
 ${OPEN}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
@@ -16,3 +18,7 @@ ${OPEN}
   if (its.far > .4) { cover *= open(1. - its.far); }
   return pigment(in) * cover;
 }`;
+
+export const STAGES = {
+  practice: [BRUSH, INK],
+} satisfies Stages;

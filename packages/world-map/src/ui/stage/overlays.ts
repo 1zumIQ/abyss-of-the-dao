@@ -30,6 +30,12 @@ export function sizeOf(element: Element): Size {
   return { width, height };
 }
 
+/** The south-east corner of an element on the screen, in CSS pixels. */
+export function cornerOf(element: Element): readonly [x: number, y: number] {
+  const { right, bottom } = element.getBoundingClientRect();
+  return [right, bottom];
+}
+
 /** Milliseconds before its end at which a transition is looked at: one that has ended would be over for good. */
 const JUST_BEFORE = 0.01;
 /** Even steps in which the way to another size is told. */

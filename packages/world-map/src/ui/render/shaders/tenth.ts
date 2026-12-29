@@ -1,10 +1,12 @@
 import { TENTH as room } from '../../art/tenth';
 import { EDGES, float, vector } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 const { tile: { side, height }, sheet: { x, y, cell, columns, reaches, drawn, falls } } = room;
 
 /** A cold edge to the gold in the afterglow. The light on the sill comes from inside, and goes out behind the silk. */
-export const TENTH = `
+const TENTH = `
 ${EDGES}
 const GRID = ${float(columns)};
 fn drawing(at: vec2f, index: f32, level: f32) -> vec4f {
@@ -37,3 +39,7 @@ fn drawing(at: vec2f, index: f32, level: f32) -> vec4f {
   let haze = vec3f(.04, .11, .175) * mist * (1. - smoothstep(0., .21, dot(cold, cold))) * (1. - ink.a);
   return vec4f(colour + candle + haze, ink.a) * clamp(showing, 0., 1.);
 }`;
+
+export const STAGES = {
+  tenth: [RECTANGLE, TENTH],
+} satisfies Stages;

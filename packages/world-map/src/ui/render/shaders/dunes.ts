@@ -1,8 +1,10 @@
 import { BANKS } from '../../life/dunes';
 import { EDGES } from './numbers';
+import type { Stages } from './source';
+import { RECTANGLE } from './tiles';
 
 /** The slit in the sunward slope. The sky stays fixed while the two lips carry sand away and spill it back. */
-export const DUNES = `
+const DUNES = `
 ${EDGES}
 
 fn flecks(p: vec2f) -> f32 {
@@ -128,3 +130,7 @@ fn fall(x: f32, down: f32, width: f32, drop: f32, bend: f32) -> f32 {
   let painted = max(edge, smoothstep(-5.5, -1., depth) * smoothstep(0., .7, halfGap));
   return vec4f(ink, 1.) * (painted * cover);
 }`;
+
+export const STAGES = {
+  dunes: [RECTANGLE, DUNES],
+} satisfies Stages;

@@ -41,7 +41,9 @@ describe('targetAt', () => {
   it.each([
     ['the little lake over the eye of the deer', 4843, 1101, 'deer', null],
     ['its chin in the sea', 5480, 1640, null, 'deer'],
-    ['the ribs of the dragon', -10, -3240, 'dragon', 'dragon'],
+    ['the eye of the dragon', 838, -3496, 'dragon', 'dragon'],
+    ['the ribs behind it', -10, -3240, null, null],
+    ['the sand under its jaw', 760, -3560, null, null],
     ['the sag in the long western strand of the web', 3790, -1406, 'web', 'web'],
     ['the eye of the Kun offshore', 2213, 3983, 'kun', 'kun'],
     ['the glacier over the host', -770, 1550, 'army', 'army'],

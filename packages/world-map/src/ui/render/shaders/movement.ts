@@ -47,7 +47,7 @@ fn bent() -> vec2f {
   // Every part has a moment of its own; within a plant the motion runs from the root to the free ends.
   let own = grain(ground, 210., vec2f(0.)).b * 9.; let time_ = frame.time * 1.9 + own - soft * 4.;
   let swing = .62 * blow + .38 * (sin(time_) * .6 + sin(time_ * 1.63 + own) * .4) * (.25 + blow) * (1. - silent);
-  let shift = vec2f(swing, -.22 * swing * swing) * soft * .34 / frame.camera.z;
+  let shift = vec2f(swing, -.22 * swing * swing) * soft * .34 / frame.camera.z + bowed(soft);
   // Beyond the frame nothing is painted, so at its edge the paint stays where it is.
   let edge = min(px, frame.pixels - px);
   return shift * smoothstep(0., 1., min(edge.x, edge.y) / (2. * abs(shift.x) + 1.));

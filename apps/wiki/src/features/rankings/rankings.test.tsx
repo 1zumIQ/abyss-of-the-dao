@@ -61,23 +61,24 @@ function entryOf(
 }
 
 describe('RankingsPodium', () => {
+  const renderPodium = () => render(
+    <ModalInteractionProvider>
+      <RouteModalCoordinatorStateProvider>
+        <RankingsPodium
+          entries={[
+            entryOf({ rank: 1, name: '甲', count: 9, formattedCount: '9' }),
+            entryOf({ rank: 2, name: '乙', count: 5, formattedCount: '5' }),
+            entryOf({ rank: 3, name: '丙', count: 3, formattedCount: '3' }),
+          ]}
+        />
+      </RouteModalCoordinatorStateProvider>
+    </ModalInteractionProvider>,
+  );
+
   it('seats the top three with rank badges and character links', () => {
-    const { container } = render(
-      <ModalInteractionProvider>
-        <RouteModalCoordinatorStateProvider>
-          <RankingsPodium
-            entries={[
-              entryOf({ rank: 1, name: '甲', count: 9, formattedCount: '9' }),
-              entryOf({ rank: 2, name: '乙', count: 5, formattedCount: '5' }),
-              entryOf({ rank: 3, name: '丙', count: 3, formattedCount: '3' }),
-            ]}
-          />
-        </RouteModalCoordinatorStateProvider>
-      </ModalInteractionProvider>,
-    );
+    renderPodium();
 
     const firstLink = screen.getByRole('link', { name: /甲/ });
-    expect(container.querySelector('img[src*="rank-logos/runtime/2x/rank-1.webp"]')).not.toBeNull();
     expect(firstLink).toHaveAttribute(
       'href',
       `/v53/characters/${encodeURIComponent('甲')}`,

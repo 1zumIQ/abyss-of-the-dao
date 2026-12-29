@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { changedBy } from '../art/lands';
+import { MAP_PIXELS, OUTLINE_PIXELS } from '../art/motion';
 import { FINEST_LEVEL } from '../art/scroll';
 import { SITES } from '../art/sites';
 import { contentsOf, eitherOf, fitted, picturesIn, widthFor } from './contents';
@@ -25,6 +26,18 @@ describe('contentsOf', () => {
     const { windows, fronts, sheets } = contentsOf(near, false, untouched);
     expect([windows, fronts, sheets].map((list) => list.some(({ key }) => key.includes('/shushan')))).toEqual([true, true, true]);
     expect(contentsOf(far, false, untouched)).toMatchObject({ fronts: [], sheets: [] });
+  });
+
+  it('loads the smallest map that no pixel of which shows half as large again, and an outline as sharp as the paint, at every distance', () => {
+    for (let scale = 0.2; scale < 20; scale *= 1.1) {
+      const { windows, fronts } = contentsOf(lookAt({ east, north, scale }, { width: 2880, height: 1800, ratio: 2 }), false, untouched);
+      // The maps are painted with half the pixels of the canvas.
+      for (const { width, area: [, , across] } of windows) {
+        const enlarged = across / 2 / width;
+        expect(width === MAP_PIXELS || (enlarged < 1.5 && enlarged * 2 > 1.3), `${width} pixels over ${across / 2}`).toBe(true);
+      }
+      for (const { width, area: [, , across] } of fronts) expect(width === OUTLINE_PIXELS || width >= across, `${width} pixels over ${across}`).toBe(true);
+    }
   });
 
   it.each(['deer', 'army'] as const)('has the land over the %s as it lies, with the maps that belong to it', (id) => {

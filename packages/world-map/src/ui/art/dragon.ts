@@ -4,8 +4,9 @@ import { outlineOf, type Outline } from './ground';
 /** An edge of bone along which fire stands, joint by joint and never turning back in the east or the west, each with how high the flames are there, in 亿里. */
 export type Ridge = readonly (readonly [east: number, north: number, high: number])[];
 
-/** One that is long dead, and in which there is still fire. */
+/** One that is long dead, and in which there is still fire. The line is around what wakes it. */
 type Ruin = Outline & Readonly<{
+  meantFrom: number;
   /** The ground on which the light in its bones lies. */
   body: Extent;
   /** The ground that shows the fire in its eyes, and the ground on which this shines. */
@@ -19,10 +20,11 @@ type Ruin = Outline & Readonly<{
 
 /** A dragon that fell in the war of gods and demons, coiled about the great volcano of 南离火洲. The land has nearly taken it back, and the last of its fire is in the skull. */
 export const DRAGON = {
+  // Only the skull answers. The bones behind it lie across half the land, with open ground between them.
+  meantFrom: 32,
   ...outlineOf([
-    [-1070, -2890], [-1010, -2800], [-860, -2725], [-640, -2715], [-420, -2720], [-260, -2735], [-90, -2800], [0, -2905], [20, -3010], [140, -3085], [300, -3150], [430, -3180], [520, -3070], [600, -3045],
-    [690, -3130], [800, -3270], [880, -3350], [960, -3440], [1080, -3560], [1100, -3640], [1010, -3700], [860, -3690], [720, -3700], [560, -3650], [420, -3580], [300, -3560], [170, -3480], [20, -3420],
-    [-160, -3330], [-300, -3200], [-310, -3080], [-240, -2960], [-400, -2900], [-620, -2860], [-820, -2860], [-900, -2960], [-1010, -3000],
+    [669, -3392], [722, -3379], [772, -3380], [819, -3386], [863, -3405], [902, -3432], [921, -3469], [954, -3498], [998, -3525], [1038, -3549], [1058, -3581], [1056, -3619],
+    [1010, -3619], [969, -3611], [922, -3605], [885, -3584], [854, -3562], [813, -3541], [769, -3514], [722, -3492], [692, -3470], [698, -3447], [674, -3419],
   ]),
   fire: [745.2, -3517.12, 945.2, -3367.12], glow: [762.11, -3574.77, 996.29, -3397.03], body: [-1130, -3785, 1130, -2655],
   eye: [838, -3496],

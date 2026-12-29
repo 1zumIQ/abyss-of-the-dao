@@ -1,17 +1,20 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { atPass, PASS } from '../../src/ui/art/caravan';
 import { atSpan } from '../../src/ui/art/cranes';
-import { isTarget, TARGETS, type TargetId } from '../../src/ui/art/encounters';
-import { middleOf } from '../../src/ui/art/ground';
+import { DRAGON } from '../../src/ui/art/dragon';
+import { isTarget, TARGETS, type Target, type TargetId } from '../../src/ui/art/encounters';
+import { middleOf, type Outline } from '../../src/ui/art/ground';
 import { closestAt } from '../../src/ui/art/index';
-import { changedBy, CHANGING, landAfter, landOf } from '../../src/ui/art/lands';
+import { CHANGING, landAfter, type Changed } from '../../src/ui/art/lands';
+import { GINSENG } from '../../src/ui/art/ginseng';
 import { HOLLOW, MARKET } from '../../src/ui/art/market';
 import { REFLECTIONS } from '../../src/ui/art/moons';
 import { PEAK_ROOT } from '../../src/ui/art/peak';
 import { RABBIT } from '../../src/ui/art/rabbit';
 import { FINEST_LEVEL, scaleOf } from '../../src/ui/art/scroll';
+import { LEFT, MIDDLE, RIGHT, THREE_SUNS } from '../../src/ui/art/suns';
+import { VEIN_RIDGES } from '../../src/ui/art/veins';
 import { atBridge, BRIDGE } from '../../src/ui/art/wedding';
-import { shotAt, shotFor } from '../../src/ui/life/course';
 import { cranesAt } from '../../src/ui/life/cranes';
 import { STAR } from '../../src/ui/life/dunes';
 import { LANDING } from '../../src/ui/life/ferry';
@@ -22,63 +25,135 @@ import { GROVE } from '../../src/ui/life/tails';
 import { weddingAt } from '../../src/ui/life/wedding';
 import { along, smooth } from '../../src/ui/math';
 import type { Encounter } from '../../src/ui/render/encounter';
-import { createEncounters } from '../../src/ui/render/encounters';
 import { groundOf, type Moment, type View } from '../../src/ui/render/look';
 import type { Painting } from '../../src/ui/render/painting';
-import { createCamera } from '../../src/ui/stage/camera';
+import { createCamera, finestRatio, WORLD } from '../../src/ui/stage/camera';
+import { createEncounterRuntime } from '../../src/ui/stage/runtime';
 import type { Hand, Setting } from './setting';
 
 /** What the scene clock shows on the first press. */
 const PRESSED = 100;
+const [FIRST_RIDGE, SECOND_RIDGE, LAST_RIDGE] = VEIN_RIDGES.map(({ x, y, dx, dy }): Point => [x + dx / 2, y + dy / 2]);
+const spotOf = ([east, north]: readonly [...Point, ...unknown[]]): Point => [east, north];
+/** Where a hand rests and presses that is told nothing else, if not in the middle of the wonder. */
+const SPOTS: Readonly<Partial<Record<TargetId, Point>>> = { veins: LAST_RIDGE, moons: REFLECTIONS[0].at, ginseng: spotOf(GINSENG.stone) };
+/**
+ * When such a hand presses, and on which other spots, where a single press is not all. Each of the three suns is touched once the pilgrim has had his time with the one before. The rabbit is left alone after its first
+ * flinch, and then tapped three times.
+ */
+const PRESSES: Readonly<Partial<Record<TargetId, readonly (readonly [at: number, spot?: Point])[]>>> = {
+  veins: [[-.8, FIRST_RIDGE], [-.4, SECOND_RIDGE], [0]], rabbit: [[0], [4.4], [4.93], [5.47]],
+  suns: [[0, spotOf(THREE_SUNS[LEFT])], [6.6, spotOf(THREE_SUNS[RIGHT])], [13.4, spotOf(THREE_SUNS[MIDDLE])]],
+};
 export const STEP = 1 / 60;
+/** When a visit holds what can be held, and for how long. The stone falls four times, each time a little after whoever stands under it has offered a berry. */
+const HOLDS: Partial<Readonly<Record<TargetId, NonNullable<Hand['holds']>>>> = { ginseng: [[0, 6.4], [13, 20.2], [27, 34], [44, 51]] };
+export const holdsOf = (setting: Setting) => setting.wonder !== 'map' && isTarget(setting.wonder) ? setting.holds ?? HOLDS[setting.wonder] : undefined;
+/** What of a wonder answers on the land that a stage begins with. */
+function outlineOn(wonder: TargetId, { changed }: Pick<Setting, 'changed'>): Outline {
+  const target: Target = TARGETS[wonder];
+  return changed ? target.changed ?? target : target;
+}
 /** Where the pointer is on its way, if it has come yet. Without a way it stays where it presses. */
-export function handAt(wonder: TargetId, { hand, way }: Hand, at: number): Point | null {
-  if (!way) return hand ?? middleOf(TARGETS[wonder].bounds);
+export function handAt(wonder: TargetId, { hand, way, changed }: Hand & Pick<Setting, 'changed'>, at: number): Point | null {
+  if (!way) return hand ?? SPOTS[wonder] ?? middleOf(outlineOn(wonder, { changed }).bounds);
   return at < way[0][0] ? null : [along(way.map(([then, to]) => [then, to]), at), along(way.map(([then, , to]) => [then, to]), at)];
 }
 
-/** One scripted visit. The CLI frames individual shots. The preview can also fly into and out of them. */
+/** How close a reader can come to a spot, or the camera to a painting of its own that has so many pixels to an 亿里. */
+export const closestTo = (land: Changed, at: Point, ratio: number, paint?: number) => closestAt(land, at, paint) / finestRatio(ratio);
+
+/** One scripted visit, on which [the map's own runtime](../../src/ui/stage/runtime.ts) plays what a hand does. The CLI frames individual shots. The preview can also fly into and out of them. */
 export function createSequence(setting: Setting, fly = false) {
-  const cast = createEncounters();
-  const own = CHANGING.find((id) => id === setting.wonder);
-  const initial = changedBy(setting.changed ? (own ? [own] : CHANGING) : []);
+  const { wonder, width, height, ratio } = setting;
+  const own = CHANGING.find((id) => id === wonder);
+  // The way into the rift begins wherever the reader stands.
+  const flies = (fly && !setting.view) || wonder === 'link';
+  const camera = createCamera(() => ratio, () => runtime.changed);
+  camera.resize(setting);
+  // What a login leaves behind is a reader who is held to the rift.
+  const runtime = createEncounterRuntime(camera, setting.changed ? (own ? [own] : CHANGING) : [], setting.changed ? 'held' : undefined);
+  const { encounters: cast } = runtime;
+  /** The wonder that is played, if it is one, with what it does and what the hand does to it. */
+  const played = wonder !== 'map' && isTarget(wonder) ? { id: wonder, encounter: cast[wonder] as Encounter, stage: setting as Hand & Setting } : undefined;
   // For the lake, show the last stroke and the leap it brings.
-  if (setting.wonder === 'moons') {
+  if (wonder === 'moons') {
     for (let i = 1; i < REFLECTIONS.length - 1; i++) cast.moons.course.end(cast.moons.course.lasts(), true);
   }
   let since = -1;
-  let active: TargetId | undefined;
-  const camera = fly && !setting.view ? createCamera(setting.ratio, () => initial) : undefined;
-  camera?.resize(setting);
   const dragAt = (t: number) => smooth((t - .28) / .42) - smooth((t - 1.06) / .38);
   /** Whether a frame is the one that comes to a moment. */
   const comesTo = (moment: number, seconds: number) => since >= moment && since - seconds < moment;
   /** How long the fish has been at the float. */
   let biting = 0;
+  /** What the pointer rests on. */
+  let pointed: Moment['pointed'] = null;
 
-  /** How it stands with a wonder just now: which lands have changed, and when it was woken. As on the map it goes on when it is pressed while it is awake, and its land has changed once it sleeps again. */
-  function standing(wonder: TargetId, own: Setting) {
-    let changed = initial;
-    let woken = landOf(changed, wonder) === 'changed';
-    let begun: number | undefined;
-    const { course }: Encounter = cast[wonder];
-    if (!course) return { changed, begun, shot: undefined };
-    for (const at of [0, ...('again' in own && own.again ? own.again : []), Infinity]) {
-      if (begun !== undefined && Math.min(at, since) >= begun + course.lasts(landOf(changed, wonder))) {
-        changed = landAfter(changed, wonder);
-        woken = true;
-        begun = undefined;
-      }
-      if (at > since) break;
-      begun ??= at;
-    }
-    return { changed, begun, shot: shotFor(course, woken) };
+  /** Puts the camera where the picture is taken. */
+  const standAt = (view: View) => {
+    camera.frame(view, WORLD, 0, 1);
+    camera.hold();
+  };
+  /** What lies under a hand at a spot. A picture can be taken from farther away than a hand would find anything. */
+  function under(painting: Painting, { id, stage }: NonNullable<typeof played>, spot: Point, clock: number, now: number) {
+    const { bounds: [west, , east] } = outlineOn(id, stage);
+    if (!flies) standAt({ ...current, scale: Math.max(current.scale, width / (east - west)) });
+    // Nor does it wait for the flash of lightning after which the tenth storey can be touched.
+    const hit = runtime.under(spot, false, clock, now, false, { ...painting, able: () => true });
+    if (!flies) standAt(current);
+    return hit;
   }
+  function press(painting: Painting, on: NonNullable<typeof played>, spot: Point, clock: number, now: number) {
+    // The monk only looks up at three quick knocks.
+    for (let left = on.id === 'monk' ? 3 : 1; left > 0; left -= 1) {
+      const hit = under(painting, on, spot, clock, now);
+      if (hit.target !== on.id && runtime.awake[on.id] === undefined) throw new Error(`Nothing of ${on.id} takes a press at ${spot.join()}`);
+      hit.press?.();
+    }
+  }
+  /** What the hand does, by the second. */
+  const acts: (readonly [at: number, act: (painting: Painting, clock: number, now: number) => void])[] = [];
+  if (played) {
+    const { id, stage, encounter: { holds: rests = 0 } } = played;
+    const { hand, way, again = [] } = stage;
+    const holds = holdsOf(setting);
+    // It has rested for long enough by the time at which it takes hold.
+    for (const [from, to] of holds ?? []) acts.push(
+      [from - rests - .01, (painting, clock, now) => { const spot = handAt(id, stage, from); if (spot) under(painting, played, spot, clock, now).grasp?.(); }],
+      [from, (_, clock, now) => { runtime.hold(clock, now); }], [to, () => { runtime.loosen(true); }],
+    );
+    const presses = holds ? [] : (!hand && !way && !again.length && PRESSES[id]) || [0, ...again].map((at) => [at] as const);
+    for (const [at, spot = handAt(id, stage, at)] of presses) if (spot) acts.push([at, (painting, clock, now) => { press(painting, played, spot, clock, now); }]);
+  }
+  /** Up to which second all of that was done. As long as a picture is waited for, the same moment comes with every frame. */
+  let done = -Infinity;
+  /** Lets time go by until a moment, with all that the hand does on the way. What is not there yet holds up the stage, and so all of this. */
+  function goTo(painting: Painting, until: number, now: number) {
+    const pass = (to: number) => {
+      const seconds = to - done;
+      done = to;
+      if (!played) return;
+      const { id, encounter: { course }, stage } = played;
+      const passed = runtime.awake[id];
+      const spot = handAt(id, stage, to);
+      // Who waits to be tapped goes on without a stop.
+      if (spot && passed !== undefined && passed + seconds > (course?.pauseAt?.() ?? Infinity)) press(painting, played, spot, PRESSED + to, now);
+      runtime.pass(seconds, () => 'goes', pointed);
+    };
+    for (const [at, act] of acts) {
+      if (at <= done || at > until) continue;
+      pass(at);
+      act(painting, PRESSED + at, now - (until - at) * 1000);
+    }
+    if (until > done) pass(until);
+  }
+
+  /** Where the picture is taken by default. */
   function viewAt(stage: Setting): View {
     if (stage.wonder === 'map') return stage.view;
-    const { wonder, width, height, ratio, view } = stage;
+    const { wonder, view } = stage;
     if (view) return view;
-    const closest = (at: Point) => closestAt(initial, at) / ratio;
+    const closest = (at: Point) => closestTo(runtime.changed, at, ratio);
     if (wonder === 'footprints') return { east: CLIFF[0] + 91, north: CLIFF[1], scale: closest(CLIFF) };
     if (wonder === 'caravan') return { east: PASS[0] - 3, north: PASS[1] + 1.4, scale: Math.min(width / 62, closest(PASS)) };
     if (wonder === 'peak') return { east: -540, north: -253, scale: Math.min(width / 142, height / 82, closest(PEAK_ROOT)) };
@@ -94,49 +169,26 @@ export function createSequence(setting: Setting, fly = false) {
       const [x, y] = middleOf(shown);
       return { east: x, north: y, scale: Math.min(width / (east - west), height / (north - south), most) };
     };
-    if (wonder === 'market') return fit(MARKET, scaleOf(FINEST_LEVEL) / ratio);
+    if (wonder === 'market') return fit(MARKET, scaleOf(FINEST_LEVEL) / finestRatio(ratio));
     if (wonder === 'wedding') return fit(BRIDGE, Infinity);
+    // Its skull is touched, and all of it burns.
+    if (wonder === 'dragon') return fit(DRAGON.body, Infinity);
+    const { shot } = (cast[wonder] as Encounter).course ?? {};
+    const { [wonder]: at = -1 } = runtime.awake;
     const { bounds } = TARGETS[wonder];
-    const { begun = 0, changed, shot } = standing(wonder, stage);
-    const at = since - begun;
-    const centre = middleOf(bounds);
-    const after = landAfter(changed, wonder);
-    if (shot && at >= shot.times[0] && at < shot.times[3]) {
-      const most = closestAt(after, centre, shot.paint) / ratio;
-      if (!camera) return fit(shot.view(at, width / height).bounds, most);
-      const frame = shotAt(shot, at, camera.aspect);
-      camera.frame(home, frame.bounds, frame.share, most);
-      return camera.view;
-    }
-    return fit(bounds, closestAt(after, centre, camera ? undefined : shot?.paint) / ratio);
-  }
-
-  /** Watch the first flinch, leave, then come back for three quick taps. */
-  function reaction(stage: Setting, at: number): Pick<Moment, 'pointed' | 'pointer' | 'awake' | 'pressed' | 'changed'> {
-    const { wonder } = stage;
-    const nothing = { pointer: null, pressed: {}, changed: initial };
-    if (wonder === 'map' || !isTarget(wonder)) return { ...nothing, pointed: wonder === 'ferry' && at >= 5 && at < 6 ? wonder : null, awake: {} };
-    if (wonder !== 'rabbit') {
-      const { changed, begun } = standing(wonder, stage);
-      const pointer = stage.way || at < 0 ? handAt(wonder, stage, at) : null;
-      const pressed = begun === undefined ? null : handAt(wonder, stage, begun);
-      return { changed, pointed: pointer && wonder, pointer, awake: begun === undefined ? {} : { [wonder]: at - begun }, pressed: pressed ? { [wonder]: pressed } : {} };
-    }
-    if (at < 0) return { ...nothing, pointed: wonder, awake: {} };
-    const t = at < 4.4 ? at : at - 4.4;
-    const rabbit = cast.rabbit;
-    rabbit.press({});
-    if (at < 4.4) rabbit.course.update(1.5, true);
-    else for (const tap of [.53, 1.07]) if (t >= tap) rabbit.press({ since: tap });
-    return { ...nothing, pointed: at < 1.5 ? 'rabbit' : null, awake: t < rabbit.course.lasts() ? { rabbit: t } : {} };
+    const most = closestTo(landAfter(runtime.changed, wonder), middleOf(bounds), ratio, flies ? undefined : shot?.paint);
+    return shot && runtime.watching && at >= shot.times[0] && at < shot.times[3] ? fit(shot.view(at, width / height).bounds, most) : fit(bounds, most);
   }
 
   /** Paints what there is just now. Without a way the pointer is on the wonder until that is pressed. */
   function draw(painting: Painting, time: number, seconds: number, now: number) {
     since = time;
-    const { wonder, width, height, ratio } = setting;
+    goTo(painting, since, now);
+    // At the end of a shot the camera is the reader's again.
+    runtime.frame();
     const ambient = !isTarget(wonder) && wonder !== 'market';
-    let view = viewAt(setting);
+    let view = flies ? camera.view : viewAt(setting);
+    if (!flies) standAt(view);
     let pan: Moment['pan'] = [0, 0];
     let moving = false;
     if (wonder === 'footprints' && !setting.view) {
@@ -202,22 +254,31 @@ export function createSequence(setting: Setting, fly = false) {
         brush([GROVE[0] + x, GROVE[1] + 21 - .15 * x + 7 * Math.sin(along * 6.28)]);
       } else hands.lift();
     }
-    const response = reaction(setting, since);
-    active = isTarget(wonder) && response.awake[wonder] !== undefined ? wonder : undefined;
     current = view;
-    return painting.draw(view, {
-      now, seconds, clock, pan, held: false,
-      ...response, unnamed: false, chosen: new Set(),
-      stage: { width, height }, moving, passing: false,
+    const { awake, pressed, changed, unnamed } = runtime;
+    let pointer: Point | null = null;
+    pointed = wonder === 'ferry' && since >= 5 && since < 6 ? wonder : null;
+    if (played) {
+      const { id, stage } = played;
+      // Without a way it leaves with the press, unless it holds something. The rabbit does not dare come out as long as it is there.
+      if (stage.way || holdsOf(setting) || (since < (id === 'rabbit' ? 1.5 : 0) && id !== 'suns')) pointer = handAt(id, stage, since);
+      pointed = pointer ? under(painting, played, pointer, clock, now).target ?? null : runtime.lit(now) ?? null;
+    }
+    const trembling = runtime.shaken(view);
+    return painting.draw(trembling, {
+      now, seconds, clock, pan, held: false, pointed, pointer, awake, pressed, changed, unnamed, chosen: new Set(),
+      stage: { width, height }, moving: moving || trembling.east !== view.east || trembling.north !== view.north, passing: false,
       signage: { signs: [], grown: -1, mini: false, small: false, told: null },
     } satisfies Moment);
   }
 
   const home = viewAt(setting);
   let current = home;
+  standAt(home);
   return {
     cast, draw, home,
-    get active() { return active; },
+    /** The wonder that is awake. */
+    get active() { return played && runtime.awake[played.id] !== undefined ? played.id : undefined; },
     get view() { return current; },
   };
 }

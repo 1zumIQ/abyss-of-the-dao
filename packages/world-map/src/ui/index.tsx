@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useEffectEvent, useMemo, useRef, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { ArrowRight, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 import { characterLocations, isPlace, LANDS, LOCATIONS, PLACES, type Land, type MapCharacter, type Place } from '@daoyuan/world-map/atlas';
-import { messages } from './messages';
+import { isPlaying, type Stay } from './life/stay';
+import { messages, sayingsOf } from './messages';
+import { Seal } from './seal';
 import type { Reports } from './stage/contract';
 import { pointOn } from './stage/overlays';
 import { createScene, type Scene } from './stage/scene';
@@ -48,9 +50,11 @@ function seatOf(location: Land | Place): string {
 }
 
 /** Full screen, a location is told on the picture itself, as an inscription stands on a painted scroll. */
-function Tale({ location, resultCount, residents, onDone, onDeselect }: Readonly<{
+function Tale({ location, resultCount, residents, sealed, onDone, onDeselect }: Readonly<{
   location: Land | Place;
   residents: readonly Resident[];
+  /** Whether the map cannot be closed, not even to show the characters. */
+  sealed: boolean;
   onDone: () => void;
   onDeselect: () => void;
 }> & Pick<WorldMapProps, 'resultCount'>) {
@@ -77,7 +81,7 @@ function Tale({ location, resultCount, residents, onDone, onDeselect }: Readonly
           </ul>
         ) : null}
         <div className="c-world-map__tale-actions">
-          <button type="button" className="c-world-map__show" onClick={onDone}><span>{resultCount === 1 ? t('showOne') : t('show', { p0: resultCount })}</span><ArrowRight aria-hidden="true" /></button>
+          <button type="button" className="c-world-map__show" aria-disabled={sealed} onClick={onDone}><span>{resultCount === 1 ? t('showOne') : t('show', { p0: resultCount })}</span><ArrowRight aria-hidden="true" /></button>
           <button type="button" className="c-world-map__deselect" onClick={onDeselect}>{t('deselect')}</button>
         </div>
       </div>
@@ -94,6 +98,17 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
   /** Whether a finger touched the stage last. */
   const finger = useRef(false);
 
+  /** How the reader stands with the login behind the rift. The map tells, and only until the page has drawn that does it know better than `stay`. */
+  const [stay, setStay] = useState<Stay>('free');
+  const stayNow = useRef<Stay>('free');
+  /** How often they have tried to leave in the meantime. */
+  const [tries, setTries] = useState(0);
+  const sealed = stay !== 'free';
+  /** Whether a seal has just been taken off, which is seen to fall apart. */
+  const [broken, setBroken] = useState(false);
+  const seal = useRef<HTMLButtonElement>(null);
+  const { locale } = useLocale();
+
   const [chosen = null] = selected;
   const location = chosen === null ? undefined : LOCATIONS.get(chosen);
   const chosenNow = useRef<string | null>(null);
@@ -109,6 +124,8 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
 
   /** Choosing the chosen location again lets go of it. One where nobody lives only tells its name, which a touch cannot ask for otherwise. */
   const choose = (id: string) => {
+    // A login takes no input. The map sees to that for a pointer, and here a key has come to a button under it.
+    if (isPlaying(stayNow.current)) return;
     if (selected.has(id)) onSelect(null);
     else if (people.has(id)) onSelect(id);
     else scene.current?.point(id);
@@ -127,6 +144,37 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
     if (range.current) range.current.value = String(nearness * 100);
   });
   const onMapReady = useEffectEvent(() => { onReady(); });
+  const onStay = useEffectEvent((next: Stay) => {
+    stayNow.current = next;
+    // The tools step aside with the first frame of a login, and the stage takes a new size at once.
+    stage.current?.parentElement?.setAttribute('data-stay', next);
+    setBroken(next === 'free');
+    setStay(next);
+    if (!isPlaying(next)) {
+      setTries(0);
+      return;
+    }
+    if (size === 'mini') onSizeChange('full');
+    // The rift had the focus if a key has touched it, and steps aside as well.
+    stage.current?.focus({ preventScroll: true });
+  });
+  /** Every way out of the map. While the login holds the reader it only shows where the way is. */
+  const leave = (to: MapSize) => {
+    if (stayNow.current === 'free') {
+      onSizeChange(to);
+      return;
+    }
+    setTries((before) => before + 1);
+    if (isPlaying(stayNow.current) || !stage.current || !seal.current) return;
+    const { left, top, width, height } = seal.current.getBoundingClientRect();
+    scene.current?.beckon(pointOn(stage.current, left + width / 2, top + height / 2));
+  };
+  /** The page closes the map on Escape, but does not get to hear of it then. */
+  const onEscape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || stayNow.current === 'free') return;
+    event.stopPropagation();
+    leave('folded');
+  });
 
   useEffect(() => {
     if (!stage.current) return undefined;
@@ -135,11 +183,20 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
         stage.current?.setAttribute('data-ready', '');
         onMapReady();
       },
-      onPress: (...press) => { onPress(...press); }, onSight: (sight) => { onSight(sight); },
+      onPress: (...press) => { onPress(...press); }, onSight: (sight) => { onSight(sight); }, onStay: (next) => { onStay(next); },
     });
     scene.current = made;
-    return () => { made.close(); };
+    const host = stage.current.parentElement;
+    const escape = (event: KeyboardEvent) => { onEscape(event); };
+    host?.addEventListener('keydown', escape);
+    return () => {
+      host?.removeEventListener('keydown', escape);
+      host?.removeAttribute('data-stay');
+      made.close();
+    };
   }, []);
+
+  useEffect(() => { scene.current?.say(sayingsOf(locale)); }, [locale]);
 
   useEffect(() => { scene.current?.heed({ people, chosen: selected }); }, [people, selected]);
   useEffect(() => {
@@ -173,9 +230,15 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
     const id = namedBy(event.target);
     // A key presses the button itself; a pointer presses what the map shows under it.
     if (event.detail === 0 && id !== null) choose(id);
+    else if (event.detail === 0 && (event.target as Element).closest('[data-rift]')) scene.current?.touch();
     else if (id === null || event.detail <= 1) scene.current?.press(pointOn(event.currentTarget, event.clientX, event.clientY), finger.current, event.detail);
   };
 
+  /** What a button is called and how it answers that would close the map. */
+  const exit = (label: string) => {
+    const name = sealed ? t('sealed', { p0: label }) : label;
+    return { 'aria-label': name, title: name, 'aria-disabled': sealed || undefined };
+  };
   const state = (id: string) => ({ 'aria-pressed': selected.has(id), 'aria-disabled': !people.has(id) && !selected.has(id) });
   return (
     <>
@@ -190,6 +253,7 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
         onClick={click}>
         {LANDS.map(({ id, name }) => <button key={id} type="button" className="c-world-map__land" data-land={id} {...state(id)}>{name}</button>)}
         {PLACES.map(({ id, name }) => <button key={id} type="button" className="c-world-map__mark" data-mark={id} {...state(id)}><span data-name>{name}</span></button>)}
+        <button type="button" className="c-world-map__rift" data-rift="" data-away="" aria-label={t('rift')} />
       </div>
 
       <div className="c-world-map__tools c-world-map__tools--window" data-overlay="tools">
@@ -199,10 +263,11 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
         {size === 'mini' ? (
           <button type="button" aria-label={t('expand')} title={t('expand')} onClick={() => onSizeChange('full')}><Maximize2 aria-hidden="true" /></button>
         ) : (
-          <button type="button" className="c-world-map__shrink" aria-label={t('shrink')} title={t('shrink')} onClick={() => onSizeChange('mini')}><Minimize2 aria-hidden="true" /></button>
+          <button type="button" className="c-world-map__shrink" {...exit(t('shrink'))} onClick={() => leave('mini')}><Minimize2 aria-hidden="true" /></button>
         )}
-        <button type="button" aria-label={t('fold')} title={t('fold')} onClick={() => onSizeChange('folded')}><X aria-hidden="true" /></button>
+        <button ref={seal} type="button" className="c-world-map__fold" {...exit(t('fold'))} onClick={() => leave('folded')}><X aria-hidden="true" />{sealed || broken ? <Seal stay={stay} tries={tries} /> : null}</button>
       </div>
+      <div className="c-world-map__hint" role="status">{stay === 'held' && tries > 0 ? <p key={tries}>{t('wayOut')}</p> : null}</div>
       <div className="c-world-map__tools c-world-map__tools--view" data-overlay="tools">
         <button type="button" className="c-world-map__ascend" aria-label={t('ascend')} title={t('ascend')} onClick={() => scene.current?.ascend()}><ChevronsUp aria-hidden="true" /></button>
         <button type="button" className="c-world-map__descend" aria-label={t('descend')} title={t('descend')} onClick={() => scene.current?.visit(null)}><ChevronsDown aria-hidden="true" /></button>
@@ -213,7 +278,7 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
       </div>
 
       {location ? (
-        <Tale key={location.id} location={location} resultCount={resultCount} residents={residentsOf(location.id)} onDone={() => onSizeChange('folded')} onDeselect={deselect} />
+        <Tale key={location.id} location={location} resultCount={resultCount} residents={residentsOf(location.id)} sealed={sealed} onDone={() => leave('folded')} onDeselect={deselect} />
       ) : null}
     </>
   );

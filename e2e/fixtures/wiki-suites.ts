@@ -53,6 +53,7 @@ export const wikiSuites = {
       'wiki-region-navigation.spec.ts',
       'wiki-scroll-navigation.spec.ts',
       'wiki-sidebar-reflow.spec.ts',
+      'world-map-login.spec.ts',
     ],
   },
   routing: {

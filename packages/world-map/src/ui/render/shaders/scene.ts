@@ -1,9 +1,10 @@
 import { FELT } from '../../life/deer';
 import { AIR, CLOUDS, MIST } from './air';
+import { BLAST } from './blast';
 import { LIGHT } from './light';
 import { MOVEMENT, WIND } from './movement';
 import { SAND } from './sand';
-import { EDGES, float, GEOGRAPHY, LEVEL, LUMA, vector } from './numbers';
+import { DITHER, EDGES, ENDLESS, float, GEOGRAPHY, LEVEL, LUMA, vector } from './numbers';
 import { WATER } from './water';
 
 /** One triangle that reaches beyond the canvas on two sides, so that no seam of two makes the same pixels twice. */
@@ -37,6 +38,7 @@ const SLOWLY = 32u; const SUDDENLY = 8u;
 fn stir(frames: u32) { waits = min(waits, frames); }
 
 ${LEVEL}
+${ENDLESS}
 fn paint(offset: vec2f) -> vec3f { return textureSampleLevel(scene, clamped, here + offset / frame.pixels, 0.).rgb; }
 /** 0 where a displaced sample would leave the frame, beyond which nothing is painted. */
 fn within(offset: vec2f) -> f32 {
@@ -64,11 +66,11 @@ fn repeatsAt(level: f32, size: f32) -> f32 { return COARSEST * exp2(floor(level)
 fn patternScale(size: f32) -> f32 { return repeatsAt(frame.patternLevel, size); }
 /**
  * Noise on the ground, as fine as it is at a level. What has grain takes 'frame.patternLevel' and shrinks with the ground. What is broad, a front of wind or the
- * light in the wall of heaven, takes 'frame.level' and is as broad on screen at every zoom: shrunk, it would lie side by side like tiles, for all noise repeats.
+ * light in the wall of heaven, takes 'frame.level' and is as broad on screen at every zoom.
  */
 fn noiseAt(level: f32, ground: vec2f, stretch: vec2f, size: f32, drift: vec2f) -> vec4f {
   let k = repeatsAt(level, size); let q = ground * stretch * k; let fine = levelOf(grainMap, frame.camera.z * k * max(stretch.x, stretch.y));
-  return mix(textureSampleLevel(grainMap, tiled, q + drift, fine), textureSampleLevel(grainMap, tiled, q * 2. + drift, fine + 1.), fract(level));
+  return mix(endless(q + drift, fine), endless(q * 2. + drift, fine + 1.), fract(level));
 }
 /** The grain of the ground. A pattern may be stretched, by which it gets finer. */
 fn grainOver(ground: vec2f, stretch: vec2f, size: f32, drift: vec2f) -> vec4f { return noiseAt(frame.patternLevel, ground, stretch, size, drift); }
@@ -113,12 +115,13 @@ ${HAZE}
  * they are not loaded, `regions` says which ground may move and the paint's own colour picks the pixels.
  */
 export const SCENERY = `
-${[GROUND, MOVEMENT, WATER, MIST, AIR, CLOUDS, SAND, LIGHT].join('\n')}
+${DITHER}
+${[GROUND, BLAST, MOVEMENT, WATER, MIST, AIR, CLOUDS, SAND, LIGHT].join('\n')}
 fn scenery(spot: vec2f) -> vec3f {
   at = spot;
   px = at * frame.pixels;
   ground = frame.camera.xy + (px - .5 * frame.pixels) * frame.camera.z;
-  locate(at - (bent() + risen()) / frame.pixels);
+  locate(at - (bent() + risen() + pushed()) / frame.pixels);
   living = textureSampleLevel(things, clamped, here, 0.);
   wall = wallAt(ground) * (1. - heaven);
   var c = rolling();
@@ -150,8 +153,9 @@ fn scenery(spot: vec2f) -> vec3f {
   // Around a beast that rises it grows dark, and the land loses some of its colour.
   let dusk = frame.dusk * smoothstep(${float(FELT.none)}, ${float(FELT.full)}, distance(ground, ${vector(...FELT.at)}));
   c = mix(c, mix(vec3f((c.r + c.g + c.b) / 3.), c, .84) * vec3f(.77, .82, .865), dusk);
+  c = glared(c);
   c *= edged(at);
-  return c + (fract(sin(dot(px, vec2f(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
+  return dithered(c, px);
 }`;
 export const SCENE = `
 ${SCENERY}
