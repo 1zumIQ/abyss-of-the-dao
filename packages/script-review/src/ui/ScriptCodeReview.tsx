@@ -8,7 +8,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { SafeMarkdown } from '@daoyuan/release-presentation/ui/SafeMarkdown';
+import { DeferredMarkdown } from '@daoyuan/release-presentation/ui/DeferredMarkdown';
 import {
   buildScriptReviewCodeHunks,
   buildScriptReviewSourceHunk,
@@ -129,7 +129,7 @@ function InlineComment({ attemptId, comment }: Readonly<{ attemptId: string; com
           {t(`comment.${comment.evidence}`)}
         </p>
       </header>
-      <SafeMarkdown
+      <DeferredMarkdown
         allowedImageUrls={NO_IMAGES}
         fragmentIdPrefix={`script-review-${attemptId}-comment-${comment.index}-`}
         source={comment.explanation}

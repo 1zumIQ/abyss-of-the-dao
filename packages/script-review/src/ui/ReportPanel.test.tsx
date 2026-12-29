@@ -111,13 +111,13 @@ describe.each(['en', 'zh'] as const)('Script Review report panel in %s', (locale
     expect(within(panel).queryByRole('article')).toBeNull();
   });
 
-  it('presents a complete review with the Agent overview and ordered comments', () => {
+  it('presents a complete review with the Agent overview and ordered comments', async () => {
     const { panel, section, message } = renderPanel(locale, { status: 'completed' }, present(completedScriptReviewReport()));
     expect(panel).not.toHaveTextContent(message('completion.incomplete'));
     expect(within(panel).queryByRole('region', { name: message('stage.agent_review') })).toBeNull();
     const overall = section(message('agent.overallReview'));
+    expect(await within(overall).findByRole('heading', { name: 'Round badge' })).toBeInTheDocument();
     expect(overall).toHaveTextContent('Evaluates a downloaded payload.');
-    expect(within(overall).getByRole('heading', { name: 'Round badge' })).toBeInTheDocument();
 
     const comments = section(message('comments.heading', { count: 5 }));
     const titles = [
@@ -590,17 +590,18 @@ describe('Script Review report panel cards', () => {
 });
 
 describe('Script Review report panel prose', () => {
-  it('renders model prose without raw HTML, images or links outside the report', () => {
+  it('renders model prose without raw HTML, images or links outside the report', async () => {
     const report = completedScriptReviewReport();
     const { section, message } = renderPanel('en', { status: 'completed' }, present({
       ...report,
       overallReview: 'Overview <script>alert(1)</script> ![tracker](https://evil.example/x.png) [approve](#approve)',
     }));
     const overview = section(message('agent.overallReview'));
+    const approve = await within(overview).findByRole('link', { name: 'approve' });
     expect(within(overview).queryByRole('img')).toBeNull();
     // Raw HTML is dropped, so no script element exists to run.
     expect(overview.querySelector('script')).toBeNull();
-    expect(within(overview).getByRole('link', { name: 'approve' }))
+    expect(approve)
       .toHaveAttribute('href', `#script-review-${attemptId}-overall-approve`);
   });
 });

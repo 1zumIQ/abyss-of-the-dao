@@ -1,9 +1,7 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
-
-
-import { SafeReadme } from '@daoyuan/release-presentation/ui/SafeReadme';
+import { DeferredReadme } from '@daoyuan/release-presentation/ui/DeferredMarkdown';
 
 import {
   ReviewErrorNote,
@@ -45,7 +43,7 @@ export function ReadmeSectionData({
                   {translateCopy("reviewreadmesectiondata.thisContentIsTooLongToPreviewOpenThe")}</p>
               ) : (
                 <div className="c-pub-readme">
-                  <SafeReadme allowedImageUrls={[]} source={readme.preview} />
+                  <DeferredReadme allowedImageUrls={[]} source={readme.preview} />
                 </div>
               )}
               <div className="c-review-actions">
