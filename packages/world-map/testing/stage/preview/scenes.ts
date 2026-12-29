@@ -92,7 +92,9 @@ export function sceneAt(id: SceneId, size: Size, webgl: boolean, changed: boolea
   const { cast, home } = createSequence(stage, true);
   const course = isTarget(id) ? cast[id].course : undefined;
   const from = Math.min(0, frames[0] ?? 0);
-  const to = Math.max(frames.at(-1) ?? 0, course?.lasts(settings.changed ? 'changed' : 'untouched') ?? 0);
+  const lasts = course?.lasts(settings.changed ? 'changed' : 'untouched') ?? 0;
+  // One that waits for the reader has no end until they have done their part.
+  const to = Math.max(frames.at(-1) ?? 0, Number.isFinite(lasts) ? lasts : 0);
   return { id, stage, home, from, to, markers: frames.filter((at) => at > from && at < to) };
 }
 export type Scene = ReturnType<typeof sceneAt>;

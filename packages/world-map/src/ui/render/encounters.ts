@@ -24,7 +24,7 @@ import { createLake } from '../life/moons';
 import { createTeasing } from '../life/rabbit';
 import type { Stay } from '../life/stay';
 import { SHED_COURSE } from '../life/shed';
-import { SUNS_COURSE } from '../life/suns';
+import { createPilgrimage } from '../life/suns';
 import { SUNSET_COURSE } from '../life/sunset';
 import { TENTH_COURSE } from '../life/tenth';
 import { createRidges } from '../life/veins';
@@ -81,6 +81,7 @@ export function createEncounters(stay?: Stay) {
   const rabbit = createTeasing();
   const login = createLogin(stay);
   const stone = createStone();
+  const pilgrimage = createPilgrimage();
   return {
     dunes: { mount: ({ device, quad, surroundings, show }) => createSandbank(device, quad, surroundings, show) },
     practice: { mount: ({ device, surroundings }) => createPractice(device, surroundings) },
@@ -122,7 +123,7 @@ export function createEncounters(stay?: Stay) {
     explosion: { course: EXPLOSION_COURSE, mount: createExplosion },
     ginseng: { ...stone, still: true, mount: (palette) => createGinseng(palette, palette.still, stone.story) },
     gourd: { course: GOURD_COURSE, still: true, mount: (palette) => createGourd(palette, palette.still) },
-    suns: { course: SUNS_COURSE, mount: createSuns },
+    suns: { ...pilgrimage, still: true, mount: (palette) => createSuns(palette, pilgrimage.story) },
     duel: { course: DUEL_COURSE, mount: createDuel },
     // Not a copy, which would stay as it is now: the login changes with the reader.
     link: Object.assign(login, { mount: (palette: Parameters<Encounter['mount']>[0]) => createLink(palette, login) }),

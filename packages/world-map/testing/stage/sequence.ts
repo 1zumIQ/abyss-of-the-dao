@@ -10,6 +10,7 @@ import { REFLECTIONS } from '../../src/ui/art/moons';
 import { PEAK_ROOT } from '../../src/ui/art/peak';
 import { RABBIT } from '../../src/ui/art/rabbit';
 import { FINEST_LEVEL, scaleOf } from '../../src/ui/art/scroll';
+import { LEFT, MIDDLE, RIGHT, THREE_SUNS } from '../../src/ui/art/suns';
 import { atBridge, BRIDGE } from '../../src/ui/art/wedding';
 import { shotAt, shotFor } from '../../src/ui/life/course';
 import { cranesAt } from '../../src/ui/life/cranes';
@@ -31,6 +32,8 @@ import type { Hand, Setting } from './setting';
 
 /** What the scene clock shows on the first press. */
 const PRESSED = 100;
+/** When a hand without a way of its own touches which of the three suns: each of them once the pilgrim has had his time with the one before. */
+const TOUCHES = [[0, LEFT], [6.6, RIGHT], [13.4, MIDDLE]] as const;
 export const STEP = 1 / 60;
 /** When a visit holds what can be held, and for how long. The stone falls four times, each time a little after whoever stands under it has offered a berry. */
 const HOLDS: Partial<Readonly<Record<TargetId, NonNullable<Hand['holds']>>>> = { ginseng: [[0, 6.4], [13, 20.2], [27, 34], [44, 51]] };
@@ -76,6 +79,33 @@ export function createSequence(setting: Setting, fly = false) {
   }
   /** How long the fish has been at the float. */
   let biting = 0;
+  /** When the first of the three suns was touched, for as long as the pilgrim is about it. */
+  let praising: number | undefined;
+  /** Up to which second they have been touched. As long as a picture is waited for, the same moment comes with every frame. */
+  let touched = -Infinity;
+  /** Any number of touches belongs to one visit of the suns, so its course is played here and not by the seconds since the press. */
+  function touchSuns(stage: Setting, view: View) {
+    const { course, part, press } = cast.suns;
+    const touches = 'way' in stage && stage.way ? [0, ...stage.again ?? []].map((at) => [at, handAt('suns', stage, at)] as const)
+      : TOUCHES.map(([at, sun]) => [at, [THREE_SUNS[sun][0], THREE_SUNS[sun][1]] as Point] as const);
+    touched = Math.min(touched, since);
+    for (const [at, spot] of touches) {
+      if (at > since || at <= touched) continue;
+      touched = at;
+      if (!spot) continue;
+      const passed = praising === undefined ? undefined : at - praising;
+      const hit = part(spot, view.scale, 0, passed);
+      if (hit < 0) continue;
+      press({ part: hit, since: passed });
+      praising ??= at;
+    }
+    if (praising === undefined) return;
+    course.visible(groundOf(view, stage), view.scale);
+    course.update(since - praising);
+    if (since - praising < course.lasts()) return;
+    course.end();
+    praising = undefined;
+  }
 
   /** How it stands with a wonder just now: which lands have changed, and when it was woken. As on the map it goes on when it is pressed while it is awake, and its land has changed once it sleeps again. */
   function standing(wonder: TargetId, own: Setting) {
@@ -148,6 +178,10 @@ export function createSequence(setting: Setting, fly = false) {
   function reaction(stage: Setting, at: number): Pick<Moment, 'pointed' | 'pointer' | 'awake' | 'pressed' | 'changed'> {
     const { wonder } = stage;
     const nothing = { pointer: null, pressed: {}, changed: initial };
+    if (wonder === 'suns') {
+      const pointer = 'way' in stage && stage.way ? handAt(wonder, stage, at) : null;
+      return { ...nothing, pointed: pointer && cast.suns.part(pointer, viewAt(stage).scale, 0) >= 0 ? wonder : null, pointer, awake: praising === undefined ? {} : { suns: at - praising } };
+    }
     if (wonder === 'map' || !isTarget(wonder)) return { ...nothing, pointed: wonder === 'ferry' && at >= 5 && at < 6 ? wonder : null, awake: {} };
     if (holdsOf(stage)) {
       const pointer = handAt(wonder, stage, at);
@@ -241,6 +275,7 @@ export function createSequence(setting: Setting, fly = false) {
     }
     const holds = holdsOf(setting);
     if (holds && isTarget(wonder)) hold(wonder, holds, clock, seconds);
+    if (wonder === 'suns') touchSuns(setting, view);
     const response = reaction(setting, since);
     active = isTarget(wonder) && response.awake[wonder] !== undefined ? wonder : undefined;
     current = view;

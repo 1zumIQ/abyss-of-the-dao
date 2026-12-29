@@ -20,6 +20,7 @@ export { CHANGED_MOTION, MAP_PIXELS, MOTION, OUTLINE_PIXELS, SEA_SHORE, WINDOW_S
 export { RABBIT_SHEET } from './art/rabbit';
 export { FINEST_LEVEL, ORIGIN, SCROLL, TILE_FADES, TILE_OVERLAP, TILE_PIXELS, TILE_UNITS, WALL, WHOLE_LEVEL } from './art/scroll';
 export { SITES, WANDERER_SIZE } from './art/sites';
+export { AVATAR, SUNS_SHEET, THREE_SUNS } from './art/suns';
 export { VEIN_PASSES, VEIN_WALLS, VEINS } from './art/veins';
 export { chairSide, WEDDING_SHEET } from './art/wedding';
 export { TARGETS as WONDERS } from './art/encounters';

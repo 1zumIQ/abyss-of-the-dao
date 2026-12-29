@@ -8,6 +8,7 @@ import { holds } from '../art/ground';
 import { changedBy } from '../art/lands';
 import { REFLECTIONS } from '../art/moons';
 import { wandererAt } from '../art/sites';
+import { LEFT, MIDDLE, RIGHT, SUNS, THREE_SUNS, type Sun } from '../art/suns';
 import { ARMY_COURSE } from '../life/army';
 import type { Pace } from '../life/course';
 import { DARKENS, wakesFor } from '../life/deer';
@@ -56,6 +57,8 @@ const LAKE = EYES.untouched.at;
 const CHIN: Point = [5480, 1640];
 /** The glacier over the host. */
 const ICE: Point = [-770, 1550];
+/** The palace of 炎极仙域, north of the pilgrim. */
+const GATE: Point = [737, 7780];
 /** The turn in the road just below the stairs. */
 const MONK: Point = [-1853, -410];
 
@@ -545,6 +548,50 @@ describe('a wonder', () => {
     expect(moment?.awake.veins).toBeGreaterThan(0);
     expect(view).not.toEqual(before);
     expect(heard.pressed).toEqual([]);
+  });
+
+  it('counts the three suns across a pan and a zoom, leaves the camera alone and the gate to the reader, and starts anew after the end', () => {
+    const { map, atNow } = begin();
+    map.visit('yanji');
+    play(40);
+    /** Drags the map until this sun stands in the middle, and touches it. */
+    const praise = (sun: Sun) => {
+      const [east, north] = THREE_SUNS[sun];
+      const [x, y] = atNow([east, north]);
+      map.pan(FULL.width / 2 - x, FULL.height / 2 - y);
+      play(2);
+      const before = view;
+      map.press(atNow([east, north]), true);
+      play(2);
+      expect(view).toEqual(before);
+    };
+    /** Drags it back to the pilgrim, for he only goes on while he is seen. */
+    const back = () => {
+      const [x, y] = atNow(SUNS.foot);
+      map.pan(FULL.width / 2 - x, FULL.height / 2 - y);
+      play(2);
+    };
+    praise(LEFT);
+    back();
+    play(100);
+    praise(LEFT);
+    back();
+    play(60);
+    map.zoom(1.4, [720, 450], false);
+    praise(RIGHT);
+    back();
+    play(200);
+    // Three touches, but only two suns: he goes on waiting for the third.
+    const waiting = moment?.awake.suns ?? 0;
+    expect(waiting).toBeGreaterThan(29);
+    map.press(atNow(GATE), true);
+    expect(heard.pressed).toEqual([['yanji', false]]);
+    praise(MIDDLE);
+    back();
+    play(550);
+    expect(moment?.awake.suns).toBeUndefined();
+    praise(RIGHT);
+    expect(moment?.awake.suns).toBeLessThan(1);
   });
 
   it('keeps the selected capital’s distance lines off the nine veins and returns to the same view', () => {

@@ -10,11 +10,13 @@ import { changedBy, type ChangeId } from '../art/lands';
 import {
   ALCHEMY_PICTURES, APE_PICTURES, ARMY_PICTURES, BARGAIN_PICTURES, BOTTLE_PICTURES, CHEST_PICTURES, CITY_PICTURES, DEER_PICTURES, DESK_PICTURES,
   DRAGON_PICTURES, FALLS_ROCK, FEATHER_PICTURES, FOX_PICTURES, HUNDRED_PICTURE, KUN_PICTURES, MONK_PICTURES,
-  RABBIT_PICTURE, SHED_PICTURES, SUNSET_PICTURES, TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES,
+  RABBIT_PICTURE, SHED_PICTURES, SUNS_PICTURES, SUNSET_PICTURES, TENTH_PICTURES, VEIN_PICTURES, WEB_PICTURES,
 } from '../art/pictures';
+import { LEFT, MIDDLE, RIGHT } from '../art/suns';
 import { CITY_TIME } from '../life/city';
 import { WAKING } from '../life/dragon';
 import { WATERS } from '../life/kun';
+import { AVATAR_TIME } from '../life/suns';
 import { WEB_TIME } from '../life/web';
 import { createCutouts } from './cutouts';
 import type { Device, Mesh } from './device';
@@ -35,7 +37,7 @@ const AT: Readonly<Record<TargetId | 'nothing', readonly [...spot: Point, scale:
   fox: [3046, 959, 5], rabbit: [74, 3102, 5], shed: [2989, 1335, 6], falls: [-931, -390, 6],
   hundred: [4, 3386, 6], bottle: [5641, -115, 6], feather: [816, 10_783, 6], ape: [1778, 1155, 6],
   desk: [6470, -3075, 1], chest: [5658, 163, 5], explosion: [564, 538, 5], ginseng: [3035, -284, 5], gourd: [1472, -804, 8],
-  suns: [765, 7607, 2], duel: [-1624, 41, 8], link: [-3810, 3650, 1], nothing: [1900, -900, 1],
+  suns: [856, 7640, 2], duel: [-1624, 41, 8], link: [-3810, 3650, 1], nothing: [1900, -900, 1],
 };
 
 describe('the wonders', () => {
@@ -101,6 +103,15 @@ describe('the wonders', () => {
       expect(keysOf(...begin({ still: true }).asleep(over(id).look, untouched))).toEqual(still ? [key] : []);
     });
 
+    it('load nothing of the three suns but the stone in the mist, and not even that from afar', () => {
+      expect(keysOf(...begin().asleep(over('suns').look, untouched))).toEqual([SUNS_PICTURES.stone.key]);
+      expect(keysOf(...begin({ still: true }).asleep(over('suns').look, untouched))).toEqual([SUNS_PICTURES.stone.key]);
+      expect(keysOf(...begin().asleep(over('suns', { scale: .12 }).look, untouched))).not.toContain(SUNS_PICTURES.stone.key);
+      // The heads of the golden figure are seen without the saddle under it.
+      const heads = lookAt({ east: 856, north: 7780, scale: 8 }, { width: 1200, height: 800, ratio: 1 });
+      expect(keysOf(...begin().asleep(heads, untouched))).toContain(SUNS_PICTURES.stone.key);
+    });
+
     it('load no more pixels than show', () => {
       const wonders = begin();
       const [far, close] = [0.1, 2].map((scale) => wonders.asleep(over('dragon', { scale }).look, untouched)[0]?.width ?? NaN);
@@ -158,6 +169,7 @@ describe('the wonders', () => {
     ['ape', [], Object.values(APE_PICTURES)],
     ['bottle', [], [BOTTLE_PICTURES.glass, BOTTLE_PICTURES.house, BOTTLE_PICTURES.answer]],
     ['desk', [], Object.values(DESK_PICTURES)],
+    ['suns', [], Object.values(SUNS_PICTURES)],
   ] as const)('load what the %s wakes with only for a reader who stays over it', (id, first, all) => {
     const wonders = begin();
     const asked = (now: number, near = true) => keysOf(...wonders.needs(over(id, { now, near })));
@@ -231,6 +243,47 @@ describe('the wonders', () => {
       wonders.ground(draw, frame);
       wonders.paint(draw, frame);
       expect(draw.mock.calls).toMatchObject([[{ numbers: { opacity: 1 } }], [{ numbers: { opacity: 1 } }]]);
+    });
+
+    it('asks for no more shaders at the first touch of a sun than one praise takes, and for those of the golden figure one by one while the pilgrim keeps still', () => {
+      const cast = createEncounters();
+      const wonders = begin({ cast });
+      const made = vi.spyOn(device, 'ready');
+      const { course, press, story } = cast.suns;
+      const first = new Map<string, number>();
+      press({ part: LEFT });
+      for (let since = 0; since < 9; since += 1 / 60) {
+        const frame = over('suns', { since, now: 1000 * since });
+        course.visible(frame.look.ground, frame.look.view.scale);
+        course.update(since);
+        for (const { key } of wonders.needs(frame)) held.add(key);
+        wonders.paint(({ pipeline }) => { if (!first.has(pipeline)) first.set(pipeline, since); }, frame);
+      }
+      expect(new Set(made.mock.calls.flat())).toEqual(new Set(['saddle', 'pilgrim', 'sunlit', 'daylight', 'shafts']));
+      const stands = story()?.acts.find(({ kind }) => kind === 'praise')?.stands ?? Infinity;
+      const [golden, stones, ashes] = ['golden', 'stones', 'ashes'].map((pipeline) => first.get(pipeline) ?? Infinity);
+      expect([golden > stands, stones > golden + .3, ashes > stones + .3, ashes < stands + 2]).toEqual([true, true, true, true]);
+    });
+
+    it('hold the pilgrim lost in thought until the golden figure can be drawn behind him', () => {
+      const cast = createEncounters();
+      const wonders = begin({ cast });
+      let made = false;
+      vi.spyOn(device, 'ready').mockImplementation((...wanted: readonly string[]) => made || !wanted.includes('golden'));
+      const { course, press, story } = cast.suns;
+      let [since, touched] = [0, 0];
+      for (; since < 45 && (since === 0 || wonders.pace('suns') === 'goes'); since += 1 / 60) {
+        if (since >= 6.5 * touched && touched < 3) press({ part: [LEFT, RIGHT, MIDDLE][touched++], since: since || undefined });
+        const frame = over('suns', { since, now: 1000 * since });
+        course.visible(frame.look.ground, frame.look.view.scale);
+        course.update(since);
+        for (const { key } of wonders.needs(frame)) held.add(key);
+        wonders.paint(() => {}, frame);
+      }
+      const { muses = Infinity } = story()?.acts.find(({ kind }) => kind === 'avatar') ?? {};
+      expect(since - muses).toBeCloseTo(AVATAR_TIME.cracks, 1);
+      made = true;
+      expect(wonders.pace('suns')).toBe('goes');
     });
 
     it('let its time go by from its first frame on', () => {

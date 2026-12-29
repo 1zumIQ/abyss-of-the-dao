@@ -21,6 +21,7 @@ import { MONK, MONK_SHEET } from './monk';
 import { CARP_LENGTH, CARP_SHEET } from './moons';
 import { RABBIT_SHEET } from './rabbit';
 import { SHED } from './shed';
+import { AVATAR, SUNS, SUNS_SHEET } from './suns';
 import { SUNSET } from './sunset';
 import { TENTH } from './tenth';
 import { BRIDGE_SCALE, WEDDING_SHEET } from './wedding';
@@ -173,6 +174,19 @@ export const VEIN_PICTURES = {
 } as const satisfies Readonly<Record<string, Picture>>;
 
 export const WEB_PICTURES = { leg: pictureOf('web-leg', 'exact') } as const;
+
+const poses = (columns: number) => [columns * SUNS_SHEET.cell[0], columns * SUNS_SHEET.cell[0] / SUNS_SHEET.scale] as const;
+const figure = (columns: number, scale: number = AVATAR.scale) => [columns * scale * wideOf(AVATAR.ground), columns * wideOf(AVATAR.ground)] as const;
+/**
+ * The pilgrim as he is found, turned to stone. All the rest comes with the first touch: his drawings, then the saddle with how much of it faces each sun and what of it the
+ * mist lets go, and the golden figure with the order in which melt climbs it and the drawings of its arms.
+ */
+export const SUNS_PICTURES = {
+  stone: across('suns-stone', 'exact', ...poses(SUNS_SHEET.stone[0])), pilgrim: across('suns', 'exact', ...poses(SUNS_SHEET.grid[0])),
+  saddle: across('suns-saddle', 'packed', SUNS.paint, wideOf(SUNS.bed)), light: across('suns-light', 'apart', SUNS.light, wideOf(SUNS.bed)), form: across('suns-form', 'apart', SUNS.light, wideOf(SUNS.bed)),
+  giant: across('suns-giant', 'exact', ...figure(1)), melt: across('suns-melt', 'apart', ...figure(1, AVATAR.scale / 2)),
+  arms: across('suns-arms', 'exact', AVATAR.arms.grid[0] * AVATAR.arms.cell[0], AVATAR.arms.grid[0] * wideOf(AVATAR.arms.ground)),
+} as const;
 
 /** The ice, and the paths of the last sunlight through it. */
 export const SUNSET_PICTURES = {

@@ -2,6 +2,7 @@ import { LANDS, type Point } from '@daoyuan/world-map/atlas';
 import { GHOSTS_PICTURE } from '../art/ghosts';
 import { REFLECTIONS } from '../art/moons';
 import { markOf, SITES } from '../art/sites';
+import { THREE_SUNS } from '../art/suns';
 import { clamp, smooth } from '../math';
 import type { Dial, Hue, Living, Motes, Patch, Ring, Storm, Surge, Swarm, Trail, Vein } from './living';
 import { PAINTED_LINES, PAINTED_POSTS, PAINTED_RIVER, PAINTED_SKYLINE, PAINTED_STARS } from './painted-light';
@@ -348,7 +349,7 @@ export const LIVING: Readonly<Record<string, readonly Living[]>> = {
   // 仙火熔岩长流不息
   yanji: [
     // Three suns hang over the burning land.
-    ...([[788, 8164, 88], [-141, 8022, 91], [1683, 8021, 87]] as const).map(([east, north, radius], seed): Patch => ({ kind: 'patch', look: 'sun', at: [east, north], size: [radius * 3.2, radius * 3.2], hue: [1, 0.55, 0.14], strength: 0.5, seed })),
+    ...THREE_SUNS.map(([east, north, radius], seed): Patch => ({ kind: 'patch', look: 'sun', at: [east, north], size: [radius * 3.2, radius * 3.2], hue: [1, 0.55, 0.14], strength: 0.5, seed })),
     { ...vein(PAINTED_LINES.yanji, LAVA, [4, 58, 24, 15], 2), halo: 4.5, body: 0.3 },
     { kind: 'fire', skyline: PAINTED_SKYLINE, height: 50, hue: [1, 0.52, 0.2], strength: 1, seed: 1 },
     breath([770, 7716], [150, 60], [1, 0.62, 0.24], 0.8, 2),

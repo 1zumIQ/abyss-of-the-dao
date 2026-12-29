@@ -1,0 +1,538 @@
+# The pilgrim who praises three suns and the golden figure, by Nano Banana, and the saddle on which he stands, by GPT Image 2.6. A
+# figure always gets a layout in flat colours with outlines, which `guides.py` draws. Whoever is shown one with light and shade
+# paints a model of it. The saddle gets a collage of the hills beside it, which `saddle.py` lays.
+[shared]
+# How many pixels wide a sheet of drawings is kept.
+keeps = 2496
+hand = '''
+Imagine a SMALL figure in a very large oil painting of a dark fantasy landscape of old China, seen enlarged. The painter has put
+him in with a broad bristle brush and thick opaque paint, no more than some forty strokes for the whole man. Every stroke can be
+seen: it has ragged ends, changes its tone on the way and lies half over the one before. Forms come only from strokes of darker
+and lighter paint. Edges get lost where dark meets dark and are crisp only where light strikes. There is NO LINE anywhere: no
+outline, no contour, no ink, no piping, no comic, no cartoon, no cel shading, no flat fill. No detail that is finer than a
+finger. No photograph, no 3D render, no figurine, no smooth gradients, no polish.
+'''
+light = '''
+He stands AGAINST the light, so nearly all that we see of him is one large calm shade of umber, violet brown and near black, in
+which helmet, cloak and armour are close to each other in tone. The light is far away beyond him and high up. It only grazes
+him: a few short broken strokes of orange gold on the upper edges of helmet, shoulders, forearms and hands, and dull rust on the
+crest of a fold here and there, just as the palace and the ridges of the map have gold only on their edges. No light from our
+side, no glow, no halo, no cast shadow.
+'''
+keyed = '''
+The ground is ONE perfectly flat, even, pure MAGENTA (#FF00FF) from edge to edge, with no gradient, texture, shadow, floor or
+halo, and no magenta or pink light on the figures. No grid lines, no frames, no numbers, no lettering, no scenery.
+'''
+cast = '''
+THE PILGRIM, a tall slender warrior from a land of fire on a long pilgrimage, always seen from BEHIND or from the side and a
+little from above. He wears old Tang dynasty armour of blackened bronze, gilded long ago: the gilding is worn down to the dark
+metal and only the raised edges of the plates still have it. Layered shoulder guards of small overlapping plates, a long skirt
+of small plates over dark cloth, closely fitted forearm guards that flare a little at the elbow, greaves, soft dark boots, bare
+weathered hands with slender fingers. A small elegant pointed helmet of the same dark bronze with fine ribs, a narrow rim and a
+neck guard of small plates that falls to his shoulders. On its tip stands one upright SUN RING, a thin open circle of worn gold,
+and a tuft of dark red horsehair hangs from its foot. From both shoulders falls a long heavy CLOAK that once was red: now it is brown as dried
+blood and nearly black in its few deep folds, and only where light grazes it does the red come back, dull as rust. Fire has eaten
+into its ragged hem, of its gold border only some threads are left, and between the shoulders ONE large embroidered sun with rays
+like flames is so worn that one can just make it out. No weapon,
+no bag, no banner. His face is never seen.
+'''
+over = '''
+The FIRST image is an animator's layout of one man in flat colours with outlines, a run of successive drawings of one movement.
+It says where each drawing stands, how large it is, and the exact pose, the angle of every limb, the size of the head and the
+outline and folds of the cloak. Paint every drawing exactly ON it. Move, turn, enlarge, add and leave out nothing.
+
+The SECOND image is the finished model sheet of the same man. He looks exactly like that in every drawing: the same dark helmet
+with its ring, the same worn bronze, the same smoky red, the same embroidered sun, the same strokes, the same deep shade and the
+same thin broken edge of light. In successive drawings nothing about him changes but his pose and the fall of the cloak, and
+every stroke moves along with the form on which it lies. Where the layout is stiff and simple, like a jointed doll, paint what is
+meant: living hands with slender fingers, clenched fists where the hands are only stumps, plates that overlap, cloth that bends.
+'''
+
+[saddle]
+by = "gpt"
+size = "2400x1600"
+keeps = 1800
+shows = ["made/saddle-guide", "made/slopes"]
+prompt = '''
+The FIRST image is a piece of a finished hand-painted map of a dark fantasy China, seen obliquely from above: a misty valley between
+two volcanic hills. Across the gap in its middle a rough collage has been laid: a LOW SADDLE, where the long spur of the left hill and
+the foot of the right hill meet. Paint this saddle into the picture so that it looks as if the painter of the map had painted it on
+the same day as the two hills. Nobody may see that it was ever missing.
+
+The SECOND image shows the slopes of the same two hills, enlarged. Take over exactly that hand: the width, the softness and the
+direction of its strokes, its dark umber and brown violet, and how little gold there is.
+
+THE SADDLE is one low, dark, quiet back of old volcanic ground. Keep its crest where the collage has it: a shallow sagging curve from
+hill to hill, nearly level in the middle, a little uneven, without a peak. From the crest the ground falls gently towards us. On the
+left half long soft strokes sweep down to the right, on the right half long soft strokes sweep down to the left, as in the collage. They
+meet in the middle without a line. Lower down the ground grows paler, stroke by stroke, until there is only mist. It has NO lower edge:
+no cliff, no rim, no break, no shadow under it, nothing at which it ends.
+
+Mend what is rough in the collage: the wisp of mist that hangs in the middle of the crest, the doubled edges where the collage begins
+beside both hills, and the copied sparks on it.
+
+CALM. This is the quietest ground in the whole picture. Large dark masses and only a few broad strokes, long, soft and half lost in
+each other. It has LESS detail than the hills beside it, never more. No cracks, no plates, no slabs, no stones, no rubble, no steps,
+no path, no grain, no scratches, no fine hatching, no sharpening. If in doubt, leave it out.
+
+LIGHT. The ground lies in the shade of both hills. Only on the crest lie a few short broken strokes of dull copper, more of them
+towards the hills and hardly any in the middle. Nothing on it is bright.
+
+ALL ELSE STAYS exactly as it is, in place, tone and softness: both hills, the mist, the sparks, the lamps, the waterfall, the peaks
+in front. Do not repaint, sharpen, relight or tidy any of it. No people, no plants, no glowing lava on the saddle, no lettering, no
+frame, no photograph, no 3D render.
+'''
+
+[model]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/model-guide", "made/hand"]
+prompt = '''
+The FIRST image is an animator's layout of one man in twelve poses, in flat colours with outlines. It says where each drawing
+stands, how large it is, and the exact pose, the angle of every limb, the size of the head and the outline and folds of the
+cloak. Paint every drawing exactly ON it. Move, turn, enlarge, add and leave out nothing.
+
+The SECOND image shows four pieces of the painted map in which he will stand. He must look as if the painter of the map had
+painted him into it: take over its hand, its darks, its worn gold, its smoky red and its light. Take nothing that it shows: no
+building, no rock, no lava, no mist.
+
+He is a man of flesh and blood under his armour. Where the layout is stiff and simple, like a jointed doll, draw what is meant:
+living hands with slender fingers, clenched fists where the hands are only stumps, plates that overlap, cloth that bends.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+
+TWELVE drawings in three rows of four. ROW 1: standing with his arms down; both arms thrown up in a perfect Y; the same turned
+halfway to our left; hands together before his breast. ROW 2: one knee up, looking back over his shoulder; trotting to our left
+with high knees and clenched fists, twice; both palms held out. ROW 3: arms half up, turned to our right; standing with his
+shoulders and arms hanging; going down on the ground; sitting cross-legged with the cloak around him.
+'''
+
+[praise]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/praise-guide", "model"]
+prompt = '''
+{over}
+
+He stands with his back to us, both arms thrown up in a perfect Y, ABSOLUTELY still: helmet, arms, hands and legs are the
+same in all twelve drawings to the last line. Only the cloak moves in a hot wind, one slow round.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[praise-aside]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/praise-aside-guide", "model"]
+prompt = '''
+{over}
+
+He is turned halfway to our left and stands with both arms thrown up in a perfect Y, ABSOLUTELY still: helmet, arms, hands
+and legs are the same in all twelve drawings to the last line. Only the cloak moves in a hot wind, one slow round.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[drop]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/drop-guide", "model"]
+prompt = '''
+{over}
+
+First he lets both arms fall from the Y and falls back on his heels, five drawings. Then he marches two earnest steps on the
+spot, one knee and then the other, with clenched fists, seven drawings.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[glance]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/glance-guide", "model"]
+prompt = '''
+{over}
+
+ROW 1: turned halfway to our left he lets both arms fall from the Y, five drawings. ROWS 2 AND 3: on his way to our left, with
+both feet on the ground and far apart, he looks back over his shoulder at what he leaves, one arm goes up by itself, and then he
+turns away and lifts a knee to run on, nine drawings. The last cell stays empty.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[trot]
+by = "nano-banana"
+aspect = "4:3"
+resolution = "4K"
+shows = ["made/trot-guide", "model"]
+prompt = '''
+{over}
+
+He trots to our left with high knees, clenched fists and a very straight, very earnest back, the cloak bouncing behind him,
+sixteen drawings.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[halt]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/halt-guide", "model"]
+prompt = '''
+{over}
+
+ROW 1: he turns away to our left into the first step of a trot. ROW 2: he brakes out of the trot and turns his back to us.
+ROW 3: he brakes out of the trot and stands turned halfway to our left.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[raise]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/raise-guide", "model"]
+prompt = '''
+{over}
+
+He folds his hands before his breast, gathers himself, throws both arms up into a perfect Y, rises on his toes and settles,
+while the cloak swings up and falls back, fifteen drawings.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[raise-aside]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/raise-aside-guide", "model"]
+prompt = '''
+{over}
+
+Turned halfway to our left he folds his hands before his breast, gathers himself, throws both arms up into a perfect Y,
+rises on his toes and settles, while the cloak swings up and falls back, fifteen drawings.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[stretch]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/stretch-guide", "model"]
+prompt = '''
+{over}
+
+Out of the Y he sinks into his knees, throws himself up on the tips of his toes with trembling arms, and settles again,
+eleven drawings. The last cell stays empty.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[stretch-aside]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/stretch-aside-guide", "model"]
+prompt = '''
+{over}
+
+Turned halfway to our left, out of the Y he sinks into his knees, throws himself up on the tips of his toes with trembling
+arms, and settles again, eleven drawings. The last cell stays empty.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[sway]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/sway-guide", "model"]
+prompt = '''
+{over}
+
+First he turns about from our left to our right into a trot, five drawings. Then, with his arms stuck half-way up, he turns
+undecided from our left to our right, six drawings. The last cell stays empty.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[palms]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/palms-guide", "model"]
+prompt = '''
+{over}
+
+With his arms stuck half-way up he turns his back to us, lowers them, holds out both palms, and then looks down at his left
+hand, eleven drawings. The last cell stays empty.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[sit]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/sit-guide", "model"]
+prompt = '''
+{over}
+
+With hanging shoulders he goes down on the ground, knees apart, and sits cross-legged with his back to us, the cloak
+settling around him, twelve drawings.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[sulk]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/sulk-guide", "model"]
+prompt = '''
+{over}
+
+First his arms and shoulders sink, three drawings. Then he sits cross-legged with his back to us and breathes with his head
+hanging, six drawings in which nearly nothing moves. Then he slowly sits up straight, three drawings.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[gaze]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/gaze-guide", "model"]
+prompt = '''
+{over}
+
+He sits upright and cross-legged with his back to us, ABSOLUTELY still, and only the cloak moves a little in a hot wind. The
+last three cells stay empty.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[rise]
+by = "nano-banana"
+aspect = "3:2"
+resolution = "4K"
+shows = ["made/rise-guide", "model"]
+prompt = '''
+{over}
+
+He gets up from sitting cross-legged: he leans over, kneels, plants his left boot in front of him, pushes himself up with a hand
+on that knee, and stands with his arms at his sides, eleven drawings. The last cell stays empty.
+
+{keyed}
+
+{hand}
+
+{light}
+
+{cast}
+'''
+
+[stone]
+by = "nano-banana"
+aspect = "3:4"
+resolution = "2K"
+shows = ["made/stone-guide", "made/spires"]
+prompt = '''
+The FIRST image is a layout in flat colours with outlines: a man seen from BEHIND, both arms thrown up in a Y. Paint him exactly
+ON it as if he had stood there for a thousand years and turned to STONE: the same outline, the same place, the same size, every
+finger, the helmet with its ring and the folds of the cloak where they are. Move, turn, enlarge, add and leave out nothing.
+
+The SECOND image shows the rock of which he is made, stone spires on a ridge in a hand-painted Chinese fantasy map. Take its
+stone, its brushwork and its light, nothing that it shows: dark umber and violet-black volcanic rock, rough and weathered, with
+broken vertical brush strokes, fine cracks and a crust of ash. Golden light comes from the UPPER LEFT and catches only the left
+edges and the tips of the fingers in short broken strokes, just as on the spires. The rest is dark and quiet.
+
+Helmet, arms, plates and cloak are still told apart by their form, but nothing on him is metal, cloth, red or gold any more. The
+sun on the cloak is only a shallow relief. A stranger takes him for a rock, and only who looks twice sees the man.
+
+Painted with a brush, no sculpture, no photograph, no 3D render, no outline around him, no glow.
+
+The ground is ONE perfectly flat, even, pure MAGENTA (#FF00FF) from edge to edge, with no gradient, texture, shadow, floor or
+halo, and no magenta or pink light on the figure. No frame, no lettering, no scenery.
+'''
+
+[giant]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["made/giant-guide", "made/hand"]
+prompt = '''
+The FIRST image is a layout in flat colours: a colossal figure with ONE body, THREE heads and SIX straight raised arms, seen from
+BEHIND and a little from above, on magenta. Paint the finished picture exactly ON it: every outline, every arm, every hand, every
+head at the same place and in the same size. Move, turn, enlarge, add and leave out nothing. The gaps between the arms stay empty.
+
+The SECOND image shows four pieces of the painted map in which it stands. It has to look as if the painter of the map had painted
+it there: the same rock, the same brush, the same darks, the same worn gold, the same light. Take nothing else that is shown.
+
+IT IS A COLOSSUS AS OLD AS THE MOUNTAINS, made of the rock of that land, umber and violet black, rough and weathered. Long ago all
+of it was covered with gold leaf. Half of that has gone: it is left in worn, broken patches on whatever stands out, on helmets and
+sun rings, on the rims of plates, on forearms, knuckles and fingers, on the ridges of the folds, dull brown gold in the shade and
+bright only where light grazes it. Between the patches the dark rock shows. Its arms wear armour of overlapping plates, with
+cracks and chipped edges. The two outer heads show calm faces in profile with closed eyes, one to the far left and one to the far
+right, the one in the middle is seen from behind. A large carved sun with rays like flames is on its back, half worn away.
+
+ITS CLOAK begins as heavy cloth over the shoulders and turns into a MOUNTAIN on its way down: the folds become ridges and gullies
+of rock with long broken strokes, just like the flanks of the mountains in the second image. In the deepest gullies of its lower
+half thin veins of MOLTEN GOLD run and branch, glowing orange and yellow, like the lava in the second image. At its foot it runs
+out into bare dark rock.
+
+{hand}
+
+The light is far away beyond it and high up, and it grazes the figure: broken strokes of orange gold along the UPPER edges of all
+six arms, on hands, helmets, rings and shoulders, and on the crests of the folds. All the rest lies in deep warm shade, umber,
+violet brown and near black. No light from our side, no glow around it, no halo.
+
+It is no trophy, no toy, no polished metal, no clean gold, no jewellery: old stone with worn gold leaf.
+
+{keyed}
+'''
+
+[blaze]
+by = "nano-banana"
+aspect = "1:1"
+resolution = "4K"
+shows = ["giant"]
+prompt = '''
+The image is a finished painting of a colossus of dark rock and old gold leaf, seen from behind, on magenta. Paint the VERY SAME
+picture again, stroke for stroke: every outline, crack, plate, finger, face, fold and patch of gold stays exactly where it is.
+Add nothing, leave out nothing, move nothing. ONLY THE LIGHT changes.
+
+Three suns blaze up beyond the colossus, one far to the upper left, one high above it and one far to the upper right. Their light
+strikes everything that looks up or to either side: the upper edges of all six arms, fingers, helmets, rings, shoulders and the
+crests of the folds burn in broad broken strokes of pale and deep gold, and the gold leaf shines wherever it is left, brightest at
+the hands and heads and less and less down the cloak. The veins of molten gold at its foot glow bright. The shade between turns
+from umber to a deep warm red brown, but it STAYS dark, so that every form can be told and all of the light has weight.
+
+It is light on old stone, painted with the same thick broken strokes. No glow in the air, no halo, no rays, no polish, no outline.
+
+{keyed}
+'''
+
+[arms]
+by = "nano-banana"
+aspect = "16:9"
+resolution = "4K"
+shows = ["made/arms-guide", "giant"]
+prompt = '''
+The FIRST image is an animator's layout in flat colours: sixteen successive drawings of the upper half of one colossus, seen from
+BEHIND, four in each of four rows. It says where each drawing stands, how large it is and where every arm, hand, plate and head
+is. Paint every drawing exactly ON it. Move, turn, enlarge, add and leave out nothing. Below, each is cut off along a line.
+
+The SECOND image is the finished painting of the same colossus. It looks exactly like that in every drawing: the same dark rock
+with cracks, the same worn patches of gold leaf, the same plates and bands of old gold, the same thick broken strokes, the same
+deep warm shade and the same thin light along its upper edges. Crack for crack and patch for patch each arm is the same from one
+drawing to the next, and only its place changes.
+
+ROWS 1 AND 2: it lifts the first pair of its arms from before its breast, elbows first, throws them up and holds them high.
+ROWS 3 AND 4: with that pair up, the second and the third pair come up from behind it and spread like a fan, until six arms stand.
+
+{keyed}
+'''

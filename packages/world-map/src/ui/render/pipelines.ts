@@ -543,6 +543,38 @@ const ON_DEMAND = {
     on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [],
     numbers: { area: 4, opacity: 1, spray: 4, behind: 1, hue: 3, second: 3, solid: 1, shape: 1, soft: 1 },
   },
+  /**
+   * The saddle on which the pilgrim stands: for how many seconds the mist has been leaving it and coming back, and which way the wind of a sun blows that, how far to the
+   * east he stands, then for each sun which drawing of him it throws as a shadow, how brightly it shines, and the band of light that it sends, as for `daylight`. `home` holds
+   * these drawings in so many columns and rows, `curtain` says how much the ground faces each sun, and `hand` how far it is out of the mist, how late that leaves it and where
+   * melt breaks out.
+   */
+  saddle: {
+    ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home', 'curtain', 'hand', 'grainMap', 'haze', 'scene', 'front'],
+    numbers: { ...PICTURE.numbers, grid: 2, since: 1, parts: 1, closes: 1, wind: 2, east: 1, dusk: 1, casts: { rows: 3 } },
+  },
+  /** His spot on the saddle in pixels and his drawing, how brightly the middle, the left and the right sun shine on him, how much of his gold he has back, how much light is in his cloak, how high the sun is from which that spreads and how much that shines itself, how much of him is stone, as `home` shows him, and how hot that comes apart, and how high the mist stands around him, from 0 to 1. */
+  pilgrim: {
+    ...PICTURE, textures: ['picture', 'home', 'grainMap', 'haze', 'scene'], on: 'canvas', blend: 'over',
+    numbers: { foot: 2, pose: 1, grid: 2, light: 3, gilt: 1, glow: 1, heart: 2, opacity: 1, stone: 1, warm: 1, mist: 1, dusk: 1 },
+  },
+  /** A sun by itself: how much of the dark disc lies over it and how far that is from its middle in radii, how brightly its rim burns, how far its rays reach, how it flares, and the glint under a pointer. */
+  sunlit: {
+    on: 'canvas', blend: 'over', vertices: 'corner', textures: ['scene', 'grainMap'],
+    numbers: { area: 4, disc: 2, covers: 1, lit: 1, rays: 1, flare: 1, gaze: 1, seed: 1 },
+  },
+  /** For each sun how far its light has gone over the land and how much of it there is, then how far the band of light has got that it sends to the pilgrim and how much there is of that. `fire` says how high the melt behind him has climbed and how brightly that shines on the hills. */
+  daylight: {
+    on: 'canvas', blend: 'over', vertices: 'corner', textures: ['scene', 'motion', 'haze', 'grainMap'],
+    numbers: { area: 4, suns: { rows: 3 }, fire: 2, east: 1, dusk: 1 },
+  },
+  /** The way to each sun, how strongly it shines past the pilgrim, and how far to the east he stands. `from_` and `size` are the ground in map units around his spot. */
+  shafts: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['haze', 'grainMap', 'scene'], numbers: { area: 4, from_: 2, size: 2, beams: { rows: 3 } } },
+  /** The golden figure, so many seconds after the pilgrim has sat down to think. `home` says when melt gets to each spot, `curtain` has the drawings in which its arms go up, and `heaves` is the one of them that is seen. */
+  golden: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home', 'curtain', 'grainMap', 'haze', 'scene', 'front'], numbers: { ...PICTURE.numbers, since: 1, heaves: 1, dusk: 1 } },
+  /** The blocks into which it breaks, each by its column and row, or where `lands` is 1 small ones that jump over the saddle, each by a seed. */
+  stones: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: ['picture', 'grainMap', 'haze', 'scene', 'front'], numbers: { origin: 2, since: 1, lands: 1, dusk: 1, opacity: 1 } },
+  ashes: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: ['grainMap'], numbers: { origin: 2, since: 1, opacity: 1 } },
   /** Light under the mountains and the lamps of the capital above it. */
   veins: {
     ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'home', 'grainMap', 'scene', 'things', 'motion'],

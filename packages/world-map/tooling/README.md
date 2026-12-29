@@ -35,6 +35,7 @@ preview or the tests needs only the finished art. Rebuilding the art also needs 
 | [`explosion`](explosion/README.md) | 苏灿灿 and the ledge on which she stands, north-east of 神都洛阳. All that burns there is computed by the map |
 | [`ginseng`](ginseng/README.md) | the shore by the forest pool in 东极青木域, the ginseng spirit in all its drawings, its leaves, its pot and the stone |
 | [`gourd`](gourd/README.md) | the round beast that catches its tamer at 灵墟宗, his sleeve, and the slope and the sleeping dragon behind them |
+| [`suns`](suns/README.md) | the pilgrim who praises the three suns of 炎极仙域, the saddle under the mist on which he stands and the colossus behind it |
 | [`studies`](studies/README.md) | earlier views beside the current map, details for tracing, key frames and films of the hidden scenes |
 | `kit` | what they share |
 | `originals` | the accepted paintings, their guides, hand drawings and the map sheets used by other programs. What was not chosen stays [out of the repository](#originals) |
@@ -344,7 +345,8 @@ What holds for all of them:
   wrong, and so is what outshines the map. Under the pointer something small answers, and a press does the rest.
 - **What is new in the land is painted by Nano Banana**, which keeps everything else in its place. GPT Image shifts what
   it should keep and leaves a grain that makes land restless. So it is for designs, and for what is cut out of its
-  painting and gets a sheet of its own: the rock of the veins, the buried city, the Kun and the wanderer.
+  painting and gets a sheet of its own: the rock of the veins, the buried city, the Kun and the wanderer. It can also paint
+  over a collage of the land's own strokes, if that is [laid back over the land](suns/README.md#the-saddle) afterwards.
 - **What moves is designed, and drawn anew for every picture**, in the hand of the map: neither simulated nor a painting
   that is moved. A simulation has no composition, and a painting that is stretched, bent or faded looks like a toy. Only
   how it looks counts, not whether it could be. The fires of the dragon are older than this rule and were accepted.

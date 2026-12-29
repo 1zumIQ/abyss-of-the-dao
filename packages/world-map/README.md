@@ -210,7 +210,7 @@ The last two are [hidden details](#hidden-details) in the landscape.
 | [`explosion`](#the-explosion-over-the-river-bend) | 苏灿灿 on the ridge west of the pavilion, between 神都洛阳 and the river bend to its north-east | she looks up and points at herself, and the first runes on her sword wake | three scarlet rings lock over the far bank and the whole foothill goes up. The spell takes all her strength, and a lotus catches her |
 | [`ginseng`](#the-stone-by-the-forest-pool) | a flat stone in a ring of pebbles on the left bank below the falls in 东极青木域 | the two leaves under it prick up | hold the stone up and a ginseng spirit thanks its rescuer. Let go and it is back underneath, each time better prepared |
 | [`gourd`](#caught-at-灵墟宗) | a small round beast and a berry on the grass below the stone bridge of 灵墟宗 | the beast pricks up its ears, and a straw hat in the silver grass ducks | a gourd takes the beast in, shakes twice and a half and bursts open. The beast turns it round, and this time there are three shakes |
-| [`suns`](#the-pilgrim-of-炎极仙域) | a pilgrim in gold armour on the ledge south of the gate of 炎极仙域, both arms raised | the shadow behind the pilgrim draws a perfect Y | the pilgrim praises whichever sun is touched. After all three, one pair of arms is not enough |
+| [`suns`](#the-pilgrim-of-炎极仙域) | nothing but the three suns of 炎极仙域, and deep in the mist south-east of its gate the hands of a pilgrim of stone | a glint goes round the rim of the sun | the sun goes into eclipse, the mist parts and the pilgrim wakes to praise it. After all three, one pair of arms is not enough |
 | [`duel`](#blades-against-gold-at-庚金剑冢) | the great blade that leans against the cliff west of the sword heap | a glint of blue light slides up its edge | the canyon turns to sunset. Gold weapons rain out of rings in the sky, and the buried swords rise to meet them |
 | [`link`](#the-rift-in-the-northwest-wall) | the wall of heaven north-west of 北冥雪原, across the sea | a streak of light lies out of line, and its edges part for a pointer | the map logs its reader in. It cannot be closed after that until the rift is found again |
 | [`market`](#the-market-under-the-tree) | four lamps among the roots west of the falls above 建木 | hold a finger or the pointer over the hollow, then move away | the lamps go out and relight one by one as animals visit the stalls |
@@ -774,9 +774,71 @@ needs no second tap.
 
 ### The pilgrim of 炎极仙域
 
-South of the gate a pilgrim in gold armour stands on a shelf of black lava and praises a sun with both arms. Tap one of
-the three suns to be shown how it is praised, in any order and at any pace. Once all three have had their turn the
-pilgrim has to think.
+South-east of the gate lies a valley full of mist. Nothing there tells of the scene: the map is as it was painted. Only
+whoever comes very close makes out two dark shapes in the mist beside the spires on the ridge, and whoever looks twice sees
+that they are hands.
+
+Tap a sun. A dark disc slides over it from that side until nothing but its rim burns. The sun sends a band of light over the
+ridges down to the valley, so the eye goes along, and its hot wind blows the mist out of there. Below, the two hills meet in
+a low saddle, and on that stands a pilgrim of stone, with his back to us and both arms thrown up. The stone cracks and falls
+off him. Some of the light stays with him for as long as that sun waits for its praise. Who comes close sees that his shadow
+draws a perfect Y on the ground.
+
+He drops both arms, trots over with high knees and praises the sun that was touched. Light answers him: shafts through the
+mist, and the slopes that face the sun. Every sun gives him back some of the gold on his armour and the red of his cloak. If
+he has praised another before, he looks back at it first, and one of his arms goes up by itself. Tap the same sun once more
+and he rises to the tips of his toes, but that does not count. Neither does the pose in which he was found. The order is
+free, there is no time to keep, and dragging or zooming loses nothing.
+
+With every sun that is covered it grows a little darker. After the third the two suns beside the one that he faces open
+their eclipse a little, in turn, and the light in the valley swings over with them. He goes towards the one, then the
+other, stops with his arms half up, looks at his left hand and at his right, and sits down cross-legged. Night falls, the
+sun on his cloak begins to glow, and melt breaks out all over the saddle, in cracks like those in the cliff above the
+palace. It wells up behind him, lights the hills on both sides and cools to a colossus of black rock with worn gold leaf,
+four times as tall as he is, while the mist that it pushes out of the valley pours over the crest at its foot: his own
+likeness with three heads, each turned to its own sun. It lifts one pair of arms from its breast, then the two others
+spread like a fan. All three eclipses end at once. After two quiet seconds the light runs down over it and flies back to
+him, into the sun on his cloak. What is left is stone. Hands and helmets break off, then all of it, and dust rolls over
+the hills. He gets up, raises his arms in the light of the middle sun, turns to stone, and the mist closes over the
+valley. It can begin again.
+
+- [`life/suns.ts`](src/ui/life/suns.ts) keeps what has been touched and what the pilgrim makes of it. Its time runs from the
+  first touch until he stands there as he was found, however long the reader takes, so the course has no end before that.
+  Whatever he is asked for waits its turn, and he only begins it while he can be seen. On a phone the suns are too far apart
+  for both, and the light of a sun out of sight still comes from its side.
+- He is an exposure sheet like the coffer: 199 [painted drawings](tooling/suns/README.md), shown for so many twenty-fourths
+  of a second. He gets on only with a new drawing, so the boot on which he stands never slides. For the right sun the same
+  drawings are shown in a mirror.
+- Nothing solid rises or fades in. `saddle` draws [ground that carries on both hills](tooling/suns/README.md#the-saddle) and
+  lets the mist go from it, first around him and then farther out, before the wind of the sun that was touched. In the end the
+  mist wells up from below and from both sides. Its colour comes from the mist of the map around it.
+- The shadow is worked out and not painted. `saddle` lays the drawing that the sun sees of him on the ground, away from
+  that sun. It begins under his soles, the swells and strokes of the ground bend its edge, and it takes away light and
+  never colour. It falls away from the sun that was touched, already as that wakes him, and when he is torn between three
+  suns he throws three. From far away it is no more than a breath, or it would read as a bar, while he is drawn a little
+  bolder, or he would be lost between the pixels.
+- `pilgrim` keeps him in the darks of the land, for he stands against the light. Only his edges catch it, in short strokes,
+  and the mist lies around his boots.
+- `golden` has one front of melt that wells up, a crust that grows over it, and haze and a thin rim of embers that keep
+  its black arms apart from the night behind them. In the blaze the haze turns to dark smoke, so that their gold is not
+  lost before the golden roofs, and the figure throws its own shade over the saddle. The arms go up in 48 drawings of
+  their own.
+- All of this happens in the valley. `nearer` takes from `front`, in which the map keeps what stands before its mist, the
+  hill in the west with its spires and the foot of the one in the east. The golden figure, the falling blocks, the dust
+  and the light mist behind him stay behind these. What stands beyond the valley is in `front` as well and must not
+  count.
+- Its stone breaks along the borders of crooked columns, which `golden` and `stones` work out alike. As soon as a block is
+  loose the one leaves it out and the other draws it by itself, with the paint that it had in the figure. It turns as it
+  falls and is lost in the dust. A few small ones roll down the saddle and lie there until the mist comes back.
+- `daylight` finds the slopes that face a sun by what is bright and what is dark beside a ridge. Its light lifts the paint
+  that is there and lays nothing over it, so dark rock stays dark. The same picture carries the band of light from a sun and
+  the glow of the melt. The dusk and the blaze end in the mountains around the realm.
+- Safari holds the page up for about a fifth of a second for every shader that its driver does not know, however small it
+  is. So `draws` only lists those that one praise takes. Those of the golden figure are drawn beyond the edge of the
+  picture first, one after the other, while the pilgrim stands there with both arms up. When night falls `draws` lists
+  these as well, and the story waits if one of them is still missing.
+- A quiet map loads one picture of 5 KB, the pilgrim in stone. All the rest comes when the reader stays over the scene. With
+  reduced motion the stone stands in the mist and nothing answers.
 
 ### Blades against gold at 庚金剑冢
 

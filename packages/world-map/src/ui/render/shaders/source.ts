@@ -46,6 +46,7 @@ import { FOLD, SHED, SPRING } from './shed';
 import { DIAMOND, DIAMONDS, LETTERED, NAMES, RULED, RULES, SCRIM } from './signs';
 import { SKIFF } from './skiff';
 import { SPOTLIGHT } from './spotlight';
+import { ASH, ASHES, DAYLIGHT, FALLING, GILDED, GOLDEN, PILGRIM, SADDLE, SHAFTS as SUNBEAMS, STONES as RUBBLE, SUNLIT } from './suns';
 import { SUNSET } from './sunset';
 import { FUR, TAILS } from './tails';
 import { TENTH } from './tenth';
@@ -86,6 +87,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   bottle: [RECTANGLE, BOTTLE], paperCrane: [CREASES, PAPER],
   desk: [RECTANGLE, DESK], inkIsland: [RECTANGLE, INK_ISLAND],
   strokes: [BRUSH, '@fragment fn fragment(in: Between) -> @location(0) vec4f { return pigment(in); }'],
+  saddle: [RECTANGLE, SADDLE], pilgrim: [PILGRIM, GILDED], sunlit: [RECTANGLE, SUNLIT], daylight: [RECTANGLE, DAYLIGHT], shafts: [RECTANGLE, SUNBEAMS], golden: [RECTANGLE, GOLDEN], stones: [FALLING, RUBBLE], ashes: [ASHES, ASH],
   veins: [RECTANGLE, VEINS],
   tenth: [RECTANGLE, TENTH],
   hundred: [RECTANGLE, HUNDRED],
