@@ -11,9 +11,11 @@ import {
   catalogChangelogCodec,
   datasetCharacterCodec,
   datasetFortuneIndexCodec,
+  datasetGalleryCodec,
   datasetIndexCodec,
   datasetLoreFileCodec,
   datasetLoreIndexCodec,
+  projectDatasetGalleryCharacter,
   type CatalogChangelogArtifactEntry,
   type DatasetCharacterFile,
   type DatasetFortuneIndex,
@@ -86,6 +88,22 @@ const datasetCharacterData: DatasetCharacterFile = {
   sourceVersion: 'v52',
   character,
 };
+
+it('reads a published builtin gallery v1 with no optional portraits', () => {
+  const frozen = '{"schemaVersion":1,"data":{"sourceVersion":"v52","characters":[{"id":2,"name":"林若悠","aliases":[],"affiliation":"玉灵宫","gender":"女","world":"仙界","realm":"玄仙初期","realmTier":"玄仙境","cardSummary":"玉灵宫圣女"}]}}';
+  expect(datasetGalleryCodec.decodeJson(frozen).data.characters).toMatchObject([{ id: 2, cardSummary: '玉灵宫圣女' }]);
+});
+
+it('accepts only ordered gallery cards, without full documents, in the supported envelope', () => {
+  const card = projectDatasetGalleryCharacter(character);
+  const gallery = { sourceVersion: 'v52' as const, characters: [card] };
+  const wire = datasetGalleryCodec.encode(gallery);
+  expect(datasetGalleryCodec.decode(wire).data).toEqual(gallery);
+  expect(datasetGalleryCodec.safeDecode({ ...wire, schemaVersion: 2 }).success).toBe(false);
+  for (const invalid of [[card, card], [{ ...card, rawText: 'extra' }], [{ ...card, portrait: { url: 'bad' } }]]) {
+    expect(datasetGalleryCodec.safeDecode({ ...wire, data: { ...gallery, characters: invalid } }).success).toBe(false);
+  }
+});
 
 describe('Dataset index ordering and realm validation', () => {
   const twoCharacters: DatasetIndex = {

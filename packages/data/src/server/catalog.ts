@@ -12,6 +12,7 @@ import type {
   CatalogChangelogArtifactEntry,
   DatasetCharacterFile,
   DatasetFortuneIndex,
+  DatasetGalleryCharacter,
   DatasetIndex,
   DatasetLoreFile,
   DatasetLoreIndex,
@@ -31,6 +32,8 @@ export type CatalogSource = Readonly<{
   /** The cross-version changelog, newest version first. */
   loadCatalogChangelog(): Promise<readonly CatalogChangelogArtifactEntry[]>;
   loadDatasetIndex(version: ConcreteVersionKey): Promise<DatasetIndex>;
+  /** Older manifests predate the gallery resource. Referenced but unreadable bytes fail the read. */
+  loadGalleryCharacters(version: ConcreteVersionKey): Promise<DatasetGalleryCharacter[] | null>;
   loadDatasetCharacter(version: ConcreteVersionKey, id: number): Promise<DatasetCharacterFile>;
   loadLoreIndex(version: ConcreteVersionKey): Promise<DatasetLoreIndex>;
   loadLoreEntry(version: ConcreteVersionKey, id: number): Promise<DatasetLoreFile>;

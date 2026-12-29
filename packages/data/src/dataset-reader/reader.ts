@@ -250,8 +250,8 @@ const CATALOG_CACHE_SIZE = 4;
 const MANIFEST_CACHE_SIZE = 16;
 const RESOURCE_CACHE_SIZE = 32;
 /**
- * Holds more than one whole version (v57 has 350 entries): a gallery reads every
- * character of its version, and a smaller memo would evict itself on each scan.
+ * Holds more than one whole version (v57 has 350 entries). A gallery on
+ * an older manifest still reads every character of its version.
  */
 const ENTRY_CACHE_SIZE = 512;
 

@@ -139,7 +139,11 @@ extras omits the field, so builtin document bytes are unchanged.
 A Workshop character's manifest summary carries its facets and extras when it
 has any, and the [Workshop gallery index](#workshop-gallery-resources) is
 built from those summaries, so the gallery filters without reading documents.
-Builtin summaries carry neither; the builtin gallery reads the generated index. The
+Builtin summaries carry neither. The builtin gallery and rankings use the
+Dataset's `gallery` resource, which holds the card fields, primary portraits
+and the first portrait for each weekly ranking tag. Only rankings use those
+weekly portraits. An older manifest without the resource still renders the
+same cards from its full documents. The
 Dataset lineage stays at schema version 1: the earlier open-facet shape never
 reached Production, and unpublished development shapes need no readers
 ([schema evolution](./schema-evolution.md), §2.2).
@@ -180,7 +184,7 @@ existing canonical JSON/hash utilities. Named resources and search artifacts
 keep the bytes and schemas of their existing formats; the manifest lists them as
 `resources: [{ name, resource }]` and `search: [{ scope, kind, resource }]`, with
 `kind` `orama` or `documents`. A name identifies its format to readers. Builtin
-manifests name `dataset-index`, `lore-index`, `fortune-index`, `term-summaries`,
+manifests name `dataset-index`, `gallery`, `lore-index`, `fortune-index`, `term-summaries`,
 `changelog` and `search-manifest`; the cross-version changelog is one resource
 that every builtin manifest references. A Workshop manifest names no resources
 and no search: Workshop search is a catalog-level manifest, described under

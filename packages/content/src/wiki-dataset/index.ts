@@ -53,6 +53,7 @@ export const WIKI_DATASET_RESOURCES = Object.freeze({
   changelog: 'changelog',
   datasetIndex: 'dataset-index',
   fortuneIndex: 'fortune-index',
+  gallery: 'gallery',
   loreIndex: 'lore-index',
   searchManifest: 'search-manifest',
   termSummaries: 'term-summaries',

@@ -624,6 +624,17 @@ describe('Wiki Dataset reader revisions pinned by a URL', () => {
 });
 
 describe('Dataset catalog source', () => {
+  it('distinguishes an older manifest with no gallery from an unreadable published gallery', async () => {
+    const memory = createMemoryStore();
+    const catalog = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
+    memory.publish([seedSmallDataset(memory).listed]);
+    await expect(catalog.loadGalleryCharacters('v55')).resolves.toBeNull();
+    memory.publish([seedSmallDataset(memory, 'builtin:v55', characterDocument(), 'gallery').listed]);
+    await expect(catalog.loadGalleryCharacters('v55')).rejects.toMatchObject({
+      reason: 'undecodable', stage: 'gallery', retryable: true,
+    });
+  });
+
   it('names the resource that fails its format, apart from one the Dataset or the catalog does not list', async () => {
     const memory = createMemoryStore();
     memory.publish([seedSmallDataset(memory, 'builtin:v55', characterDocument(), 'fortune-index').listed]);

@@ -8,7 +8,7 @@ const {
   getCharacterNavigationEntries,
   getCharacterRouteContext,
   getCharacterVersionAvailability,
-  getVersionDataset,
+  getGalleryCharacters,
 } = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 describe('character query', () => {
@@ -16,19 +16,16 @@ describe('character query', () => {
     vi.unstubAllGlobals();
   });
 
-  it('loads a full version dataset from generated modules without self-fetching public data', async () => {
+  it('reads cards from a catalog without a gallery resource without self-fetching public data', async () => {
     const fetchMock = vi.fn(async () => {
       throw new Error('character query must not fetch public data');
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const dataset = await getVersionDataset('v51');
+    const cards = await getGalleryCharacters('v51');
 
-    expect(dataset.sourceVersion).toBe('v51');
-    expect(dataset.characters).toHaveLength(dataset.stats.characterCount);
-    expect(dataset.characters.find(
-      (character) => character.name === '林若悠',
-    )?.images[0]).toMatchObject({
+    expect(cards).toHaveLength((await generatedCatalogSource.loadDatasetIndex('v51')).stats.characterCount);
+    expect(cards.find((character) => character.name === '林若悠')?.portrait).toMatchObject({
       width: expect.any(Number),
       height: expect.any(Number),
     });

@@ -121,7 +121,7 @@ answers 503 on the two Workshop lists. Start a run with the deployment
 
 **A builtin resource format change.** The deployed Wiki and the published bytes
 switch at different times, so neither order works alone when a named resource
-(`dataset-index`, `lore-index`, `fortune-index`, `changelog` or
+(`dataset-index`, `gallery`, `lore-index`, `fortune-index`, `changelog` or
 `term-summaries`) changes its `schemaVersion`: a Wiki deployed first cannot read
 the old bytes, and bytes published first break the Wiki still running. Release
 it in this order, for each target:
