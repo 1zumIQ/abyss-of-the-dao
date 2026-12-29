@@ -4,6 +4,7 @@ import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  readAsWikiModerator,
   requireCardManifestAdministrationAccess,
   requireNotificationAdministrationAccess,
   requireScriptReviewAdministrationAccess,
@@ -68,6 +69,16 @@ describe('Workshop administration access policy', () => {
   it('denies Wiki moderation to a profile without the capability', async () => {
     await expect(requireWikiContentAdministrationAccess(await primarySessionRequest(), profileWithRoles(), environment, now))
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('checks Wiki permissions in the actor snapshot before reading private content', async () => {
+    const actor = await profileWithRoles().readActor();
+    const read = vi.fn(async () => 'private');
+
+    await expect(readAsWikiModerator(await primarySessionRequest(), {
+      withExistingActor: async (_request, run) => ({ actor, result: await run(actor, {}) }),
+    }, environment, read, now)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('shows Script Review administration only to an active administrator', async () => {

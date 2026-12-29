@@ -15,6 +15,7 @@ import {
 import {
   verifyWorkshopOperatorBearer,
 } from '@daoyuan/workshop-governance/identity/server/operator-credential';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -119,6 +120,9 @@ export function requireNotificationAdministrationAccess(
   ), (actor) => actor.publisherId));
 }
 
+const wikiCapability = workshopAdministrationDestinationCapability('wiki');
+const wikiDenied = 'Workshop moderation permission is required';
+
 /** Returns the authorized moderator or administrator profile ID for Wiki operations. */
 export function requireWikiContentAdministrationAccess(
   request: Request,
@@ -130,8 +134,27 @@ export function requireWikiContentAdministrationAccess(
     request,
     requestIdentity,
     environment,
-    workshopAdministrationDestinationCapability('wiki'),
-    'Workshop moderation permission is required',
+    wikiCapability,
+    wikiDenied,
     now,
   ), (actor) => actor.profileId));
+}
+
+/** Reads Wiki data in the snapshot that authorizes the moderator. */
+export function readAsWikiModerator<Transaction, Result>(
+  request: Request,
+  requestIdentity: Pick<WorkshopRequestIdentity<Transaction>, 'withExistingActor'>,
+  environment: WorkshopEnvironment,
+  read: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
+  now?: WorkshopIdentityClock,
+): Promise<Result> {
+  return runPromise(Effect.gen(function* () {
+    yield* primaryAdministrationSession(request, environment, now);
+    const outcome = yield* portStep(() => requestIdentity.withExistingActor(request, (actor, transaction) => {
+      requireWorkshopCapability(actor, wikiCapability);
+      return read(actor, transaction);
+    }, environment));
+    if (!outcome) return yield* Effect.fail(new WorkshopIdentityError('FORBIDDEN', wikiDenied));
+    return outcome.result;
+  }));
 }
