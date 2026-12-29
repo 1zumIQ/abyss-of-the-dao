@@ -47,8 +47,8 @@ vi.mock('../render/painting', async (original) => {
 
 const FULL = { width: 1440, height: 900 };
 const MINIMAP = { width: 380, height: 240 };
-/** The ribs of the dragon, and open ground of its land. */
-const RIBS: Point = [-10, -3240];
+/** The skull of the dragon, and open ground of its land. */
+const SKULL: Point = [838, -3496];
 const LAVA: Point = [-900, -3900];
 /** The eye of the Kun, just offshore. */
 const EYE: Point = [2213, 3983];
@@ -117,7 +117,7 @@ describe('a wonder', () => {
     vi.restoreAllMocks();
   });
 
-  it.each([['dragon', RIBS, 1], ['kun', EYE, 1], ['deer', LAKE, 1], ['army', ICE, 6]] as const)('answers the mouse and wakes %s on a press without changing the choice', (id, spot, closer) => {
+  it.each([['dragon', SKULL, 1], ['kun', EYE, 1], ['deer', LAKE, 1], ['army', ICE, 6]] as const)('answers the mouse and wakes %s on a press without changing the choice', (id, spot, closer) => {
     const { map, at } = begin(FULL, false, spot, closer);
     map.hover(at(spot));
     play(3);
@@ -147,10 +147,10 @@ describe('a wonder', () => {
   it('is ground like any other where the browser cannot show it', () => {
     able = false;
     const { map, at } = begin();
-    map.hover(at(RIBS));
+    map.hover(at(SKULL));
     play(3);
     expect(moment?.pointed).toBeNull();
-    map.press(at(RIBS), false);
+    map.press(at(SKULL), false);
     expect(heard.pressed).toEqual([['nanli', false]]);
     expect(moment?.awake).toEqual({});
   });
@@ -186,7 +186,7 @@ describe('a wonder', () => {
     const { map, at } = begin();
     pace = 'waits';
     map.press(at(LAKE), true);
-    map.hover(at(RIBS));
+    map.hover(at(SKULL));
     play(3);
     expect(moment).toMatchObject({ pointed: 'dragon', awake: { deer: 0 } });
     map.press(at(LAVA), false);
@@ -771,9 +771,9 @@ describe('a wonder', () => {
 
   it('goes on when it is pressed while it is awake', () => {
     const { map, at } = begin();
-    map.press(at(RIBS), false);
+    map.press(at(SKULL), false);
     play(20);
-    map.press(at(RIBS), false);
+    map.press(at(SKULL), false);
     play(1);
     expect(moment?.awake.dragon).toBeGreaterThan(1);
   });
@@ -843,7 +843,7 @@ describe('a wonder', () => {
 
   it('leaves a press to its land where it is too small to be meant', () => {
     const { map, at } = begin(MINIMAP);
-    map.press(at(RIBS), false);
+    map.press(at(SKULL), false);
     play(1);
     expect(heard.pressed).toEqual([['nanli', false]]);
     expect(moment?.awake).toEqual({});
@@ -851,7 +851,7 @@ describe('a wonder', () => {
 
   it('is a part of the painting and no more where the reader wants nothing to move', () => {
     const { map, at } = begin(FULL, true);
-    map.press(at(RIBS), false);
+    map.press(at(SKULL), false);
     play(3);
     expect(heard.pressed).toEqual([['nanli', false]]);
     expect(moment?.awake).toEqual({});

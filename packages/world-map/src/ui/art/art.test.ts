@@ -103,11 +103,12 @@ describe('the painting', () => {
   });
 
   it('keeps fire on the bones of the dragon', () => {
-    const { line, fire, glow, eye, ridges } = DRAGON;
+    const { line, fire, glow, body, eye, ridges } = DRAGON;
     for (const ground of [fire, glow]) expect(holds(ground, eye)).toBe(true);
+    expect(depthIn(line, eye)).toBeGreaterThan(0);
     expect(tileAt(untouched, FINEST_LEVEL - 1, ...eye)).toBeDefined();
     for (const ridge of ridges) {
-      for (const [east, north] of ridge) expect(depthIn(line, [east, north]), `fire at ${east}, ${north}`).toBeGreaterThan(-20);
+      for (const [east, north] of ridge) expect(holds(body, [east, north]), `fire at ${east}, ${north}`).toBe(true);
       // Flames that stood on a line that turns back would stand in each other.
       const ways = ridge.slice(1).map(([east], joint) => Math.sign(east - ridge[joint][0]));
       expect(new Set(ways).size, `at ${ridge[0].join()}`).toBe(1);

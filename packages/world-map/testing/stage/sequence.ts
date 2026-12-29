@@ -1,6 +1,7 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { atPass, PASS } from '../../src/ui/art/caravan';
 import { atSpan } from '../../src/ui/art/cranes';
+import { DRAGON } from '../../src/ui/art/dragon';
 import { isTarget, TARGETS, type TargetId } from '../../src/ui/art/encounters';
 import { middleOf } from '../../src/ui/art/ground';
 import { closestAt } from '../../src/ui/art/index';
@@ -160,6 +161,8 @@ export function createSequence(setting: Setting, fly = false) {
     };
     if (wonder === 'market') return fit(MARKET, scaleOf(FINEST_LEVEL) / ratio);
     if (wonder === 'wedding') return fit(BRIDGE, Infinity);
+    // Its skull is touched, and all of it burns.
+    if (wonder === 'dragon') return fit(DRAGON.body, Infinity);
     const { bounds } = TARGETS[wonder];
     const { begun = 0, changed, shot } = standing(wonder, stage);
     const at = since - begun;

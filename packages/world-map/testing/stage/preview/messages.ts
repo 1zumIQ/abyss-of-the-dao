@@ -50,7 +50,7 @@ export const descriptions = {
   veins: scene(['Nine Dragon Veins', 'Luoyang', 'Touch three different ridges outside the city walls.'], ['九条龙脉', '神都洛阳', '依次点亮城墙外三条不同的山脊，九脉便会汇入洛阳。']),
   city: scene(['The Buried City', 'Western Desert', 'Tap the broken pillars half buried in the dunes.'], ['沙海古城', '西漠佛国', '轻点沙丘间半埋的断壁残柱，等古城在暮色中重现。']),
   monk: scene(['One Sweep', 'Thunderclap Temple', 'Tap the monk beside the golden trees three times in quick succession.'], ['扫地僧', '大雷音寺', '在金树旁的石阶下，快速连点扫地僧三次。']),
-  dragon: scene(['Embers of a Dragon', 'Southern Firelands', 'Tap the bones coiled around the volcano.'], ['龙骸余火', '南离火洲', '轻点盘绕火山的龙骨，观察余火沿脊骨蔓延。']),
+  dragon: scene(['Embers of a Dragon', 'Southern Firelands', 'Tap the skull at the end of the bones coiled around the volcano.'], ['龙骸余火', '南离火洲', '轻点环山龙骨东南端的龙首，观察余火沿脊骨蔓延。']),
   kun: scene(['The Great Kun', 'Northern Sea', 'Tap the dark shape in the sea off the northeastern cape.'], ['北冥巨鲲', '北冥雪原', '轻点东北海岬外的深色鱼影，跟随巨鲲越过雪山。']),
   deer: scene(['The Sleeping Deer', 'Eastern Greenwood', 'Tap the little lake between the antler-shaped ridges.'], ['青木巨鹿', '东极青木域', '轻点鹿角形山脊下的小湖，唤醒沉睡的巨鹿。']),
   army: scene(['The Frozen Host', 'Northern Glacier', 'Tap the spears inside the ice beneath the snowfield.'], ['冰封军阵', '北冥冰川', '轻点雪原下方隐约露出枪尖的冰壁，等冰层崩落。']),
