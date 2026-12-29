@@ -69,7 +69,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
       Effect.map((loaded) => loaded?.document ?? null),
     )),
     readReferenceIndex: (revision) => readWikiSdkReferenceIndex(env.WORKSHOP_PRIVATE_OBJECTS, revision),
-    prepareImages: (release, entryIds) => runPromise(Effect.gen(function* () {
+    prepareImages: (release, entryIds, remaining) => runPromise(Effect.gen(function* () {
       const loaded = yield* readWorkshopReleaseDocument(release, 'available');
       if (loaded === null) return null;
       const preparation = yield* portStep(() => prepareWikiReleaseImages({
@@ -77,6 +77,7 @@ export function createWorkshopWikiGenerationLaneRuntime(
         document: loaded.document,
         publicStore: createWorkshopBlobPlatform().publicStore,
         derive: deriveReleaseImageOg,
+        remaining,
         entryIds: new Set(entryIds.map((entryId) => workshopEntryId(entryId))),
       }));
       return {

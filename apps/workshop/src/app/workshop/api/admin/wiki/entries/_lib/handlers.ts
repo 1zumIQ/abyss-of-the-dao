@@ -118,7 +118,7 @@ export type WikiEntryEditorHandlerDependencies = Readonly<{
   ) => Promise<WorkshopPackageReleaseGovernanceReadModelV1['package'] | null>;
   loadRelease: (identity: Readonly<{ packageId: string; version: string }>) => Promise<Release | null>;
   /** Completes one release entry's images and derives the OG objects one batch reaches. */
-  prepareImages: (release: Release, entryId: string, signal: AbortSignal) => Promise<WikiReleaseImagePreparation>;
+  prepareImages: (release: Release, entryId: string, signal: AbortSignal, remaining?: number) => Promise<WikiReleaseImagePreparation>;
   /** Asks for a publish run of the packages these entries belong to. It never rejects: its owner reports a failed start. */
   requestPublication: (entryIds: readonly string[]) => Promise<WikiPublicationStart>;
   /** The document revision the public catalog shows for the entry; undefined when it cannot be known. */
@@ -261,9 +261,11 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
     if (release === null) return yield* unavailable('release_unavailable');
     if (releaseSource(release, state.entryId) === null) return yield* unavailable('entry_not_in_release');
     const sourceEntryId = workshopEntryId(state.entryId);
+    let remaining: number | undefined;
     for (let round = 0; round < IMAGE_PREPARATION_ROUNDS; round += 1) {
-      const preparation = yield* portStep(() => dependencies.prepareImages(release, sourceEntryId, signal));
-      if (preparation.pending > 0) continue;
+      const preparation = yield* portStep(() => dependencies.prepareImages(release, sourceEntryId, signal, remaining));
+      remaining = preparation.pending;
+      if (remaining > 0) continue;
       const images = preparation.entries.find(({ entryId }) => entryId === sourceEntryId)?.images;
       return { releaseId: source.releaseId, images: images ?? [] };
     }
@@ -454,13 +456,14 @@ export const wikiEntryEditorHttpHandlers = createWikiEntryEditorHttpHandlers({
   )?.result ?? null;
 })),
   loadRelease: loadWorkshopAvailableReleaseDocument,
-  prepareImages: (release, entryId, signal) => prepareWikiReleaseImages({
+  prepareImages: (release, entryId, signal, remaining) => prepareWikiReleaseImages({
     contentBaseUrl: release.contentBaseUrl,
     document: release.document,
     publicStore: createWorkshopBlobPlatform().publicStore,
     derive: deriveReleaseImageOg,
     // Only this entry is written, so another entry's missing derivatives do not hold its save back.
     entryIds: new Set([entryId]),
+    remaining,
     signal,
   }),
   requestPublication: requestWikiEditorPublication,
