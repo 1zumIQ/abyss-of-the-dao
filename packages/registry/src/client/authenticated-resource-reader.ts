@@ -1,6 +1,8 @@
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 
+import { untilAborted } from '@daoyuan/effect-kit/dom';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import type { RequestFailureReason } from '@daoyuan/monitoring/request-failure';
 import { declaredLengthApplies } from '@daoyuan/workshop-client/response/declared-length';
@@ -121,12 +123,6 @@ function assertAuthenticatedRepresentation(
   ) reject('content-length', Number.isSafeInteger(parsedContentLength) ? parsedContentLength : undefined);
 }
 
-function interruptionReason(signal: AbortSignal | undefined): unknown {
-  return signal?.aborted === true
-    ? signal.reason
-    : new DOMException('The operation was interrupted.', 'AbortError');
-}
-
 /**
  * Cancels a body read without making its failure wait for transport cleanup:
  * a failed or stalled cancel adds nothing to the read's own outcome.
@@ -152,7 +148,6 @@ function releaseReaderLock(reader: ReadableStreamDefaultReader<Uint8Array>): voi
 const readExactResponseBytes = Effect.fn('registry.read-exact-response-bytes')(function* (
   response: Response,
   expectedByteLength: number,
-  signal: AbortSignal | undefined,
 ): Effect.fn.Return<Uint8Array, unknown> {
   const bodyFailure = (
     reason: WorkshopAuthenticatedResourceFailureReason,
@@ -183,7 +178,7 @@ const readExactResponseBytes = Effect.fn('registry.read-exact-response-bytes')(f
   yield* readChunks.pipe(
     Effect.onError((cause) => cancelReaderQuietly(
       reader,
-      Cause.hasInterruptsOnly(cause) ? interruptionReason(signal) : Cause.squash(cause),
+      Cause.hasInterruptsOnly(cause) ? new DOMException('The operation was interrupted.', 'AbortError') : Cause.squash(cause),
     )),
     Effect.mapError((error) => (error instanceof WorkshopAuthenticatedResourceReadError
       ? error
@@ -200,38 +195,28 @@ const readExactResponseBytes = Effect.fn('registry.read-exact-response-bytes')(f
 
 export type WorkshopAuthenticatedResourceReadOptions = Readonly<{
   fetch?: WorkshopAuthenticatedResourceFetch;
-  /**
-   * The caller's signal, handed to `fetch` as is. Without one the read is
-   * cancelled by interrupting it.
-   */
+  /** Cancel this caller's wait. Only the last reader can cancel the shared transport. */
   signal?: AbortSignal;
 }>;
 
-/**
- * Reads one authenticated immutable JSON resource into one exact-sized buffer.
- * Domain owners remain responsible for their own item and aggregate budgets.
- */
-export const readAuthenticatedExactResource = Effect.fn('registry.read-authenticated-resource')(function* (
-  rawResource: WorkshopAuthenticatedExactResource,
-  options: WorkshopAuthenticatedResourceReadOptions,
-): Effect.fn.Return<Uint8Array, unknown> {
-  const { signal } = options;
-  return yield* Effect.gen(function* (): Effect.fn.Return<Uint8Array, unknown> {
-    const { resource, fetchResource } = yield* Effect.try({
-      try: () => ({
-        resource: assertWorkshopAuthenticatedExactResource(rawResource),
-        fetchResource: resolveFetch(options.fetch),
-      }),
-      catch: (cause) => cause,
-    });
-    if (signal?.aborted === true) return yield* Effect.fail(signal.reason);
+type PendingResource = {
+  fiber: Fiber.Fiber<Uint8Array, unknown>;
+  readers: number;
+};
+
+// These are public immutable GETs without credentials. Only overlap on the
+// same transport is shared. No payload survives here after the read settles.
+const pendingByTransport = new WeakMap<WorkshopAuthenticatedResourceFetch, Map<string, PendingResource>>();
+
+function fetchResourceBytes(resource: WorkshopAuthenticatedExactResource, fetchResource: WorkshopAuthenticatedResourceFetch) {
+  return Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
       try: (interrupted) => fetchResource(resource.url, {
         method: 'GET',
         credentials: 'omit',
         redirect: 'error',
         cache: 'force-cache',
-        signal: signal ?? interrupted,
+        signal: interrupted,
         headers: { Accept: 'application/json' },
       }),
       catch: (cause) => cause,
@@ -240,16 +225,56 @@ export const readAuthenticatedExactResource = Effect.fn('registry.read-authentic
       try: () => assertAuthenticatedRepresentation(response, resource),
       catch: (cause) => cause,
     }).pipe(Effect.tapError((error) => Effect.sync(() => cancelResponseBodyBestEffort(response, error))));
-    return yield* readExactResponseBytes(response, resource.byteLength, signal);
+    return yield* readExactResponseBytes(response, resource.byteLength);
   }).pipe(
     Effect.mapError((error) => {
-      if (signal?.aborted === true) return error;
       if (error instanceof WorkshopAuthenticatedResourceReadError) return error;
       return new WorkshopAuthenticatedResourceReadError('request-failed', 'fetch', { cause: error }, {
-        expectedBytes: rawResource.byteLength,
+        expectedBytes: resource.byteLength,
       });
     }),
   );
+}
+
+/** A browser view and Preview can read one public object concurrently. Each
+ * gets an owned buffer so transferring one cannot detach another reader's bytes. */
+export const readAuthenticatedExactResource = Effect.fn('registry.read-authenticated-resource')(function* (
+  rawResource: WorkshopAuthenticatedExactResource,
+  options: WorkshopAuthenticatedResourceReadOptions,
+): Effect.fn.Return<Uint8Array, unknown> {
+  const { resource, fetchResource } = yield* Effect.try({
+    try: () => ({
+      resource: assertWorkshopAuthenticatedExactResource(rawResource),
+      fetchResource: resolveFetch(options.fetch),
+    }),
+    catch: (cause) => cause,
+  });
+  const transport = options.fetch ?? globalThis.fetch;
+  const key = `${resource.byteLength}:${resource.url}`;
+  const acquire = Effect.gen(function* () {
+    let pending = pendingByTransport.get(transport);
+    if (!pending) {
+      pending = new Map();
+      pendingByTransport.set(transport, pending);
+    }
+    const known = pending.get(key);
+    if (known) {
+      known.readers++;
+      return known;
+    }
+    const fiber = yield* Effect.forkDetach(fetchResourceBytes(resource, fetchResource), {
+      startImmediately: true, uninterruptible: false,
+    });
+    const read = { fiber, readers: 1 };
+    pending.set(key, read);
+    fiber.addObserver(() => { if (pending.get(key) === read) pending.delete(key); });
+    return read;
+  });
+  return yield* untilAborted(Effect.acquireUseRelease(
+    acquire,
+    (read) => Fiber.join(read.fiber).pipe(Effect.map(bytes => read.readers === 1 ? bytes : bytes.slice())),
+    (read) => --read.readers === 0 ? Fiber.interrupt(read.fiber) : Effect.void,
+  ), options.signal);
 });
 
 /**
@@ -263,5 +288,5 @@ export function readWorkshopAuthenticatedExactResourceBytes(
     signal: AbortSignal;
   }>,
 ): Promise<Uint8Array> {
-  return runPromise(readAuthenticatedExactResource(rawResource, options), { signal: options.signal });
+  return runPromise(readAuthenticatedExactResource(rawResource, { fetch: options.fetch }), { signal: options.signal });
 }

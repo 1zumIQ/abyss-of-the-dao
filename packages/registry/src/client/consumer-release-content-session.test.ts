@@ -1,3 +1,5 @@
+import { deferred } from '../../testing/deferred';
+import { readWorkshopAuthenticatedExactResourceBytes } from './authenticated-resource-reader';
 import { regexIndexRelease } from '../../testing/index-release';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -214,14 +216,6 @@ function fixtureFetch(
   });
 }
 
-function deferred<Value>() {
-  let resolve!: (value: Value) => void;
-  const promise = new Promise<Value>((resolvePromise) => {
-    resolve = resolvePromise;
-  });
-  return { promise, resolve };
-}
-
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await nativeSubtleForTest().digest(
     'SHA-256',
@@ -315,6 +309,45 @@ describe('Workshop consumer ReleaseDocument session', () => {
     expect(fetchDocument).toHaveBeenCalledTimes(1);
     session.dispose();
     await expect(session.matchesEntries(release.packageId, version, 'CONSUMER', signal)).rejects.toThrow();
+  });
+
+  it('shares a public transfer with Preview while keeping the browser verifier’s buffer attached', async () => {
+    const { handle, releases } = await registryFixture(1);
+    const release = releases[0]!;
+    const response = deferred<Response>();
+    const fetch = vi.fn(async () => response.promise);
+    const session = createWorkshopConsumerReleaseContentSession({ handle, fetch, now: () => createdAt + 1 });
+    const preview = readWorkshopAuthenticatedExactResourceBytes(
+      { url: release.url, byteLength: release.bytes.byteLength },
+      { fetch, signal: new AbortController().signal },
+    );
+    const opened = session.open(release.packageId, version);
+    response.resolve(exactJsonResponse(release.bytes));
+    const bytes = await preview;
+    expect(structuredClone(bytes, { transfer: [bytes.buffer] })).toEqual(release.bytes);
+    await expect(opened).resolves.toMatchObject({ packageId: release.packageId });
+    expect(fetch).toHaveBeenCalledOnce();
+    session.dispose();
+  });
+
+  it.each([200, 503])('hands an in-flight document to a replacement search and cancels the old one on HTTP %d', async status => {
+    const fixture = await registryFixture(1);
+    const release = fixture.releases[0]!;
+    const response = deferred<Response>();
+    const fetch = vi.fn(async () => response.promise);
+    const session = createWorkshopConsumerReleaseContentSession({ handle: fixture.handle, fetch, now: () => createdAt + 1 });
+    const previous = new AbortController();
+    const superseded = session.matchesEntries(release.packageId, version, 'other', previous.signal);
+    previous.abort();
+    const current = session.matchesEntries(release.packageId, version, 'Consumer', new AbortController().signal);
+    const old = expect(superseded).rejects.toBeInstanceOf(WorkshopConsumerReleaseContentCancelledError);
+    const result = status === 200
+      ? expect(current).resolves.toBe(true)
+      : expect(current).rejects.toMatchObject({ reason: 'http-status' });
+    response.resolve(status === 200 ? exactJsonResponse(release.bytes) : new Response(null, { status }));
+    await Promise.all([old, result]);
+    expect(fetch).toHaveBeenCalledOnce();
+    session.dispose();
   });
 
   it('lets one singleflight consumer abort without cancelling the other', async () => {
@@ -739,7 +772,7 @@ describe('Workshop consumer ReleaseDocument session', () => {
 
   });
 
-  it('evicts cached LRU bytes before reserving the shared closure byte budget', async () => {
+  it('evicts cached search text and LRU documents before exceeding the shared byte budget', async () => {
     const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
     const fixture = await registryFixture(
       10,
@@ -787,6 +820,8 @@ describe('Workshop consumer ReleaseDocument session', () => {
       now: () => createdAt + 1,
     });
     for (const release of fixture.releases.slice(0, 4)) await session.open(release.packageId, version);
+    const search = () => session.matchesEntries(fixture.releases[0]!.packageId, version, 'Consumer', new AbortController().signal);
+    await expect(search()).resolves.toBe(true);
     const pending = fixture.releases.slice(4, 9).map((release, index) => (
       session.open(release.packageId, version, { signal: controllers[index].signal })
     ));
@@ -807,6 +842,9 @@ describe('Workshop consumer ReleaseDocument session', () => {
     expect(fetchDocument).toHaveBeenCalledTimes(10);
     controllers.forEach((controller) => controller.abort());
     await Promise.allSettled(pending);
+    // A search must reacquire what the reservation displaced.
+    await expect(search()).resolves.toBe(true);
+    expect(fetchDocument).toHaveBeenCalledTimes(11);
   });
 
   it('uses a four-document LRU and clears active work on disposal', async () => {
