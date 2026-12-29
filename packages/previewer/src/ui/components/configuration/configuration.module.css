@@ -1198,7 +1198,10 @@
 }
 
 .groupActions {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
   color: var(--text-muted);
   font-size: 0.8125rem;
@@ -2329,7 +2332,72 @@
   line-height: 1.55;
 }
 
-/* The item's action row: the runtime switch, then its actions. */
+.itemToolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.itemToolbar .switch {
+  margin-inline-end: auto;
+}
+
+.itemCommands {
+  display: grid;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.itemCommands button {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.itemCommands button:is(:hover, :focus-visible):enabled {
+  background: var(--accent);
+}
+
+.itemCommands button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.itemCommands svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.itemCommands [data-tone="gold"] {
+  color: var(--gold-bright);
+}
+
+.itemDrawer :global(.c-drawer__header) {
+  padding-inline-end: 3.5rem;
+}
+
+.itemDrawer :global(.c-drawer__title) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.itemDrawer .itemCommands {
+  padding: 0.5rem 0.625rem calc(0.75rem + env(safe-area-inset-bottom));
+}
+
+.itemDrawer .itemCommands button {
+  min-height: var(--control-block-size-mobile);
+}
+
 .iacts {
   display: flex;
   flex-wrap: wrap;
@@ -2591,11 +2659,28 @@
   list-style: none;
 }
 
+/* Share the type and control columns so titles line up even when only one entry has local edits. */
+.section[data-variant="inspector"] .ents {
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+}
+
+.section[data-variant="inspector"] .ent {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.section[data-variant="inspector"] .ent__acts {
+  grid-column: 2 / -1;
+}
+
+.section[data-variant="inspector"] .ent__diff {
+  margin-block-start: 0.625rem;
+}
+
 .ent {
   display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.625rem;
+  column-gap: 0.625rem;
   min-block-size: 2.5rem;
   padding: 0.3125rem 0.625rem;
 }
@@ -2606,6 +2691,19 @@
 
 .ent + .ent {
   border-top: 0.0625rem solid var(--line);
+}
+
+.ent__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  justify-self: end;
+}
+
+.ent .ent__controls button svg {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  color: var(--gold-bright);
 }
 
 .ent__kind {
@@ -2661,6 +2759,11 @@
   font-size: 0.6875rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.itemCommands [data-tone="danger"],
+.ent__acts button[data-tone="danger"] {
+  color: var(--error);
 }
 
 .ent__acts button:disabled {
@@ -3996,11 +4099,6 @@
   background: var(--gold-bright);
 }
 
-.phoneSheet [data-slot="button"][data-variant="destructive"] {
-  border-color: color-mix(in srgb, var(--error) 45%, transparent);
-  color: var(--error);
-}
-
 .phoneSheet [data-slot="button"].goldAction {
   border-color: var(--line-gold);
   color: var(--gold-bright);
@@ -4058,6 +4156,8 @@
   overflow: visible;
 }
 
+.phoneSheet__body .itemToolbar [data-size="icon-sm"],
+.phoneSheet__body .groupActions [data-size="icon-sm"],
 .phoneSheet__body .finding [data-size="icon-sm"] {
   inline-size: 2.25rem;
   block-size: 2.25rem;
@@ -4072,7 +4172,7 @@
   padding: 0 0.875rem;
 }
 
-/* An item: its note (no actions on a phone), the switch and actions in one scrolling row, then Relations or Entries. */
+/* An item: its note, the switch and actions, then Relations or Entries. */
 .phoneSheet__body .note {
   display: flex;
   gap: 0.5rem;
@@ -4101,6 +4201,24 @@
   padding: 0 0.75rem 0 0.3125rem;
   font-size: 0.8125rem;
   white-space: nowrap;
+}
+
+.phoneSheet__body .itemToolbar .switch {
+  block-size: 2.25rem;
+}
+
+@container sheet (width < 17rem) {
+  .itemToolbar,
+  .phoneSheet__body .itemToolbar .switch {
+    gap: 0.25rem;
+  }
+
+  .phoneSheet__body .itemToolbar .switch {
+    flex-shrink: 1;
+    padding-inline: 0.25rem;
+    line-height: 1.15;
+    white-space: normal;
+  }
 }
 
 .phoneSheet__body .switch i {
@@ -4173,7 +4291,20 @@
   padding: 0.375rem 0.75rem;
 }
 
-/* The kind tags the name on its line; the state follows underneath. */
+/* At large text sizes the type and controls can use the full first line. */
+@container sheet (width < 17rem) {
+  .section[data-variant="sheet"] .ent {
+    grid-template-areas:
+      "kind kind switch"
+      "name name name"
+      "sub sub sub"
+      "status status status"
+      "note note note"
+      "acts acts acts"
+      "diff diff diff";
+  }
+}
+
 .section[data-variant="sheet"] .ent__main {
   display: contents;
 }
@@ -4191,8 +4322,9 @@
   font-weight: 600;
 }
 
-.section[data-variant="sheet"] .miniSwitch {
+.section[data-variant="sheet"] .ent__controls {
   grid-area: switch;
+  gap: 0.875rem;
   margin-inline-start: 0.625rem;
 }
 
@@ -4400,7 +4532,7 @@
   block-size: 1.5rem;
 }
 
-.inspector [data-slot="button"][data-variant="destructive"] {
+:is(.inspector, .phoneSheet) [data-slot="button"][data-variant="destructive"] {
   border-color: color-mix(in srgb, var(--error) 45%, transparent);
   color: var(--error);
 }
