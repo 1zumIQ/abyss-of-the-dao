@@ -19,7 +19,6 @@ import {
   type ValidationAssetSourceV1,
   type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   workshopPackageVersionWorkflows,
   workshopPackages,
@@ -71,6 +70,7 @@ import {
   readValidationRunRow as readRunRow,
 } from './drizzle-run-read';
 import type {
+  ActiveValidationRun,
   EncodedSubmissionContent,
   PreparedValidationRun,
   ValidationPersistenceResult,
@@ -631,10 +631,13 @@ export function createDrizzleWorkshopValidationPersistence(
         )));
         if (!snapshotRow) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         let snapshot: StoredValidationSnapshotData;
+        let legacySnapshot: ActiveValidationRun['legacySnapshot'];
         try {
-          snapshot = decodeValidationSnapshotWithLineage(
+          const decoded = decodeValidationSnapshotWithLineage(
             snapshotRow.contentEnvelope, snapshotRow, true,
-          ).envelope.data;
+          );
+          snapshot = decoded.envelope.data;
+          legacySnapshot = decoded.legacySnapshot ?? null;
         } catch (cause) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
         }
@@ -660,9 +663,7 @@ export function createDrizzleWorkshopValidationPersistence(
             snapshotHash: snapshotRow.snapshotHash,
             rulesetVersion: run.rulesetVersion,
             snapshot,
-            legacySnapshot: hasLegacyEntryContentMarkers(snapshotRow.contentEnvelope)
-              ? { envelope: snapshotRow.contentEnvelope, sha256: snapshotRow.snapshotHash, payloadBytes: snapshotRow.payloadBytes }
-              : null,
+            legacySnapshot,
             deadlineAt: run.deadlineAt,
           }),
         });
