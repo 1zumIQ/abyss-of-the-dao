@@ -176,44 +176,56 @@ export const LEGEND = `
 }`;
 
 /**
- * How the weft goes in: row by row from the level line outwards, each shot from the other side than the last. Gives how far ahead of its shuttle a spot still is, in widths of the picture, below 0
- * once that has gone by.
+ * The world is woven again from the level line outwards: what is above it from the west and what is below it from the east, so that the two halves close like a taiji. The threads are azure at their tips, and
+ * then sea and sky as they are painted. The land is bare silk for a moment, with nothing but its coast on it. Then it takes its ink from the north on: strokes first, then tones, and colours last.
  */
-const WEFT = `
-fn aheadOf(p: vec2f, weft: f32) -> f32 {
-  let half_ = .5 * frame.pixels / short(); let row = floor(p.y * short() / (3.2 * frame.ratio));
-  let from_ = select(-1., 1., wrapped(row, 2.) < 1.); let far = abs(p.y) / half_.y;
-  let shot = weft * 1.77 - far * 1.1 - .12 * own(row + 5.);
-  return (p.x * from_ / half_.x + 1.) * .5 - shot / .42;
-}`;
-
-/** The way back into the painting: from the white horizon outwards the weft goes in row by row, sea and sky first. The land is bare silk for a moment, then it takes its ink, the darkest strokes first, and last its colours. */
 export const WOVEN = `
 ${WHOLE}
 ${GEOGRAPHY}
 ${SPACE}
 ${NOISE}
 ${SILK}
-${WEFT}
+const AZURE = vec3f(.247, .561, .878);
+fn lightOf(at: vec2f, level: f32) -> f32 { return dot(textureSampleLevel(scene, clamped, at, level).rgb, vec3f(.299, .587, .114)); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let p = spotOf(in.at); let ahead = aheadOf(p, its.weft);
-  if (ahead > 0.) { return vec4f(dithered(linedSilk(in.at), in.at), 1.); }
+  let p = spotOf(in.at); let half_ = .5 * frame.pixels / short();
+  // Its thread, which runs a little ahead of its neighbours or behind them, as the hairs of a brush do.
+  let line = (p.y + .006 * sin(p.y * 83.)) * short() / (3. * frame.ratio); let row = floor(line); let aside = abs(fract(line) - .5);
+  let lead = .2 * noise(vec2f(.17, p.y * .9)).r + .12 * noise(vec2f(.61, p.y * 3.7)).g + .13 * pow(own(row + 5.), 2.4);
+  let way = select(.5 - .5 * p.x / half_.x, .5 + .5 * p.x / half_.x, p.y > 0.);
+  let into = its.weft * 2.5 - .9 * abs(p.y) / half_.y - .5 + lead - way;
+  let pixels = 3. * frame.ratio;
+  let laid = select(0., clamp(((.5 + 1. / pixels) * sqrt(clamp(into / .05, 0., 1.)) - aside) * pixels + .5, 0., 1.), into > 0.);
+  let white = dithered(linedSilk(in.at), in.at);
+  if (laid <= 0.) { return vec4f(white, 1.); }
+
   let ground = frame.camera.xy + (in.at - .5) * frame.pixels * frame.camera.z;
-  let sea_ = apart(sea, vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z, 0.).rg;
   // Out at sea and beyond the wall this grows with the way to the coast. Only land has none.
-  let shore = sea_.g - ${float(SEA_SHORE.at)};
+  let shore = apart(sea, vec2f(ground.x - WORLD.x, WORLD.y - ground.y) / WORLD.z, 0.).g - ${float(SEA_SHORE.at)};
   let world = all(ground > vec2f(WORLD.x, WORLD.y - WORLD.z)) && all(ground < vec2f(WORLD.x + WORLD.z, WORLD.y));
-  let land = select(0., smoothstep(.034, .016, shore), world);
-  let fresh = exp(ahead * 7.) * .5 * its.lit;
-  let paint = textureSampleLevel(scene, clamped, in.at, 0.).rgb;
-  let light = dot(paint, vec3f(.299, .587, .114)); let around = dot(textureSampleLevel(scene, clamped, in.at, 4.5).rgb, vec3f(.299, .587, .114));
-  // Ink first where the brush was darkest against what lies around it.
-  let depth = clamp(.5 + (light - around) * 3.2, 0., 1.) * .8 + .2 * noise(p * 1.3).r;
-  let inked = smoothstep(depth, depth + .22, its.ink * 1.3);
-  let coloured = smoothstep(.45, 1., its.ink * 1.15 + .25 * (noise(p * .9 + .4).g - .5));
-  let silk = bareSilk(in.at) * (.955 + .045 * noise(p * .7 + .1).r);
-  let grey = vec3f(light) * vec3f(.86, .95, 1.08);
-  var drawn = mix(silk, mix(grey, paint, coloured), inked);
-  let kept = land * (1. - smoothstep(.85, 1., its.ink) * coloured);
-  return vec4f(drawn * kept + vec3f(.6, .74, .86) * fresh * (1. - land) * .55, max(kept, fresh * .3 * (1. - land)));
+  // No map tells what is land in the immortal realm, but there it is lighter than the sky.
+  let land = select(smoothstep(.06, .17, lightOf(in.at, 4.)) * smoothstep(200., 900., ground.y - WORLD.y + 1500. * (noise(p * vec2f(.62, .2) + .13).r - .5)), smoothstep(.034, .016, shore), world);
+
+  // What is left of the thread: its tip, and its round back for as long as it is fresh.
+  let tip = exp(-into * 13.) * its.lit; let round_ = sqrt(max(0., 1. - aside * aside * 3.4)); let fresh = its.lit * exp(-into * 2.2);
+  var over_ = vec4f(AZURE, 1.) * tip * .85 + vec4f(0., .01, .03, 1.) * (1. - round_) * fresh * .8 * (1. - tip);
+
+  if (land > 0. && its.ink < 1.) {
+    let paint = textureSampleLevel(scene, clamped, in.at, 0.).rgb; let light = dot(paint, vec3f(.299, .587, .114));
+    let order = .5 * (.5 - .5 * p.y / half_.y) + .5 * noise(p * .55 + .2).r;
+    let come = clamp(its.ink * 1.75 - .75 * order, 0., 1.);
+    // Strokes are what is darker than all around it.
+    let stroke = smoothstep(.016, .1, lightOf(in.at, 3.4) - lightOf(in.at, .6)) * smoothstep(0., .3, come);
+    let coast = select(0., smoothstep(.006, .016, shore) * smoothstep(.034, .022, shore), world);
+    let folds = noise(p * vec2f(.5, 1.3) + .4).b;
+    var c = bareSilk(in.at) * (.905 + .05 * round_ + .06 * folds);
+    c = mix(c, vec3f(.10, .15, .25), max(stroke * .8, coast * .5));
+    // The tones soak in from the strokes, soft at first.
+    let soaked = smoothstep(.12, .8, come); let tone = mix(lightOf(in.at, 4. * (1. - soaked)), light, soaked);
+    c = mix(c, vec3f(tone) * vec3f(.90, .98, 1.10), soaked);
+    c = mix(c, paint, smoothstep(.45, 1., come));
+    let kept = land * (1. - smoothstep(.86, 1., come));
+    over_ = over_ * (1. - kept) + vec4f(mix(c, AZURE, tip * .5), 1.) * kept;
+  }
+  return mix(vec4f(white, 1.), over_, laid);
 }`;
