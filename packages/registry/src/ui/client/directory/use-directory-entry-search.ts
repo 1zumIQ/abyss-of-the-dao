@@ -11,6 +11,9 @@ import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { releaseContentFailureDetails } from '../release/release-content-failure';
+import { useConsumerRegistryActions } from '../ConsumerRegistryActionsContext';
+import { useDirectoryScope } from './DirectoryScopeFilters';
+import { useDirectorySearchMode } from './use-directory-search-mode';
 
 // Leave capacity for foreground content reads in the six-document session limit.
 const SEARCH_CONCURRENCY = 4;
@@ -18,6 +21,30 @@ const EMPTY_MATCHES: ReadonlySet<string> = new Set();
 /** Candidate indexes whose entries could not be read, with the read's error. */
 type SearchFailures = ReadonlyMap<number, unknown>;
 const EMPTY_FAILURES: SearchFailures = new Map();
+
+/** Directory and publisher pages apply the same local scope before reading entry documents. */
+export function useDirectoryResults<Item extends PublicPackageListItemV1>(items: readonly Item[], text: string | null) {
+  const { installedPackageIds, isPackageUpdatable } = useConsumerRegistryActions();
+  const { searchMode } = useDirectorySearchMode();
+  const { visibleItems, updatableItems, ...controls } = useDirectoryScope(items, installedPackageIds, isPackageUpdatable);
+  const detailed = searchMode === 'detailed';
+  const entrySearch = useDirectoryEntrySearch(visibleItems, text, detailed);
+
+  // Only Favorites can hide a work needed for the update badge. Search those works after the
+  // visible ones so the same four read slots suffice and badge failures cannot hide an empty result.
+  const badgeOnly = useMemo(() => {
+    if (controls.scope !== 'favorited' || !text || !updatableItems.length) return [];
+    const visible = new Set(visibleItems);
+    return updatableItems.filter((item) => !visible.has(item));
+  }, [controls.scope, text, updatableItems, visibleItems]);
+  const badgeSearch = useDirectoryEntrySearch(badgeOnly, text, detailed && !entrySearch.loading);
+  const updatableCount = useMemo(() => {
+    if (!text || !updatableItems.length) return updatableItems.length;
+    const updates = new Set(updatableItems);
+    return badgeSearch.items.length + entrySearch.items.filter((item) => updates.has(item)).length;
+  }, [badgeSearch.items, entrySearch.items, text, updatableItems]);
+  return { ...controls, entrySearch, visibleItems: entrySearch.items, updatableCount };
+}
 
 export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(items: readonly Item[], text: string | null, includeEntries = true) {
   const { releaseContent } = useWorkshopConsumerRegistry();

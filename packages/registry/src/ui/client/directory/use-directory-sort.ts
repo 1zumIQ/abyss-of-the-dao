@@ -16,9 +16,11 @@ import {
 export function useDirectorySortedItems<Item extends PublicPackageListItemV1>(
   items: readonly Item[],
   sort: PublicDirectorySort,
-  downloadCounts: ReadonlyMap<string, number> | null,
+  counts: ReadonlyMap<string, number> | null,
 ): readonly Item[] {
   const seed = useDocumentShuffleSeed();
+  // Only a changed order should make the masonry repack its lanes.
+  const downloadCounts = sort === 'downloads' ? counts : null;
 
   return useMemo(
     () => orderDirectoryItems(items, sort, { seed, downloadCounts }),
