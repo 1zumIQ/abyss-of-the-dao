@@ -92,7 +92,7 @@ function SharingFixture() {
     formatLinkTitle: (title) => `${title} - Daoyuan WIKI`,
     reportFailure: reportDefect,
     showToast,
-    writesWorkshopShares: true,
+    workshopShareEligible: true,
   }}>
     <Fixture />
   </SharingClientProvider>;

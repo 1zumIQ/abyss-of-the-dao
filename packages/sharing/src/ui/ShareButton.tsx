@@ -83,7 +83,7 @@ export function ShareButton({
   const t = useTranslations(messages);
   const { locale } = useLocale();
   const triggerLabel = providedTriggerLabel ?? t('share');
-  const { createShare, formatLinkTitle, reportFailure, showToast, writesWorkshopShares } = useSharingClient();
+  const { createShare, formatLinkTitle, reportFailure, showToast, writesWorkshopShares } = useSharingClient(target.kind !== 'character');
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [shareFailed, setShareFailed] = useState(false);
@@ -106,7 +106,7 @@ export function ShareButton({
   };
 
   const createShareLinkText = () => Effect.gen(function* () {
-    const trimmedMessage = message.trim();
+    const trimmedMessage = personalizes ? message.trim() : '';
     const personalized = trimmedMessage || fragmentText || ('portrait' in target && target.portrait);
     const { url } = personalized
       ? yield* portStep(() => createShare({ ...target, ...(trimmedMessage ? { message: trimmedMessage } : {}) }))

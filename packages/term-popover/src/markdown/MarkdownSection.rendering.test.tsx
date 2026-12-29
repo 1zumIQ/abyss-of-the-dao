@@ -165,20 +165,22 @@ describe('MarkdownSection rendering', () => {
   });
 
   it.each([
-    ['desktop', '灵气修行'],
-    ['phone', null],
-  ])('answers a selection in the modal\'s %s layout with %s', (layout, expected) => {
+    ['desktop', 'key release', '灵气修行'],
+    ['phone', 'key release', null],
+    ['desktop', 'sharing activation after selection', '灵气修行'],
+  ])('reports the %s selection on %s', (layout, event, expected) => {
     const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
       matches: query === MOBILE_MODAL_QUERY ? layout === 'phone' : query === '(pointer: fine)',
     }) as MediaQueryList);
     const onFragmentSelectionChange = vi.fn();
-    const view = render(
-      <MarkdownSection value="灵气修行" excludeNames={[]} onFragmentSelectionChange={onFragmentSelectionChange} />,
-    );
+    const props = { value: '灵气修行', excludeNames: [] };
+    const enabled = <MarkdownSection {...props} onFragmentSelectionChange={onFragmentSelectionChange} />;
+    const view = render(event === 'key release' ? enabled : <MarkdownSection {...props} />);
     try {
-      const paragraph = screen.getByText('灵气修行');
+      const paragraph = screen.getByText(props.value);
       window.getSelection()!.selectAllChildren(paragraph);
-      fireEvent.keyUp(paragraph);
+      if (event === 'key release') fireEvent.keyUp(paragraph);
+      else view.rerender(enabled);
       expect(onFragmentSelectionChange).toHaveBeenLastCalledWith(expected);
     } finally {
       window.getSelection()?.removeAllRanges();

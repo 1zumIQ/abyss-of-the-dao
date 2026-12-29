@@ -2,7 +2,7 @@ import 'server-only';
 
 import { localizedPathname } from '@daoyuan/i18n/routing';
 import {
-  writesWorkshopShares,
+  WORKSHOP_SHARES_FLAG_KEY,
   type CreateShareResult,
   type ShareRequest,
 } from '@daoyuan/sharing/domain';
@@ -11,6 +11,7 @@ import {
   type HttpHeaderReader,
 } from '@/platform/http/server';
 import { createShareLink, sharerLocale, type ShareSubjectResolver } from '@daoyuan/sharing/server';
+import { requestWikiFlag } from '#wiki/provider/wiki-flags';
 import { defaultShareStore } from './share-store';
 import { findShownWorkshopSubject } from './workshop-entry';
 import { wikiCatalog } from '@/platform/catalog';
@@ -40,7 +41,7 @@ export function createShareLinkForRequest(
     }),
     locale,
     store: defaultShareStore,
-    writesWorkshopShares: writesWorkshopShares(process.env.NEXT_PUBLIC_DAOYUAN_WIKI_ENVIRONMENT),
+    workshopSharesEnabled: () => runPromise(requestWikiFlag(WORKSHOP_SHARES_FLAG_KEY)),
     resolveSubject: resolveWikiShareSubject,
     landingPath: (id) => localizedPathname(`/share/${id}`, locale),
   });
