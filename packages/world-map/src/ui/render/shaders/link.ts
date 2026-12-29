@@ -196,7 +196,7 @@ fn lightOf(at: vec2f, level: f32) -> f32 { return dot(textureSampleLevel(scene, 
   let lead = .2 * noise(vec2f(.17, p.y * .9)).r + .12 * noise(vec2f(.61, p.y * 3.7)).g + .13 * pow(own(row + 5.), 2.4);
   // Each half comes from its own side, and reaches a little way across the level line into the other one.
   let way = select(.5 - .5 * p.x / half_.x, .5 + .5 * p.x / half_.x, p.y > 0.); let high = abs(p.y) / half_.y;
-  let into = its.weft * 2.5 - .5 + lead + max(-.9 * high - way, -5. * high - 1. + way);
+  let into = its.weft * 2.5 - .5 + lead + max(-.9 * high - way, .62 * pow(own(row + 29.), 2.2) - 3.4 * high - 1.12 + way);
   let pixels = 3. * frame.ratio;
   let laid = select(0., clamp(((.5 + 1. / pixels) * sqrt(clamp(into / .05, 0., 1.)) - aside) * pixels + .5, 0., 1.), into > 0.);
   let white = dithered(linedSilk(in.at), in.at);
