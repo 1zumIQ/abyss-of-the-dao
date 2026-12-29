@@ -199,9 +199,10 @@ export function verifyDymodArchiveSnapshot(
         assertDymodArchiveClosure(wireManifest, extracted, context);
       }
     });
-    // Public files can outlive ownership of the input archive.
+    // A build retains the writer's read-only ZIP, so its files can borrow
+    // the verified STORE ranges. Public reads can outlive input ownership.
     const files = extracted.map(({ path, bytes }, i) => (
-      immutableVerifiedFile(path, Uint8Array.from(bytes), wireManifest.payload.files[i].sha256)
+      immutableVerifiedFile(path, build ? bytes : Uint8Array.from(bytes), wireManifest.payload.files[i].sha256)
     ));
     return Object.freeze({
       artifactSha256,

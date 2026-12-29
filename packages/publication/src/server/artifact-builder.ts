@@ -16,7 +16,7 @@ import {
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
 import { buildDymodArchive, rebuildSignedDymodArchive, decodeDymodArchiveVerificationContext, DymodArchiveVerificationContextSchemaVersion, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
-import { requireSignedCompiledDymodContent, compileDymodContent } from '@daoyuan/domain/dymod/compiler';
+import { compileDymodReplaySource, compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import type { DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
 import {
   type DymodManifestWire,
@@ -215,7 +215,7 @@ export const buildPublicationArtifact = Effect.fn('publication.build-publication
   // Archive assembly needs only the file bytes, not the compiled entry objects.
   const { manifestVersion: compiledManifestVersion, manifestPayloadSource, files } = sealed === undefined
     ? compileDymodContent(compilerInput, { profile, manifestVersion })
-    : requireSignedCompiledDymodContent(compilerInput, profile, sealed.signedManifest.manifest);
+    : compileDymodReplaySource(compilerInput, profile, sealed.signedManifest.manifest);
   const verificationOptions = {
     expectedSigningKeyId: frozen.buildPlan.keyId,
     signatureVerifier: input.signatureVerifier,

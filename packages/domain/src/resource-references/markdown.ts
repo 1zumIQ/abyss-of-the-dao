@@ -88,6 +88,7 @@ export function transformMarkdownResourceReferences(
     const changedBefore = changed;
     const definitionKinds = new Map<string, Set<'link' | 'image'>>();
     visit(tree, (node: Nodes) => {
+      if (node.type === 'html') input.onRawHtml?.();
       if (node.type === 'link' || node.type === 'image') {
         const replacement = input.transformDestination(node.url, node.type);
         if (replacement !== null) {
