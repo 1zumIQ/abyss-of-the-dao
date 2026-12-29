@@ -9,7 +9,7 @@ import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { messages as loreMessages } from '@/features/lore/messages';
 
-import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+import type { WorkshopEntrySubject } from '@/platform/catalog/workshop-datasets';
 
 import { workshopListTitle } from './breadcrumbs';
 import { messages } from './messages';
@@ -52,7 +52,7 @@ function workshopPageMetadata(path: string, heading: string, description: string
  * description, its localized addresses and image and, when agent-friendly publishing
  * is enabled, its Markdown representation.
  */
-export function workshopEntryMetadata({ document, packageTitle }: WorkshopEntryView, locale: Locale): Metadata {
+export function workshopEntryMetadata({ document, workshopPackage }: WorkshopEntrySubject, locale: Locale): Metadata {
   const socialTitle = formatWikiTitle(document.title);
   const page = localizedPageMetadata(workshopEntryPath(document.kind, document.id), locale, {
     path: ogImagePath({ kind: 'wiki-entry', entryKind: document.kind, entryId: document.id }),
@@ -62,7 +62,7 @@ export function workshopEntryMetadata({ document, packageTitle }: WorkshopEntryV
 
   return {
     ...page,
-    title: formatWikiTitle(document.title, packageTitle),
+    title: formatWikiTitle(document.title, workshopPackage.title),
     description,
     openGraph: { ...page.openGraph, title: socialTitle, description },
   };

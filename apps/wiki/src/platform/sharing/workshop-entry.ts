@@ -6,7 +6,7 @@ import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import { wikiWorkshopDatasets, type WorkshopEntry } from '@/platform/catalog';
+import { wikiWorkshopDatasets } from '@/platform/catalog';
 import { workshopBrowsingEnabled } from '#wiki/provider/workshop-wiki-browsing';
 
 /**
@@ -14,8 +14,11 @@ import { workshopBrowsingEnabled } from '#wiki/provider/workshop-wiki-browsing';
  * longer lists it, or while Workshop browsing is off, which the Worker checks
  * for `/vws` addresses only.
  */
-export function findShownWorkshopEntry(kind: WikiEntryKind, entryId: string): Promise<WorkshopEntry | null> {
-  return runPromise(Effect.flatMap(workshopBrowsingEnabled(), (enabled) => (enabled
-    ? portStep(() => wikiWorkshopDatasets.findEntry(entryId.slice(entryId.indexOf(':') + 1), kind))
+function whenShown<Value>(read: (segment: string, kind: WikiEntryKind) => Promise<Value | null>) {
+  return (kind: WikiEntryKind, entryId: string) => runPromise(Effect.flatMap(workshopBrowsingEnabled(), (enabled) => (enabled
+    ? portStep(() => read(entryId.slice(entryId.indexOf(':') + 1), kind))
     : Effect.succeed(null))));
 }
+
+export const findShownWorkshopEntry = whenShown(wikiWorkshopDatasets.findEntry);
+export const findShownWorkshopSubject = whenShown(wikiWorkshopDatasets.findSubject);

@@ -9,7 +9,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { wikiEntryCardCodec, type WikiSubjectReads } from '@daoyuan/sharing/og';
 
 import { wikiCatalog } from '@/platform/catalog';
-import { findShownWorkshopEntry } from './workshop-entry';
+import { findShownWorkshopSubject } from './workshop-entry';
 
 /** The subject a shared image shows, by the reads its own page makes. Each call runs in a catalog request scope. */
 export const wikiSubjectReads: WikiSubjectReads = {
@@ -18,7 +18,7 @@ export const wikiSubjectReads: WikiSubjectReads = {
     (character) => character && datasetCharacterCodec.encode({ sourceVersion: version, character }),
   )),
   readEntry: (entryKind, entryId, projection) => runPromise(Effect.map(
-    portStep(() => findShownWorkshopEntry(entryKind, entryId)),
+    portStep(() => findShownWorkshopSubject(entryKind, entryId)),
     (entry) => {
       if (!entry) return null;
       const { document } = entry;

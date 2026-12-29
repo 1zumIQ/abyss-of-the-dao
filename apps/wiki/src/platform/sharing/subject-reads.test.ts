@@ -1,11 +1,13 @@
 // @vitest-environment node
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
+import { wikiDatasetKeys, wikiEntryDocumentCodec } from '@daoyuan/content/wiki-dataset';
+import { workshopWikiDatasetId } from '@daoyuan/content/wiki-dataset/identity';
 import { datasetCharacterCodec } from '@daoyuan/data/artifacts';
+import { createWikiDatasetReader } from '@daoyuan/data/dataset-reader';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from '@daoyuan/data/testing/wiki-dataset-store';
 import { wikiEntryCardCodec } from '@daoyuan/sharing/og';
-import { publishWorkshopDatasets, TEMPLATE_PACKAGE_ID, workshopCharacter, workshopEntryUuid, workshopImage } from '@/shared/testing/workshop-datasets';
+import { MOD_PACKAGE_ID, publishWorkshopDatasets, TEMPLATE_PACKAGE_ID, workshopCharacter, workshopEntryUuid, workshopImage } from '@/shared/testing/workshop-datasets';
 import { wikiSubjectReads } from './subject-reads';
 
 const harness = vi.hoisted(() => ({ store: null as MemoryWikiDatasetStore | null, browsing: true }));
@@ -54,6 +56,24 @@ describe('a Workshop entry off its own page', () => {
       kind: 'character', id: lin.id, title: lin.title, summary: lin.summary,
       facets: { world: 'Lake' }, images: [{ og: lin.images[0]!.og }],
     }));
+  });
+
+  it('shows a card even if another package it cites has an unreadable manifest', async () => {
+    const store = harness.store!;
+    const cited = workshopCharacter({ index: 2, title: 'Yun' });
+    const datasetId = workshopWikiDatasetId(MOD_PACKAGE_ID);
+    const citation = { kind: 'entry' as const, datasetId, entryKind: cited.kind, id: cited.id };
+    publishWorkshopDatasets(store, [
+      { packageId: TEMPLATE_PACKAGE_ID, title: 'Characters', documents: [{ ...lin, sources: [...lin.sources, citation] }] },
+      { packageId: MOD_PACKAGE_ID, title: 'Cited', documents: [cited] },
+    ]);
+    const { datasets } = await createWikiDatasetReader({ store }).catalog();
+    const key = wikiDatasetKeys.dataset(datasets.find((item) => item.datasetId === datasetId)!.manifest);
+    store.values.delete(key);
+    const { wikiSubjectReads: reads } = await import('./subject-reads');
+
+    await expect(reads.readEntry('character', lin.id, 'card')).resolves.toMatchObject({ data: { title: lin.title } });
+    expect(store.reads).not.toContain(key);
   });
 
   it('shows neither its image nor its shares while Workshop browsing is off', async () => {
