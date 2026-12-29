@@ -8,6 +8,26 @@ import { createOgRenderer, type OgImageResponse } from './render';
 describe('social image rendering', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
+  it('reuses a completed weight while another request is still waiting on the other weight', async () => {
+    const regular = new Response('regular');
+    let finishBold!: (response: Response) => void;
+    const slow = new Promise<Response>((resolve) => { finishBold = resolve; });
+    const requested: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      requested.push(url);
+      if (url.includes('-400-')) return regular;
+      return requested.length === 2 ? slow : new Response('bold');
+    });
+    const load = createOgSansFonts(() => 'https://fonts.example');
+    const first = runPromise(load());
+    await vi.waitFor(() => expect(regular.bodyUsed).toBe(true));
+    const second = await runPromise(load());
+    finishBold(new Response('bold'));
+    expect(await first).toEqual(second);
+    expect(requested.filter((url) => url.includes('-400-'))).toHaveLength(1);
+    expect(requested.filter((url) => url.includes('-700-'))).toHaveLength(2);
+  });
+
   it('retries fonts whose load failed, then keeps them for the isolate', async () => {
     let status = 503;
     const requested: string[] = [];

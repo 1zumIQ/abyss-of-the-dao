@@ -23,22 +23,22 @@ function sansFontUrl(origin: string, weight: OgFont['weight']): string {
 }
 
 /**
- * The body fonts of one isolate. Only loaded fonts are kept: a fetch in
- * progress belongs to the request that started it, so a later request fetches
- * its own until one has completed, and a failed load is not kept.
+ * Each weight becomes reusable as soon as its bytes arrive. A request may
+ * stall or fail on the other weight. Never share a request's pending I/O.
  */
 export function createOgSansFonts(fontOrigin: () => string) {
-  let loaded: readonly OgFont[] | null = null;
+  const loaded: (OgFont | undefined)[] = SANS_WEIGHTS.map(() => undefined);
   return Effect.fn('sharing.og.load-fonts')(function* (): Effect.fn.Return<readonly OgFont[], unknown> {
-    if (loaded) return loaded;
+    if (loaded.every((font) => font !== undefined)) return loaded;
     const origin = fontOrigin();
-    const fonts = yield* Effect.forEach(SANS_WEIGHTS, (weight) => Effect.gen(function* () {
+    return yield* Effect.forEach(SANS_WEIGHTS, (weight, index) => Effect.gen(function* () {
+      const cached = loaded[index];
+      if (cached) return cached;
       const url = sansFontUrl(origin, weight);
       const response = yield* portStep((signal) => fetch(url, { signal }));
       if (!response.ok) return yield* Effect.fail(new Error(`OG font ${url} answered ${response.status}`));
-      return { name: OG_SANS_FONT, data: yield* portStep(() => response.arrayBuffer()), weight, style: 'normal' as const };
+      const data = yield* portStep(() => response.arrayBuffer());
+      return loaded[index] ??= { name: OG_SANS_FONT, data, weight, style: 'normal' as const };
     }), { concurrency: 'unbounded' });
-    loaded = fonts;
-    return fonts;
   });
 }
