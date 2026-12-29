@@ -111,9 +111,9 @@ export class NotificationStore {
 
   private detailId: string | null = null;
   private readonly details = new Map<string, NotificationDetailResponse>();
-  private detailLoading = false;
+  // A vote may recover its original detail while the reader opens another one.
+  private readonly pendingDetails = new Map<string, { revision: number | undefined }>();
   private detailError: unknown;
-  private detailGeneration = 0;
 
   private run: Run | null = null;
   private pendingArrivals: NotificationSummary[] = [];
@@ -174,6 +174,7 @@ export class NotificationStore {
     const run = this.run;
     if (!run) return;
     this.run = null;
+    this.pendingDetails.clear();
     this.feed.stop();
     this.user.stop();
     this.arrivalsArmed = false;
@@ -185,9 +186,9 @@ export class NotificationStore {
    * Rereads a detail in the background. Its failure is already the detail's
    * shown and reported error, so the read's own rejection carries nothing more.
    */
-  private rereadInBackground(id: string): void {
+  private rereadInBackground(id: string, revision?: number): void {
     // The detail already shows and reports this failure.
-    const fiber = fork(this.readDetail(id).pipe(Effect.ignore), { runner: this.runner });
+    const fiber = fork(this.readDetail(id, revision).pipe(Effect.ignore), { runner: this.runner });
     if (this.run) FiberSet.addUnsafe(this.run.reads, fiber);
   }
 
@@ -213,7 +214,6 @@ export class NotificationStore {
     if (detailChanged) {
       this.detailError = undefined;
       if (detailId) this.rereadInBackground(detailId);
-      else this.detailLoading = false;
     }
     this.publish();
   }
@@ -246,6 +246,7 @@ export class NotificationStore {
         this.rows.delete(frame.id);
         this.history = this.history.filter((row) => row.id !== frame.id);
         this.details.delete(frame.id);
+        this.pendingDetails.delete(frame.id);
         if (frame.id === this.detailId) {
           this.detailError = new NotificationRequestError('NOT_FOUND', 404, { reason: 'http-status', operation: 'read_detail' });
         }
@@ -271,13 +272,20 @@ export class NotificationStore {
     this.feedReady = true;
     if (this.userReady) this.listError = undefined;
     this.baselineAnnouncements();
-    if (this.detailId) this.rereadInBackground(this.detailId);
+    if (this.detailId) {
+      const pending = this.pendingDetails.get(this.detailId);
+      const revision = this.rows.get(this.detailId)?.revision;
+      // Opening a detail can already be waiting on this connection's first hello.
+      if (pending && pending.revision === undefined) pending.revision = revision;
+      else if (!pending || pending.revision !== revision) this.rereadInBackground(this.detailId);
+    }
   }
 
   private applyUpsert(row: NotificationRow): void {
     const existing = this.rows.get(row.id);
-    if (row.id === this.detailId && this.details.get(row.id)?.contentRevision !== row.revision) {
-      this.rereadInBackground(row.id);
+    if (row.id === this.detailId) {
+      const knownRevision = this.pendingDetails.get(row.id)?.revision ?? this.details.get(row.id)?.contentRevision;
+      if (knownRevision !== row.revision) this.rereadInBackground(row.id, row.revision);
     }
     // An edit to a row older than the window stays history: it is no arrival and no badge.
     if (!existing && this.next !== null && (row.closesAt ?? row.publishedAt) < this.next.sortAt) {
@@ -370,7 +378,7 @@ export class NotificationStore {
       loadingMore: this.loadingMore,
       error: this.listError ?? this.historyError,
       detail: this.authRejected || isDetailGone(this.detailError) || !response ? undefined : this.toDetails(response, now),
-      detailLoading: !this.authRejected && this.detailId !== null && this.detailLoading,
+      detailLoading: !this.authRejected && !response && this.detailId !== null && this.pendingDetails.has(this.detailId),
       detailError: this.detailError,
       authRejected: this.authRejected,
     };
@@ -449,25 +457,29 @@ export class NotificationStore {
     return error;
   }
 
-  private readDetail(id: string): Effect.Effect<void, NotificationRequestError> {
+  private readDetail(id: string, revision = this.rows.get(id)?.revision): Effect.Effect<void, NotificationRequestError> {
     return Effect.gen({ self: this }, function* () {
-      const generation = ++this.detailGeneration;
-      this.detailLoading = !this.details.has(id);
-      this.publish();
+      const pending = { revision };
+      this.pendingDetails.set(id, pending);
+      if (id === this.detailId) this.publish();
       const response = yield* this.feed.request('read_detail', { op: 'detail', notificationId: id }, notificationDetailResponseSchema).pipe(
         Effect.tapError((error) => Effect.sync(() => {
-          if (generation !== this.detailGeneration) return;
-          this.detailError = this.reported(error);
-          this.detailLoading = false;
-          this.publish();
+          if (pending !== this.pendingDetails.get(id)) return;
+          this.pendingDetails.delete(id);
+          const failure = this.reported(error);
+          if (id === this.detailId) {
+            this.detailError = failure;
+            this.publish();
+          }
         })),
       );
+      if (pending !== this.pendingDetails.get(id)) return;
+      this.pendingDetails.delete(id);
       this.details.set(id, response);
-      if (generation === this.detailGeneration) {
+      if (id === this.detailId) {
         this.detailError = undefined;
-        this.detailLoading = false;
+        this.publish();
       }
-      this.publish();
     });
   }
 

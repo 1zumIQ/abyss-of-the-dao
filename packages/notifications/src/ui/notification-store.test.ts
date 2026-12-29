@@ -1275,6 +1275,31 @@ describe('requests', () => {
 });
 
 describe('details', () => {
+  it('shares an opening read with the first hello and same-revision updates', async () => {
+    server.seed(details());
+    const held = server.hold('detail');
+    const store = await openDetailStore();
+    server.publish(details());
+    await server.flush();
+    expect(server.requestsOf('detail')).toHaveLength(1);
+    held.release();
+    await server.flush();
+    expect(store.getView().detail?.id).toBe(id);
+  });
+
+  it('keeps a newer edit when the opening response arrives last', async () => {
+    server.seed(details());
+    const store = await openStore();
+    const held = server.hold('detail');
+    store.setSurface(id, false);
+    await server.flush();
+    server.publish(details({ title: 'Edited', contentRevision: 2 }));
+    await server.flush();
+    held.release(fakeReply.data(details()));
+    await server.flush();
+    expect(store.getView().detail).toMatchObject({ title: 'Edited', contentRevision: 2 });
+  });
+
   it('reads a detail on opening and shows a cached copy while rereading it', async () => {
     server.seed(details());
     const store = await openStore();
@@ -1428,6 +1453,26 @@ describe('votes', () => {
     expect(store.getView().detail).toMatchObject({ id: nextId, title: 'Another vote' });
     store.setSurface(id, false);
     expect(store.getView().detail?.polls[0].selectedOptionIds).toEqual([optionId]);
+  });
+
+  it('keeps loading the next detail while a vote on the previous one recovers', async () => {
+    const nextId = notificationIdFixture(2);
+    server.seed(details()).seed(details({ id: nextId, title: 'Another vote' }));
+    const store = await openDetailStore();
+    const vote = server.hold('vote');
+    const voting = failure(store.vote(id, ballot));
+    await server.flush();
+
+    const next = server.hold('detail');
+    store.setSurface(nextId, false);
+    await server.flush();
+    vote.release(fakeReply.error('CONTENT_REVISION_CONFLICT'));
+    await settle(voting);
+    expect(store.getView().detailLoading).toBe(true);
+
+    next.release();
+    await server.flush();
+    expect(store.getView().detail?.id).toBe(nextId);
   });
 
   it('saves a vote while an acknowledgement is pending and preserves the acknowledgement’s error', async () => {

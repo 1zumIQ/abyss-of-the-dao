@@ -8,6 +8,8 @@ import {
   adminSenderListCodec,
   deleteNotificationResultCodec,
   notificationErrorCodec,
+  notificationRecipientDirectoryCodec,
+  notificationSendResultCodec,
   type AdminAnnouncementPage,
   type AdminMessageList,
 } from '@daoyuan/notifications/contracts';
@@ -283,6 +285,29 @@ describe('notification management', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getAllByRole('status')[0]).toHaveTextContent(t('deleted'));
+  });
+
+  it('refreshes the list after sending without reloading the closing recipient directory', async () => {
+    let people = 0;
+    let sent = false;
+    vi.stubGlobal('fetch', async (path: string, options?: RequestInit) => {
+      if (options?.method === 'POST') {
+        sent = true;
+        return Response.json(notificationSendResultCodec.encode({ batchId: id, count: 1, first: notification }));
+      }
+      if (isList(path)) return announcements(sent ? [announcement] : []);
+      people++;
+      return Response.json(notificationRecipientDirectoryCodec.encode({
+        people: [], roles: { admin: 1, moderator: 0 },
+        sender: { key: 'administrator:demo', kind: 'administrator', name: 'Demo', username: null },
+      }));
+    });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: t('newAnnouncement') }));
+    fireEvent.change(await screen.findByLabelText(t('notificationTitle')), { target: { value: notification.title } });
+    fireEvent.click(screen.getByRole('button', { name: t('publishAnnouncement') }));
+    expect(await screen.findByText(notification.title)).toBeVisible();
+    expect(people).toBe(1);
   });
 
   it('recovers after signing in again when a publication first detects session expiry', async () => {

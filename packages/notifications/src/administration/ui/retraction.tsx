@@ -19,11 +19,13 @@ import { messages } from './messages';
 /** A retraction repeats until nothing it selects remains, within a bound against a runaway loop. */
 const RETRACT_ROUNDS = 100;
 
-/** Every loaded list page refetches, so the counts in the tabs stay in step. */
-export function useRefreshNotificationLists(): () => Promise<unknown> {
+/** Keep tab counts and an edited message in step without refetching the closing form or drawer. */
+export function useRefreshNotificationLists(): (editedId?: string) => Promise<unknown> {
   const { mutate } = useSWRConfig();
   return useCallback(
-    () => mutate((key) => Array.isArray(key) && key[0] === 'notification-administration'),
+    (editedId?: string) => mutate((key) => Array.isArray(key) && key[0] === 'notification-administration'
+      && (key[1] === 'announcements' || key[1] === 'messages' || key[1] === 'senders'
+        || (key[1] === 'detail' && key[2] === editedId))),
     [mutate],
   );
 }
