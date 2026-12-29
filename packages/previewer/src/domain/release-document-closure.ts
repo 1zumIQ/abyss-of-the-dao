@@ -16,7 +16,7 @@ import {
   type LocalPreviewInstallableAddedEntryV1 as InstallableReleaseEntry,
 } from './release-entries';
 import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
-import { workshopTavernReleaseCoordinateKeyV1 as createReleaseKey } from '@daoyuan/domain/tavern';
+import { workshopTavernReleaseCoordinateKeyV1 as createReleaseKey } from '@daoyuan/domain/tavern/host-primitives';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { compareBinaryText } from '@daoyuan/schema/text';

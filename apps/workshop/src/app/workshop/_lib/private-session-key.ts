@@ -11,7 +11,7 @@ import { createPrivateWorkshopPageRequest } from './private-page-request';
 /** The session this render's cookie verifies: it names a browser cache scope and authorizes nothing. */
 export const loadPrivateWorkshopSessionKey = privateWorkshopPageLoader(
   (): Promise<string | null> => runPromise(
-    portStep(() => createPrivateWorkshopPageRequest('/workshop')).pipe(
+    portStep(() => createPrivateWorkshopPageRequest()).pipe(
       Effect.flatMap((request) => portStep(() => readWorkshopSessionKey(request))),
     ),
   ),

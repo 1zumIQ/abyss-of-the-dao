@@ -181,17 +181,17 @@ describe('Registry consumer cache invalidation dependencies', () => {
     expect(batch.apiScopes).toContainEqual({ kind: 'opening-directory' });
   });
 
-  it('keeps sibling pages warm when the publication left every publisher name and avatar unchanged', async () => {
+  it('keeps sibling pages and package APIs warm when a release leaves the publisher unchanged', async () => {
     const resolver = service([published(own, REQUEST, true, false)]);
     const plan = await resolver.resolveConsumerCacheInvalidation(target);
     if (plan.kind !== 'scoped') throw new Error('Expected scoped publication invalidation');
     // The changed package keeps its historical pages; the publisher aggregate still refreshes.
     expect(plan.pagePaths).toEqual(['/workshop', ...familyPages(own), workshopPublisherPagePath(PUBLISHER)].sort());
+    expect(plan.apiScopes).not.toContainEqual({ kind: 'publisher-profile', publisherId: PUBLISHER });
     expect(plan.apiScopes).toEqual(expect.arrayContaining([
       { kind: 'directory' }, { kind: 'targets' },
       { kind: 'package-summary', packageId: own.packageId },
       { kind: 'package-history', packageId: own.packageId },
-      { kind: 'publisher-profile', publisherId: PUBLISHER },
       { kind: 'publisher-packages', publisherId: PUBLISHER },
     ]));
     expect(resolver.packageReads()).toBe(1);
@@ -206,6 +206,7 @@ describe('Registry consumer cache invalidation dependencies', () => {
     const plan = await service([published(own, REQUEST, true, false), published(sibling, SECOND_REQUEST, true, true)])
       .resolveConsumerCacheInvalidation({ kind: 'requests', requestIds: [REQUEST, SECOND_REQUEST] });
     if (plan.kind !== 'scoped') throw new Error('Expected scoped batch invalidation');
+    expect(plan.apiScopes).toContainEqual({ kind: 'publisher-profile', publisherId: PUBLISHER });
     expect(plan.pagePaths).toEqual([
       '/workshop',
       ...familyPages(own, sibling, withdrawnSibling),

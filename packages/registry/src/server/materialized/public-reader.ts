@@ -47,12 +47,12 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { createMaterializedRegistryQuery, type MaterializedRegistryQuery } from './query';
 import {
   readVerifiedMaterializedReleaseDocument,
-  type MaterializedReleaseDocumentByteFetcher,
   type MaterializedReleaseDocumentFailure,
   type VerifiedMaterializedReleaseDocumentV1,
 } from './release-document';
 import {
   declareSnapshotReadFailure,
+  type MaterializedRegistryByteFetcher,
   type MaterializedRegistryReadError,
   type MaterializedRegistryReader,
   type MaterializedRegistrySnapshot,
@@ -92,7 +92,7 @@ type VerifiedRelease = Readonly<{
 
 type MaterializedRegistryPublicReaderOptions = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
-  fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher;
+  fetchReleaseDocumentBytes: MaterializedRegistryByteFetcher;
   releaseDocuments: MaterializedReleaseDocumentEvidence;
 }>;
 

@@ -1,0 +1,34 @@
+/* The site and every embed share the document, account dialogs, and error surfaces. */
+@import "tailwindcss" source(none);
+@import "tw-animate-css";
+@import "overlayscrollbars/styles/overlayscrollbars.css";
+
+@import "@daoyuan/ui/tailwind-theme.css";
+@import "../shared/styles/tailwind.css";
+@import "@daoyuan/ui/fonts.css";
+@import "@daoyuan/ui/tokens.css";
+@import "@daoyuan/ui/theme.css";
+@import "@daoyuan/ui/segmented.css";
+@import "@daoyuan/ui/disclosure.css";
+/* The global error boundary can inject this sheet after the route's. Keep
+   shared controls above Tailwind utilities and below the route's modifiers. */
+@import "@daoyuan/ui/skeleton.css" layer(wiki-primitives);
+@import "@daoyuan/ui/reveal.css";
+@import "@daoyuan/ui/motion.css" layer(wiki-primitives);
+@import "@daoyuan/ui/app-entrance.css";
+@import "@daoyuan/modal/styles.css" layer(wiki-primitives);
+@import "@daoyuan/embed/host/transparent-canvas.css";
+@import "@daoyuan/applause/embed/applause-embed.css";
+@import "../shared/styles/base.css";
+@import "../shared/shell/icon-button.css" layer(wiki-primitives);
+@import "@daoyuan/ui/scrollbars.css";
+@import "@daoyuan/ui/drawer.css";
+@import "@daoyuan/ui/toast.css";
+@import "@daoyuan/applause/ui/styles.css" layer(wiki-primitives);
+@import "@daoyuan/ui/dialog.css";
+@import "@daoyuan/ui/account-settings-dialog.css";
+@import "@daoyuan/ui/legal-consent.css";
+@import "@daoyuan/ui/state-panel.css";
+@import "@daoyuan/ui/diagnostics.css";
+@import "@daoyuan/modal/embed/ui/status.css";
+@import "./composition/auth-dialogs.css";

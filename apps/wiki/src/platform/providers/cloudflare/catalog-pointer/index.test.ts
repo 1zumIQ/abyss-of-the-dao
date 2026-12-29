@@ -263,24 +263,41 @@ describe('WikiCatalogPointer', () => {
     }]);
   });
 
-  it('keeps a transition that advanced during a refresh for the next alarm', async () => {
+  it('refreshes only new advances during successive purges and repeats the full sequence once at settle', async () => {
     const { pointer, context } = await createPointer({ copy: revision('a') });
     await advance(pointer, revision('a'), revision('b'));
+    // A real second a → b transition must survive even though the first was purged.
+    for (const [from, to] of [['b', 'a'], ['a', 'b'], ['b', 'c']] as const) {
+      context.refresh.mockImplementationOnce(async () => {
+        await advance(pointer, revision(from), revision(to));
+      });
+      await fire(pointer, context);
+      expect(context.alarm).toBe(now());
+    }
+    await fire(pointer, context);
+
+    const immediate = [transition('a', 'b'), transition('b', 'a'), transition('a', 'b'), transition('b', 'c')];
+    expect(refreshed(context)).toEqual(immediate);
+    current = context.alarm!;
+    await fire(pointer, context);
+    expect(refreshed(context).at(-1)).toEqual({
+      kind: 'transitions',
+      transitions: immediate.flatMap((target) => target.transitions),
+    });
+  });
+
+  it('refreshes again when the catalog advances during a full purge', async () => {
+    const { pointer, context } = await createPointer();
+    await advance(pointer, null, revision('a'));
     context.refresh.mockImplementationOnce(async () => {
-      await advance(pointer, revision('b'), revision('c'));
+      await advance(pointer, revision('a'), revision('b'));
     });
 
     await fire(pointer, context);
     expect(context.alarm).toBe(now());
     await fire(pointer, context);
 
-    expect(refreshed(context).at(-1)).toEqual({
-      kind: 'transitions',
-      transitions: [
-        { previous: revision('a'), current: revision('b') },
-        { previous: revision('b'), current: revision('c') },
-      ],
-    });
+    expect(refreshed(context)).toEqual([{ kind: 'all' }, { kind: 'all' }]);
   });
 
   it('reports a failed refresh and retries it with backoff', async () => {

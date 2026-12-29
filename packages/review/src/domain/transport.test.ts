@@ -311,7 +311,7 @@ describe('current review read codecs', () => {
     };
     expect(reviewSubmissionSectionTransportCodec.decode({ schemaVersion: 3, data: scriptSection }).data)
       .toEqual(scriptSection);
-    for (const contentVersion of [1, 5]) {
+    for (const contentVersion of [1, 6]) {
       expect(reviewSubmissionSectionTransportCodec.safeDecode({
         schemaVersion: 3, data: { ...scriptSection, contentVersion },
       }).success).toBe(false);
@@ -479,9 +479,9 @@ describe('current review diff and raw entry envelopes', () => {
       .toBe(false);
   });
 
-  it('carries a replacement with its target, ordered patch and effect', () => {
+  it.each([4, 5])('carries an EC %i replacement with its target, ordered patch and effect', contentVersion => {
     const replacement = {
-      contentVersion: 4,
+      contentVersion,
       entryId: sectionEntryId,
       type: 'script',
       operation: 'replace',

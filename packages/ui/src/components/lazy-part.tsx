@@ -1,10 +1,8 @@
 'use client';
 
-import * as Effect from 'effect/Effect';
-import { lazy, Suspense, useEffect, useState, type ComponentType, type LazyExoticComponent } from 'react';
+import { Suspense, useEffect, useState, type ComponentType, type LazyExoticComponent } from 'react';
 
-import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
+import { lazyWithFallback } from '@daoyuan/ui/lazy-with-fallback';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { useToast } from '@daoyuan/ui/toast';
@@ -49,14 +47,13 @@ function UnavailablePart({ open, onOpenChange }: LazyPartProps) {
 export function lazyPart<Props extends LazyPartProps>(
   load: () => Promise<{ default: ComponentType<Props> }>,
 ): ComponentType<Props> {
-  const createPart = (): LazyExoticComponent<ComponentType<Props>> => lazy(() => runPromise(portStep(load).pipe(
-    Effect.catch((error) => Effect.sync(() => {
-      globalThis.reportError(error);
+  const createPart = (): LazyExoticComponent<ComponentType<Props>> => lazyWithFallback(
+    load, (module) => module.default, () => {
       // React keeps the first result of a lazy component, so another attempt needs another component.
       latestPart = createPart();
-      return { default: UnavailablePart };
-    })),
-  )));
+      return UnavailablePart;
+    },
+  );
   let latestPart = createPart();
 
   return function LazyPart(props: Props) {

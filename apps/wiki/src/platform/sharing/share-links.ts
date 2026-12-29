@@ -2,7 +2,7 @@ import 'server-only';
 
 import { localizedPathname } from '@daoyuan/i18n/routing';
 import {
-  writesWorkshopShares,
+  WORKSHOP_SHARES_FLAG_KEY,
   type CreateShareResult,
   type ShareRequest,
 } from '@daoyuan/sharing/domain';
@@ -11,8 +11,9 @@ import {
   type HttpHeaderReader,
 } from '@/platform/http/server';
 import { createShareLink, sharerLocale, type ShareSubjectResolver } from '@daoyuan/sharing/server';
+import { requestWikiFlag } from '#wiki/provider/wiki-flags';
 import { defaultShareStore } from './share-store';
-import { findShownWorkshopEntry } from './workshop-entry';
+import { findShownWorkshopSubject } from './workshop-entry';
 import { wikiCatalog } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -25,7 +26,7 @@ export const resolveWikiShareSubject: ShareSubjectResolver = (share) => runPromi
     return character && { ...share, name: character.name };
   }
   if (share.kind !== 'wiki-entry') return null;
-  const entry = yield* portStep(() => findShownWorkshopEntry(share.entryKind, share.entryId));
+  const entry = yield* portStep(() => findShownWorkshopSubject(share.entryKind, share.entryId));
   return entry && share;
 }));
 
@@ -40,7 +41,7 @@ export function createShareLinkForRequest(
     }),
     locale,
     store: defaultShareStore,
-    writesWorkshopShares: writesWorkshopShares(process.env.NEXT_PUBLIC_DAOYUAN_WIKI_ENVIRONMENT),
+    workshopSharesEnabled: () => runPromise(requestWikiFlag(WORKSHOP_SHARES_FLAG_KEY)),
     resolveSubject: resolveWikiShareSubject,
     landingPath: (id) => localizedPathname(`/share/${id}`, locale),
   });

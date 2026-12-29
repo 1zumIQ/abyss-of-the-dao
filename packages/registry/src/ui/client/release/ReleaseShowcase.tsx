@@ -3,11 +3,12 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import dynamic from 'next/dynamic';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 
 import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import { EmbedFrameHost, type EmbedUnavailableReason } from '@daoyuan/modal/embed/ui/frame-host';
+import { ModalFrameEnvelope, useModalSurface } from '@daoyuan/modal/frame';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import type { ConsumerEntryEmbedResolver } from '@daoyuan/registry/action-slots';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
@@ -23,10 +24,6 @@ import { OpeningPresetsSection } from './OpeningPresetsSection';
 import { EntriesSection } from './EntriesSection';
 import { ReadmeSection } from './ReadmeSection';
 import { StylesSection } from './StylesSection';
-
-// The controller loads both before it shows a detail.
-const EntryModal = dynamic(() => import('./EntryModal').then((module) => module.EntryModal), { ssr: false });
-const StyleModal = dynamic(() => import('./StyleModal').then((module) => module.StyleModal), { ssr: false });
 
 const resolveNoEntryEmbed: ConsumerEntryEmbedResolver = () => null;
 function useNoEntryWikiEmbed(): ConsumerEntryEmbedResolver {
@@ -44,6 +41,24 @@ class EntryEmbedUnavailableError extends Error {
 }
 
 type EmbeddedEntry = Readonly<{ entryId: string; label: string; path: string }>;
+
+function PreviewProgress() {
+  const t = useTranslations(registryMessages);
+  return (
+    <span className="c-pub-showcase__preview-loading" role="status" aria-label={t("loading_preview")}>
+      <LoadingIcon />
+    </span>
+  );
+}
+
+function PreviewLoading({ onCancel }: Readonly<{ onCancel(): void }>) {
+  useModalSurface(onCancel);
+  return (
+    <ModalFrameEnvelope onDismiss={onCancel}>
+      <PreviewProgress />
+    </ModalFrameEnvelope>
+  );
+}
 
 interface ReleaseShowcaseProps {
   packageId: string;
@@ -78,14 +93,13 @@ export function ReleaseShowcase({
   const [unembeddable, setUnembeddable] = useState<ReadonlySet<string>>(() => new Set());
   const {
     assetSlots,
-    entryDetail,
     entryDetailOffsets,
     loadState,
     overview,
     pendingViews,
     readmeOffsets,
     readmePage,
-    styleDetail,
+    preview,
     styleDetailOffsets,
     viewFailure,
     entryPage,
@@ -120,6 +134,10 @@ export function ReleaseShowcase({
     setEmbeddedEntry(null);
     controller.showEntryDetail(entryId);
   };
+
+  // Paging keeps the current dialog mounted until the next page is accepted.
+  const cancelOpening = pendingViews.has('entry-detail') ? controller.hideEntryDetail
+    : pendingViews.has('style-detail') ? controller.hideStyleDetail : null;
 
   const requestedRef = useRef(false);
   useEffect(() => {
@@ -225,12 +243,13 @@ export function ReleaseShowcase({
       ) : null}
 
       {/* Mount preview dialogs at the showcase root. Transformed sections would become containing blocks for their fixed descendants. */}
-      {entryDetail ? (
-        <EntryModal
-          detail={entryDetail}
+      {!preview && cancelOpening ? <PreviewLoading onCancel={cancelOpening} /> : null}
+      {preview?.kind === 'entry-detail' ? (
+        <preview.EntryModal
+          detail={preview.projection}
           detailOffsetCount={entryDetailOffsets.length}
           entryLabel={entryPage?.items.find(
-            (entry) => entry.entryId === entryDetail.entryId,
+            (entry) => entry.entryId === preview.projection.entryId,
           )?.label}
           pending={pendingViews.has('entry-detail')}
           onClose={controller.hideEntryDetail}
@@ -244,14 +263,15 @@ export function ReleaseShowcase({
           key={embeddedEntry.entryId}
           src={embeddedEntry.path}
           title={embeddedEntry.label}
+          loading={<PreviewProgress />}
           onClose={() => setEmbeddedEntry(null)}
           onUnavailable={(reason) => showUnembeddableEntry(embeddedEntry.entryId, reason)}
         />
       ) : null}
 
-      {styleDetail ? (
-        <StyleModal
-          detail={styleDetail}
+      {preview?.kind === 'style-detail' ? (
+        <preview.StyleModal
+          detail={preview.projection}
           detailOffsetCount={styleDetailOffsets.length}
           pending={pendingViews.has('style-detail')}
           onClose={controller.hideStyleDetail}

@@ -44,8 +44,11 @@ export function transformCssResourceReferences(
   let changed = false;
   let destinationBytes = 0;
   const root = parsingCss(() => {
-    const parsed = postcss.parse(input.source, { from: undefined, map: false });
+    const parsed = postcss.parse(input.source, input.forPublication ? { from: undefined } : { from: undefined, map: false });
     walkWorkshopCssResources(parsed, {
+      onImport() {
+        if (input.forPublication) throw new ResourceReferenceRewriteError('CSS_IMPORT_FORBIDDEN');
+      },
       onDestination({ value, replace }) {
         if (value === null) throw new ResourceReferenceRewriteError('CSS_PARSE_FAILED');
         if (replace === null) return;

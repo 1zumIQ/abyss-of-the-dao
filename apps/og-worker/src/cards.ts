@@ -4,7 +4,7 @@ import { displayRealmLabel } from '@daoyuan/content/character/domain';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import type { PublicExactReleaseDetail, PublicPackageDetail } from '@daoyuan/registry/domain/contracts';
 import type { WikiEntryShare, WorkshopShare } from '@daoyuan/sharing/domain';
-import { excerptOf, knownFacts, managedOgPicture, ogMessages, ogWords, type OgCard } from '@daoyuan/sharing/og';
+import { excerptOf, knownFacts, managedOgPicture, ogMessages, ogWords, type OgCard, type WikiEntryCard } from '@daoyuan/sharing/og';
 
 /**
  * The card of a package, which follows its latest available release, or of one
@@ -37,12 +37,12 @@ export function workshopCard(
 
 /** The card of a Workshop entry in the Wiki, or of a passage its document still has. */
 export function wikiEntryCard(
-  document: WikiEntryDocument,
+  document: WikiEntryCard | WikiEntryDocument,
   { message, fragment }: Pick<WikiEntryShare, 'message' | 'fragment'>,
 ): OgCard {
   const picture = managedOgPicture(document.images[0]);
   const words = ogWords(message, document.summary);
-  const excerpt = fragment ? excerptOf(document.body, fragment) : null;
+  const excerpt = fragment && 'body' in document ? excerptOf(document.body, fragment) : null;
   if (document.kind === 'lore') {
     const facts = knownFacts(document.category);
     return excerpt

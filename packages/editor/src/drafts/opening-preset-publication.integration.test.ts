@@ -9,7 +9,7 @@ import { authoringDraftEnvelopeSchemaV1, materializedAuthoringDraftDataSchema } 
 import { encodeAuthoringDraftForStorage, decodeAuthoringDraftFromStorage } from './draft-storage';
 import { projectAuthoringDraftToSubmissionContent, submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild } from '@daoyuan/rules/testing/dymod-archive-fixtures';
-import { compileDymodContent, requireSignedCompiledDymodContent, type CompileDymodContentInput } from '@daoyuan/domain/dymod/compiler';
+import { compileDymodContent, compileDymodReplaySource, type CompileDymodContentInput } from '@daoyuan/domain/dymod/compiler';
 import { buildDymodArchive, readDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { DYMOD_CONTENT_COMPILER_PROFILE_V1, DYMOD_CONTENT_COMPILER_PROFILE_V2 } from '@daoyuan/domain/dymod/content-compiler-profile';
 
@@ -72,7 +72,7 @@ describe('inline opening preset publication', () => {
     expect(() => fixture.options.signatureVerifier.verify(tampered as typeof result.manifest)).toThrow();
     const artifact = { sha256: result.artifactSha256, byteLength: result.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' };
     expect(workshopReleaseDocumentSchemaV3.safeParse({ schemaVersion: 3, contentVersion: 2, package: content.package, summary: content.summary, tags: [], artifact, dependencies: {}, conflicts: {}, entries: {}, openingPresets: content.openingPresets, ordering: content.ordering, readme: null, styles: {}, assets: {} }).success).toBe(true);
-    expect(() => requireSignedCompiledDymodContent({ submissionContent: { ...content, openingPresets: { [entryId]: { ...preset, displayName: '未签内容' } } }, verifiedPublicBlobs: [] }, DYMOD_CONTENT_COMPILER_PROFILE_V1, result.manifest)).toThrow();
+    expect(() => compileDymodReplaySource({ submissionContent: { ...content, openingPresets: { [entryId]: { ...preset, displayName: '未签内容' } } }, verifiedPublicBlobs: [] }, DYMOD_CONTENT_COMPILER_PROFILE_V1, result.manifest)).toThrow();
   });
 
   it('refuses to discard current presets when a historical v1 projection is requested', () => {

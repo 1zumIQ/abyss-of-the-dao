@@ -5,13 +5,14 @@ import {
   findCharacterByNameOrAlias,
 } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
-import { LORE_CATEGORIES, loreIndexEntry, type LoreIndexData, type LoreRecord } from '@daoyuan/content/lore/domain';
+import { LORE_CATEGORIES, type LoreIndexData, type LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey, VersionKey } from '@daoyuan/content/versioning';
 import { characterTermRecordId, loreTermRecordId } from '@daoyuan/content/wiki-dataset/identity';
 import type {
   CatalogChangelogArtifactEntry,
   DatasetCharacterFile,
   DatasetFortuneIndex,
+  DatasetGalleryCharacter,
   DatasetIndex,
   DatasetLoreFile,
   DatasetLoreIndex,
@@ -31,6 +32,8 @@ export type CatalogSource = Readonly<{
   /** The cross-version changelog, newest version first. */
   loadCatalogChangelog(): Promise<readonly CatalogChangelogArtifactEntry[]>;
   loadDatasetIndex(version: ConcreteVersionKey): Promise<DatasetIndex>;
+  /** Older manifests predate the gallery resource. Referenced but unreadable bytes fail the read. */
+  loadGalleryCharacters(version: ConcreteVersionKey): Promise<DatasetGalleryCharacter[] | null>;
   loadDatasetCharacter(version: ConcreteVersionKey, id: number): Promise<DatasetCharacterFile>;
   loadLoreIndex(version: ConcreteVersionKey): Promise<DatasetLoreIndex>;
   loadLoreEntry(version: ConcreteVersionKey, id: number): Promise<DatasetLoreFile>;
@@ -76,7 +79,7 @@ export function loadLoreCatalogIndex(
 ): Promise<LoreIndexData> {
   return runPromise(Effect.gen(function* () {
     const index = yield* portStep(() => source.loadLoreIndex(version));
-    const entries = index.entries.map(loreIndexEntry);
+    const { entries } = index;
     const groups = LORE_CATEGORIES.map((category) => {
       const categoryEntries = entries.filter((entry) => entry.category === category);
       return { category, count: categoryEntries.length, entries: categoryEntries };

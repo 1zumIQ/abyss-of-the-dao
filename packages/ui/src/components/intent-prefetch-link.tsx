@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  useCallback,
   useRef,
   useState,
   type FocusEvent,
@@ -83,19 +82,6 @@ export type IntentPrefetchLinkProps<RouteType extends string = string> = Omit<
  */
 export function IntentPrefetchLink<RouteType extends string = string>({
   href,
-  ...props
-}: IntentPrefetchLinkProps<RouteType>) {
-  return (
-    <IntentPrefetchTargetLink<RouteType>
-      key={href}
-      {...props}
-      href={href}
-    />
-  );
-}
-
-function IntentPrefetchTargetLink<RouteType extends string = string>({
-  href,
   onBlur,
   onIntentPrefetch,
   onMouseLeave,
@@ -104,24 +90,21 @@ function IntentPrefetchTargetLink<RouteType extends string = string>({
   prefetchMode = 'auto',
   ...props
 }: IntentPrefetchLinkProps<RouteType>) {
-  const prefetchEnabledRef = useRef(false);
-  const [prefetchEnabled, setPrefetchEnabled] = useState(false);
-  const enablePrefetch = useCallback(() => {
-    if (prefetchEnabledRef.current) return;
-    prefetchEnabledRef.current = true;
-    setPrefetchEnabled(true);
+  const [target, setTarget] = useState<string | null>(null);
+  // A query change revokes the old intent without replacing a focused anchor.
+  if (target !== null && target !== href) setTarget(null);
+  const enablePrefetch = () => {
+    if (target === href) return;
+    setTarget(href);
     onIntentPrefetch?.();
-  }, [onIntentPrefetch]);
-  const disablePrefetch = useCallback(() => {
-    prefetchEnabledRef.current = false;
-    setPrefetchEnabled(false);
-  }, []);
+  };
+  const disablePrefetch = () => setTarget(null);
 
   return (
     <IntentLink<RouteType>
       {...props}
       href={href}
-      prefetch={prefetchEnabled
+      prefetch={target === href
         ? prefetchMode === 'full'
           ? true
           : null

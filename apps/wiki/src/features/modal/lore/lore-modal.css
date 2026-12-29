@@ -1,7 +1,7 @@
 /* The Wiki's parts of the Lore entry Modal, over the shared ModalLoreLayout (`@daoyuan/modal/lore.css`):
    its keyword set, a Workshop entry's summary, its Markdown section and its loading skeleton. */
 
-/* Keywords: the Lore page's set (lore-directory.css), which rises with the Modal's entrance. */
+/* Keywords: the Lore page's set (lore-keywords.css), which rises with the Modal's entrance. */
 .c-modal-frame__backdrop[data-entering] .c-lore-keys--modal {
   animation: c-lore-rise 520ms var(--ease-out) calc(160ms + var(--modal-entrance-offset, 0ms)) backwards;
 }

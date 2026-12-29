@@ -4,7 +4,7 @@ import { type ReactNode } from 'react';
 
 import { agentModelName } from '@daoyuan/agent-runtime/settings';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { SafeMarkdown } from '@daoyuan/release-presentation/ui/SafeMarkdown';
+import { DeferredMarkdown } from '@daoyuan/release-presentation/ui/DeferredMarkdown';
 import type { ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
 import { SCRIPT_REVIEW_RISK_LEVELS, type ScriptReviewAgentRouting } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewReportBody } from '@daoyuan/script-review/domain/report-view';
@@ -224,7 +224,7 @@ export function ReportMain({ body }: BodyProps) {
       <AgentOutcome body={body} />
       {body.overallReview === null ? null : (
         <Section heading={t('agent.overallReview')}>
-          <SafeMarkdown
+          <DeferredMarkdown
             allowedImageUrls={NO_IMAGES}
             fragmentIdPrefix={`script-review-${body.attemptId}-overall-`}
             source={body.overallReview}

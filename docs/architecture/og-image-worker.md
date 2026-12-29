@@ -42,7 +42,10 @@ fails the image, which is then neither sent nor stored. Workshop covers are WebP
 converted to JPEG first.
 
 The serif font is bundled. Both sans weights load from `DAOYUAN_FONT_ORIGIN` once per
-isolate; a failed load fails that image and the next request tries again.
+isolate. A failed font load fails that image and the next request tries again.
+If the emoji provider returns an error page, the Worker still serves the rendered
+card with `no-store` and no validator. It caches neither the failed emoji nor the
+incomplete PNG, so the next render can recover.
 
 ## Personalized shares
 
@@ -55,8 +58,18 @@ Any visitor can copy a page's own address, which writes nothing. A message on a
 Workshop page is created by `POST /workshop/api/shares`, which passes the ordinary access
 gate, needs a signed-in session and counts against that user's site quota.
 
-`writesWorkshopShares` is off in Production: v3 records, which name Workshop subjects,
-are written only after every deployed reader decodes them. Character shares stay v2.
+The boolean `workshop-personalized-shares` in the environment's Workshop Flagship
+app controls new links for Workshop entries, packages and releases. Its default
+variation is `off` (false). One unconditional rule serves `on` (true) when enabled.
+If the flag is missing or unreadable, visitors can still copy the page address.
+
+Both apps use the Wiki's uncached `HEAD /api/v1/workshop-shares/visibility`
+for eligible controls. A 204 offers personalization. The browser shares the
+result for up to a minute between mounts. Wiki and Workshop each check the
+flag again at creation, so an older page cannot bypass it. Workshop Wiki
+entries also require browsing to be enabled. Builtin character shares stay
+v2 and never consult this flag. Existing links and OG images keep their
+normal visibility and expiry rules.
 
 ## Deployment order
 
@@ -70,8 +83,12 @@ The first deployment has one dependency chain. Later ones have none.
    connects the route. If that build ends before Wiki's, Cloudflare refuses the binding of
    step 2: retry the build once Wiki is live.
 4. **Check** one image of each row above, then `If-None-Match`, on the target.
-5. **v3 writers**: once all three Workers, and the builds they can roll back to, read v3,
-   remove the `writesWorkshopShares` gate in its own change.
+5. **v3 writers**. Keep the flag enabled in Preview and disabled in Production during
+   the first deployment. Once Wiki, Workshop and OG serve compatible versions,
+   retain a v3-capable rollback version for each. An operator can then enable
+   `workshop-personalized-shares` in Production without a build or cache purge.
+   Check for a 204 on the visibility path. Disabling returns it to 200 and
+   stops new writes. Keep the readers for at least 30 days after the last v3 write.
 
 Between steps 1 and 3 the new image paths answer 404 and link previews show no image;
 `/api/og?…` keeps working, because Wiki still has that route. No page needs a

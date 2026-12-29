@@ -16,7 +16,7 @@ export const notificationAdministrationHandlers = createWorkshopNotificationAdmi
   environment: process.env,
   parseJson: (request, schema, options) => runPromise(parseWorkshopJson(request, schema, options)),
   requireAccess: (request, environment) => requireNotificationAdministrationAccess(request, workshopReadOnlyRequestIdentity, environment),
-  readSender: createWorkshopNotificationSenderReader(workshopReadOnlyRequestIdentity, people),
+  readSender: createWorkshopNotificationSenderReader(people),
   people,
   backend: notificationAdministrationBackend,
 });

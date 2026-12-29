@@ -396,6 +396,32 @@ describe('useModalRouteSession', () => {
     }
   });
 
+  it('closes to the current Gallery after browser Back left a Changelog modal', () => {
+    const previous = renderSessionProbe({ variant: 'changelog', closeToPath: '/changelog', closeStrategy: 'history-first' });
+    // Browser Back unmounts the modal without calling its close action.
+    previous.unmount();
+    window.history.replaceState({}, '', '/zh/v51?sort=ranked');
+    const restoreHistoryLength = mockHistoryLength(3);
+    try {
+      render(
+        <ModalInteractionProvider>
+          <RouteModalCoordinatorStateProvider>
+            <OpeningHandoffProbe backgroundPath="/v51?sort=ranked" />
+          </RouteModalCoordinatorStateProvider>
+        </ModalInteractionProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'open pending route' }));
+      window.history.replaceState({}, '', currentLinPath());
+      fireEvent.click(screen.getByRole('button', { name: 'mount ready route' }));
+      fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+
+      expect(backMock).toHaveBeenCalledOnce();
+      expect(replaceMock).not.toHaveBeenCalled();
+    } finally {
+      restoreHistoryLength();
+    }
+  });
+
   it('drops invalid legacy stack entries while normalizing flat sessions', () => {
     window.sessionStorage.setItem(MODAL_NAVIGATION_SESSION_STORAGE_KEY, JSON.stringify({
       currentPath: currentQiaoPath(),
@@ -589,6 +615,22 @@ describe('useModalRouteSession', () => {
     expect(readStoredScalar(MODAL_NAVIGATION_DEPTH_STORAGE_KEY)).toBe('0');
     expect(readModalNavigationSessionPath()).toBe(currentLinPath());
     expect(readStoredScalar(MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY)).toBe(currentLinPath());
+  });
+
+  it.each([
+    { address: currentQiaoPath(), pending: currentLinPath() },
+    { address: currentQiaoModalPath(), pending: currentQiaoPath() },
+  ])('keeps the linked depth when a pending navigation expires at /zh$address', async ({ address, pending }) => {
+    const linkedPath = `${currentQiaoPath()}?portrait=female`;
+    window.history.replaceState({}, '', `/zh${address}`);
+    setModalNavigationSession(1, linkedPath);
+    setModalNavigationPending(pending, 60_000);
+
+    renderSessionProbe({ canonicalPath: currentQiaoPath() as import('next').Route });
+
+    await waitFor(() => expect(screen.getByLabelText('depth')).toHaveTextContent('1'));
+    expect(readModalNavigationPendingPath()).toBeNull();
+    expect(readModalNavigationSessionPath()).toBe(linkedPath);
   });
 
   it('clears stale pending navigation state', async () => {

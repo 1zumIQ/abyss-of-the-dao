@@ -1,5 +1,5 @@
 import type { PortraitVariant } from '@daoyuan/content/character/domain';
-import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
+import type { DatasetGalleryCharacter } from '@daoyuan/data/artifacts';
 import type { ApplauseFeaturedTop } from '@daoyuan/applause/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { WikiWorkshopPackage } from '@daoyuan/content/wiki-dataset';
@@ -18,7 +18,7 @@ export type GallerySource =
 
 /** The character fields shared across both galleries. */
 type GalleryCharacterFields = Pick<
-  CharacterRecord,
+  DatasetGalleryCharacter,
   | 'name'
   | 'aliases'
   | 'affiliation'
@@ -26,17 +26,17 @@ type GalleryCharacterFields = Pick<
   | 'gender'
   | 'realm'
   | 'realmTier'
+  | 'cardSummary'
 > & {
   /** Favorites, search keys, element keys and transition names name a character by it. */
   entryId: WikiEntryId;
-  cardSummary: string;
   portrait?: ImageSource;
   femalePortrait?: ImageSource;
   specialPortrait?: ImageSource;
 };
 
 /** A character of a game version, numbered as applause and the version's ordering know it. */
-export type BuiltinGalleryCharacter = GalleryCharacterFields & Pick<CharacterRecord, 'id' | 'world'>;
+export type BuiltinGalleryCharacter = GalleryCharacterFields & Pick<DatasetGalleryCharacter, 'id' | 'world'>;
 
 /** A Workshop character, with the package that publishes it. */
 export type WorkshopGalleryCharacter = GalleryCharacterFields & { packageId: string; world: string };

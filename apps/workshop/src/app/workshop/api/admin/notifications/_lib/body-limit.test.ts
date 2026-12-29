@@ -20,7 +20,7 @@ function setup() {
   });
   const handlers = createWorkshopNotificationAdministrationHandlers({
     environment: enabledWorkshopEnvironment,
-    requireAccess: async () => undefined,
+    requireAccess: async () => 'pub_v1_baize',
     parseJson: (request, schema, options) => runPromise(parseWorkshopJson(request, schema, options)),
     readSender: async () => ({ key: 'administrator:pub_v1_baize', kind: 'administrator', name: '白泽', username: 'baize' }),
     people: { byDiscordIds: vi.fn(), search: vi.fn(), roleMembers: vi.fn() },

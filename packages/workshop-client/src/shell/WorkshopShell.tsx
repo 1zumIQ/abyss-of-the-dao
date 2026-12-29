@@ -6,7 +6,7 @@ import { messages } from './messages';
 
 import { useState, type ReactNode } from 'react';
 import { cn } from '@daoyuan/ui/cn';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { InPageAnchor } from '@daoyuan/ui/in-page-anchor';
 import type { AccountSettingsSection } from '@daoyuan/ui/account-settings-dialog';
 import type { MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';

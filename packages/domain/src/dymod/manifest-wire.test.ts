@@ -9,6 +9,7 @@ import {
   dymodManifestPayloadSourceDownlevelFromV4,
   dymodManifestWireSchema,
   dymodManifestWireSchemaV1V3,
+  parseDymodManifestSource,
 } from './manifest-wire';
 import {
   dymodSignatureValueSchema,
@@ -70,6 +71,18 @@ describe('dymod manifest wire', () => {
     expect(dymodManifestPayloadSchemaV1.parse(manifest.payload)).toEqual(manifest.payload);
     expect(dymodManifestPayloadSourceSchemaV1.safeParse(manifest.payload).success).toBe(false);
     expect(dymodManifestPayloadSchemaV1.safeParse(source).success).toBe(false);
+  });
+
+  it('keeps a parsed source detached from its caller and bound to the selected version', () => {
+    const { files: _files, ...source } = createDymodTestManifestV1().payload;
+    const { manifestPayloadSource } = parseDymodManifestSource(1, source);
+    const original = manifestPayloadSource.package.displayName;
+    source.package.displayName = 'Changed';
+
+    expect(manifestPayloadSource.package.displayName).toBe(original);
+    expect(Reflect.set(manifestPayloadSource.package, 'displayName', 'Changed')).toBe(false);
+    expect(() => parseDymodManifestSource(2, manifestPayloadSource))
+      .toThrow(zodIssue(['openingPresets'], 'invalid_type'));
   });
 
   it('reads the current version and the shipped v3 with every member kept', () => {

@@ -1,8 +1,8 @@
 import {
-  cleanModalRoutePath,
   internalRoutePathSchema,
   internalRoutePathStorageCodec,
   isSameModalRoute,
+  modalRoutePathSetHas,
 } from '@/features/modal/navigation/route-path';
 import {
   createEnvelopeSchema,
@@ -165,7 +165,7 @@ export function modalNavigationHistoryState(displayPath: string) {
     : {};
 }
 
-export function readModalNavigationHistoryState() {
+function readModalNavigationHistoryState() {
   const state: unknown = window.history.state;
   if (!state || typeof state !== 'object') return null;
   const decoded = modalNavigationSessionCodec.safeDecode(Reflect.get(state, MODAL_NAVIGATION_HISTORY_KEY));
@@ -241,7 +241,7 @@ function writeModalNavigationPendingPath(pendingPath: string) {
   } catch {}
 }
 
-export function clearModalNavigationPendingPath() {
+function clearModalNavigationPendingPath() {
   if (typeof window === 'undefined') return;
 
   try {
@@ -251,7 +251,7 @@ export function clearModalNavigationPendingPath() {
   } catch {}
 }
 
-export function clearModalNavigationState() {
+function clearModalNavigationState() {
   if (typeof window === 'undefined') return;
 
   try {
@@ -335,19 +335,47 @@ export function clearModalCloseToPath() {
   } catch {}
 }
 
-export function reconcileStaleModalNavigationPendingState(): number {
-  const currentPath = getCurrentModalRoutePath();
-  const { session } = readModalNavigationState();
-  const depth = session?.pathStack.map(cleanModalRoutePath).lastIndexOf(currentPath) ?? -1;
-
-  if (!session || depth <= 0) {
-    clearModalNavigationState();
-    return 0;
+/** A slow route can commit at its slot address before the public detail address is projected. */
+export function reconcileStaleModalNavigationPendingState(
+  activeRoutePaths: ReadonlySet<string>,
+  session: ModalNavigationSession | null,
+): number {
+  if (session) {
+    for (let depth = session.pathStack.length - 1; depth > 0; depth--) {
+      const path = session.pathStack[depth];
+      if (!modalRoutePathSetHas(activeRoutePaths, path)) continue;
+      writeModalNavigationState(depth, { currentPath: path, pathStack: session.pathStack.slice(0, depth + 1) });
+      return depth;
+    }
   }
+  clearModalNavigationState();
+  return 0;
+}
 
-  const pathStack = session.pathStack.slice(0, depth + 1);
-  writeModalNavigationState(depth, { currentPath: pathStack[depth]!, pathStack });
-  return depth;
+/** Accept a linked push or restore a traversed entry using the same route identities. */
+export function restoreModalNavigationDepth(activeRoutePaths: ReadonlySet<string>): number {
+  const pendingPath = readModalNavigationPendingPath();
+  const historyState = pendingPath ? null : readModalNavigationHistoryState();
+  const { depth, session } = historyState && modalRoutePathSetHas(activeRoutePaths, historyState.session.currentPath)
+    ? historyState
+    : readModalNavigationState();
+
+  if (pendingPath && isModalNavigationPendingStale()) {
+    return reconcileStaleModalNavigationPendingState(activeRoutePaths, session);
+  }
+  if (depth > 0 && session && modalRoutePathSetHas(activeRoutePaths, session.currentPath)) {
+    if (pendingPath && modalRoutePathSetHas(activeRoutePaths, pendingPath)) {
+      clearModalNavigationPendingPath();
+      return depth;
+    }
+    if (!pendingPath && session.pathStack.length === depth + 1
+      && modalRoutePathSetHas(activeRoutePaths, session.pathStack.at(-1))) {
+      writeModalNavigationState(depth, session);
+      return depth;
+    }
+  }
+  clearModalNavigationState();
+  return 0;
 }
 
 export function buildNextModalNavigationSession(nextPath: string): ModalNavigationSession {

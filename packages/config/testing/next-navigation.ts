@@ -24,3 +24,10 @@ export function createNextNavigationMock(
     ...overrides,
   };
 }
+
+/** Expose a browser's session entries in jsdom and observe traversal without leaving the test document. */
+export function stubNavigationHistory(paths: readonly string[], current = paths.length - 1) {
+  const entries = paths.map((path, index) => ({ index, url: new URL(path, window.location.origin).href }));
+  vi.stubGlobal('navigation', { currentEntry: entries[current], entries: () => entries });
+  return vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+}

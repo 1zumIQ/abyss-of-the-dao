@@ -1,5 +1,5 @@
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { createEnvelopeSchema, createSingleVersionEnvelopeCodec, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 // Type-only: the Dataset reader's closure stays out of the search runtime.
 import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
 import * as z from 'zod';
@@ -53,6 +53,7 @@ export const WIKI_DATASET_RESOURCES = Object.freeze({
   changelog: 'changelog',
   datasetIndex: 'dataset-index',
   fortuneIndex: 'fortune-index',
+  gallery: 'gallery',
   loreIndex: 'lore-index',
   searchManifest: 'search-manifest',
   termSummaries: 'term-summaries',
@@ -229,11 +230,40 @@ export function wikiEntryCitations(document: Pick<WikiEntryDocument, 'sources'>)
   return document.sources.filter((source) => source.kind === 'entry');
 }
 
-/** `wiki:entry:<revision>` and the document held by an editorial revision row. */
+/** Workshop entry documents, including permanent editorial history and the v1 OG exchange. */
 export const wikiEntryDocumentCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WIKI_DATASET_SCHEMA_VERSION,
   dataSchema: wikiEntryDocumentDataSchema,
 });
+
+// Builtin KV documents store prose and images once, on the document.
+const [characterEntry, loreEntry] = wikiEntryDocumentDataSchema.options;
+const storedEntry = z.discriminatedUnion('kind', [
+  characterEntry.extend({
+    builtin: z.object(characterRecordSchema.omit({ rawText: true, images: true }).shape).optional(),
+  }),
+  loreEntry.extend({
+    builtin: loreRecordSchema.omit({ rawText: true, images: true }).optional(),
+  }),
+]);
+
+/** Builtin KV entries retain their v1 reader while old catalogs are reachable. */
+export const wikiStoredEntryCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: storedEntry,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    wikiEntryDocumentCodec.currentSchema,
+    createEnvelopeSchema(2, storedEntry),
+  ]),
+  migrate: ({ data }) => data,
+});
+
+/** Share the decoded image array between the page's record and its generic document. */
+export function wikiEntryFromStorage(entry: z.infer<typeof storedEntry>): WikiEntryDocument {
+  return Object.assign({}, entry, {
+    builtin: entry.builtin && { ...entry.builtin, rawText: entry.body, images: entry.images },
+  });
+}
 
 /**
  * A Workshop entry as an earlier available release of its package had it:

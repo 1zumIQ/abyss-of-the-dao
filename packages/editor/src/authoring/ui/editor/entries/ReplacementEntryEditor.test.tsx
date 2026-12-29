@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
@@ -94,7 +95,7 @@ function original(ownerVersion = '5.6.0'): WorkshopReplacementOriginalV1 {
 
 function readModel(patch: WorkshopEntryPatchOperation[] = []): WorkshopAuthoringEntryReadModel {
   return {
-    draftId, revision: 1, contentVersion: 4, entryId,
+    draftId, revision: 1, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, entryId,
     entry: { type: 'character', operation: 'replace', target, patch },
   } as WorkshopAuthoringEntryReadModel;
 }
@@ -177,6 +178,7 @@ describe('a replacement in the entry editor', () => {
     expect(screen.getByRole('textbox', { name: t('fields.name') })).toBeDisabled();
     expect(screen.getByText(t('fields.fromTheOriginal'))).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: t('fields.nameNote') })).toBeDisabled();
+    expect(screen.queryByRole('group', { name: t('fields.mvuScope') })).not.toBeInTheDocument();
     expect(screen.getByText(t('replacemententry.retainedImagesOne'))).toBeVisible();
     const changes = screen.getByRole('region', { name: t('diff.title') });
     expect(within(changes).getByText(t('diff.noChanges'))).toBeInTheDocument();

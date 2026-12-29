@@ -260,7 +260,11 @@ export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: ValidationSnapshotSchemaVersion,
   dataSchema: storedValidationSnapshotDataSchema,
   persistedSchema: z.preprocess(
-    (stored) => readLegacyEntryContentRecord('validation_snapshot', stored),
+    // Only historical Drafts had inline bodies eligible for the marker backfill.
+    (stored) => typeof stored === 'object' && stored !== null
+      && 'schemaVersion' in stored && stored.schemaVersion === ValidationSnapshotSchemaVersion
+      ? stored
+      : readLegacyEntryContentRecord('validation_snapshot', stored),
     z.discriminatedUnion('schemaVersion', [
       validationSnapshotEnvelopeSchemaV4,
       validationSnapshotEnvelopeSchemaV1,

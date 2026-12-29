@@ -2,6 +2,7 @@ import { registeredCardHash } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it } from 'vitest';
 
 import {
+  canResolveParsedPrePublicationCandidate,
   freezePrePublicationCandidateCatalog,
   prePublicationPackageCandidateSchemaV1,
   resolveParsedPrePublicationCandidate,
@@ -49,6 +50,17 @@ function candidate(
 }
 
 describe('pre-publication package resolution', () => {
+  it('accepts a candidate supported only by a later core and rejects one supported by none', () => {
+    const snapshot = catalog();
+    snapshot.cardManifests.push({
+      ...snapshot.cardManifests[0]!,
+      coreVersion: '5.3.0',
+      cardManifestHash: registeredCardHash('5.3.0')!,
+    });
+    expect(canResolveParsedPrePublicationCandidate(candidate({ 'daoyuan.core': '5.3.0' }), snapshot)).toBe(true);
+    expect(canResolveParsedPrePublicationCandidate(candidate({ 'daoyuan.core': '6.0.0' }), snapshot)).toBe(false);
+  });
+
   it('keeps artifact and Blob identities outside the candidate contract', () => {
     const value = candidate();
     expect(value).not.toHaveProperty('artifactSha256');

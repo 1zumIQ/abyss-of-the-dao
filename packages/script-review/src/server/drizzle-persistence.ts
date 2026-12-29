@@ -283,10 +283,11 @@ const readSubmittedScriptEntries = Effect.fn('script-review.read-submitted-scrip
   if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
   const materialized = yield* Effect.gen(function* () {
     const resolver = yield* portStep(() => entryContent(packageRecordId));
-    if (!(yield* portStep(() => verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)))) {
+    const verified = yield* portStep(() => verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity));
+    if (!verified) {
       return yield* Effect.fail(new Error('Frozen submission content does not match its recorded identity'));
     }
-    return yield* materializeSubmittedEntries(scriptEntries, content.contentVersion, resolver);
+    return yield* materializeSubmittedEntries(scriptEntries, content.contentVersion, verified);
   }).pipe(Effect.result);
   if (materialized._tag === 'Failure') return failure('data_integrity', materialized.failure);
   const entries = materialized.success;

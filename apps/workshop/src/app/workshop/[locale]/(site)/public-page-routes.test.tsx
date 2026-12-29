@@ -9,11 +9,11 @@ import {
 
 import { messages } from '@/app/workshop/_lib/application-messages';
 
-import * as workshopDirectoryRoute from './(consumer)/page';
+import * as workshopDirectoryRoute from './(consumer)/(registry)/page';
 import { WorkshopDirectoryProjection } from '../../_components/WorkshopDirectoryProjection';
-import PackagePage, * as packageRoute from './(consumer)/packages/[packageId]/page';
-import ExactReleasePage, * as exactReleaseRoute from './(consumer)/packages/[packageId]/releases/[version]/page';
-import PublisherPage, * as publisherRoute from './(consumer)/publishers/[publisherId]/page';
+import PackagePage, * as packageRoute from './(consumer)/(registry)/packages/[packageId]/page';
+import ExactReleasePage, * as exactReleaseRoute from './(consumer)/(registry)/packages/[packageId]/releases/[version]/page';
+import PublisherPage, * as publisherRoute from './(consumer)/(registry)/publishers/[publisherId]/page';
 
 const routeState = vi.hoisted(() => {
   const missing = new Error('Missing public Registry projection');

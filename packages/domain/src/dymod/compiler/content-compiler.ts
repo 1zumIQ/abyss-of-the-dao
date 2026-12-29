@@ -1,8 +1,9 @@
 import 'server-only';
 
+import { Buffer } from 'node:buffer';
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalizeJson, canonicalJsonByteLength } from '@daoyuan/schema/canonical-json';
 import * as z from 'zod';
 
 import {
@@ -39,8 +40,6 @@ import {
 } from '@daoyuan/domain/entry-content/facts';
 import { lowerDownlevelExactly } from '@daoyuan/schema/versioned-envelope';
 import {
-  inspectCssResourceReferences,
-  inspectMarkdownResourceReferences,
   transformCssResourceReferences,
   transformMarkdownResourceReferences,
 } from '@daoyuan/domain/resource-references';
@@ -59,10 +58,9 @@ import {
 import {
   dymodManifestPayloadSourceDownlevelFromV4,
   dymodManifestPayloadSourceDownlevelV2,
-  dymodManifestPayloadSourceSchemaV1,
-  dymodManifestPayloadSourceSchemaV2,
-  dymodManifestPayloadSourceSchemaV3,
+  parseDymodManifestSource,
   readBackDymodManifestPayloadSource,
+  readDymodManifestPayloadSource,
   type DymodManifestWire,
   type DymodManifestPayloadSourceDownlevel,
 } from '@daoyuan/domain/dymod/manifest-wire';
@@ -101,21 +99,12 @@ type CompiledDymodContentFile = Readonly<{
 
 type PublishedEntry = WorkshopReleaseDocument['entries'][string];
 
-function parseManifestSource(manifestVersion: DymodManifestWire['schemaVersion'], source: unknown) {
-  switch (manifestVersion) {
-    case 1: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV1.parse(source) } as const;
-    case 2: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV2.parse(source) } as const;
-    case 3: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV3.parse(source) } as const;
-    case 4: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV3.parse(source) } as const;
-  }
-}
-
 export type CompiledDymodContent = Readonly<{
   files: readonly CompiledDymodContentFile[];
   entries: Readonly<Record<string, Readonly<PublishedEntry>>>;
   readme: string | null;
   styles: Readonly<Record<string, string>>;
-}> & ReturnType<typeof parseManifestSource>;
+}> & ReturnType<typeof parseDymodManifestSource>;
 
 type VerifiedPublicBlob = z.infer<typeof verifiedPublicBlobsSchemaV1>[number];
 
@@ -231,16 +220,12 @@ function compilePackageMarkdown(
   rawHtmlErrorCode?: 'README_RAW_HTML_FORBIDDEN',
 ): string {
   try {
-    // Only raw HTML needs its own inspection: a parse is the largest cost here.
-    if (
-      rawHtmlErrorCode !== undefined
-      && inspectMarkdownResourceReferences(source).rawHtmlRanges.length > 0
-    ) {
-      throw new DymodContentCompilerError(rawHtmlErrorCode);
-    }
     const compiled = transformMarkdownResourceReferences({
       source,
       maxBytes,
+      onRawHtml() {
+        if (rawHtmlErrorCode !== undefined) throw new DymodContentCompilerError(rawHtmlErrorCode);
+      },
       transformDestination(destination, kind) {
         if (kind === 'link' && isSafeWorkshopMarkdownExternalLink(destination)) return null;
         const asset = resolveAssetDestination(
@@ -269,12 +254,9 @@ function compileCss(
   referencedAssetIds: Set<string>,
 ): string {
   try {
-    const inspection = inspectCssResourceReferences(source);
-    if (inspection.importRanges.length > 0) {
-      throw new DymodContentCompilerError('CSS_IMPORT_FORBIDDEN');
-    }
     const compiled = transformCssResourceReferences({
       source,
+      forPublication: true,
       maxBytes: dymodPayloadFileByteLimit(sourcePath),
       transformDestination(destination) {
         const asset = resolveAssetDestination(sourcePath, destination, assetsByPath);
@@ -286,6 +268,9 @@ function compileCss(
   } catch (error) {
     if (error instanceof DymodContentCompilerError) throw error;
     if (error instanceof ResourceReferenceRewriteError) {
+      if (error.code === 'CSS_IMPORT_FORBIDDEN') {
+        throw new DymodContentCompilerError(error.code, { cause: error });
+      }
       if (error.code === 'RESOURCE_SIZE_EXCEEDED') {
         throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED', { cause: error });
       }
@@ -359,29 +344,20 @@ function compileAddition(
   }
 }
 
-function canonicalJsonBytes(value: unknown): Uint8Array {
-  try {
-    return UTF8_ENCODER.encode(canonicalizeJson(value));
-  } catch (error) {
-    throw new DymodContentCompilerError('CONTENT_SERIALIZATION_FAILED', { cause: error });
-  }
-}
-
-function normalizedTextBytes(value: string): Uint8Array {
-  try {
-    return UTF8_ENCODER.encode(normalizedTextSchema.parse(value));
-  } catch (error) {
-    throw new DymodContentCompilerError('CONTENT_SERIALIZATION_FAILED', { cause: error });
-  }
-}
-
 /**
  * Purely projects one immutable SubmissionContent snapshot and its already
  * verified public Blob metadata into the deterministic inputs consumed by the
  * signer/archive builder. It performs no database, Blob, Workflow, hashing,
  * signing, or ZIP work.
  */
-function compileContent(rawInput: CompileDymodContentInput, manifestVersion: DymodManifestWire['schemaVersion']): CompiledDymodContent {
+function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 3 | 4): Extract<CompiledDymodContent, { manifestVersion: 3 | 4 }>;
+function compileContent(rawInput: CompileDymodContentInput, manifestVersion: DymodManifestWire['schemaVersion']): CompiledDymodContent;
+function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 4, mode: 'measure'): void;
+function compileContent(
+  rawInput: CompileDymodContentInput,
+  manifestVersion: DymodManifestWire['schemaVersion'],
+  mode: 'build' | 'measure' = 'build',
+): CompiledDymodContent | void {
   const parsed = compileDymodContentInputSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new DymodContentCompilerError('INPUT_INVALID', { cause: parsed.error });
@@ -405,9 +381,23 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: Dym
   );
   const files: CompiledDymodContentFile[] = [];
   const checkFile = createDymodPayloadSizeCheck();
-  const appendFile = (path: string, bytes: Uint8Array) => {
-    checkFile(path, bytes.byteLength);
-    files.push(Object.freeze({ path, bytes }));
+  // Validation uses the same transformed files and budgets as the writer.
+  // Measure each file in place without retaining a second copy of the archive.
+  const appendFile = (path: string, value: string | object) => {
+    let bytes: Uint8Array | undefined;
+    let byteLength: number;
+    try {
+      if (mode === 'measure') {
+        byteLength = typeof value === 'string' ? Buffer.byteLength(value) : canonicalJsonByteLength(value);
+      } else {
+        bytes = UTF8_ENCODER.encode(typeof value === 'string' ? value : canonicalizeJson(value));
+        byteLength = bytes.byteLength;
+      }
+    } catch (error) {
+      throw new DymodContentCompilerError('CONTENT_SERIALIZATION_FAILED', { cause: error });
+    }
+    checkFile(path, byteLength);
+    if (bytes) files.push(Object.freeze({ path, bytes }));
   };
   const entries: Record<string, PublishedEntry> = {};
   const styles: Record<string, string> = {};
@@ -423,7 +413,8 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: Dym
       const published = patch
         ? { ...entry, patch: compileEntryPatch(patch, assetsById, referencedAssetIds) }
         : entry;
-      appendFile(path, canonicalJsonBytes(workshopReplacementDocument(published)));
+      appendFile(path, workshopReplacementDocument(published));
+      if (mode === 'measure') continue;
       entries[entryId] = Object.freeze(published);
       entryIndexes[entryId] = { type: entry.type, operation: 'replace', path };
       continue;
@@ -435,7 +426,8 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: Dym
       referencedAssetIds,
       dymodPayloadFileByteLimit(path),
     );
-    appendFile(path, canonicalJsonBytes(addition.content));
+    appendFile(path, addition.content);
+    if (mode === 'measure') continue;
     entries[entryId] = Object.freeze(addition);
     entryIndexes[entryId] = {
       type: entry.type,
@@ -454,13 +446,13 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: Dym
       dymodPayloadFileByteLimit(README_PATH),
       'README_RAW_HTML_FORBIDDEN',
     );
-    appendFile(README_PATH, normalizedTextBytes(readme));
+    appendFile(README_PATH, readme);
   }
 
   for (const [path, source] of sortedEntries(content.styles)) {
     const publishedSource = compileCss(path, source, assetsByPath, referencedAssetIds);
-    appendFile(path, normalizedTextBytes(publishedSource));
-    styles[path] = publishedSource;
+    appendFile(path, publishedSource);
+    if (mode === 'build') styles[path] = publishedSource;
   }
 
   if (
@@ -470,6 +462,7 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: Dym
     throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID');
   }
 
+  if (mode === 'measure') return;
   files.sort((left, right) => compareBinaryText(left.path, right.path));
 
   // Manifest v3 and v4 sign that version's orderings; frozen v1/v2 replays
@@ -500,8 +493,7 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: Dym
       compareBinaryText(left.blobId, right.blobId)
     )),
   };
-  const projection = parseManifestSource(manifestVersion, payloadSource);
-  Object.freeze(projection.manifestPayloadSource);
+  const projection = parseDymodManifestSource(manifestVersion, payloadSource);
   return Object.freeze({
     ...projection,
     files: Object.freeze(files),
@@ -540,11 +532,11 @@ function compileTaggedProfile<Current extends 3 | 4>(
   const compiled = compileContent(rawInput, current);
   if (recorded === current) return compiled;
   const source = compiled.manifestPayloadSource;
-  const reference = readBackDymodManifestPayloadSource(source);
-  if (!reference.success) throw new DymodContentCompilerError('INPUT_INVALID');
+  // compileContent already parsed this source. Only down-level candidates need decoding.
+  const reference = readDymodManifestPayloadSource(source);
   for (const version of downlevels) {
     if (recorded !== undefined && version.schemaVersion !== recorded) continue;
-    const lowered = lowerDownlevelExactly(version, source, readBackDymodManifestPayloadSource, reference.data);
+    const lowered = lowerDownlevelExactly(version, source, readBackDymodManifestPayloadSource, reference);
     if (!lowered.success) continue;
     return Object.freeze({
       ...compiled,
@@ -620,7 +612,7 @@ export function checkDymodContentWriterLimits(submissionContent: SubmissionConte
   }));
   if (!workshopReleaseImagesWithinLimits(verifiedPublicBlobs)) return 'undetermined';
   try {
-    compileDymodContent({ submissionContent, verifiedPublicBlobs });
+    compileContent({ submissionContent, verifiedPublicBlobs }, DYMOD_CONTENT_COMPILER_PROFILE_V4.schemaVersion, 'measure');
     return 'within';
   } catch (error) {
     return error instanceof DymodContentCompilerError && error.code === 'CONTENT_LIMIT_EXCEEDED'

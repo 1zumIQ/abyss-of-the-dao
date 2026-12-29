@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { characterNavigationEntry } from '@daoyuan/content/character/domain';
-import { loreIndexEntry } from '@daoyuan/content/lore/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { DatasetIndex } from '@daoyuan/data/artifacts';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
@@ -17,6 +16,7 @@ import {
 } from '@/features/modal/assets/contracts';
 import {
   createWikiCatalogProjectionResource,
+  type WikiCatalogProjectionBody,
   type WikiCatalogProjectionResource,
 } from '@/shared/catalog/projection-resource';
 import * as Effect from 'effect/Effect';
@@ -80,19 +80,20 @@ export function projectModalLinksAsset(
     return createWikiCatalogProjectionResource(modalLinksAssetCodec, {
       sourceVersion: version,
       charactersForNavigation: index.characters.map(characterNavigationEntry),
-      loreEntriesForLinks: loreIndex.entries.map(loreIndexEntry),
+      loreEntriesForLinks: loreIndex.entries,
     });
   }));
 }
 
 export function toModalAssetReference(
   pathname: string,
-  resource: WikiCatalogProjectionResource<ModalCharacterAssetData | ModalLinksAssetData>,
+  sourceVersion: VersionKey,
+  resource: WikiCatalogProjectionBody,
 ): WikiCatalogAssetReference {
   return {
     pathname,
     identity: {
-      sourceVersion: resource.envelope.data.sourceVersion,
+      sourceVersion,
       revision: resource.revision,
     },
   };

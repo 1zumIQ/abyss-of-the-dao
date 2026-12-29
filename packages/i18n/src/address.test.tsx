@@ -76,11 +76,14 @@ describe.each<Path>(['idle callback', 'timer fallback'])('with the %s', (current
     document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
   });
 
-  it('waits for the document to become idle before moving the address', () => {
+  it('waits for idle and moves the address without losing entry state', async () => {
     document.cookie = 'daoyuan.locale=zh; Path=/';
-    window.history.replaceState(null, '', '/v54');
+    window.history.replaceState({ page: 3 }, '', '/v54');
     render(<Address locale="zh" />);
     expect(address()).toBe('/v54');
+    await settle();
+    expect(address()).toBe('/zh/v54');
+    expect(window.history.state).toEqual({ page: 3 });
   });
 
   it.each([

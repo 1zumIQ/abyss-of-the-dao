@@ -5,6 +5,7 @@ import * as Fiber from 'effect/Fiber';
 
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
+import { projectDatasetGalleryCharacter, type DatasetGalleryCharacter } from '@daoyuan/data/artifacts';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { loadPublishedDatasetIndexes, resolveCharacterAvailability } from './character-availability';
 import {
@@ -15,12 +16,11 @@ import {
 } from '@daoyuan/data/server/catalog';
 import {
   characterNavigationEntry,
-  type CharacterData,
   type CharacterNavigationEntry,
 } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
-import { projectManagedImagesToAssetOrigin } from './image-origin';
+import { projectAssetUrl, projectManagedImagesToAssetOrigin } from './image-origin';
 
 export type CharacterRouteContext = {
   character: CharacterRecord;
@@ -34,9 +34,25 @@ export function createCharacterReads(
   assetOrigin: () => string | null,
   publishedVersions: () => Promise<readonly VersionKey[]>,
 ) {
-  const getVersionDataset = Effect.fn('wiki.character-reads.version-dataset')(function* (version: VersionKey) {
-    const dataset = yield* portStep(() => loadCharacterDataset(source, version));
-    return { ...dataset, characters: dataset.characters.map(projectCharacterAssetOrigin) } satisfies CharacterData;
+  const getGalleryCharacters = Effect.fn('wiki.character-reads.gallery')(function* (
+    version: VersionKey,
+  ): Effect.fn.Return<DatasetGalleryCharacter[], unknown> {
+    const published = yield* portStep(() => source.loadGalleryCharacters(version));
+    // Older manifests name only the full documents. Choose portraits before applying the origin.
+    const cards = published ?? (yield* portStep(() => loadCharacterDataset(source, version)))
+      .characters.map(projectDatasetGalleryCharacter);
+    const origin = assetOrigin();
+    if (!origin) return cards;
+    const project = <Image extends { url: string }>(image: Image) => ({ ...image, url: projectAssetUrl(image.url, origin) });
+    return cards.map((card) => ({
+      ...card,
+      ...(card.portrait && { portrait: project(card.portrait) }),
+      ...(card.femalePortrait && { femalePortrait: project(card.femalePortrait) }),
+      ...(card.specialPortrait && { specialPortrait: project(card.specialPortrait) }),
+      ...(card.weeklyPortraits && {
+        weeklyPortraits: Object.fromEntries(Object.entries(card.weeklyPortraits).map(([tag, image]) => [tag, project(image)])),
+      }),
+    }));
   });
 
   /** The character a route segment names in a version, by its name or an alias. */
@@ -111,7 +127,7 @@ export function createCharacterReads(
   }
 
   return Object.freeze({
-    getVersionDataset: promiseFunction(getVersionDataset),
+    getGalleryCharacters: promiseFunction(getGalleryCharacters),
     findDatasetCharacterByName: promiseFunction(findDatasetCharacterByName),
     getCharacterTermSummary: promiseFunction(getCharacterTermSummary),
     getCharacterNavigationEntries: promiseFunction(getCharacterNavigationEntries),

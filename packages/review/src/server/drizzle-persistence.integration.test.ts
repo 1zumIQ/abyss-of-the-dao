@@ -34,6 +34,7 @@ import {
 } from '@daoyuan/publication/domain/attempt';
 import {
   projectValidationSnapshotToSubmissionContent,
+  storedSubmissionContentDataSchema,
 } from '@daoyuan/domain/submission/content';
 import {
   validationSnapshotDataSchemaV3,
@@ -95,6 +96,7 @@ import { createDrizzleWorkshopReviewDecisionPersistence } from './drizzle-decisi
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
 import * as readPersistence from './drizzle-read-persistence';
 import { createDrizzleWorkshopReviewPresenceOperations } from './presence';
+import { listWorkshopPublicationOperations } from './publication-read-operations';
 import { createDrizzleWorkshopReviewReadOperations } from './read-operations';
 import { countWaitingReviewSubmissions } from './waiting-submissions';
 import { projectReviewMutationToken } from './transport';
@@ -1575,22 +1577,22 @@ describe('Drizzle Workshop review persistence', () => {
 
   it('names the work, its publisher and the approving reviewer of a publication', async () => {
     await expect(persistApproval()).resolves.toMatchObject({ ok: true });
-    const approvals = await inTransaction((transaction) => (
-      readPersistence.readReviewPublicationApprovals(transaction, [ids.publication])
+    const { items } = await inTransaction((transaction) => (
+      listWorkshopPublicationOperations(reviewer, transaction, { packageType: 'all', cursor: null, limit: 20 })
     ));
-    expect(approvals).toEqual([{
-      releasePublicationId: ids.publication,
+    expect(items.map(({ operation }) => operation.releasePublicationId)).toEqual([ids.publication]);
+    expect(items[0]?.approval).toEqual({
       submissionId: ids.submission,
       displayName: content.package.displayName,
       publisher: { publisherId: ownerPublisherId, displayName: 'Owner', username: 'owner' },
       decidedAt: expect.any(String),
       reviewer: { publisherId: reviewerPublisherId, displayName: 'Reviewer', username: 'reviewer' },
-    }]);
+    });
     const [decision] = await inTransaction((transaction) => transaction
       .select({ decidedAt: workshopReviewDecisions.decidedAt })
       .from(workshopReviewDecisions)
       .where(eq(workshopReviewDecisions.decisionId, ids.decision)));
-    expect(approvals[0]?.decidedAt).toBe(decision?.decidedAt.toISOString());
+    expect(items[0]?.approval.decidedAt).toBe(decision?.decidedAt.toISOString());
     await expect(inTransaction((transaction) => (
       readPersistence.readReviewPublicationApprovals(transaction, [ids.plannedRelease])
     ))).resolves.toEqual([]);
@@ -2096,6 +2098,20 @@ describe('Workshop review section reads', () => {
     `,
     snapshot: tamperDisplayName.snapshot,
   } as const;
+
+  it('reuses content verified by the detail until the stored candidate changes', async () => {
+    const detail = await inTransaction(transaction => reads.getSubmission(
+      reviewer, transaction, ids.submission, { includeInitialSections: true },
+    ));
+    const query = { kind: 'entries', offset: 0 } as const;
+    const page = await countSchemaRuns(storedSubmissionContentDataSchema, () => readSection(query));
+    expect(page.result).toEqual(detail.initialSections?.find(section => section.kind === 'entries'));
+    expect(page.runs).toBe(0);
+
+    // The recorded hash stays put. A rewritten source must still fail verification.
+    await replicaQuery(corruptSource.content);
+    await expect(readSection(query)).rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
 
   /** Each section's source, the envelope columns it never reads and the other sources it never verifies. */
   const sectionSources = [

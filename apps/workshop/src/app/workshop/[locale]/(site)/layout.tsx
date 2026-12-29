@@ -1,3 +1,4 @@
+import '../../../site.css';
 import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import type { ReactNode } from 'react';
 

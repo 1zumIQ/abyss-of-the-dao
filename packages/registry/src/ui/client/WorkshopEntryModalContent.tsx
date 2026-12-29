@@ -5,7 +5,6 @@ import { truncateCodePoints } from '@daoyuan/schema/text';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import dynamic from 'next/dynamic';
 import { ArrowRight, ExternalLink } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 
@@ -21,16 +20,14 @@ import { ModalLoreLayout, MODAL_LORE_CONTROL_CLASS_NAME } from '@daoyuan/modal/l
 import { ModalMedia } from '@daoyuan/modal/media';
 import { ModalPortraitControls } from '@daoyuan/modal/portrait-controls';
 
-import { registryModalAssetPresentation } from './release/kinds/entity';
+import type { ReleaseImagesByUrl } from '@daoyuan/registry/domain/modal-entry-presentation';
+import { SafeMarkdown } from '@daoyuan/release-presentation/ui/SafeMarkdown';
 import { EntryModalSummaryHead } from '@daoyuan/release-presentation/ui/EntryModalSummaryHead';
 import {
   renderWorkshopModalImage,
   renderWorkshopModalPreviewImage,
 } from '@daoyuan/release-presentation/ui/client/workshop-modal-images';
-
-const SafeMarkdown = dynamic(() => (
-  import('@daoyuan/release-presentation/ui/SafeMarkdown').then((module) => module.SafeMarkdown)
-));
+import { registryModalAssetPresentation } from './release/kinds/entity';
 
 type WorkshopModalSourceImage = WorkshopModalAssetDataV4['document']['images'][number];
 
@@ -59,7 +56,7 @@ type WorkshopEntryModalContentProps = Readonly<{
   asset: WorkshopModalAssetEnvelopeV4;
   onRequestClose(): void;
   detailHref?: string;
-  allowedImageUrls?: readonly string[];
+  imagesByUrl?: ReleaseImagesByUrl;
   renderHeaderMeta?(data: WorkshopModalAssetDataV4): ReactNode;
   renderSummaryMeta?(data: WorkshopModalAssetDataV4): ReactNode;
   renderBodySupplement?(data: WorkshopModalAssetDataV4): ReactNode;
@@ -73,7 +70,7 @@ type WorkshopEntryModalContentProps = Readonly<{
  * layout the Wiki's Lore Modal draws.
  */
 export function WorkshopEntryModalContent({
-  allowedImageUrls,
+  imagesByUrl,
   asset,
   detailHref,
   onRequestClose,
@@ -90,6 +87,10 @@ export function WorkshopEntryModalContent({
       label: image.comment ?? image.theme,
     }))
   ), [data.document.images]);
+  const markdownImages = useMemo(
+    () => imagesByUrl ?? new Map(images.map((image) => [image.url, image])),
+    [imagesByUrl, images],
+  );
   const presentation = registryModalAssetPresentation(data.entryType);
   const imageGroups = useMemo(
     () => presentation.groupImages(images, locale),
@@ -103,9 +104,7 @@ export function WorkshopEntryModalContent({
         <SafeMarkdown
           className="c-workshop-modal__markdown"
           source={data.document.worldbook.content}
-          allowedImageUrls={allowedImageUrls ?? data.document.images.map(
-            (image) => image.url,
-          )}
+          allowedImageUrls={markdownImages}
           fragmentIdPrefix={`workshop-modal-${data.entryId}-`}
         />
       ) : (

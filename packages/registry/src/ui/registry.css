@@ -697,6 +697,30 @@ a.c-pub-byline:hover strong {
   gap: 1rem;
 }
 
+/* The loading and content envelopes share the frame's entrance clock. On mobile
+   the backdrop is painted on a separate surface, behind the dialog. */
+@media (prefers-reduced-motion: no-preference) {
+  .c-pub-showcase > .c-modal-frame__backdrop[data-entering] > .c-modal-frame__backdrop-surface {
+    animation: c-pub-fade 360ms var(--ease-out) var(--modal-entrance-offset, 0ms) backwards;
+  }
+
+  @media (width > 45rem) {
+    .c-pub-showcase > .c-modal-frame__backdrop[data-entering] {
+      animation: c-pub-fade 360ms var(--ease-out) var(--modal-entrance-offset, 0ms) backwards;
+    }
+  }
+}
+
+.c-pub-showcase__preview-loading {
+  display: grid;
+  place-items: center;
+  padding: var(--space-3);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: var(--panel-strong);
+  box-shadow: var(--shadow-lg);
+}
+
 .c-pub-showcase__section {
   display: grid;
   min-width: 0;

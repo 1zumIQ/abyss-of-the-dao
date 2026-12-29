@@ -36,7 +36,7 @@ import {
 } from './content-compiler';
 import {
   DymodSignedOutputClosureError,
-  requireSignedCompiledDymodContent,
+  compileDymodReplaySource,
 } from './signed-output';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -473,7 +473,7 @@ describe('dymod content compiler', () => {
     expect(second.files[0]?.bytes[0]).toBe(firstByte);
   });
 
-  it('returns only a compiled projection closed by every signed file identity', () => {
+  it('requires the sealed profile and signed source metadata for replay', () => {
     const input = createInput();
     const compiled = compileDymodContent(input);
     const manifest = {
@@ -491,31 +491,29 @@ describe('dymod content compiler', () => {
         keyId: 'workshop-preview-v1',
         value: 'A'.repeat(86),
       },
-    } as Parameters<typeof requireSignedCompiledDymodContent>[2];
+    } as Parameters<typeof compileDymodReplaySource>[2];
 
     expect(compiled.manifestVersion).toBe(4);
-    expect(requireSignedCompiledDymodContent(
+    expect(compileDymodReplaySource(
       input,
       DYMOD_CONTENT_COMPILER_PROFILE_V4,
       manifest,
     )).toEqual(compiled);
     // A release with images has only its v4 meaning; relabelling it v3 cannot close.
-    expect(() => requireSignedCompiledDymodContent(
+    expect(() => compileDymodReplaySource(
       input,
       DYMOD_CONTENT_COMPILER_PROFILE_V4,
-      { ...manifest, schemaVersion: 3 } as Parameters<typeof requireSignedCompiledDymodContent>[2],
+      { ...manifest, schemaVersion: 3 } as Parameters<typeof compileDymodReplaySource>[2],
     )).toThrow(DymodSignedOutputClosureError);
-    expect(() => requireSignedCompiledDymodContent(
+    expect(() => compileDymodReplaySource(
       input,
       DYMOD_CONTENT_COMPILER_PROFILE_V3,
       manifest,
     )).toThrow(DymodSignedOutputClosureError);
 
     const tampered = structuredClone(manifest);
-    const readme = tampered.payload.files.find(({ path }) => path === 'README.md');
-    if (readme === undefined) throw new Error('Expected README fixture');
-    readme.byteLength += 1;
-    expect(() => requireSignedCompiledDymodContent(
+    tampered.payload.package.displayName = 'Different package';
+    expect(() => compileDymodReplaySource(
       input,
       DYMOD_CONTENT_COMPILER_PROFILE_V4,
       tampered,
@@ -646,6 +644,18 @@ describe('dymod content compiler', () => {
       code: 'RESOURCE_REFERENCE_INVALID',
       mutate(content: SubmissionContentDataV1) {
         return { ...content, readme: '[Snow](javascript:alert(1))' };
+      },
+    },
+    {
+      name: 'malformed CSS source maps during publication',
+      code: 'RESOURCE_REFERENCE_INVALID',
+      mutate(content: SubmissionContentDataV1) {
+        return {
+          ...content,
+          styles: {
+            'assets/theme.css': '.hero { background: url(./snow.webp); }\n/*# sourceMappingURL=data:application/json;base32,x */',
+          },
+        };
       },
     },
     {
@@ -976,6 +986,22 @@ describe('dymod content compiler', () => {
       expect(() => compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion: 2 }))
         .toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
     }
+  });
+
+  it.each([
+    ['worldbook', worldbookEntryId, 'update'],
+    ['character', characterEntryId, 'plot'],
+  ] as const)('publishes the %s MVU scope separately from the name and Worldbook body', (kind, id, mvuScope) => {
+    const content = asEntryContentV2(createImagelessContent());
+    const entry = content.entries[id];
+    if (entry?.type !== kind || entry.operation !== 'add') throw new Error('Expected an entity');
+    const expected = { ...entry.content, mvuScope };
+    entry.content.mvuScope = mvuScope;
+    const compiled = compileDymodContent({ submissionContent: content, verifiedPublicBlobs: [] });
+    expect(compiled.manifestPayloadSource).toMatchObject({ contentVersion: 5 });
+    const body: unknown = JSON.parse(fileSource(compiled, `${kind}s/${id}.json`));
+    expect(dymodEntryDocumentSchema(kind, 5).parse(body)).toEqual(expected);
+    expect(dymodEntryDocumentSchema(kind, 4).safeParse(body).success).toBe(false);
   });
 
   it('publishes each character opt-out verbatim and requires a reader of EC 3', () => {

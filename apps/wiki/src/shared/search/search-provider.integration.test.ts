@@ -184,6 +184,83 @@ describe('Wiki Catalog browser search provider', () => {
     ))).toBe(false);
   });
 
+  it('shares the verified manifest across concurrent scopes while loading each index separately', async () => {
+    const lore = { ...identity, scope: 'lore' } as const;
+    const { entries } = await generatedCatalogSource.loadLoreIndex('v53');
+    const fetchMock = vi.fn(routeResponse);
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const signal = new AbortController().signal;
+      const results = await Promise.all([
+        getWikiCatalogSearchProvider(identity, session, expectedKeys).search('林若悠', signal),
+        getWikiCatalogSearchProvider(lore, session, entries.map(({ id }) => `lore:${id}`)).search('态生成机', signal),
+      ]);
+      expect(results.map((result) => result.status === 'success' && result.provider)).toEqual(['orama', 'orama']);
+      expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/manifest.'))).toHaveLength(1);
+    } finally {
+      resetWikiCatalogSearchProvider(lore, session);
+    }
+  });
+
+  it('keeps the replacement Dataset provider when its predecessor resets the same search revision', async () => {
+    const expired = { ...session, token: 'f'.repeat(64) };
+    const fetchMock = vi.fn(routeResponse);
+    vi.stubGlobal('fetch', fetchMock);
+    const signal = new AbortController().signal;
+    const search = () => getWikiCatalogSearchProvider(identity, session, expectedKeys).search('林若悠', signal);
+    getWikiCatalogSearchProvider(identity, expired, expectedKeys);
+    await expect(search()).resolves.toMatchObject({ status: 'success' });
+    fetchMock.mockClear();
+    resetWikiCatalogSearchProvider(identity, expired);
+    await expect(search()).resolves.toMatchObject({ status: 'success' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['loading', 'revisited'])('evicts an older index while keeping the %s one', async (state) => {
+    const versions = ['v53', 'v54', 'v55', 'v56'] as const;
+    const catalogs = await Promise.all(versions.map(async (sourceVersion) => {
+      const searchRevision = catalogSearchRevisions[sourceVersion];
+      const current = { searchRevision, token: searchRevision.slice('sha256:'.length) };
+      const scope = { ...identity, sourceVersion };
+      const { characters } = await generatedCatalogSource.loadDatasetIndex(sourceVersion);
+      const keys = characters.map(({ id }) => `character:${id}`);
+      return {
+        search: () => getWikiCatalogSearchProvider(scope, current, keys).search('林若悠', new AbortController().signal),
+        reset: () => resetWikiCatalogSearchProvider(scope, current),
+      };
+    }));
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
+      if (state === 'loading' && String(url).includes('/v53/search/characters.orama.')) {
+        started.resolve();
+        await release.promise;
+      }
+      return routeResponse(url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const [first, second, third, fourth] = catalogs;
+      const loading = first!.search();
+      await (state === 'loading' ? started.promise : loading);
+      await second!.search();
+      await third!.search();
+      if (state === 'revisited') await first!.search();
+      await fourth!.search();
+      const joined = first!.search();
+      release.resolve();
+      await expect(joined).resolves.toMatchObject({ status: 'success', provider: 'orama' });
+      await loading;
+      await second!.search();
+      const indexes = fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('characters.orama.'));
+      expect(indexes.filter((url) => url.includes('/v53/'))).toHaveLength(1);
+      expect(indexes.filter((url) => url.includes('/v54/'))).toHaveLength(2);
+    } finally {
+      release.resolve();
+      for (const catalog of catalogs) catalog.reset();
+    }
+  });
+
   it('finds exact and substring compound-surname character titles', async () => {
     vi.stubGlobal('fetch', vi.fn(routeResponse));
     const provider = getWikiCatalogSearchProvider(identity, session, expectedKeys);

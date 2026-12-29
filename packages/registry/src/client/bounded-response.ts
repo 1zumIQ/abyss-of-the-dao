@@ -66,6 +66,10 @@ export async function readRegistryResponseBytesWithinLimit(
     cancelResponseBodyBestEffort(response, error);
     throw error;
   }
+  // Only the signed length describes the decoded Index across transports.
+  let pinned = signedBytes !== undefined && signedBytes > 0 && signedBytes <= maximumBytes
+    ? new Uint8Array(signedBytes)
+    : null;
   const chunks: Uint8Array[] = [];
   let byteLength = 0;
   const reader = response.body?.getReader();
@@ -76,12 +80,21 @@ export async function readRegistryResponseBytesWithinLimit(
         signal,
       );
       if (result.done) break;
-      const chunk = Uint8Array.from(result.value);
-      byteLength += chunk.byteLength;
+      const offset = byteLength;
+      byteLength += result.value.byteLength;
       if (byteLength > maximumBytes) {
         throw new RegistryResponseReadError('response-oversized', { maximumBytes, declaredBytes, bytesRead: byteLength });
       }
-      chunks.push(chunk);
+      if (pinned && byteLength <= pinned.byteLength) {
+        pinned.set(result.value, offset);
+        continue;
+      }
+      // Preserve the actual bytes on a length mismatch for the caller's integrity check.
+      if (pinned) {
+        if (offset > 0) chunks.push(pinned.subarray(0, offset));
+        pinned = null;
+      }
+      chunks.push(Uint8Array.from(result.value));
     }
   } catch (cause) {
     // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the read's own failure is thrown below; a failed cancel adds nothing to it
@@ -101,6 +114,7 @@ export async function readRegistryResponseBytesWithinLimit(
     throw new RegistryResponseReadError('response-interrupted', { maximumBytes, declaredBytes, bytesRead: byteLength });
   }
 
+  if (pinned) return pinned.subarray(0, byteLength);
   const bytes = new Uint8Array(byteLength);
   let offset = 0;
   for (const chunk of chunks) {

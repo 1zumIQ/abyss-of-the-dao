@@ -30,13 +30,10 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createColdReadLeases } from './cold-read-lease';
 
-type MaterializedRegistryFetchOptions = Readonly<{
-  cache: 'no-store' | 'force-cache';
-}>;
-
+/** Immutable Index, release and opening bytes have a length pinned by their signed chain. */
 export type MaterializedRegistryByteFetcher = (
   url: string,
-  options: MaterializedRegistryFetchOptions,
+  options: Readonly<{ cache: 'force-cache'; expectedByteLength: number }>,
 ) => Promise<Uint8Array>;
 
 export type MaterializedRegistryCurrentPointerReader = () => Promise<Uint8Array>;
@@ -427,7 +424,10 @@ export function createMaterializedRegistryReader(
     indexUrl: string,
   ): Effect.fn.Return<MaterializedRegistrySnapshot, unknown> {
     const indexBytes = yield* portStep(
-      () => fetchImmutableBytes(indexUrl, Object.freeze({ cache: 'force-cache' })),
+      () => fetchImmutableBytes(indexUrl, Object.freeze({
+        cache: 'force-cache',
+        expectedByteLength: descriptor.indexByteLength,
+      })),
     ).pipe(withFailurePhase('registry_index_read'));
     return yield* Effect.gen(function* () {
       const authenticated = yield* portStep(() => authenticateRegistryIndexBytesAgainstDescriptorV1(

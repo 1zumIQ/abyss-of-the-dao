@@ -9,7 +9,9 @@ import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/ver
 import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { writeDymodArchiveContainer } from '@daoyuan/domain/dymod/archive';
-import { createTestTextPatch, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import type { WorkshopEntryContent } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import { createTestTextPatch, createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { materializeSubmissionContent } from '@daoyuan/domain/submission/materialize';
 import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
@@ -37,7 +39,12 @@ function addedContent(entry: PublicationArtifactContent['entries'][string] | und
  * Compiles, signs and writes a replacement artifact with one addition
  * and one replacement of a built-in entry, without the Rules closure.
  */
-async function replacementArtifact(field: 'patch' | 'textPatch' | 'script') {
+async function replacementArtifact(
+  field: 'patch' | 'textPatch' | 'script',
+  { type: addedKind, ...settings }: { type: WorkshopEntityEntryKind } & Pick<WorkshopEntryContent<'worldbook'>, 'mvuScope'> = {
+    type: 'worldbook',
+  },
+) {
   const additionId = 'entry_01890d57-02d8-7cc1-98a1-123456789b01';
   const replacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789b02';
   const type = field === 'script' ? 'script' : 'worldbook';
@@ -47,7 +54,7 @@ async function replacementArtifact(field: 'patch' | 'textPatch' | 'script') {
     : [{ op: 'replace', path: '/worldbook/content', value: 'Snow falls on the mountain.' }] };
   const publisherId = `pub_v1_${'a'.repeat(32)}`;
   const { content, store } = createStoredSubmissionContent(submissionContentDataSchema.parse({
-    contentVersion: 4,
+    contentVersion: dymodTestContentVersion,
     package: { type: 'mod', id: `mod:${publisherId}.snow`, name: `${publisherId}.snow`, version: '1.0.0', displayName: 'Snow', publisherId },
     summary: 'Snow package',
     tags: ['story'],
@@ -55,7 +62,11 @@ async function replacementArtifact(field: 'patch' | 'textPatch' | 'script') {
     conflicts: {},
     openingPresets: {},
     entries: {
-      [additionId]: { type: 'worldbook', operation: 'add', content: { displayName: 'Snow', worldbook: createDymodTestWorldbook(), images: [] } },
+      [additionId]: {
+        type: addedKind,
+        operation: 'add',
+        content: { displayName: 'Snow', worldbook: createDymodTestWorldbook(), images: [], ...settings },
+      },
       [replacementId]: { type, operation: 'replace', target, ...edits },
     },
     ordering: { worldbookOrder: [additionId], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
@@ -95,6 +106,18 @@ describe('verified publication build content', () => {
       type: artifact.type, operation: 'replace', target: artifact.target, ...artifact.edits,
     });
     expect(content.entries[artifact.additionId]).toMatchObject({ type: 'worldbook', operation: 'add', defaultEnabled: true });
+  });
+
+  it.each([
+    ['worldbook', 'update'],
+    ['character', 'plot'],
+  ] as const)('preserves the %s MVU scope separately from the name in a signed mixed release', async (type, mvuScope) => {
+    const artifact = await replacementArtifact('patch', { type, mvuScope });
+    expect(artifact.manifest.payload).toMatchObject({ contentVersion: 5 });
+    const content = readVerifiedPublicationArtifact(artifact.bytes, evidence(artifact.manifest, artifact.bytes), artifact.verifier);
+    expect(content.entries[artifact.additionId]).toMatchObject({
+      type, operation: 'add', content: { displayName: 'Snow', mvuScope },
+    });
   });
 
   it('reads the original signed files without compiling the source again', async () => {

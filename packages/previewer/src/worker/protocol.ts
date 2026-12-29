@@ -412,6 +412,11 @@ const workshopPreviewIncompleteCheckSchema = z.object({
 });
 export type WorkshopPreviewIncompleteCheck = z.infer<typeof workshopPreviewIncompleteCheckSchema>;
 
+const stateMetadata = {
+  ...actionMetadataShape,
+  incompleteCheck: workshopPreviewIncompleteCheckSchema.optional(),
+};
+
 const workshopPreviewWorkerResponseSchema =
   z.discriminatedUnion('kind', [
     z.object({
@@ -421,10 +426,14 @@ const workshopPreviewWorkerResponseSchema =
       state: workshopPreviewWorkerViewStateHeaderSchema,
     }),
     z.object({
-      ...actionMetadataShape,
+      ...stateMetadata,
       kind: z.literal('state'),
-      incompleteCheck: workshopPreviewIncompleteCheckSchema.optional(),
       state: workshopPreviewWorkerViewStateSchema,
+    }),
+    z.object({
+      ...stateMetadata,
+      kind: z.literal('same-projection'),
+      state: workshopPreviewWorkerViewStateHeaderSchema,
     }),
     z.object({
       ...actionMetadataShape,
@@ -453,9 +462,8 @@ const workshopPreviewWorkerResponseSchema =
 export type WorkshopPreviewWorkerRequest = z.infer<
   typeof workshopPreviewWorkerRequestSchema
 >;
-export type WorkshopPreviewWorkerResponse = z.infer<
-  typeof workshopPreviewWorkerResponseSchema
->;
+type WorkerReply = z.infer<typeof workshopPreviewWorkerResponseSchema>;
+export type WorkshopPreviewWorkerResponse = Exclude<WorkerReply, { kind: 'same-projection' }>;
 export type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponse, {
   kind: 'release-document-fetch-plan';
 }>;
@@ -518,14 +526,22 @@ export function decodeWorkshopPreviewWorkerRequest(
 
 export function encodeWorkshopPreviewWorkerResponse(
   input: WorkshopPreviewWorkerResponse,
-): WorkshopPreviewWorkerResponse {
-  return workshopPreviewWorkerResponseSchema.parse(input);
+  previous?: LocalPreviewProjectionV1,
+): WorkerReply {
+  // The header schema drops the projection before structured clone.
+  return workshopPreviewWorkerResponseSchema.parse(input.kind === 'state' && input.state.projection === previous
+    ? { ...input, kind: 'same-projection' }
+    : input);
 }
 
 export function decodeWorkshopPreviewWorkerResponse(
   input: unknown,
+  previous?: LocalPreviewProjectionV1,
 ): WorkshopPreviewWorkerResponse {
-  return workshopPreviewWorkerResponseSchema.parse(input);
+  const reply = workshopPreviewWorkerResponseSchema.parse(input);
+  if (reply.kind !== 'same-projection') return reply;
+  if (!previous) throw new TypeError('Preview has no previous projection');
+  return { ...reply, kind: 'state', state: { ...reply.state, projection: previous } };
 }
 export {
   projectWorkshopWorkerException,

@@ -268,11 +268,9 @@ function SelectedEntryIssueCount({ entryId, issueCount }: Readonly<{ entryId: st
   const entry = useDraftSectionSnapshot<EditorEntityEntry | WorkshopEntryResourceReference>(`entry:${entryId}`)?.value;
   // A Regex/script reference has no inline body to check; its content is
   // validated on upload.
-  const localIssueCount = useMemo(() => (
-    entry && !isWorkshopEntryResourceReference(entry)
-      ? localEntryIssues(entry, locale).length
-      : 0
-  ), [entry, locale]);
+  const localIssueCount = entry && !isWorkshopEntryResourceReference(entry)
+    ? localEntryIssues(entry, locale).length
+    : 0;
   return <EntryIssueCount count={issueCount + localIssueCount} />;
 }
 

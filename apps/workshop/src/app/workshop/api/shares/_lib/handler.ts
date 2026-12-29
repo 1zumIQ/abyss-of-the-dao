@@ -10,12 +10,11 @@ import { localizedPathname } from '@daoyuan/i18n/routing';
 import {
   isWorkshopZoneEnabled,
   resolveWorkshopPublicSiteOrigin,
-  resolveWorkshopRuntimeEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
-import { writesWorkshopShares } from '@daoyuan/sharing/domain';
-import { createShareLink, sharerLocale, type ShareSubjectResolver } from '@daoyuan/sharing/server';
+import { createShareLink, sharerLocale, WorkshopSharesDisabled, type ShareSubjectResolver } from '@daoyuan/sharing/server';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 
+import { workshopSharesEnabled } from '#workshop/provider/sharing';
 import {
   isPublicRegistryNotFound,
   loadExactPublicPackageRelease,
@@ -81,7 +80,7 @@ export function handleCreateWorkshopShare(request: Request): Promise<Response> {
         origin: resolveWorkshopPublicSiteOrigin(environment)!,
         locale,
         store: workshopShareStore(),
-        writesWorkshopShares: writesWorkshopShares(resolveWorkshopRuntimeEnvironment(environment)),
+        workshopSharesEnabled,
         resolveSubject: resolveWorkshopShareSubject,
         landingPath: (id) => localizedPathname(`/workshop/share/${id}`, locale, '/workshop'),
       }));
@@ -93,7 +92,8 @@ export function handleCreateWorkshopShare(request: Request): Promise<Response> {
       subsystem: 'registry',
       operation: 'create_share',
       project: (error) => {
-        const code = isPublicRegistryNotFound(error) ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE';
+        const code = error instanceof WorkshopSharesDisabled ? 'FORBIDDEN'
+          : isPublicRegistryNotFound(error) ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE';
         const response = shareHttpError(code);
         return { response, code, status: response.status };
       },

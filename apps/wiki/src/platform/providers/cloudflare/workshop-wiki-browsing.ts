@@ -12,16 +12,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { boundaryPathname } from './boundary-path';
 import { wikiResponseHeaders } from '../response-headers';
 import { notFoundResponse, visibilityResponse } from './boundary-response';
-import { wikiFlagEnabled, type WikiFlags } from './wiki-flags';
-
-const browsingEnabled = (flags: WikiFlags | undefined) => wikiFlagEnabled(flags, 'workshop-wiki-browsing');
-
-/** Whether Workshop content may be shown, for a request the Worker entry does not check. */
-export const workshopBrowsingEnabled = Effect.fn('wiki.workshop-browsing.enabled')(function* () {
-  // Vinext's Node prerender server loads this graph, so the scheme stays out of it until a request asks.
-  const { env } = yield* portStep(() => import('cloudflare:workers') as Promise<Readonly<{ env: { WIKI_FLAGS?: WikiFlags } }>>);
-  return yield* browsingEnabled(env.WIKI_FLAGS);
-});
+import { WORKSHOP_BROWSING_FLAG_KEY, wikiFlagEnabled, type WikiFlags } from './wiki-flags';
 
 /** Discovery documents that list the Workshop beside the builtin editions, each with a builtin-only variant. */
 const DISCOVERY_PATHS = new Set(['/sitemap.xml', '/sitemap.md', '/md']);
@@ -63,7 +54,7 @@ export function serveWorkshopWikiBrowsing(
     const workshopData = /^\/api\/v1\/workshop-(?:entries|lore|search)(?:\/|$)/u.test(pathname);
     if (!visibility && !discovery && !workshopPage && !workshopData) return yield* portStep(() => dispatch(request));
 
-    const enabled = yield* browsingEnabled(flags);
+    const enabled = yield* wikiFlagEnabled(flags, WORKSHOP_BROWSING_FLAG_KEY);
     if (!enabled && !discovery) return notFoundResponse();
     if (visibility) return visibilityResponse(request, 204);
 

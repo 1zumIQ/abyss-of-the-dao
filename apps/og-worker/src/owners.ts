@@ -8,7 +8,7 @@ import type { Locale } from '@daoyuan/i18n/core';
 import { exactReleaseDetailResponseCodec, packageDetailResponseCodec } from '@daoyuan/registry/domain/contracts';
 import { registryExactReleaseApiPath, registryPackageApiPath } from '@daoyuan/registry/domain/routes';
 import type { WikiEntryShare, WorkshopPackageSubject, WorkshopShare } from '@daoyuan/sharing/domain';
-import type { WikiSubjectReads } from '@daoyuan/sharing/og';
+import { wikiEntryCardCodec, type WikiSubjectReads } from '@daoyuan/sharing/og';
 
 import { wikiEntryCard, workshopCard } from './cards';
 
@@ -60,9 +60,10 @@ export function createSubjectReads(owners: SubjectOwners, siteOrigin: string) {
     })),
     readCard: Effect.fn('og.owner.read-card')(function* (share: WikiEntryShare | WorkshopShare, locale: Locale) {
       if (share.kind === 'wiki-entry') {
-        const envelope = yield* portStep(() => owners.WIKI.readEntry(share.entryKind, share.entryId));
+        const projection = share.fragment ? undefined : 'card';
+        const envelope = yield* portStep(() => owners.WIKI.readEntry(share.entryKind, share.entryId, projection));
         if (envelope === null) return null;
-        const { data } = wikiEntryDocumentCodec.decode(envelope);
+        const { data } = (projection === 'card' ? wikiEntryCardCodec : wikiEntryDocumentCodec).decode(envelope);
         if (data.id !== share.entryId || data.kind !== share.entryKind) return yield* Effect.fail(unreadable('wiki', 'another entry'));
         return wikiEntryCard(data, share);
       }

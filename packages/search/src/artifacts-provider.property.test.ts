@@ -89,6 +89,7 @@ function providerFor(
     identity,
     expectedKeys: published.documents.map(({ key }) => key),
     revision: published.revision,
+    token: published.revision,
     policy,
     resources: decodeSearchArtifactResources(identity, policy, async (kind, scope) => {
       const name = kind === 'manifest' ? 'manifest' : `${kind}/${scope}`;
@@ -160,7 +161,7 @@ describe('sharded artifact search', () => {
         faultArb,
         async (documents, targetBytes, faultStream, manifestFault) => {
           const published = await publish(documents, targetBytes);
-          resetArtifactSearchProvider(identity, published.revision);
+          resetArtifactSearchProvider(identity, published.revision, published.revision);
           const faults = new Map<string, Fault>();
           if (manifestFault !== null) faults.set('manifest', manifestFault);
           const leafFaults = [...published.leaves.keys()].map((name) => {

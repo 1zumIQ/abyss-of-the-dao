@@ -30,7 +30,7 @@ describe('createShareLink', () => {
       store: { create },
       createId: () => ids.shift() ?? 'unexpected000',
       now: () => new Date('2026-06-08T00:00:00.000Z'),
-      writesWorkshopShares: false,
+      workshopSharesEnabled: async () => false,
       resolveSubject: resolveLin,
       landingPath: wikiLanding('en'),
     })).resolves.toEqual({
@@ -62,7 +62,7 @@ describe('createShareLink', () => {
       locale,
       store: { create },
       createId: () => 'created00001',
-      writesWorkshopShares: false,
+      workshopSharesEnabled: async () => false,
       resolveSubject: resolveLin,
       landingPath: wikiLanding(locale),
     });
@@ -79,7 +79,7 @@ describe('createShareLink', () => {
       locale: 'en',
       store: { create },
       createId: () => 'collision001',
-      writesWorkshopShares: false,
+      workshopSharesEnabled: async () => false,
       resolveSubject: resolveLin,
       landingPath: wikiLanding('en'),
     })).rejects.toThrow('Unable to create share link');
@@ -102,7 +102,7 @@ describe('createShareLink', () => {
       origin: 'https://example.test',
       locale: 'en',
       store: { create },
-      writesWorkshopShares: true,
+      workshopSharesEnabled: async () => true,
       resolveSubject: resolveLin,
       landingPath: wikiLanding('en'),
     })).rejects.toThrow('Share subject not found');
@@ -110,7 +110,7 @@ describe('createShareLink', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('writes no Workshop share while the deployment only reads them', async () => {
+  it('checks the current switch on each Workshop write', async () => {
     const create = vi.fn(async () => true);
     const options = {
       origin: 'https://example.test',
@@ -122,9 +122,9 @@ describe('createShareLink', () => {
     };
     const request = { kind: 'package', packageId: 'dlc:daoyuan.snow', message: '推荐' } as const;
 
-    await expect(createShareLink(request, { ...options, writesWorkshopShares: false })).rejects.toThrow();
+    await expect(createShareLink(request, { ...options, workshopSharesEnabled: async () => false })).rejects.toThrow();
     expect(create).not.toHaveBeenCalled();
-    await expect(createShareLink(request, { ...options, writesWorkshopShares: true }))
+    await expect(createShareLink(request, { ...options, workshopSharesEnabled: async () => true }))
       .resolves.toEqual({ url: 'https://example.test/workshop/zh/share/created00001' });
   });
 });

@@ -6,6 +6,7 @@ import {
   RELEASE_LAYOUT_ENTRY_COUNTS,
   RELEASE_LAYOUT_REVISION,
   releaseLayoutEntryId,
+  releaseLayoutEntryLabel,
   type ReleaseLayoutFixtureSize,
 } from './read-models';
 
@@ -87,6 +88,7 @@ export function createReleaseLayoutDiffResponse(size: ReleaseLayoutFixtureSize) 
       textFileChanges: styles.length + 1,
     },
   };
+  const labels = new Map(raw.entryChanges.map(({ entryId }, index) => [entryId, releaseLayoutEntryLabel(index)]));
   return {
     schemaVersion: 2,
     data: projectWorkshopAuthoringDraftDiffTransport({
@@ -94,6 +96,7 @@ export function createReleaseLayoutDiffResponse(size: ReleaseLayoutFixtureSize) 
       revision: RELEASE_LAYOUT_REVISION,
       baseReleaseId: '019f7920-0000-7000-8000-0000000000d1',
       diff: raw,
+      entryLabel: entryId => labels.get(entryId),
     }),
   };
 }

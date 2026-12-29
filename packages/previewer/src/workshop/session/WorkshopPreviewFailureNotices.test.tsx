@@ -6,7 +6,7 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { diagnosticsMessages, diagnosticsUploadMessages, uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { cleanup } from '@testing-library/react';
 

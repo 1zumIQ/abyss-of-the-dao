@@ -22,13 +22,13 @@ const SU_MEI = {
   path: '/v50/characters/苏媚',
 } as const;
 
-function SharingTestProvider({ children, writesWorkshopShares }: { children: React.ReactNode; writesWorkshopShares: boolean }) {
+function SharingTestProvider({ children, workshopShareEligible }: { children: React.ReactNode; workshopShareEligible: boolean }) {
   const { showToast } = useToast();
   return (
     <SharingClientProvider
       dependencies={{
         createShare: mockCreateShareAction,
-        writesWorkshopShares,
+        workshopShareEligible,
         formatLinkTitle: (title) => `${title} - Daoyuan WIKI`,
         reportFailure,
         showToast,
@@ -39,10 +39,10 @@ function SharingTestProvider({ children, writesWorkshopShares }: { children: Rea
   );
 }
 
-function renderShareButton(node: React.ReactNode, { writesWorkshopShares = true } = {}) {
+function renderShareButton(node: React.ReactNode, { workshopShareEligible = true } = {}) {
   return render(
     <ToastProvider>
-      <SharingTestProvider writesWorkshopShares={writesWorkshopShares}>{node}</SharingTestProvider>
+      <SharingTestProvider workshopShareEligible={workshopShareEligible}>{node}</SharingTestProvider>
     </ToastProvider>,
   );
 }
@@ -100,19 +100,19 @@ describe('ShareButton', () => {
 
   it.each([
     ['a character', SU_MEI, true],
-    ['a package where Workshop shares are not written yet', {
+    ['a package an anonymous visitor shares', {
       target: { kind: 'package', packageId: 'dlc:daoyuan.snow' },
       title: 'Snow',
       path: '/workshop/packages/dlc:daoyuan.snow',
     } as const, false],
-  ])('copies the page address of %s without creating a share', async (_case, subject, writesWorkshopShares) => {
+  ])('copies the page address of %s without creating a share', async (_case, subject, workshopShareEligible) => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 
-    renderShareButton(<ShareButton {...subject} />, { writesWorkshopShares });
+    renderShareButton(<ShareButton {...subject} />, { workshopShareEligible });
     await user.click(screen.getByRole('button', { name: t('share') }));
-    expect(screen.queryAllByPlaceholderText(t('optionalShareMessage'))).toHaveLength(writesWorkshopShares ? 1 : 0);
+    expect(screen.queryAllByPlaceholderText(t('optionalShareMessage'))).toHaveLength(workshopShareEligible ? 1 : 0);
     await user.click(screen.getByRole('button', { name: t('shareToDiscord') }));
 
     const address = new URL(subject.path, window.location.origin);

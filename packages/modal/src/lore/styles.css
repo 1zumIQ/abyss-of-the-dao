@@ -1,6 +1,6 @@
 /* Shared Wiki and Workshop Lore reader. Only the title shares space with actions.
    The metadata, keywords and body use the full reading column. */
-.c-lore {
+.c-modal-frame__dialog.c-lore {
   --lore-inset: 1rem;
   --lore-control: 2.25rem;
   --lore-pad: 2.5rem;
@@ -311,7 +311,7 @@
 
 /* Phone */
 @media (max-width: 47.99rem) {
-  .c-lore {
+  .c-modal-frame__dialog.c-lore {
     --lore-inset: 0.75rem;
     --lore-control: 2rem;
     --lore-pad: 1.25rem;

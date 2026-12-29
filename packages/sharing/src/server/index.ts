@@ -2,6 +2,7 @@ import 'server-only';
 
 export {
   createShareLink,
+  WorkshopSharesDisabled,
   type ShareSubjectResolver,
 } from './create-share';
 export {

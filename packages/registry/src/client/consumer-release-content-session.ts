@@ -29,7 +29,7 @@ import {
   type ConsumerReleaseTextSource,
   type ConsumerReleaseTextSourceReader,
 } from '@daoyuan/registry/domain/release-document-presentation';
-import { indexReleaseImages, type ReleaseImagesByUrl } from '@daoyuan/registry/domain/modal-entry-presentation';
+import { ReleaseImagesByUrl } from '@daoyuan/registry/domain/modal-entry-presentation';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
@@ -37,6 +37,7 @@ import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 
 import { nextEvent } from '@daoyuan/effect-kit/dom';
+import { timerSleep } from '@daoyuan/effect-kit/timers';
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
 import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
@@ -159,12 +160,8 @@ implements WorkshopConsumerReleaseContentSessionPort {
   readonly #fetch: WorkshopConsumerReleaseDocumentFetch | undefined;
   readonly #runner: EffectRunner;
   readonly #cache = new Map<string, CachedReleaseDocument>();
-  /**
-   * The search texts of every document a search has read, kept for the session:
-   * the pinned Index fixes the bytes, and labels, keywords and preset text are a
-   * small part of a document.
-   */
-  readonly #searchTexts = new Map<string, readonly string[]>();
+  // Search survives document eviction, but yields its space first when another read needs it.
+  readonly #searchTexts = new Map<string, { texts: readonly string[]; byteLength: number }>();
   readonly #inFlight = new Map<string, InFlightReleaseDocument>();
   // At most one formatted source, counted in #cachedBytes beside the documents.
   #activeSource: ActiveTextSource | null = null;
@@ -201,20 +198,25 @@ implements WorkshopConsumerReleaseContentSessionPort {
       try: () => {
         this.#assertActive();
         if (signal.aborted) throw new WorkshopConsumerReleaseContentCancelledError();
-        return this.#searchTexts.get(key);
+        return this.#searchTexts.get(key)?.texts;
       },
       catch: (cause) => cause,
     });
     return this.#run(known.pipe(
       Effect.flatMap((texts) => (texts
         ? Effect.succeed(texts)
-        : this.#loadDocument(packageId, version, { signal }).pipe(
-            Effect.tap(() => known),
-            Effect.map(({ document }) => {
-              const read = releaseDocumentEntrySearchTexts(document);
-              this.#searchTexts.set(key, read);
-              return read;
-            }),
+        : this.#loadDocument(packageId, version, { signal }, true).pipe(
+            Effect.flatMap(({ document }) => Effect.map(known, (shared) => {
+              if (shared) return shared;
+              const texts = releaseDocumentEntrySearchTexts(document);
+              // Charge the retained UTF-16 code units without encoding copies of every label.
+              const byteLength = texts.reduce((sum, text) => sum + text.length, 0) * Uint16Array.BYTES_PER_ELEMENT;
+              if (this.#cachedBytes + this.#pendingBytes + byteLength <= REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) {
+                this.#searchTexts.set(key, { texts, byteLength });
+                this.#cachedBytes += byteLength;
+              }
+              return texts;
+            })),
           ))),
       Effect.map((texts) => entrySearchTextsMatch(texts, query)),
     ));
@@ -228,6 +230,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     packageId: string,
     version: string,
     options: WorkshopConsumerReleaseContentRequestOptions = {},
+    search = false,
   ): Effect.Effect<VerifiedReleaseDocument, unknown> {
     return Effect.try({
       try: () => this.#planDocument(packageId, version, options),
@@ -236,11 +239,11 @@ implements WorkshopConsumerReleaseContentSessionPort {
       if (plan.kind === 'cached') {
         return Effect.succeed({ document: plan.document.document, opened: Effect.succeed(plan.document) });
       }
-      if (plan.kind === 'join') return this.#awaitInFlight(plan.pending, options.signal);
+      if (plan.kind === 'join') return this.#awaitInFlight(plan.pending, search, options.signal);
       // Wait only for the abandoned read to release its slot; its consumers
       // received its outcome.
       return Fiber.await(plan.pending.fiber).pipe(
-        Effect.andThen(Effect.suspend(() => this.#loadDocument(packageId, version, options))),
+        Effect.andThen(Effect.suspend(() => this.#loadDocument(packageId, version, options, search))),
       );
     }));
   }
@@ -280,9 +283,13 @@ implements WorkshopConsumerReleaseContentSessionPort {
     if (millisecondsUntilExpiry <= 0) {
       throw new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED');
     }
-    if (
-      this.#inFlight.size >= MAX_PENDING_RELEASE_DOCUMENTS
-    ) {
+    if (this.#inFlight.size >= MAX_PENDING_RELEASE_DOCUMENTS) {
+      // A search in handoff must never displace an active read.
+      for (const pending of this.#inFlight.values()) {
+        if (pending.consumers.size !== 0) continue;
+        this.#abandon(pending);
+        return { kind: 'after-abandoned', pending };
+      }
       throw profileLimitFailure(new RegistryClientProfileLimitExceededError(
         'releases', this.#inFlight.size + 1, MAX_PENDING_RELEASE_DOCUMENTS,
       ));
@@ -346,7 +353,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
           const entry = Object.freeze({
             document: verified.wire,
             assets,
-            imagesByUrl: indexReleaseImages(assets),
+            imagesByUrl: new ReleaseImagesByUrl(assets),
             overview,
             byteLength: verified.identity.byteLength,
           });
@@ -605,6 +612,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
    */
   #awaitInFlight(
     pending: InFlightReleaseDocument,
+    search: boolean,
     signal?: AbortSignal,
   ): Effect.Effect<VerifiedReleaseDocument, unknown> {
     return Effect.suspend(() => {
@@ -615,15 +623,21 @@ implements WorkshopConsumerReleaseContentSessionPort {
       const consumer = Symbol('release-document-consumer');
       pending.consumers.add(consumer);
       const settled = Fiber.await(pending.fiber).pipe(
-        Effect.flatMap((exit) => (Exit.isSuccess(exit)
-          ? Effect.succeed(exit.value)
-          : Effect.fail(consumerFailure(exit.cause)))),
+        Effect.flatMap((exit) => {
+          if (signal?.aborted) return Effect.fail(new WorkshopConsumerReleaseContentCancelledError());
+          return Exit.isSuccess(exit) ? Effect.succeed(exit.value) : Effect.fail(consumerFailure(exit.cause));
+        }),
         Effect.ensuring(Effect.sync(() => { pending.consumers.delete(consumer); })),
       );
       if (signal === undefined) return settled;
       const cancelled = nextEvent(signal, 'abort').pipe(
         Effect.andThen(Effect.sync(() => {
           pending.consumers.delete(consumer);
+        })),
+        // The replacement query can join this document during the same render
+        // turn, even when it first skips earlier, already indexed candidates.
+        Effect.andThen(() => search && pending.consumers.size === 0 ? timerSleep(0) : Effect.void),
+        Effect.andThen(Effect.sync(() => {
           if (pending.consumers.size === 0) this.#abandon(pending);
         })),
         Effect.andThen(Effect.fail(new WorkshopConsumerReleaseContentCancelledError())),
@@ -652,7 +666,16 @@ implements WorkshopConsumerReleaseContentSessionPort {
     this.#cache.set(key, cached);
   }
 
+  #makeRoomForDocument(byteLength: number): void {
+    for (const [key, entry] of this.#searchTexts) {
+      if (this.#cachedBytes + this.#pendingBytes + byteLength <= REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) break;
+      this.#searchTexts.delete(key);
+      this.#cachedBytes -= entry.byteLength;
+    }
+  }
+
   #evictForReservation(byteLength: number): void {
+    this.#makeRoomForDocument(byteLength);
     while (
       this.#cachedBytes + this.#pendingBytes + byteLength
         > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
@@ -676,6 +699,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
 
   #cacheDocument(key: string, cached: CachedReleaseDocument): void {
     this.#evictCached(key);
+    this.#makeRoomForDocument(cached.byteLength);
     while (
       this.#cache.size >= MAX_CACHED_RELEASE_DOCUMENTS
       || this.#cachedBytes + this.#pendingBytes + cached.byteLength

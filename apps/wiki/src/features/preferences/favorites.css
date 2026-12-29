@@ -122,6 +122,7 @@
   background: transparent;
   box-shadow: none;
   transform: none;
+  transition-duration: var(--motion-press);
 }
 
 .c-favorite-button--bookmark.is-active,

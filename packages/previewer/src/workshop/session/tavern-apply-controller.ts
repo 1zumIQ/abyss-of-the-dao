@@ -1,8 +1,8 @@
+import type { WorkshopTavernArtifactTransferV1 } from '@daoyuan/domain/tavern';
 import {
   isWorkshopTavernApplyPhaseDismissible,
   workshopTavernImportSettledCodec,
-  type WorkshopTavernArtifactTransferV1,
-} from '@daoyuan/domain/tavern';
+} from '@daoyuan/domain/tavern/apply-status';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';

@@ -2,6 +2,7 @@
 
 import * as Effect from 'effect/Effect';
 
+import { useWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
 import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
@@ -9,12 +10,12 @@ import {
   useContext,
   type ReactNode,
 } from 'react';
-import type { CreateShare } from '@daoyuan/sharing/domain';
+import { WORKSHOP_SHARES_VISIBILITY_PATH, type CreateShare } from '@daoyuan/sharing/domain';
 
 export type SharingClientDependencies = {
   createShare: CreateShare;
-  /** Whether a share of a Workshop subject can carry a message or a passage. */
-  writesWorkshopShares: boolean;
+  /** The app's own admission rule, such as a signed-in Workshop session. */
+  workshopShareEligible: boolean;
   /** Reports why no link was made; a failure the server recorded is not sent again. */
   reportFailure(error: unknown): void;
   /** Formats the copied Markdown link title with the App's site branding. */
@@ -24,7 +25,7 @@ export type SharingClientDependencies = {
 
 const unconfiguredDependencies: SharingClientDependencies = {
   createShare: () => runPromise(Effect.fail(new Error('Sharing client dependencies are unavailable'))),
-  writesWorkshopShares: false,
+  workshopShareEligible: false,
   reportFailure: reportDefect,
   formatLinkTitle(title) {
     return title;
@@ -50,6 +51,11 @@ export function SharingClientProvider({
   );
 }
 
-export function useSharingClient(): SharingClientDependencies {
-  return useContext(SharingClientContext);
+/** Only a shareable Workshop subject needs the probe. The dialog and excerpt controls share its SWR key. */
+export function useSharingClient(workshopSubject: boolean) {
+  const client = useContext(SharingClientContext);
+  const writesWorkshopShares = useWikiVisibility(
+    workshopSubject && client.workshopShareEligible ? WORKSHOP_SHARES_VISIBILITY_PATH : null,
+  );
+  return { ...client, writesWorkshopShares };
 }

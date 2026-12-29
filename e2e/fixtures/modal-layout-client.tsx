@@ -102,7 +102,15 @@ function EmbedHostFixture() {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}>{name}</button>
-      {open ? <EmbedFrameHost src={`/?${embedQuery}`} title={name} onClose={close} onUnavailable={close} /> : null}
+      {open ? (
+        <EmbedFrameHost
+          src={`/?${embedQuery}`}
+          title={name}
+          loading={<span role="status">{name}</span>}
+          onClose={close}
+          onUnavailable={close}
+        />
+      ) : null}
     </>
   );
 }

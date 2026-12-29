@@ -2,6 +2,8 @@ import {
   createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import * as z from 'zod';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 
 import {
   projectReviewDiffDataTransport,
@@ -18,6 +20,11 @@ export const workshopAuthoringDraftDiffTransportSchemaV2 = z.object({
   draftId: workshopDraftIdSchema,
   revision: z.number().int().nonnegative().safe(),
   diff: reviewDiffDataTransportSchemaV2,
+  // The operator CLI also reads v2. A server without labels still supplies all diff facts.
+  entryLabels: z.record(entryIdSchema, workshopContentNameSchema).default({}),
+}).refine(({ diff, entryLabels }) => {
+  const visible = new Set(diff.entryChanges.map(change => change.entryId));
+  return Object.keys(entryLabels).every(id => visible.has(id));
 });
 
 export const workshopAuthoringDraftDiffTransportCodec = createCurrentVersionedEnvelopeCodec({
@@ -30,19 +37,21 @@ export const workshopAuthoringDraftDiffTransportResponseSchemaV2 = workshopAutho
 export function projectWorkshopAuthoringDraftDiffTransport(
   model: WorkshopAuthoringDraftDiffReadModelV1,
 ): WorkshopAuthoringDraftDiffTransport {
-  return {
-    draftId: model.draftId,
-    revision: model.revision,
-    diff: projectReviewDiffDataTransport(model.diff),
-  };
+  const diff = projectReviewDiffDataTransport(model.diff);
+  const entryLabels: WorkshopAuthoringDraftDiffTransport['entryLabels'] = {};
+  for (const { entryId } of diff.entryChanges) {
+    const label = model.entryLabel(entryId);
+    if (label !== undefined) entryLabels[entryId] = label;
+  }
+  return { draftId: model.draftId, revision: model.revision, diff, entryLabels };
 }
 
 /** The revision pins the diff to the same CAS identity shown by the editor. */
-export type WorkshopAuthoringDraftDiffReadModelV1 = {
-  draftId: string;
-  revision: number;
+export type WorkshopAuthoringDraftDiffReadModelV1 = Pick<WorkshopAuthoringDraftDiffTransport, 'draftId' | 'revision'> & {
   baseReleaseId: string | null;
   diff: ReviewDiffDataV1;
+  /** Read a visible change's name from the same revision. Removed entries have no current name. */
+  entryLabel(entryId: string): string | undefined;
 };
 export type WorkshopAuthoringDraftDiffTransport = z.infer<
   typeof workshopAuthoringDraftDiffTransportSchemaV2

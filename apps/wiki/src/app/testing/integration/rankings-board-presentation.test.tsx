@@ -16,8 +16,7 @@ describe('weekly ranking portrait presentation', () => {
   it('renders the tagged managed portrait from the catalog without changing the gallery default or fetching images.json', async () => {
     const fetchMock = vi.fn(async () => { throw new Error('unexpected network request'); });
     vi.stubGlobal('fetch', fetchMock);
-    const dataset = await wikiCatalog.getVersionDataset('v54');
-    const character = dataset.characters.find(({ name }) => name === '公孙清')!;
+    const character = (await wikiCatalog.findDatasetCharacterByName('v54', '公孙清'))!;
     const weeklyPortrait = character.images.find(({ tags }) => tags.includes('WIKI-2026-W33'))!;
     expect(weeklyPortrait.theme).toBe('swimsuit');
     const defaultPortrait = characterPrimaryPortraitFor(character);

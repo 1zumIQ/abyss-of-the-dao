@@ -4,6 +4,7 @@ import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  readAsWikiModerator,
   requireCardManifestAdministrationAccess,
   requireNotificationAdministrationAccess,
   requireScriptReviewAdministrationAccess,
@@ -56,7 +57,7 @@ describe('Workshop administration access policy', () => {
       requestIdentity,
       environment,
       now,
-    )).resolves.toBeUndefined();
+    )).resolves.toBe(`pub_v1_${'a'.repeat(32)}`);
     expect(requestIdentity.readActor).toHaveBeenCalledWith(request, environment);
   });
 
@@ -70,6 +71,16 @@ describe('Workshop administration access policy', () => {
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
+  it('checks Wiki permissions in the actor snapshot before reading private content', async () => {
+    const actor = await profileWithRoles().readActor();
+    const read = vi.fn(async () => 'private');
+
+    await expect(readAsWikiModerator(await primarySessionRequest(), {
+      withExistingActor: async (_request, run) => ({ actor, result: await run(actor, {}) }),
+    }, environment, read, now)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('shows Script Review administration only to an active administrator', async () => {
     const request = await primarySessionRequest();
     await expect(requireScriptReviewAdministrationAccess(request, profileWithRoles('admin'), environment, now))
@@ -78,16 +89,14 @@ describe('Workshop administration access policy', () => {
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('treats an authenticated account without a Workshop profile as forbidden', async () => {
+  it.each([
+    ['card manifests', requireCardManifestAdministrationAccess],
+    ['notifications', requireNotificationAdministrationAccess],
+  ] as const)('forbids an account without a Workshop profile from managing %s', async (_area, authorize) => {
     const request = await primarySessionRequest();
     const requestIdentity = { readActor: vi.fn(async () => null) };
 
-    await expect(requireCardManifestAdministrationAccess(
-      request,
-      requestIdentity,
-      environment,
-      now,
-    )).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(authorize(request, requestIdentity, environment, now)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(requestIdentity.readActor).toHaveBeenCalledOnce();
   });
 });

@@ -10,7 +10,7 @@ import type { ReactNode } from 'react';
 import { Button } from '@daoyuan/ui/button';
 import { shouldWithdrawWorkshopData, workshopDataFailureKind } from '@daoyuan/workshop-client/data';
 import { DataFailure } from '@daoyuan/workshop-client/shell/DataFailure';
-import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
@@ -206,7 +206,7 @@ function AdministrationFailure({
         description: translateCopy('administrationmissing.description'),
         action: (
           <Button asChild variant="outline">
-            <NavigationLink href={missing.back.href}>{missing.back.label}</NavigationLink>
+            <ReturnLink href={missing.back.href}>{missing.back.label}</ReturnLink>
           </Button>
         ),
         details: (
@@ -272,9 +272,9 @@ function AdministrationAccessDenied({
         description,
         actions: reviewer ? (
           <Button asChild variant="outline">
-            <NavigationLink href={'/workshop/review' as Route}>
+            <ReturnLink href={'/workshop/review' as Route}>
               {translateCopy('administrationdenied.backToTheReviewDesk')}
-            </NavigationLink>
+            </ReturnLink>
           </Button>
         ) : <AdministrationReturnActions />,
       }}

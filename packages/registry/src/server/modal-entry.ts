@@ -10,7 +10,7 @@ import {
 
 import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 import {
-  indexReleaseImages,
+  ReleaseImagesByUrl,
   projectWorkshopModalAsset,
 } from '@daoyuan/registry/domain/modal-entry-presentation';
 import { projectOrderedReleaseAssets } from '@daoyuan/registry/domain/release-document-presentation';
@@ -78,7 +78,7 @@ const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
     return Object.freeze({
       ...identities,
       asset: projectWorkshopModalAsset(
-        indexReleaseImages(projectOrderedReleaseAssets(snapshot.descriptor.contentBaseUrl, verified.document)),
+        new ReleaseImagesByUrl(projectOrderedReleaseAssets(snapshot.descriptor.contentBaseUrl, verified.document)),
         identities.packageId,
         identities.version,
         entry,

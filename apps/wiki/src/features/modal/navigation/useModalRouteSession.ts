@@ -9,15 +9,13 @@ import {
   buildNextModalNavigationSession,
   buildPreviousModalNavigationSession,
   clearModalCloseToPath,
-  clearModalNavigationPendingPath,
-  clearModalNavigationState,
   getCurrentModalRoutePath,
   isModalNavigationPendingStale,
   readModalCloseToPath,
   readModalNavigationPendingPath,
-  readModalNavigationHistoryState,
   readModalNavigationState,
   reconcileStaleModalNavigationPendingState,
+  restoreModalNavigationDepth,
   writeModalCloseToPath,
   writeModalNavigationState,
   type ModalNavigationSession,
@@ -220,15 +218,21 @@ export function useModalRouteSession({
     setModalNavigationDepth(nextDepth);
   }, []);
 
+  const getActiveRoutePaths = useCallback(() => buildActiveModalRoutePathSet(
+    getCurrentModalRoutePath(),
+    modalRouteTarget.href,
+    modalRouteTarget.displayPath,
+  ), [modalRouteTarget.displayPath, modalRouteTarget.href]);
+
   const reconcilePendingNavigation = useCallback(() => {
     if (!readModalNavigationPendingPath()) return false;
     if (!isModalNavigationPendingStale()) return true;
 
-    const depth = reconcileStaleModalNavigationPendingState();
+    const depth = reconcileStaleModalNavigationPendingState(getActiveRoutePaths(), readModalNavigationState().session);
     modalNavigationDepthRef.current = depth;
     setModalNavigationDepth(depth);
     return false;
-  }, []);
+  }, [getActiveRoutePaths]);
 
   // Leaving the shared target ends the share landing, including before the
   // share-page interceptor detours the navigation through the Gallery.
@@ -377,78 +381,17 @@ export function useModalRouteSession({
   }, [reconcilePendingNavigation]);
 
   useEffect(() => {
-    const currentPath = getCurrentModalRoutePath();
-    const activeRoutePaths = buildActiveModalRoutePathSet(
-      currentPath,
-      modalRouteTarget.href,
-      modalRouteTarget.displayPath,
-    );
-    const pendingPath = readModalNavigationPendingPath();
-    const historyState = readModalNavigationHistoryState();
-    const { depth, session } = !pendingPath && historyState
-      && modalRoutePathSetHas(activeRoutePaths, historyState.session.currentPath)
-      ? historyState
-      : readModalNavigationState();
-    const canAcceptPendingNavigation = modalRoutePathSetHas(activeRoutePaths, session?.currentPath)
-      && modalRoutePathSetHas(activeRoutePaths, pendingPath)
-      && !isModalNavigationPendingStale();
-
-    if (canAcceptPendingNavigation) {
-      let cancelled = false;
-      modalNavigationDepthRef.current = depth;
-      queueMicrotask(() => {
-        if (!cancelled) {
-          setModalNavigationDepth(depth);
-        }
-      });
-      if (depth > 0) {
-        clearModalNavigationPendingPath();
-      } else {
-        clearModalNavigationState();
-      }
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    if (pendingPath && isModalNavigationPendingStale()) {
-      let cancelled = false;
-      const reconciledDepth = reconcileStaleModalNavigationPendingState();
-      modalNavigationDepthRef.current = reconciledDepth;
-      queueMicrotask(() => {
-        if (!cancelled) {
-          setModalNavigationDepth(reconciledDepth);
-        }
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const canReuseCommittedNavigation = depth > 0
-      && session !== null
-      && modalRoutePathSetHas(activeRoutePaths, session?.currentPath)
-      && session.pathStack.length === depth + 1
-      && modalRoutePathSetHas(activeRoutePaths, session.pathStack.at(-1));
-
-    if (!pendingPath && canReuseCommittedNavigation) {
-      let cancelled = false;
-      modalNavigationDepthRef.current = depth;
-      writeModalNavigationState(depth, session);
-      queueMicrotask(() => {
-        if (!cancelled) {
-          setModalNavigationDepth(depth);
-        }
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    modalNavigationDepthRef.current = 0;
-    writeModalNavigationState(0);
-    return undefined;
-  }, [modalRouteTarget.displayPath, modalRouteTarget.href]);
+    const depth = restoreModalNavigationDepth(getActiveRoutePaths());
+    if (depth === 0 && modalNavigationDepthRef.current === 0) return;
+    modalNavigationDepthRef.current = depth;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) setModalNavigationDepth(depth);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [getActiveRoutePaths]);
 
   return {
     modalRouteTarget,

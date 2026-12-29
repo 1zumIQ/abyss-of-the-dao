@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
+import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { WORKSHOP_LORE_DIRECTORY_PATH } from '@/shared/workshop/lore-directory';
 import type { CatalogSearchSession } from '@/shared/search/search-session';
 import { MOD_PACKAGE_ID, TEMPLATE_PACKAGE_ID, workshopEntryUuid, workshopLore } from '@/shared/testing/workshop-datasets';
@@ -149,6 +150,27 @@ afterEach(async () => {
 });
 
 describe('Workshop Lore on the builtin Lore pages', () => {
+  it('uses the list directory and search session on the first entry without downloading them again', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (path) => directoryResponse()(String(path)));
+    const view = render(
+      <CatalogSearchSessionProvider session={searchSession}>
+        <WorkshopLoreCatalog source={source} groups={groups} />
+      </CatalogSearchSessionProvider>,
+      { wrapper: ({ children }) => (
+        <WikiCatalogDataProvider>
+          <MobileShell tabs={[]} title="Wiki" linkComponent={TestLink}>{children}</MobileShell>
+        </WikiCatalogDataProvider>
+      ) },
+    );
+    fireEvent.click(within(reader()).getByRole('link', { name: sect.title }));
+    window.history.pushState(null, '', router.push.mock.lastCall![0]);
+    view.rerender(<WorkshopLoreEntryPage workshop={workshop} />);
+
+    expect(await within(directory()).findByRole('link', { name: guild.title })).toBeInTheDocument();
+    expect(screen.getAllByRole('searchbox', { name: t('searchLore') })[0]).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalledWith(WORKSHOP_LORE_DIRECTORY_PATH);
+  });
+
   it('shows the builtin overview with the Workshop as its source and entry links to Workshop routes', () => {
     renderCatalog();
 

@@ -15,19 +15,16 @@ type ConsumerQueryKind = WorkshopConsumerRegistryQueryV1['kind'];
 type PinnedRoute = Readonly<{
   queryKind: ConsumerQueryKind;
   result: WorkshopConsumerRegistryQueryResultV1 | null;
-  revision: number;
   routeKey: string;
   status: 'ready' | 'failed' | 'not-found' | 'closed';
 }>;
 
 type PinnedRouteSnapshot = Readonly<{
-  revision: number;
   routes: readonly PinnedRoute[];
   takeoverEstablished: boolean;
 }>;
 
 const EMPTY_SNAPSHOT = Object.freeze({
-  revision: 0,
   routes: Object.freeze([]),
   takeoverEstablished: false,
 }) satisfies PinnedRouteSnapshot;
@@ -63,8 +60,8 @@ class PinnedRouteStore {
     routeKey: string,
     queryKind: ConsumerQueryKind,
     result: WorkshopConsumerRegistryQueryResultV1,
-  ): PinnedRoute {
-    return this.#replaceRoute({
+  ): void {
+    this.#replaceRoute({
       queryKind,
       result,
       routeKey,
@@ -75,8 +72,8 @@ class PinnedRouteStore {
   rememberFailure(
     routeKey: string,
     queryKind: ConsumerQueryKind,
-  ): PinnedRoute | null {
-    if (!this.#snapshot.takeoverEstablished) return null;
+  ): void {
+    if (!this.#snapshot.takeoverEstablished) return;
     const existing = readPinnedRoute(
       this.#snapshot,
       routeKey,
@@ -87,9 +84,9 @@ class PinnedRouteStore {
       || existing?.status === 'not-found'
       || existing?.status === 'closed'
     ) {
-      return existing;
+      return;
     }
-    return this.#replaceRoute({
+    this.#replaceRoute({
       queryKind,
       result: existing?.result ?? null,
       routeKey,
@@ -97,27 +94,18 @@ class PinnedRouteStore {
     });
   }
 
-  #replaceRoute(input: Readonly<{
-    queryKind: ConsumerQueryKind;
-    result: WorkshopConsumerRegistryQueryResultV1 | null;
-    routeKey: string;
-    status: PinnedRoute['status'];
-  }>): PinnedRoute {
-    const revision = this.#snapshot.revision + 1;
-    const route = Object.freeze({ ...input, revision });
+  #replaceRoute(route: PinnedRoute): void {
     const routes = this.#snapshot.routes.filter((candidate) => (
-      candidate.routeKey !== input.routeKey
-      || candidate.queryKind !== input.queryKind
+      candidate.routeKey !== route.routeKey
+      || candidate.queryKind !== route.queryKind
     ));
-    routes.push(route);
+    routes.push(Object.freeze(route));
     if (routes.length > MAX_PINNED_ROUTES) routes.shift();
     this.#snapshot = Object.freeze({
-      revision,
       routes: Object.freeze(routes),
       takeoverEstablished: true,
     });
     this.#listeners.forEach((listener) => listener());
-    return route;
   }
 }
 

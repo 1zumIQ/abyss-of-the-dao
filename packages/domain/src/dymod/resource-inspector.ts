@@ -254,7 +254,8 @@ export function inspectWorkshopCssResources(
   const references: WorkshopCssResourceInspection['references'][number][] = [];
   const importRanges: WorkshopResourceReferenceTextRange[] = [];
   // Without `map: false` PostCSS also reads an inline source map and refuses
-  // the stylesheet when that is malformed. The rewriter does not read it.
+  // the stylesheet when that is malformed. Compilation does the same, while
+  // draft rewrites ignore maps so an author can still rename an asset.
   walkWorkshopCssResources(postcss.parse(source, { from: undefined }), {
     onImport(rule) {
       const textRange = cssRange(rule.source);

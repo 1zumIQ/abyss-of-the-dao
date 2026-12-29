@@ -26,6 +26,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import { testTextBody, createTestTextPatch, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
+  decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytes,
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
@@ -972,6 +973,7 @@ function createHarness(options: Readonly<{
   readCoreOriginals?: (...card: Parameters<WorkshopPreviewCoreOriginalsReader>) => Promise<CardOriginalsLoad | VerifiedCardOriginals>;
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
+  let projection: ReturnType<typeof finalState>['projection'] | undefined;
   const detailResponses: WorkshopLocalPreviewDetailResponse[] = [];
   const tavernApplyResponses: WorkshopTavernApplyWorkerResponse[] = [];
   const { readCoreOriginals } = options;
@@ -980,7 +982,8 @@ function createHarness(options: Readonly<{
     postMessage(message, transfer = []) {
       const delivered = structuredClone(message, { transfer: [...transfer] });
       try {
-        const response = decodeWorkshopPreviewWorkerResponse(delivered);
+        const response = decodeWorkshopPreviewWorkerResponse(delivered, projection);
+        if (response.kind === 'state' || response.kind === 'snapshot-expired') projection = response.state.projection;
         responses.push(response);
         options.onResponse?.(response);
         return;
@@ -2105,6 +2108,7 @@ describe('Workshop preview Worker runtime', () => {
       intent: { operation: 'pin', version },
     });
     expect(finalState(repeated).packageIntentDirection).toBeNull();
+    expect(finalState(repeated).projection).toBe(finalState(pinned).projection);
 
     const cleared = await harness.send({
       kind: 'set-package-intent',
@@ -3148,6 +3152,40 @@ describe('Workshop preview Worker runtime', () => {
       },
       releaseDocuments: [],
     }));
+  });
+
+  it('derives the replacement view again when a repeated removal supersedes the first', async () => {
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.core_lore' };
+    const removal = { kind: 'set-package-intent', packageId, intent: { operation: 'remove' } } as const;
+    async function capabilityAfter(remove: (harness: ReturnType<typeof createHarness>) => Promise<WorkshopPreviewWorkerResponse[]>) {
+      const { card, fixture, harness } = await bootRegexWorker();
+      const snapshotId = 'snapshot_repeated_removal';
+      const captured = decodeWorkshopTavernSnapshotBytes(
+        await installedPackageTavernSnapshotBytes(card, fixture, snapshotId, 'PRIVATE_UNSUPPORTED_CARD'),
+      );
+      await harness.send({
+        kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+          ...captured, installation: {
+            ...captured.installation!,
+            replacements: [{ target, kind: 'worldbook', ownerVersion: '5.2.0', declarations: [{ packageId, version, entryId }] }],
+          },
+        }),
+      });
+      const { projection } = finalState(await remove(harness));
+      return { apply: projection.capabilities.tavernApply, verdict: projection.graph.verdict };
+    }
+
+    const single = await capabilityAfter((harness) => harness.send(removal));
+    const repeated = await capabilityAfter(async (harness) => {
+      const superseded = harness.send(removal);
+      const answer = await harness.send(removal);
+      await superseded;
+      return answer;
+    });
+
+    // The restore of what the package patched cannot be planned here, so no removal may be offered.
+    expect(single.apply).toBeNull();
+    expect(repeated).toEqual(single);
   });
 
   it('withholds unsupported-card removal when a physical source is outside the ledger', async () => {

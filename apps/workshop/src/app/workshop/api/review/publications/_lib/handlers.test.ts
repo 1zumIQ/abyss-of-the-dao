@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as Effect from 'effect/Effect';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import {
@@ -13,7 +15,7 @@ import {
 } from '@/app/workshop/api/_lib/__tests__/handler-http';
 
 const mocks = vi.hoisted(() => ({
-  readActor: vi.fn(),
+  withActor: vi.fn<typeof import('@/app/workshop/_lib/read-only-request-identity').workshopReadOnlyRequestIdentity.withReadOnlyActor>(),
   hasWorkshopSession: vi.fn(),
   readStatus: vi.fn(),
   listOperations: vi.fn(),
@@ -22,8 +24,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: {
-    readActor: mocks.readActor,
-    withReadOnlyActor: vi.fn(),
+    withReadOnlyActor: mocks.withActor,
   },
 }));
 
@@ -38,9 +39,9 @@ vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
   }),
 }));
 
-vi.mock('@/platform/review/publication-reads', () => ({
-  readWorkshopPublicationStatus: mocks.readStatus,
-  listWorkshopPublicationOperations: mocks.listOperations,
+vi.mock('@daoyuan/publication/server/administration-read', () => ({
+  readPublicationStatus: mocks.readStatus,
+  listPublicationOperations: mocks.listOperations,
 }));
 
 vi.mock('@daoyuan/publication/server/manual-retry', async () => {
@@ -68,6 +69,7 @@ const ids = {
   clientRequest: '01890d57-02d8-7cc1-98a1-123456789a03',
   profile: '01890d57-02d8-7cc1-98a1-123456789a04',
 };
+const transaction = {} as WorkshopDatabaseTransaction;
 const actor: WorkshopActor = {
   profileId: ids.profile,
   publisherId: `pub_v1_${'a'.repeat(32)}`,
@@ -98,6 +100,16 @@ function status() {
   };
 }
 
+function storedStatus() {
+  const visible = status();
+  return {
+    ...visible,
+    attempts: visible.attempts.map((attempt) => ({
+      ...attempt, initiatedByProfileId: ids.profile, releasePublicationId: ids.publication,
+    })),
+  };
+}
+
 const publicationPath = `/workshop/api/review/publications/${ids.publication}`;
 const attemptsPath = `${publicationPath}/attempts`;
 
@@ -112,9 +124,12 @@ function publicationParameters(value = ids.publication) {
 beforeEach(() => {
   vi.resetAllMocks();
   for (const [key, value] of Object.entries(enabledWorkshopEnvironment)) vi.stubEnv(key, value);
-  mocks.readActor.mockResolvedValue(actor);
-  mocks.readStatus.mockResolvedValue(status());
-  mocks.listOperations.mockResolvedValue({ items: [], nextCursor: null });
+  mocks.withActor.mockImplementation(async (request, callback) => ({
+    actor,
+    result: await callback(actor, transaction, request.signal),
+  }));
+  mocks.readStatus.mockReturnValue(Effect.succeed(storedStatus()));
+  mocks.listOperations.mockReturnValue(Effect.succeed({ items: [], nextCursor: null }));
   mocks.retry.mockResolvedValue({
     releasePublicationId: ids.publication,
     attemptId: ids.clientRequest,
@@ -153,7 +168,7 @@ describe.each([
     await expectRefusedBeforeInput(response, { request: bodyRequest, params }, 404, 'NOT_FOUND', {
       outcomeUnknown: false,
     });
-    expect(mocks.readActor).not.toHaveBeenCalled();
+    expect(mocks.withActor).not.toHaveBeenCalled();
     expect(mocks.retry).not.toHaveBeenCalled();
   });
 });
@@ -163,7 +178,7 @@ describe('Workshop publication HTTP handlers', () => {
     ['status', () => getWorkshopPublicationStatusHttpHandler(request(publicationPath), publicationParameters())],
     ['operations', () => listWorkshopPublicationOperationsHttpHandler(request('/workshop/api/review/publications'))],
   ] as const)('asks for sign-in only without a session on %s, and forbids a session without a Profile', async (_name, read) => {
-    mocks.readActor.mockResolvedValue(null);
+    mocks.withActor.mockResolvedValue(null);
     mocks.hasWorkshopSession.mockResolvedValue(false);
     expect((await read()).status).toBe(401);
 
@@ -189,10 +204,8 @@ describe('Workshop publication HTTP handlers', () => {
       schemaVersion: 1,
       data: { items: [], nextCursor: null },
     });
-    expect(mocks.listOperations).toHaveBeenCalledWith(actor, {
-      packageType: 'mod',
-      cursor: null,
-      limit: 1,
+    expect(mocks.listOperations).toHaveBeenCalledWith(transaction, {
+      allowedPackageTypes: ['mod'], query: { packageType: 'mod', cursor: null, limit: 1 },
     });
   });
 
@@ -308,7 +321,7 @@ describe('Workshop publication HTTP handlers', () => {
   });
 
   it('fails closed when a read operation returns an invalid known projection', async () => {
-    mocks.readStatus.mockResolvedValue({ ...status(), canRetry: true });
+    mocks.readStatus.mockReturnValue(Effect.succeed({ ...storedStatus(), canRetry: true }));
 
     const response = await getWorkshopPublicationStatusHttpHandler(
       request(publicationPath),
@@ -320,7 +333,7 @@ describe('Workshop publication HTTP handlers', () => {
 
   it('correlates a status failure with its publication without exposing diagnostics in the response', async () => {
     const error = new Error('database details');
-    mocks.readStatus.mockRejectedValueOnce(error);
+    mocks.readStatus.mockReturnValueOnce(Effect.fail(error));
     const reported = collectFailureReports();
     const response = await getWorkshopPublicationStatusHttpHandler(
       request(publicationPath),

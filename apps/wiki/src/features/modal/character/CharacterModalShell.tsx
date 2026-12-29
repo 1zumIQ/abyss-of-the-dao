@@ -21,7 +21,7 @@ import {
   type PortraitRouteState,
 } from '@daoyuan/content/character/routes';
 import { CharacterApplausePill } from '@daoyuan/applause/ui';
-import { CharacterDetailContent } from "./CharacterDetailContent";
+import { CharacterDetailContent, type CharacterDetailContentProps } from "./CharacterDetailContent";
 import {
   characterEntryCloseTarget,
   characterEntryPath,
@@ -95,7 +95,7 @@ type ModalAnimationState =
   | 'is-exit-right-swipe'
   | 'is-enter-swipe';
 
-type CharacterModalShellProps = {
+type CharacterModalShellProps = Pick<CharacterDetailContentProps, 'linksNotice'> & {
   entry: CharacterEntry;
   /** A builtin character's version: the characters and Lore its body links, and the versions that have it. */
   linkableCharacters?: readonly LinkableCharacter[];
@@ -203,6 +203,7 @@ function CharacterModalShellContent({
   entry,
   linkableCharacters = EMPTY_LINKABLE_CHARACTERS,
   loreEntriesForLinks = EMPTY_LORE_ENTRIES,
+  linksNotice,
   availableVersions,
   surface,
   workshopRelease,
@@ -280,8 +281,8 @@ function CharacterModalShellContent({
   const [sharedMessageDismissSignal, setSharedMessageDismissSignal] = useState(0);
   const [mediaPreviewCloseSignal, setMediaPreviewCloseSignal] = useState(0);
   const { routeAdapter, policy: surfacePolicy } = modalSurface;
-  const { writesWorkshopShares } = useSharingClient();
   const canShare = showsNewestRelease(workshopRelease);
+  const { writesWorkshopShares } = useSharingClient(canShare && entry.kind === 'workshop');
   const canShareFragment = canShare && (character !== undefined || writesWorkshopShares);
   // The swipe's exit slide runs before the route changes; the card's reset slide before it settles.
   const routeNavigationTimer = useTimerSlot();
@@ -684,9 +685,9 @@ function CharacterModalShellContent({
   }, [characterFrameStateKey]);
 
   const desktopNavigationHidden = isMobileViewport;
-  const isFragmentShare = selectedShareFragment !== null;
+  const isFragmentShare = canShareFragment && selectedShareFragment !== null;
   const shareButton = canShare ? {
-    ...characterEntryShare(entry, { portrait: sharePortraitVariant, fragment: selectedShareFragment ?? undefined }),
+    ...characterEntryShare(entry, { portrait: sharePortraitVariant, fragment: isFragmentShare ? selectedShareFragment : undefined }),
     triggerLabel: isFragmentShare ? t('shareSelectedLore') : t('share'),
     dialogTitle: isFragmentShare ? t('shareCharacterLore', { p0: view.name }) : undefined,
     preserveSelection: isFragmentShare,
@@ -914,6 +915,7 @@ function CharacterModalShellContent({
             entry={entry}
             characterLinks={termLinks.characters}
             loreLinks={termLinks.lore}
+            linksNotice={linksNotice}
             onVersionChange={version === null ? undefined : changeVersion}
             workshopRelease={workshopRelease ?? undefined}
             availableVersions={availableVersions}

@@ -1,7 +1,7 @@
 'use client';
 
 import * as Effect from 'effect/Effect';
-import { useState } from 'react';
+import { useState, type ComponentType } from 'react';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -16,7 +16,9 @@ import { formatScriptReviewStageList } from './format';
 import { scriptReviewMessages } from './messages';
 import { ScriptReviewAnalysisReport, ScriptReviewPanelFrame } from './Panel';
 import { RetryControls } from './RetryControls';
-import { ScriptSourceProvider, type ScriptReviewSourceReader } from './ScriptSource';
+import { ScriptSourceProvider, type ScriptReviewSourceProps } from './ScriptSource';
+
+export type { ScriptReviewSourceProps };
 
 function ReloadAction({ reload }: Readonly<{ reload: () => Promise<unknown> }>) {
   const t = useTranslations(scriptReviewMessages);
@@ -73,12 +75,12 @@ function AttemptOrigin({ attempt }: Readonly<{ attempt: NonNullable<ScriptReview
 export function ScriptReviewAnalysisSection({
   submissionId,
   analysis,
-  readScriptSource,
+  scriptSource,
 }: Readonly<{
   submissionId: string;
   analysis: ScriptReviewAnalysis;
   /** Reads a script's submitted text, so comments can show the lines around their code. */
-  readScriptSource?: ScriptReviewSourceReader;
+  scriptSource?: ComponentType<ScriptReviewSourceProps>;
 }>) {
   const t = useTranslations(scriptReviewMessages);
   const { view, error, reload } = analysis;
@@ -103,7 +105,7 @@ export function ScriptReviewAnalysisSection({
     );
   }
   return (
-    <ScriptSourceProvider read={readScriptSource} submissionId={submissionId}>
+    <ScriptSourceProvider source={scriptSource} submissionId={submissionId}>
       <ScriptReviewAnalysisReport
         footer={view.attempt === null ? (
           // Admission records the first attempt just after the submission commits; the view polls

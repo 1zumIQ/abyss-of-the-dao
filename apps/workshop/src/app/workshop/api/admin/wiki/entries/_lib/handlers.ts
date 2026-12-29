@@ -4,13 +4,13 @@ import * as z from 'zod';
 
 import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import { wikiEntryDocumentCodec, type WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
-import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
+import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { wikiSourceEntry } from '@daoyuan/wiki-authoring/agent/source';
 import { readWikiEntryRevisionDocument } from '@daoyuan/wiki-authoring/publication';
 import {
+  readWikiEntryEditor,
   readWikiEntryEditorState,
-  readWikiEntryHistory,
   readWikiEntryRevision,
   readWikiPackageEntries,
   type WikiEntryEditorState,
@@ -44,16 +44,15 @@ import {
   type WikiEntryRevisionView,
 } from '@daoyuan/workshop-administration/domain';
 import type { WikiEntryContent } from '@daoyuan/content/wiki-dataset/entry-content';
-import {
-  workshopModerationPackageRecordIdSchema,
-  type WorkshopPackageReleaseGovernanceReadModelV1,
-} from '@daoyuan/workshop-governance/moderation/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { workshopModerationPackageRecordIdSchema } from '@daoyuan/workshop-governance/moderation/domain';
 import {
   readWorkshopPackageReleaseGovernancePackage,
 } from '@daoyuan/workshop-governance/moderation/server/release-governance';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
+  readAsWikiModerator,
   requireWikiContentAdministrationAccess,
 } from '@daoyuan/workshop-administration/server/access-policy';
 
@@ -107,18 +106,15 @@ export type WikiEntryEditorHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
   requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<string>;
   database: WorkshopDatabaseExecutor;
-  /**
-   * The work as its versions page heads it, read as the request's actor after access was
-   * granted; null when no published work has the record ID.
-   */
-  readWork: (
+  readAsModerator: <Result>(
     request: Request,
     environment: WorkshopEnvironment,
-    packageRecordId: string,
-  ) => Promise<WorkshopPackageReleaseGovernanceReadModelV1['package'] | null>;
+    read: (actor: WorkshopActor, transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+  ) => Promise<Result>;
+  readWork: typeof readWorkshopPackageReleaseGovernancePackage;
   loadRelease: (identity: Readonly<{ packageId: string; version: string }>) => Promise<Release | null>;
   /** Completes one release entry's images and derives the OG objects one batch reaches. */
-  prepareImages: (release: Release, entryId: string, signal: AbortSignal) => Promise<WikiReleaseImagePreparation>;
+  prepareImages: (release: Release, entryId: string, signal: AbortSignal, remaining?: number) => Promise<WikiReleaseImagePreparation>;
   /** Asks for a publish run of the packages these entries belong to. It never rejects: its owner reports a failed start. */
   requestPublication: (entryIds: readonly string[]) => Promise<WikiPublicationStart>;
   /** The document revision the public catalog shows for the entry; undefined when it cannot be known. */
@@ -184,11 +180,12 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
   const { environment, database } = dependencies;
   const guard = createWikiAdministrationGuard(dependencies);
 
-  /** Access, then the read; every failure leaves through the shared projection. */
-  const read = Effect.fn('workshop.api.read')(function* (
+  /** Resolve the actor and rows together. Release documents and the public catalog are read after the snapshot closes. */
+  const read = Effect.fn('workshop.api.read')(function* <Result>(
     request: Request,
     operation: string,
-    run: () => Effect.Effect<Response, unknown>,
+    query: (actor: WorkshopActor, transaction: WorkshopDatabaseTransaction) => Effect.Effect<Result | null, unknown>,
+    project: (result: Result) => Effect.Effect<Response, unknown>,
   ): Effect.fn.Return<Response, unknown> {
     if (!isWorkshopZoneEnabled(environment)) {
       return workshopPublisherAdminHttpError('NOT_FOUND');
@@ -197,8 +194,11 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
     }
     return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
-      yield* portStep(() => dependencies.requireAccess(request, environment));
-      return yield* run();
+      const result = yield* portStep(() => dependencies.readAsModerator(
+        request, environment, (actor, transaction) => runPromise(query(actor, transaction)),
+      ));
+      if (result === null) return workshopPublisherAdminHttpError('NOT_FOUND');
+      return yield* project(result);
     }), {
       request,
       subsystem: 'administration',
@@ -261,9 +261,11 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
     if (release === null) return yield* unavailable('release_unavailable');
     if (releaseSource(release, state.entryId) === null) return yield* unavailable('entry_not_in_release');
     const sourceEntryId = workshopEntryId(state.entryId);
+    let remaining: number | undefined;
     for (let round = 0; round < IMAGE_PREPARATION_ROUNDS; round += 1) {
-      const preparation = yield* portStep(() => dependencies.prepareImages(release, sourceEntryId, signal));
-      if (preparation.pending > 0) continue;
+      const preparation = yield* portStep(() => dependencies.prepareImages(release, sourceEntryId, signal, remaining));
+      remaining = preparation.pending;
+      if (remaining > 0) continue;
       const images = preparation.entries.find(({ entryId }) => entryId === sourceEntryId)?.images;
       return { releaseId: source.releaseId, images: images ?? [] };
     }
@@ -310,15 +312,18 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
   return Object.freeze({
     /** A work as its pages head it, with the character and Worldbook entries of its highest available release. */
     listPackageEntries(request: Request, params: DynamicParameters): Promise<Response> {
-      return runPromise(read(request, 'list_wiki_package_entries', () => Effect.gen(function* () {
+      return runPromise(read(request, 'list_wiki_package_entries', (actor, transaction) => Effect.gen(function* () {
         const parameters = yield* readWorkshopRouteParameters(params, packageParametersSchema);
-        if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const [work, listing] = yield* Effect.all([portStep(() => dependencies.readWork(request, environment, parameters.packageRecordId)), portStep(() => database((connection) => readWikiPackageEntries(connection, parameters.packageRecordId)))], { concurrency: 'unbounded' });
-        if (work === null || listing === null) return workshopPublisherAdminHttpError('NOT_FOUND');
+        if (!parameters) return null;
+        const work = yield* portStep(() => dependencies.readWork(actor, transaction, parameters.packageRecordId));
+        if (work === null) return null;
+        const listing = yield* portStep(() => readWikiPackageEntries(transaction, work.packageRecordId));
+        return { work, listing };
+      }), ({ work, listing }) => Effect.gen(function* () {
         const listed = listing.release;
         const release = listed === null
           ? null
-          : (yield* loadReleaseForRead(request, listing.packageId, listed.version));
+          : (yield* loadReleaseForRead(request, work.packageId, listed.version));
         return workshopBrowserJsonResponse(wikiPackageEntriesResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
           data: {
@@ -337,19 +342,18 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
 
     /** An entry's head, source, public state and history. */
     getEntry(request: Request, params: DynamicParameters): Promise<Response> {
-      return runPromise(read(request, 'get_wiki_entry', () => Effect.gen(function* () {
+      return runPromise(read(request, 'get_wiki_entry', (_actor, transaction) => Effect.gen(function* () {
         const parameters = yield* readWorkshopRouteParameters(params, entryParametersSchema);
-        if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const state = yield* portStep(() => database((connection) => readWikiEntryEditorState(connection, parameters.entryId)));
-        if (state === null) return workshopPublisherAdminHttpError('NOT_FOUND');
+        if (!parameters) return null;
+        return yield* portStep(() => readWikiEntryEditor(transaction, parameters.entryId));
+      }), ({ state, history }) => Effect.gen(function* () {
         // The head document is decoded once, for its content and its revision.
         const head = state.head === null ? null : readWikiEntryRevisionDocument(state.head.document);
         if (state.head !== null && head === null) {
           return yield* Effect.fail(new Error(`Wiki revision ${state.head.revisionId} holds an invalid document`));
         }
         const { initialSource } = state;
-        const [history, published, release] = yield* Effect.all([
-          portStep(() => database((connection) => readWikiEntryHistory(connection, state.entryId))),
+        const [published, release] = yield* Effect.all([
           publishedState(request, state, head?.revision ?? null),
           initialSource === null ? Effect.succeed(null) : loadReleaseForRead(request, state.packageId, initialSource.version),
         ], { concurrency: 'unbounded' });
@@ -387,13 +391,11 @@ export function createWikiEntryEditorHttpHandlers(dependencies: WikiEntryEditorH
 
     /** The content of one revision, as history shows it before a restore. */
     getRevision(request: Request, params: DynamicParameters): Promise<Response> {
-      return runPromise(read(request, 'get_wiki_entry_revision', () => Effect.gen(function* () {
+      return runPromise(read(request, 'get_wiki_entry_revision', (_actor, transaction) => Effect.gen(function* () {
         const parameters = yield* readWorkshopRouteParameters(params, revisionParametersSchema);
-        if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const revision = yield* portStep(() => database((connection) => (
-          readWikiEntryRevision(connection, parameters.entryId, parameters.revisionId)
-        )));
-        if (revision === null) return workshopPublisherAdminHttpError('NOT_FOUND');
+        if (!parameters) return null;
+        return yield* portStep(() => readWikiEntryRevision(transaction, parameters.entryId, parameters.revisionId));
+      }), (revision) => Effect.sync(() => {
         const document = wikiEntryDocumentCodec.decode(revision.document).data;
         return workshopBrowserJsonResponse(wikiEntryRevisionResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
@@ -444,23 +446,17 @@ export const wikiEntryEditorHttpHandlers = createWikiEntryEditorHttpHandlers({
     requireWikiContentAdministrationAccess(request, requestIdentity, environment)
   ),
   database: withWorkshopDb,
-  readWork: (request, environment, packageRecordId) => runPromise(Effect.gen(function* () {
-  return (
-    yield* portStep(() => requestIdentity.withExistingActor(
-      request,
-      (actor, transaction) => readWorkshopPackageReleaseGovernancePackage(actor, transaction, packageRecordId),
-      environment,
-    ))
-  )?.result ?? null;
-})),
+  readAsModerator: (request, environment, read) => readAsWikiModerator(request, requestIdentity, environment, read),
+  readWork: readWorkshopPackageReleaseGovernancePackage,
   loadRelease: loadWorkshopAvailableReleaseDocument,
-  prepareImages: (release, entryId, signal) => prepareWikiReleaseImages({
+  prepareImages: (release, entryId, signal, remaining) => prepareWikiReleaseImages({
     contentBaseUrl: release.contentBaseUrl,
     document: release.document,
     publicStore: createWorkshopBlobPlatform().publicStore,
     derive: deriveReleaseImageOg,
     // Only this entry is written, so another entry's missing derivatives do not hold its save back.
     entryIds: new Set([entryId]),
+    remaining,
     signal,
   }),
   requestPublication: requestWikiEditorPublication,

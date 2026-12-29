@@ -4,7 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { SearchX } from 'lucide-react';
 
 import { workshopDataFailureKind } from '@daoyuan/workshop-client/data';
-import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 import { Button } from '@daoyuan/ui/button';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { ReviewDataFailure } from '@daoyuan/review/ui/client/review-data-failure';
@@ -51,9 +51,9 @@ export function ReviewFrameFailure({
         <StatePanel
           action={(
             <Button asChild variant="outline">
-              <NavigationLink href={reviewDeskViewPath('waiting', 'all')}>
+              <ReturnLink href={reviewDeskViewPath('waiting', 'all')}>
                 {translateCopy('reviewframe.backToTheReviewDesk')}
-              </NavigationLink>
+              </ReturnLink>
             </Button>
           )}
           description={missing.description}

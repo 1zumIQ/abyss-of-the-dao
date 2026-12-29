@@ -79,7 +79,7 @@ export type Painting = Readonly<{
  * The painting on a device: the tiles and what was cut out of them, the maps of what may move in them, the mist,
  * the scene that brings all of it to life, and what lives over it. For a reader who wants it `still` nothing moves by itself.
  */
-export function createPainting(device: Device, life: Lifetime, still: boolean, cast: Encounters): Painting {
+export function createPainting(device: Device, life: Lifetime, still: boolean, cast: Encounters, pageNow?: () => number): Painting {
   const quad = device.mesh({ row: 'corner', data: QUAD });
   const rectangle = device.mesh({ row: 'corner', data: QUAD }, { row: 'area' });
   // A second set of frame buffers is only needed if this device switches resolution during motion.
@@ -92,7 +92,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
   /** What everything over the painting reads. */
   const surroundings = { ...device.planes, grainMap };
 
-  const pictures = createPictures(device, life);
+  const pictures = createPictures(device, life, pageNow);
   const cutouts = createCutouts(device, { grainMap, blank });
   const spotlight = createSpotlight(device, quad, surroundings, still);
   const living = createLivingLayers(device, surroundings, LAYERS, still, pictures.show);

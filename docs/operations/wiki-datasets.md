@@ -120,17 +120,19 @@ answers 503 on the two Workshop lists. Start a run with the deployment
 (`wiki publish --target <t> --apply`) rather than wait for the schedule.
 
 **A builtin resource format change.** The deployed Wiki and the published bytes
-switch at different times, so neither order works alone when a named resource
-(`dataset-index`, `lore-index`, `fortune-index`, `changelog` or
-`term-summaries`) changes its `schemaVersion`: a Wiki deployed first cannot read
-the old bytes, and bytes published first break the Wiki still running. Release
-it in this order, for each target:
+switch at different times. For a builtin entry document or named resource
+(`dataset-index`, `gallery`, `lore-index`, `fortune-index`, `changelog` or
+`term-summaries`), release a new `schemaVersion` in this order for each target.
 
 1. Deploy a Wiki whose codec reads both versions.
 2. Publish the new bytes with `wiki publish --target <t> --apply` and check
    `wiki status`.
-3. Remove the old reader in a later release, once no target's catalog names the
-   old bytes.
+3. Remove the old reader in a later release, once no target's current or
+   retained catalogs name the old bytes.
+
+The compact builtin entries (v2) and Lore indexes (v3) can ship together once
+Wiki reads entry v1/v2 and Lore index v2/v3. Workshop entries, including
+permanent editorial history, keep their own v1 reader and writer.
 
 On 2026-12-21 the Production Wiki that reads only fortune index v3 was live for
 eight minutes before v3 was published, and `/v56/fortunes` could not render

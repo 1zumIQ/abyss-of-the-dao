@@ -221,7 +221,8 @@ describe('the character Modal of a Workshop character', () => {
       body: 'Lin as release 1.1.0 had her.',
       sources: [{ ...lin.sources[0]!, version: '1.1.0' }],
     };
-    const fetchEdition = vi.fn(async () => Response.json({ document: earlier }));
+    let finishRead!: (response: Response) => void;
+    const fetchEdition = vi.fn(() => new Promise<Response>((resolve) => { finishRead = resolve; }));
     vi.stubGlobal('fetch', fetchEdition);
     await renderModal(
       'default',
@@ -242,11 +243,21 @@ describe('the character Modal of a Workshop character', () => {
     expect(rest).toEqual([]);
     await user.click(screen.getByRole('menuitemradio', { name: '1.1.0' }));
 
+    // Reselecting an edition while it loads joins the original read.
+    await user.click(trigger);
+    await user.click(await screen.findByRole('menuitemradio', { name: '1.2.0' }));
+    await user.click(trigger);
+    await user.click(await screen.findByRole('menuitemradio', { name: '1.1.0' }));
+    expect(fetchEdition).toHaveBeenCalledTimes(1);
+    await act(async () => finishRead(Response.json({ document: earlier })));
+
     expect(await within(dialog).findByText('Lin as release 1.1.0 had her.')).toBeInTheDocument();
     // A link would open the newest release, so an earlier one offers none and shows no sharer's words about it.
     expect(within(dialog).queryByRole('button', { name: tm('share') })).not.toBeInTheDocument();
     expect(within(dialog).queryByText('Look at her now')).not.toBeInTheDocument();
-    expect(fetchEdition).toHaveBeenCalledWith(`/api/v1/workshop-entries/character/${workshopEntryUuid(1)}/releases/1.1.0`);
+    expect(fetchEdition).toHaveBeenCalledWith(
+      `/api/v1/workshop-entries/character/${workshopEntryUuid(1)}/releases/1.1.0`, expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     expect(within(dialog).getByRole('button', { name: tw('packageRelease') })).toHaveTextContent(tw('workshopRelease', { p0: '1.1.0' }));
     // The route stays the entry's: the release is the Modal's own state.
     expect(router.replace).not.toHaveBeenCalled();
@@ -261,9 +272,12 @@ describe('the character Modal of a Workshop character', () => {
     expect(fetchEdition).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the release it shows when another cannot be read', async () => {
+  it('keeps the release it shows after a failed read and lets the user retry', async () => {
     const user = userEvent.setup();
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
+    const earlier = workshopCharacter({ index: 1, title: 'Lin', body: 'First edition', version: '1.1.0' });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ document: earlier })));
     await renderModal('default', { kind: 'workshop', workshop: { ...entry.workshop, releases: ['1.2.0', '1.1.0'] } });
 
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
@@ -273,6 +287,9 @@ describe('the character Modal of a Workshop character', () => {
     await vi.waitFor(() => expect(within(dialog).getByRole('button', { name: tw('packageRelease') })).not.toHaveAttribute('aria-busy'));
     expect(within(dialog).getByRole('button', { name: tw('packageRelease') })).toHaveTextContent(tw('workshopRelease', { p0: '1.2.0' }));
     expect(within(dialog).getByText('guards')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: tw('packageRelease') }));
+    await user.click(await screen.findByRole('menuitemradio', { name: '1.1.0' }));
+    expect(await within(dialog).findByText(earlier.body)).toBeInTheDocument();
   });
 
   it('steps through the Workshop gallery\'s filtered characters', async () => {

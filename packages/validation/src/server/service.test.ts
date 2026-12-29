@@ -99,6 +99,13 @@ function persistedRun(
     : { ...terminal, status: report.status, report };
 }
 
+function recordFinalization() {
+  return vi.fn<WorkshopValidationPersistence<null>['finalizeRun']>(async (_transaction, { report }) => ({
+    ok: true,
+    value: { validationRunId: report.validationRunId, status: report.status },
+  }));
+}
+
 function queuedPersistedRun(
   rulesetVersion: string,
 ): PersistedValidationRunRead {
@@ -474,10 +481,7 @@ describe('Workshop validation service execution fences', () => {
   ] as const)('reports %s without inventing a rule timeout', async (
     _reason, operation, expired, code,
   ) => {
-    const finalizeRun: WorkshopValidationPersistence<null>['finalizeRun'] = async (_transaction, record) => ({
-      ok: true,
-      value: persistedRun(record.report),
-    });
+    const finalizeRun = recordFinalization();
     const service = createWorkshopValidationService({
       createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
@@ -495,16 +499,9 @@ describe('Workshop validation service execution fences', () => {
       executionId,
     )).resolves.toMatchObject({
       kind: 'settled',
-      run: {
-        status: 'failed',
-        report: {
-          failure: {
-            code,
-            retryable: false,
-          },
-        },
-      },
+      run: { status: 'failed' },
     });
+    expect(finalizeRun.mock.lastCall?.[1].report).toMatchObject({ failure: { code, retryable: false } });
   });
 
   it.each([
@@ -523,9 +520,10 @@ describe('Workshop validation service execution fences', () => {
       if (failure !== null) failures.push(failure);
       return failure;
     });
+    const finalizeRun = recordFinalization();
     const persistence = persistenceMock({
       beginExecution: async () => executionFixture(),
-      finalizeRun: async (_transaction, record) => ({ ok: true, value: persistedRun(record.report) }),
+      finalizeRun,
     });
     vi.spyOn(persistence, operation).mockRejectedValueOnce(error);
     const service = createWorkshopValidationService({
@@ -544,7 +542,10 @@ describe('Workshop validation service execution fences', () => {
       validationTestIds.validationRunId, executionId,
     )).resolves.toMatchObject({
       kind: 'settled',
-      run: { report: { failure: { code: 'rule_execution_failed', retryable: false } } },
+      run: { status: 'failed' },
+    });
+    expect(finalizeRun.mock.lastCall?.[1].report).toMatchObject({
+      failure: { code: 'rule_execution_failed', retryable: false },
     });
     expect(failures).toMatchObject([{
       boundary: 'workflow',
@@ -601,11 +602,12 @@ describe('Workshop validation service execution fences', () => {
       rulesetVersion: 'test-v1',
       rules: [{ definition: rule, severity: 'error' }],
     });
+    const finalizeRun = recordFinalization();
     const service = createWorkshopValidationService({
       createEntryContentResolver: () => unusedEntryContent,
       persistence: persistenceMock({
         beginExecution: async () => executionFixture({ rulesetVersion: registry.rulesetVersion }),
-        finalizeRun: async (_transaction, record) => ({ ok: true, value: persistedRun(record.report) }),
+        finalizeRun,
       }),
       catalog: { readCurrent: async () => frozenCatalog },
       registry,
@@ -622,11 +624,12 @@ describe('Workshop validation service execution fences', () => {
 
     await expect(attempt).resolves.toMatchObject({
       kind: 'settled',
-      run: { report: { failure: {
-        code: 'rule_execution_timed_out', failedRuleId: 'test.slow-rule', retryable: false,
-        message: expect.any(String),
-      } } },
+      run: { status: 'failed' },
     });
+    expect(finalizeRun.mock.lastCall?.[1].report).toMatchObject({ failure: {
+      code: 'rule_execution_timed_out', failedRuleId: 'test.slow-rule', retryable: false,
+      message: expect.any(String),
+    } });
     expect(reportFailure).toHaveBeenCalledWith(
       expect.objectContaining({
         ruleId: 'test.slow-rule',
@@ -650,9 +653,7 @@ describe('Workshop validation service execution fences', () => {
   });
 
   it('settles a committed result without consulting the current catalog', async () => {
-    const finalizeRun = vi.fn<
-      WorkshopValidationPersistence<null>['finalizeRun']
-    >(async (_transaction, record) => ({ ok: true as const, value: persistedRun(record.report) }));
+    const finalizeRun = recordFinalization();
     const readCurrent = vi.fn(async (): Promise<FrozenWorkshopValidationCatalog> => {
       throw new WorkshopValidationError(
         'CATALOG_SNAPSHOT_FAILED',
@@ -678,9 +679,9 @@ describe('Workshop validation service execution fences', () => {
       run: {
         validationRunId: validationTestIds.validationRunId,
         status: 'completed',
-        report: passingReport(),
       },
     });
+    expect(finalizeRun.mock.lastCall?.[1].report).toEqual(passingReport());
     expect(finalizeRun).toHaveBeenCalledTimes(1);
     expect(readCurrent).not.toHaveBeenCalled();
   });
@@ -711,7 +712,7 @@ describe('Workshop validation service execution fences', () => {
       validationTestIds.validationRunId, executionId,
     )).resolves.toEqual({
       kind: 'settled',
-      run: { validationRunId: validationTestIds.validationRunId, status: 'completed', report },
+      run: { validationRunId: validationTestIds.validationRunId, status: 'completed' },
     });
     expect(readCurrent).not.toHaveBeenCalled();
   });
@@ -730,12 +731,7 @@ describe('Workshop validation service execution fences', () => {
         }),
       }],
     });
-    const finalizeRun = vi.fn<
-      WorkshopValidationPersistence<null>['finalizeRun']
-    >(async (_transaction, record) => ({
-      ok: true as const,
-      value: persistedRun(record.report),
-    }));
+    const finalizeRun = recordFinalization();
     const persistence = persistenceMock({
       beginExecution: async () => executionFixture({ rulesetVersion: 'legacy-v1' }),
       finalizeRun,
@@ -753,13 +749,11 @@ describe('Workshop validation service execution fences', () => {
       validationTestIds.validationRunId, executionId,
     )).resolves.toMatchObject({
       kind: 'settled',
-      run: {
-        status: 'failed',
-        report: {
-          rulesetVersion: 'legacy-v1',
-          failure: { code: 'ruleset_integrity_failed' },
-        },
-      },
+      run: { status: 'failed' },
+    });
+    expect(finalizeRun.mock.lastCall?.[1].report).toMatchObject({
+      rulesetVersion: 'legacy-v1',
+      failure: { code: 'ruleset_integrity_failed' },
     });
     expect(evaluate).not.toHaveBeenCalled();
     expect(finalizeRun).toHaveBeenCalledTimes(1);

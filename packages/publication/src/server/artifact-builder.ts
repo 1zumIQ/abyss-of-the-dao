@@ -16,7 +16,7 @@ import {
   type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
 import { buildDymodArchive, rebuildSignedDymodArchive, decodeDymodArchiveVerificationContext, DymodArchiveVerificationContextSchemaVersion, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
-import { requireSignedCompiledDymodContent, compileDymodContent } from '@daoyuan/domain/dymod/compiler';
+import { compileDymodReplaySource, compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import type { DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
 import {
   type DymodManifestWire,
@@ -190,18 +190,19 @@ export const buildPublicationArtifact = Effect.fn('publication.build-publication
   if (sealed !== undefined && sealed.buildPlanHash !== input.buildPlan.hash) {
     throw new PublicationArtifactInputError();
   }
-  if (!(yield* awaitPort(verifyLegacyEntryContentRecord(
+  const verified = yield* awaitPort(verifyLegacyEntryContentRecord(
     input.submissionContent.envelope,
     { sha256: input.submissionContent.hash, payloadBytes: input.submissionContent.payloadBytes },
     input.entryContent,
     publicationCanonicalIdentity,
-  )))) {
+  ));
+  if (!verified) {
     throw new PublicationArtifactInputError();
   }
   // Compilation reads complete native entries; the frozen content holds
   // references to the objects validation and review read.
   const compilerInput = {
-    submissionContent: (yield* awaitPort(materializeSubmissionContent(frozen.submissionContent, input.entryContent))),
+    submissionContent: (yield* awaitPort(materializeSubmissionContent(frozen.submissionContent, verified))),
     verifiedPublicBlobs,
   };
   const profile = frozen.buildPlan.buildProfile.contentCompiler;
@@ -214,7 +215,7 @@ export const buildPublicationArtifact = Effect.fn('publication.build-publication
   // Archive assembly needs only the file bytes, not the compiled entry objects.
   const { manifestVersion: compiledManifestVersion, manifestPayloadSource, files } = sealed === undefined
     ? compileDymodContent(compilerInput, { profile, manifestVersion })
-    : requireSignedCompiledDymodContent(compilerInput, profile, sealed.signedManifest.manifest);
+    : compileDymodReplaySource(compilerInput, profile, sealed.signedManifest.manifest);
   const verificationOptions = {
     expectedSigningKeyId: frozen.buildPlan.keyId,
     signatureVerifier: input.signatureVerifier,

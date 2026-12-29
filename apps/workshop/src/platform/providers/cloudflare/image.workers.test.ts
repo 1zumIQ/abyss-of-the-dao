@@ -728,6 +728,9 @@ describe('Cloudflare image normalization', () => {
 });
 
 describe('Cloudflare publication image verification', () => {
+  // The publication reader checks the digest of these bytes before asking Images to decode them.
+  const verified = (bytes: Buffer) => ({ bytes, sha256: createHash('sha256').update(bytes).digest('hex') });
+
   it('fully verifies bytes against the current normalized metadata contract', async () => {
     const provider = imagesBinding([normalizedWebp, normalizedWebp], {
       format: 'image/webp',
@@ -740,7 +743,7 @@ describe('Cloudflare publication image verification', () => {
     ]);
     Object.assign(env, { IMAGES: provider.binding });
 
-    await expect(verifyNormalizedPublicationImage(normalizedWebp, publicationMetadata))
+    await expect(verifyNormalizedPublicationImage(verified(normalizedWebp), publicationMetadata))
       .resolves.toBeUndefined();
     // One info and one forced full decode each for the main image and its LQIP.
     expect(provider.info).toHaveBeenCalledTimes(2);
@@ -770,7 +773,7 @@ describe('Cloudflare publication image verification', () => {
     Object.assign(env, { IMAGES: provider.binding });
 
     await expect(verifyNormalizedPublicationImage(
-      normalizedWebp,
+      verified(normalizedWebp),
       publicationMetadata,
     )).rejects.toMatchObject({
       code: 'PUBLICATION_IMAGE_PROVIDER_FAILED',
@@ -800,7 +803,7 @@ describe('Cloudflare publication image verification', () => {
     Object.assign(env, { IMAGES: provider.binding });
 
     await expect(verifyNormalizedPublicationImage(
-      normalizedWebp,
+      verified(normalizedWebp),
       publicationMetadata,
     )).rejects.toMatchObject({
       code: 'PUBLICATION_IMAGE_PROVIDER_FAILED',
@@ -829,7 +832,7 @@ describe('Cloudflare publication image verification', () => {
     Object.assign(env, { IMAGES: provider.binding });
 
     await expect(verifyNormalizedPublicationImage(
-      normalizedWebp,
+      verified(normalizedWebp),
       publicationMetadata,
     )).rejects.toMatchObject({
       code: 'PUBLICATION_IMAGE_PROVIDER_FAILED',
@@ -841,7 +844,7 @@ describe('Cloudflare publication image verification', () => {
 
   /** Metadata whose hash identity matches the given bytes. */
   function identityOf(bytes: Buffer) {
-    const digest = createHash('sha256').update(bytes).digest('hex');
+    const { sha256: digest } = verified(bytes);
     return { ...publicationMetadata, blobId: `sha256:${digest}`, sha256: digest, byteLength: bytes.byteLength };
   }
   const corrupt = Buffer.from('not a webp');
@@ -858,7 +861,7 @@ describe('Cloudflare publication image verification', () => {
     const provider = imagesBinding([normalizedWebp, normalizedWebp]);
     Object.assign(env, { IMAGES: provider.binding });
 
-    await expect(verifyNormalizedPublicationImage(bytes, metadata as NormalizedPrivateImageMetadataV1))
+    await expect(verifyNormalizedPublicationImage(verified(bytes), metadata as NormalizedPrivateImageMetadataV1))
       .rejects.toMatchObject({ code: 'PUBLICATION_IMAGE_INTEGRITY_FAILED', reason });
     expect(provider.info).not.toHaveBeenCalled();
   });
@@ -872,7 +875,7 @@ describe('Cloudflare publication image verification', () => {
     });
     Object.assign(env, { IMAGES: provider.binding });
 
-    await expect(verifyNormalizedPublicationImage(normalizedWebp, { ...publicationMetadata, blurDataURL }))
+    await expect(verifyNormalizedPublicationImage(verified(normalizedWebp), { ...publicationMetadata, blurDataURL }))
       .rejects.toMatchObject({ code: 'PUBLICATION_IMAGE_INTEGRITY_FAILED', reason });
     expect(provider.info).toHaveBeenCalledOnce();
   });
@@ -886,7 +889,7 @@ describe('Cloudflare publication image verification', () => {
     });
     Object.assign(env, { IMAGES: provider.binding });
     const sha256 = '43d47f59af89510017ac0189b1f7195c982b415425e878d710b8c80e9b68f059';
-    await expect(verifyNormalizedPublicationImage(lossyWebp, {
+    await expect(verifyNormalizedPublicationImage(verified(lossyWebp), {
       normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,

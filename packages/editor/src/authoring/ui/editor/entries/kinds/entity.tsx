@@ -1,5 +1,5 @@
 'use client';
-import { characterInjectionSchema, participatesInPool } from '@daoyuan/domain/entry-content/kind-content';
+import { characterInjectionSchema, mvuScopeSchema, participatesInPool } from '@daoyuan/domain/entry-content/kind-content';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
@@ -9,11 +9,12 @@ import { Lock } from 'lucide-react';
 
 import { EntryImagesEditor } from '@daoyuan/editor/authoring/ui/editor/entries/EntryImagesEditor';
 import { WorldbookFields } from './EntryFields';
-import { FieldLabel, Tip, TipText } from './field-ui';
+import { FieldLabel, Segmented, Tip, TipText } from './field-ui';
 import { messages } from '../messages';
 import type { EditorEntryFormProps, EditorFormEntry } from './behavior';
 
 const INJECTION_SWITCHES = characterInjectionSchema.keyof().options;
+const MVU_SCOPES = ['default', ...mvuScopeSchema.options] as const;
 
 /** Worldbook and character entries share the entity form: images, then the Worldbook sections with the name. */
 export function EntityFields<Entry extends EditorFormEntry>({
@@ -68,6 +69,23 @@ export function EntityFields<Entry extends EditorFormEntry>({
               disabled={!editable || identityLocked}
               onBlur={editable && !identityLocked ? onNameBlur : undefined}
               onChange={(event) => update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })}
+            />
+          </div>
+        )}
+        mvuScopeField={!identityLocked && (
+          <div className="c-field">
+            <FieldLabel as="div" label={translateCopy('fields.mvuScope')} help={translateCopy('fields.mvuScopeHelp')} />
+            <Segmented
+              fill
+              label={translateCopy('fields.mvuScope')}
+              pressedId={`${idPrefix}-mvu-scope`}
+              disabled={!editable}
+              value={entry.content.mvuScope ?? 'default'}
+              options={MVU_SCOPES.map(scope => [scope, translateCopy(`fields.mvuScope.${scope}`)] as const)}
+              onChange={(scope) => {
+                const { mvuScope: _previous, ...content } = entry.content;
+                update({ ...entry, content: scope === 'default' ? content : { ...content, mvuScope: scope } });
+              }}
             />
           </div>
         )}

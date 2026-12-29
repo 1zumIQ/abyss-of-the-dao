@@ -1,6 +1,9 @@
 import 'server-only';
 
 import { draftPackageIdentity } from '@daoyuan/domain/submission/content';
+import { isWorkshopReplacementEntry, workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
+import { ENTRY_LIST_LABEL_LENGTH } from '@daoyuan/editor/domain/kinds';
+import { truncateCodePoints } from '@daoyuan/schema/text';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   workshopDraftIdSchema,
@@ -87,6 +90,13 @@ export function readDraftDiff(
       revision: source.revision,
       baseReleaseId: source.baseReleaseId,
       diff: createReviewDiffFromProjections({ baseline, current }),
+      entryLabel(entryId) {
+        const entry = source.draft.entries[entryId];
+        if (!entry) return undefined;
+        return isWorkshopReplacementEntry(entry)
+          ? entry.target.entryId
+          : truncateCodePoints(workshopEntryLabel(entry), ENTRY_LIST_LABEL_LENGTH);
+      },
     };
   }));
 }

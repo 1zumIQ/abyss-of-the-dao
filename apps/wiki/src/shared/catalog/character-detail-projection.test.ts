@@ -7,6 +7,22 @@ import { characterPath } from '@daoyuan/content/character/routes';
 const catalog = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
 describe('character detail server projection', () => {
+  it('shows a standalone character even when another published version is unreadable', async () => {
+    const reader = createCatalogReader({
+      assetOrigin: () => null,
+      publishedVersions: async () => ['v51', 'v52'],
+      source: {
+        ...generatedCatalogSource,
+        loadDatasetIndex: async (version) => {
+          if (version === 'v52') throw new Error('Unavailable version');
+          return generatedCatalogSource.loadDatasetIndex(version);
+        },
+      },
+    });
+    await expect(getCharacterPageRouteData(reader, 'v51', '玉灵宫圣女'))
+      .resolves.toMatchObject({ character: { name: '林若悠' } });
+  });
+
   it('composes canonical detail data with navigation, availability, and lore links', async () => {
     const routeData = await getCharacterDetailRouteData(catalog, 'v51', '林若悠');
 

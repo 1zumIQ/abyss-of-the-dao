@@ -14,7 +14,7 @@ function catalogSearchScope(scope: string): CatalogSearchScope {
  */
 export function createRevisionSearchResourceLocator(assets: CatalogSearchAssets): CatalogSearchResourceLocator {
   return async (version, token) => (
-    await assets.loadSearchRevision(version) === `sha256:${token}` ? {
+    token === undefined || await assets.loadSearchRevision(version) === `sha256:${token}` ? {
       loadManifest: (request) => assets.loadManifest(version, request),
       loadArtifact: (scope, kind, request, manifest) => assets.loadArtifact(
         version, catalogSearchScope(scope), kind, request, manifest,

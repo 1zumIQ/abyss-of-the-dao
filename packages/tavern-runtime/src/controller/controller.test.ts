@@ -845,6 +845,75 @@ describe('Workshop Tavern controller', () => {
     expect(reportedOperations()).toContain('apply preparation');
   });
 
+  it.each([
+    { kind: 'character', mvuScope: 'plot', name: '[MOD][Example][1.0.0][小明][mvu_plot]' },
+    { kind: 'worldbook', mvuScope: 'update', name: '[MOD][Example][1.0.0][小明][mvu_update]' },
+  ] as const)('adds the $mvuScope scope only to the installed $kind title', async ({ kind, mvuScope, name }) => {
+    const harness = createHarness();
+    const install = plan((await capture(harness)).snapshotId, { entryKind: kind });
+    const target = install.target.packages[0]!;
+    target.contentVersion = 5;
+    registerSignedEntry(target.release, entryId, {
+      entryId, kind, defaultEnabled: true,
+      content: {
+        displayName: '小明', mvuScope, images: [],
+        worldbook: { ...signedWorldbook('小明的设定'), constant: false, keys: ['小明'] },
+      },
+    });
+    await apply(harness, install, 'install-scoped-entry');
+
+    const installed = await capture(harness);
+    expect(installed.worldbookEntries[0]).toMatchObject({
+      managed: { entryId, kind },
+      entry: { name, content: '小明的设定', strategy: { keys: ['小明'] } },
+    });
+    expect((await runPromise(readWorkshopTavernRuntimeContent(harness.adapter))).entities)
+      .toMatchObject([{ entryId, kind, displayName: '小明', primaryKeys: ['小明'] }]);
+
+    const retain = plan(installed.snapshotId, { entryKind: kind, bodyMode: 'preserve-current', enabled: false });
+    await apply(harness, retain, 'retain-scoped-entry', []);
+    expect((await capture(harness)).worldbookEntries[0]?.entry).toMatchObject({ name, enabled: false });
+  });
+
+  it('uses signed metadata to clear a stale MVU scope while retaining the edited body', async () => {
+    const harness = createHarness();
+    const install = plan((await capture(harness)).snapshotId);
+    await apply(harness, install, 'install-unscoped-entry');
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      worldbooks: harness.adapter.state.worldbooks.map(book => ({
+        ...book,
+        entries: book.entries.map(entry => entry.name.startsWith('[MOD]')
+          ? { ...entry, name: `${entry.name}[mvu_plot]`, content: 'Local edit' } : entry),
+      })),
+    };
+    const repair = plan((await capture(harness)).snapshotId, { bodyMode: 'preserve-current' });
+    await apply(harness, { ...repair, evidence: install.evidence }, 'restore-signed-scope');
+    expect((await capture(harness)).worldbookEntries[0]?.entry).toMatchObject({
+      name: '[MOD][Example][1.0.0][示例世界书]', content: 'Local edit',
+    });
+  });
+
+  it('restores the default title when signed content omits an installed MVU scope', async () => {
+    const harness = createHarness();
+    const install = plan((await capture(harness)).snapshotId);
+    const target = install.target.packages[0]!;
+    target.contentVersion = 5;
+    registerSignedEntry(target.release, entryId, {
+      entryId, kind: 'worldbook', defaultEnabled: true,
+      content: { displayName: '示例世界书', mvuScope: 'plot', images: [], worldbook: signedWorldbook() },
+    });
+    await apply(harness, install, 'install-plot-only');
+    const installed = await capture(harness);
+    const upgrade = plan(installed.snapshotId, {
+      version: '2.0.0', sha256: upgradedArtifactSha256, documentSha256: upgradedReleaseDocumentSha256,
+    });
+    await apply(harness, upgrade, 'upgrade-default-scope');
+    expect((await capture(harness)).worldbookEntries[0]?.entry).toMatchObject({
+      uid: installed.worldbookEntries[0]!.entry.uid, name: '[MOD][Example][2.0.0][示例世界书]',
+    });
+  });
+
   it('keeps same-named entries distinct and preserves brackets in their titles', async () => {
     const harness = createHarness();
     const initial = await capture(harness);
@@ -2134,6 +2203,7 @@ describe('Workshop Tavern controller', () => {
           }],
         }, {
           release: planRelease(secondRelease),
+          contentVersion: 5,
           installationOwnership: 'manual',
           entries: [{
             entryId: secondEntryId,
@@ -2161,6 +2231,7 @@ describe('Workshop Tavern controller', () => {
       defaultEnabled: true,
       content: {
         displayName: '保留世界书',
+        mvuScope: 'update',
         images: [],
         worldbook: signedWorldbook(),
       },
@@ -2249,6 +2320,7 @@ describe('Workshop Tavern controller', () => {
 
   it('preserves local edits and physical identities in the surviving package after partial removal', async () => {
     const { adapter, managedName, retainedUid, retainedBefore, retainedRegexBefore } = await removeFirstOfTwoPackages();
+    expect(retainedBefore.name).toBe('[MOD][Example][1.0.0][保留世界书][mvu_update]');
     expect(adapter.state.worldbooks
       .find(({ name }) => name === managedName)?.entries
       .find(({ uid }) => uid === retainedUid))

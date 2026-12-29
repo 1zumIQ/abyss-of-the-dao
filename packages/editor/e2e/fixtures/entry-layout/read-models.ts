@@ -1,3 +1,4 @@
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import {
   createBlankAuthoringDraft,
 } from '@daoyuan/editor/domain/blank-draft';
@@ -78,7 +79,7 @@ function createRegexResourceFixture(draftId: string, entryId: string): ResourceF
     model: {
       draftId,
       revision: 1,
-      contentVersion: 4,
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entryId,
       entry: {
         type: 'regex',
@@ -93,7 +94,7 @@ function createRegexResourceFixture(draftId: string, entryId: string): ResourceF
       draftId,
       revision: 1,
       entryId,
-      contentVersion: 4,
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entry: {
         type: 'regex',
         operation: 'add',
@@ -112,7 +113,7 @@ function createScriptResourceFixture(draftId: string, entryId: string): Resource
     model: {
       draftId,
       revision: 1,
-      contentVersion: 4,
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entryId,
       entry: {
         type: 'script',
@@ -126,7 +127,7 @@ function createScriptResourceFixture(draftId: string, entryId: string): Resource
       draftId,
       revision: 1,
       entryId,
-      contentVersion: 4,
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entry: {
         type: 'script',
         operation: 'add',
@@ -150,7 +151,7 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
     const initialList: WorkshopAuthoringEntryList = {
       draftId,
       revision: 1,
-      contentVersion: 4,
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entries: [{ entryId, type: 'script', operation: 'add', localId: null, label: '互动面板', order: 0 }],
     };
     return { draftId, models: [model], sources: [source], initialList, editor: createEditorReadModel(draftId, 1) };
@@ -161,7 +162,7 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
     const initialList: WorkshopAuthoringEntryList = {
       draftId,
       revision: 1,
-      contentVersion: 4,
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entries: [{
         entryId,
         type: 'regex',
@@ -186,7 +187,7 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
     return {
       draftId,
       revision: 1,
-      contentVersion: 4,
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       entryId,
       entry: {
         ...entry,
@@ -203,7 +204,7 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
   const initialList: WorkshopAuthoringEntryList = {
     draftId,
     revision: 1,
-    contentVersion: 4,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     entries: models.map((model, index) => ({
       entryId: model.entryId,
       type: 'worldbook',

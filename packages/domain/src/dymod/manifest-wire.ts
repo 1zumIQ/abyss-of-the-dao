@@ -2,7 +2,6 @@ import {
   workshopDymodEntrySchema,
   workshopDymodManifestPayloadSourceSchemaV3,
   workshopDymodManifestPayloadSchemaV2,
-  workshopDymodManifestPayloadSchemaV3,
   workshopDymodManifestSchemaV2,
   workshopDymodManifestSchemaV3,
   workshopDymodManifestSchemaV4,
@@ -20,6 +19,7 @@ import {
   type WorkshopEntryKindAt,
 } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import type { DownlevelReadBack, DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
 import * as z from 'zod';
@@ -94,9 +94,7 @@ export const dymodManifestWireSchema = withDymodCryptographicJsonPrecondition(
     workshopDymodManifestSchemaV4,
   ]),
 );
-export const dymodManifestPayloadSchemaV2 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSchemaV2);
 export const dymodManifestPayloadSourceSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject(workshopDymodManifestPayloadSchemaV2.shape).omit({ files: true }));
-export const dymodManifestPayloadSchemaV3 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSchemaV3);
 export const dymodManifestPayloadSourceSchemaV3 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSourceSchemaV3);
 
 export const dymodManifestPayloadSchemaV1 = withDymodCryptographicJsonPrecondition(
@@ -141,6 +139,29 @@ export type DymodManifestPayloadSourceV1 = z.infer<
 >;
 export type DymodManifestPayloadSourceV2 = z.infer<typeof dymodManifestPayloadSourceSchemaV2>;
 export type DymodManifestPayloadSourceV3 = z.infer<typeof dymodManifestPayloadSourceSchemaV3>;
+
+function decodeManifestSource(manifestVersion: DymodManifestWire['schemaVersion'], source: unknown) {
+  switch (manifestVersion) {
+    case 1: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV1.parse(source) } as const;
+    case 2: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV2.parse(source) } as const;
+    case 3: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV3.parse(source) } as const;
+    case 4: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV3.parse(source) } as const;
+  }
+}
+
+// Only the detached, deeply frozen result can stand in for a second parse
+// when the compiler hands the same source to the archive builder.
+const decodedSources = new WeakMap<object, ReturnType<typeof decodeManifestSource>>();
+
+export function parseDymodManifestSource(manifestVersion: DymodManifestWire['schemaVersion'], source: unknown) {
+  if (source !== null && typeof source === 'object') {
+    const decoded = decodedSources.get(source);
+    if (decoded?.manifestVersion === manifestVersion) return decoded;
+  }
+  const decoded = deepFreeze(decodeManifestSource(manifestVersion, source));
+  decodedSources.set(decoded.manifestPayloadSource, decoded);
+  return decoded;
+}
 
 export function dymodManifestContentVersion(
   payload: DymodManifestWire['payload'] | DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3,

@@ -19,8 +19,7 @@ import { APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { CATALOG_SEARCH_SCOPES } from '@daoyuan/content/search/keys';
 import { CATALOG_SEARCH_ARTIFACT_KINDS } from '@daoyuan/search/resource';
 import type { FortuneData } from '@daoyuan/content/fortune/domain';
-import type { LoreData } from '@daoyuan/content/lore/domain';
-import { buildSearchText } from '@daoyuan/search/substring';
+import { loreIndexEntry, type LoreData } from '@daoyuan/content/lore/domain';
 import { buildTermIndex } from '@daoyuan/content/terms/index';
 import { extractCatalogVersion, readCharacterOverlays } from './catalog-extraction';
 import type { ExtractedCharacterData } from './data-cleaner';
@@ -374,13 +373,7 @@ function writeLoreDataset(paths: BuildPaths, version: ConcreteVersionKey, data: 
     sourceVersion: version,
     generatedAt: data.generatedAt,
     stats: data.stats,
-    entries: data.entries.map(({ id, category, title, keys, rawText }) => ({
-      id,
-      category,
-      title,
-      keys,
-      searchText: buildSearchText([category, title, ...keys, rawText]),
-    })),
+    entries: data.entries.map(loreIndexEntry),
   }));
 
   for (const entry of data.entries) {

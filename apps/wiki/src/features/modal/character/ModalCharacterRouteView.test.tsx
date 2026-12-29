@@ -1,10 +1,11 @@
 import { messages as modalCopy } from '@/features/modal/messages';
 import { diagnosticsMessages, diagnosticsUploadMessages } from '@daoyuan/ui/messages';
+import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 import { setWikiClientRemoteReporter, type WikiClientFailure } from '@daoyuan/wiki-observability/client';
 
 import { ModalCharacterRouteView } from "./ModalCharacterRouteView";
@@ -40,10 +41,11 @@ vi.mock("@/features/modal/loading/ModalLoadingStates", () => ({
 vi.mock("./CharacterModalShell", async () => {
   const { SearchHighlightedText } = await import("@/shared/search/SearchHighlight");
   return {
-    CharacterModalShell: ({ entry: { character } }: { entry: { character: { name: string } } }) => (
+    CharacterModalShell: ({ entry: { character }, linksNotice }: { entry: { character: { name: string } }; linksNotice?: ReactNode }) => (
       <div role="dialog" aria-label={character.name}>
         Character details
         <SearchHighlightedText text={character.name} />
+        {linksNotice}
       </div>
     ),
     MissingCharacterModalShell: ({ name }: { name: string }) => (
@@ -64,6 +66,12 @@ const foundData = {
   canonicalName: '林若悠',
   characterAsset: { pathname: characterAssetPathname, identity },
   linksAsset: { pathname: linksAssetPathname, identity },
+};
+
+const loadedCharacter = {
+  data: { sourceVersion: 'v53', character: { name: '林若悠' }, versionsWithCharacter: ['v53'] },
+  error: undefined,
+  mutate: characterMutate,
 };
 
 function catalogDataError(
@@ -101,17 +109,15 @@ describe('modal character static asset route view', () => {
     ]);
   });
 
-  it('renders validated projections', () => {
+  it('keeps the character visible and mounted while the version links arrive', () => {
     useWikiCatalogAssetDataMock
-      .mockReturnValueOnce({
-        data: {
-          sourceVersion: 'v53',
-          character: { name: '林若悠' },
-          versionsWithCharacter: ['v53'],
-        },
-        error: undefined,
-        mutate: characterMutate,
-      })
+      .mockReturnValueOnce(loadedCharacter)
+      .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
+    const view = render(<ModalCharacterRouteView version="v53" data={foundData} />);
+    const dialog = screen.getByRole('dialog', { name: '林若悠' });
+    expect(dialog).toHaveTextContent('Character details');
+    useWikiCatalogAssetDataMock
+      .mockReturnValueOnce(loadedCharacter)
       .mockReturnValueOnce({
         data: {
           sourceVersion: 'v53',
@@ -122,8 +128,8 @@ describe('modal character static asset route view', () => {
         mutate: linksMutate,
       });
 
-    render(<ModalCharacterRouteView version="v53" data={foundData} />);
-    expect(screen.getByRole('dialog', { name: '林若悠' })).toHaveTextContent("Character details");
+    view.rerender(<ModalCharacterRouteView version="v53" data={foundData} />);
+    expect(screen.getByRole('dialog', { name: '林若悠' })).toBe(dialog);
   });
 
   it('refreshes the current route for a missing character asset and reports safe context', async () => {
@@ -163,24 +169,43 @@ describe('modal character static asset route view', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const pinned = `/api/v1/catalog/modal/links/${'b'.repeat(64)}/v53.${digest}.json`;
     useWikiCatalogAssetDataMock
-      .mockReturnValueOnce({ data: undefined, error: undefined, mutate: characterMutate })
+      .mockReturnValueOnce(loadedCharacter)
       .mockReturnValueOnce({ data: undefined, error: catalogDataError('http-status', 410), mutate: linksMutate });
     render(<ModalCharacterRouteView
       version="v53"
       data={{ ...foundData, linksAsset: { pathname: pinned, identity } }}
     />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Details not found.');
+    expect(screen.getByRole('alert')).toHaveTextContent(modalCopy.en.characterLinksFailed);
     fireEvent.click(screen.getByRole('button', { name: "Reload" }));
     expect(refreshMock).toHaveBeenCalledOnce();
     expect(linksMutate).not.toHaveBeenCalled();
   });
 
-  it('retries both resources for other failures and preserves links diagnostics', async () => {
+  it.each([
+    { linksStatus: 503, validating: false, characters: 1, links: 1, refreshes: 0 },
+    { linksStatus: 503, validating: true, characters: 1, links: 0, refreshes: 0 },
+    { linksStatus: 410, validating: false, characters: 0, links: 0, refreshes: 1 },
+  ])('recovers both failed assets in one action with links $linksStatus and validating=$validating', ({
+    linksStatus, validating, characters, links, refreshes,
+  }) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    useWikiCatalogAssetDataMock
+      .mockReturnValueOnce({ error: catalogDataError('http-status', 503), mutate: characterMutate })
+      .mockReturnValueOnce({ error: catalogDataError('http-status', linksStatus), isValidating: validating, mutate: linksMutate });
+    render(<ModalCharacterRouteView version="v53" data={foundData} />);
+
+    fireEvent.click(screen.getByRole('button', { name: modalCopy.en.reloadCharacterDetails }));
+    expect(characterMutate).toHaveBeenCalledTimes(characters);
+    expect(linksMutate).toHaveBeenCalledTimes(links);
+    expect(refreshMock).toHaveBeenCalledTimes(refreshes);
+  });
+
+  it('retries only the failed links and preserves links diagnostics', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     useWikiCatalogAssetDataMock
-      .mockReturnValueOnce({ data: undefined, error: undefined, mutate: characterMutate })
+      .mockReturnValueOnce(loadedCharacter)
       .mockReturnValueOnce({
         data: undefined,
         error: catalogDataError('response-incompatible', 200),
@@ -189,7 +214,7 @@ describe('modal character static asset route view', () => {
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
     fireEvent.click(screen.getByRole('button', { name: "Reload" }));
-    expect(characterMutate).toHaveBeenCalledOnce();
+    expect(characterMutate).not.toHaveBeenCalled();
     expect(linksMutate).toHaveBeenCalledOnce();
     expect(refreshMock).not.toHaveBeenCalled();
     await waitFor(() => {
@@ -234,15 +259,7 @@ describe('modal character static asset route view', () => {
 
   it('passes the retained Gallery query into canonical modal content', () => {
     useWikiCatalogAssetDataMock
-      .mockReturnValueOnce({
-        data: {
-          sourceVersion: 'v53',
-          character: { name: '林若悠' },
-          versionsWithCharacter: ['v53'],
-        },
-        error: undefined,
-        mutate: characterMutate,
-      })
+      .mockReturnValueOnce(loadedCharacter)
       .mockReturnValueOnce({
         data: {
           sourceVersion: 'v53',

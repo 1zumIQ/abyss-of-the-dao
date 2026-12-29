@@ -6,11 +6,12 @@ import { cache } from 'react';
 import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 import { workshopDraftEditorPath } from '@daoyuan/editor/authoring/domain';
-import { readAuthoringEditorPageBundle } from '@daoyuan/editor/authoring/server/editor-query';
+import { readAuthoringEditorPages } from '@daoyuan/editor/authoring/server/editor-query';
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
 import {
   workshopAuthoringEditorPageRequest,
   type WorkshopAuthoringEditorPageBundle,
+  type WorkshopAuthoringEditorPageRequest,
   type WorkshopAuthoringEditorPageSection,
 } from '@daoyuan/editor/authoring/server/read-model';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
@@ -24,43 +25,67 @@ import { editorValidationUnavailableReporter } from './degraded-authoring-read';
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from './private-page-request';
 
+function reportEditorRead(request: Request, section: WorkshopAuthoringEditorPageSection) {
+  return (error: unknown) => Effect.sync(() => {
+    // A Next.js control signal (redirect, not found) leaves unreported.
+    unstable_rethrow(error);
+    reportWorkshopFailure(error, {
+      boundary: 'next-request',
+      subsystem: 'authoring',
+      operation: `read_draft_editor_${section.replaceAll('-', '_')}`,
+      routeType: 'render',
+      method: request.method,
+    }, request);
+  });
+}
+
+/**
+ * Layout and page render in parallel. Collect their projections while the actor is being
+ * resolved. A retained layout contributes no request, and a late leaf gets its own snapshot.
+ */
+function editorRender(_draftId: string) {
+  return { pages: [] as WorkshopAuthoringEditorPageRequest[], started: false };
+}
+
+const currentEditorRender = cache(editorRender);
+const readEditorRender = cache((draftId: string, render: ReturnType<typeof editorRender>) => runPromise(Effect.gen(function* () {
+  const identityRequest = yield* portStep(() => createPrivateWorkshopPageRequest());
+  const request = new Request(new URL(`/workshop/drafts/${encodeURIComponent(draftId)}`, identityRequest.url), identityRequest);
+  const outcome = yield* portStep(() => workshopPageRequestIdentity.withReadOnlyActor(
+    identityRequest,
+    (actor, transaction) => runFailurePhase('draft_read', () => {
+      render.started = true;
+      return readAuthoringEditorPages(transaction, actor, draftId, render.pages, {
+        validationCatalog: workshopValidationCatalog,
+        entryContent: packageRecordId => createEntryContentResolver({
+          privateStore: createWorkshopBlobReadPlatform().privateStore, packageRecordId,
+        }),
+        reportValidationUnavailable: editorValidationUnavailableReporter(request, 'render'),
+      });
+    }),
+  )).pipe(Effect.tapError(error => reportEditorRead(
+    request, render.pages.find(page => page.section !== 'shell')?.section ?? 'shell',
+  )(error)));
+  return { request, pages: outcome?.result };
+})));
+
 const loadSelectedEditorPage = privateWorkshopPageLoader(
   cache((draftId: string, section: WorkshopAuthoringEditorPageSection, selection?: string) => runPromise(Effect.gen(function* () {
-    const request = yield* portStep(() => createPrivateWorkshopPageRequest(
-      `/workshop/drafts/${encodeURIComponent(draftId)}`,
-    ));
-    const page = workshopAuthoringEditorPageRequest(section, selection);
-    return yield* portStep(() => workshopPageRequestIdentity.withReadOnlyActor(
-      request,
-      (actor, transaction) => runFailurePhase('draft_read', () => (
-        readAuthoringEditorPageBundle(transaction, actor, draftId, page, {
-          validationCatalog: workshopValidationCatalog,
-          entryContent: packageRecordId => createEntryContentResolver({
-            privateStore: createWorkshopBlobReadPlatform().privateStore, packageRecordId,
-          }),
-          reportValidationUnavailable: editorValidationUnavailableReporter(request, 'render'),
-        })
-      )),
-    )).pipe(Effect.flatMap(outcome => {
-      const bundle = outcome?.result ?? null;
-      if (bundle?.section === 'entries' && typeof bundle.selectedEntry === 'function') {
-        return portStep(bundle.selectedEntry).pipe(Effect.map(selectedEntry => ({ ...bundle, selectedEntry })));
-      }
-      if (bundle?.section === 'basic' && typeof bundle.entry === 'function') {
-        return portStep(bundle.entry).pipe(Effect.map(entry => ({ ...bundle, entry })));
-      }
-      return Effect.succeed(bundle);
-    }), Effect.tapError((error) => Effect.sync(() => {
-      // A Next.js control signal (redirect, not found) leaves unreported.
-      unstable_rethrow(error);
-      reportWorkshopFailure(error, {
-        boundary: 'next-request',
-        subsystem: 'authoring',
-        operation: `read_draft_editor_${section.replaceAll('-', '_')}`,
-        routeType: 'render',
-        method: request.method,
-      }, request);
-    })));
+    const current = currentEditorRender(draftId);
+    const render = current.started ? editorRender(draftId) : current;
+    const index = render.pages.push(workshopAuthoringEditorPageRequest(section, selection)) - 1;
+    const { request, pages } = yield* portStep(() => readEditorRender(draftId, render));
+    const bundle = pages?.[index] ?? null;
+    // Only the leaf resolves replacement content, after the shared transaction has closed.
+    if (bundle?.section === 'entries' && typeof bundle.selectedEntry === 'function') {
+      const selectedEntry = yield* portStep(bundle.selectedEntry).pipe(Effect.tapError(reportEditorRead(request, section)));
+      return { ...bundle, selectedEntry };
+    }
+    if (bundle?.section === 'basic' && typeof bundle.entry === 'function') {
+      const entry = yield* portStep(bundle.entry).pipe(Effect.tapError(reportEditorRead(request, section)));
+      return { ...bundle, entry };
+    }
+    return bundle;
   }))),
 );
 

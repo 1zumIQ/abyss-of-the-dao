@@ -713,19 +713,6 @@
   }
 }
 
-.c-text-avatar {
-  display: grid;
-  place-items: center;
-  color: var(--gold-bright);
-  font-family: var(--font-serif);
-  font-size: 2rem;
-  font-weight: 700;
-}
-
-.c-text-avatar--large {
-  min-height: 20rem;
-}
-
 .c-character-card__body {
   display: flex;
   flex-direction: column;
@@ -742,15 +729,6 @@
   align-items: baseline;
   gap: 0.5rem;
   min-width: 0;
-}
-
-.c-character-card__body h2,
-.c-character-modal__content h2 {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 1.08rem;
-  font-weight: 650;
-  letter-spacing: 0;
 }
 
 .c-character-card__body h2 {

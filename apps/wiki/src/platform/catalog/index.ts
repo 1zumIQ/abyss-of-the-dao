@@ -82,7 +82,7 @@ export const wikiCatalog = createCatalogReader({
 /** Search resources of the catalog the current request reads. */
 export const wikiCatalogSearchAssets: CatalogSearchAssets = createCurrentDatasetSearchAssets(reader);
 
-/** Search resources by URL token, the version's Dataset manifest revision. */
+/** Search resources of the pinned Dataset, or of the current one for a standalone digest URL. */
 export const wikiCatalogSearchResources: CatalogSearchResourceLocator = createDatasetSearchResourceLocator(reader);
 
 /** The search session a page of this version hands the browser. */

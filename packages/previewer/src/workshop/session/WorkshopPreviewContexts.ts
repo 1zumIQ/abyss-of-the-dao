@@ -147,8 +147,14 @@ export type WorkshopPreviewMigration = Readonly<{
   migratePackages(handoff: WorkshopMigrationHandoff): Promise<WorkshopPreviewMigrationOutcome>;
 }>;
 
+/** The Preview dock's last state, kept while a route without the dock is shown. */
+export type WorkshopPreviewDockMemory = {
+  last: Readonly<{ expanded: boolean; observedPreviewState: WorkshopPreviewWorkerViewState }> | null;
+};
+
 // Provider and hooks share these identities across provider Fast Refresh updates.
 export const WorkshopPreviewContext = createContext<WorkshopPreviewContextValue | null>(null);
 export const WorkshopPreviewClientContext = createContext<WorkshopPreviewClient | null>(null);
 export const WorkshopPreviewPackageStoreContext = createContext<WorkshopPreviewPackageStore | null>(null);
+export const WorkshopPreviewDockContext = createContext<WorkshopPreviewDockMemory | null>(null);
 export const WorkshopPreviewMigrationContext = createContext<WorkshopPreviewMigration | null>(null);

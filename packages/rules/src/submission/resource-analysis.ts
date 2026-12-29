@@ -59,17 +59,22 @@ export function withReferencedAssets<Content extends Pick<StoredSubmissionConten
   return { ...content, assets };
 }
 
-// The runner deep-freezes its detached snapshot once before rules and submission
-// projection. Reuse only that immutable identity; separately decoded or mutable
-// snapshots still receive their own complete analysis.
+// Separately decoded or mutable snapshots get their own analysis.
 const frozenSnapshotAnalyses = new WeakMap<object, SnapshotResourceAnalysis>();
 
 /**
- * Resources are referenced only from Worldbook/Character images and Markdown,
- * the images a replacement patch names, the README and styles, so a stored
- * snapshot whose Regex/script entries are references analyzes the same as
- * its materialized form.
+ * The runner materializes only Regex and script resources, which cannot
+ * reference images or Markdown. The frozen source of this rule input can
+ * therefore reuse its analysis when projecting the submission candidate.
  */
+export function retainSubmissionResourceAnalysis(
+  stored: StoredValidationSnapshotData,
+  ruleInput: ValidationSnapshotDataV3,
+): void {
+  const analysis = frozenSnapshotAnalyses.get(ruleInput);
+  if (analysis && Object.isFrozen(stored)) frozenSnapshotAnalyses.set(stored, analysis);
+}
+
 export function analyzeSnapshotResourceReferences(
   snapshot: ValidationSnapshotDataV3 | StoredValidationSnapshotData,
 ): SnapshotResourceAnalysis {

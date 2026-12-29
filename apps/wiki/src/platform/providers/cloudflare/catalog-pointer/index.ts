@@ -275,10 +275,15 @@ export class WikiCatalogPointer extends DurableObject<CatalogPointerEnvironment>
       if (pending !== null) {
         yield* this.#purge(pending);
         const state = this.#state;
+        // Advances append to the pending list. Keep only that suffix, unless the
+        // list collapsed to a full refresh and the new transitions are unknown.
+        let remaining = state.generation === generation ? null : state.pending;
+        if (remaining?.kind === 'transitions' && pending.kind === 'transitions') {
+          remaining = { kind: 'transitions', transitions: remaining.transitions.slice(pending.transitions.length) };
+        }
         yield* this.#save({
           ...state,
-          // An advance during the purge left newer transitions, which the next alarm purges.
-          pending: state.generation === generation ? null : state.pending,
+          pending: remaining,
           settling: { target: mergeTargets(state.settling?.target ?? null, pending), at: this.#now() + SETTLE_DELAY_MS },
           failures: 0,
         });

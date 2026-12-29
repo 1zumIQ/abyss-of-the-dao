@@ -7,4 +7,4 @@ export { ogMessages } from './messages';
 export { fetchOgPicture, loadOgPicture } from './pictures';
 export { createOgRenderer, type OgImageResponse } from './render';
 export { createOgResolver, OG_REJECTIONS, type OgResolution } from './resolve';
-export type { WikiSubjectReads } from './wiki-subjects';
+export { wikiEntryCardCodec, type WikiEntryCard, type WikiSubjectReads } from './wiki-subjects';

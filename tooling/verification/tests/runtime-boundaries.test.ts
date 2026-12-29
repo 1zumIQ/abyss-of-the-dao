@@ -18,11 +18,12 @@ const publicEntryFiles = [
   'apps/workshop/src/app/workshop/[locale]/(site)/layout.tsx',
   'apps/workshop/src/app/workshop/[locale]/(site)/not-found.tsx',
   'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/layout.tsx',
-  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/page.tsx',
-  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/not-found.tsx',
-  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/packages/[packageId]/page.tsx',
-  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/packages/[packageId]/releases/[version]/page.tsx',
-  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/publishers/[publisherId]/page.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/(registry)/layout.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/(registry)/page.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/(registry)/not-found.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/(registry)/packages/[packageId]/page.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/(registry)/packages/[packageId]/releases/[version]/page.tsx',
+  'apps/workshop/src/app/workshop/[locale]/(site)/(consumer)/(registry)/publishers/[publisherId]/page.tsx',
 ] as const;
 
 const configurationEntryFiles = [
@@ -58,7 +59,6 @@ type CapabilityBoundaryCase = Readonly<{
 }>;
 
 const publicationExecutionFiles = [
-  'apps/workshop/src/platform/publication/administration-runtime.ts',
   'apps/workshop/src/platform/publication/cleanup-runtime.ts',
   'apps/workshop/src/platform/publication/registry-publication-',
   'apps/workshop/src/platform/publication/runtime',

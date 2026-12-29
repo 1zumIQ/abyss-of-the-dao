@@ -17,6 +17,7 @@ import {
   type SubmittedVersionV1,
   type ValidateDraftCommandV1,
   type ValidationExecutionReportDataV1,
+  type ValidationExecutionWorkflowResultEnvelopeV1,
   type ValidationRunReadModelV1,
 } from '@daoyuan/validation/domain';
 import {
@@ -33,7 +34,7 @@ import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/re
 import type { WorkshopValidationCatalogPort } from './catalog';
 import type {
   BeginValidationExecutionResult,
-  PersistedValidationRunRead,
+  ValidationExecutionRead,
   WorkshopValidationPersistence,
 } from './persistence';
 import type { WorkshopValidationRuleInput } from '@daoyuan/rules/submission';
@@ -88,19 +89,16 @@ function createSubmittedOutcome(
 }
 
 function settledResult(
-  persisted: PersistedValidationRunRead,
+  persisted: ValidationExecutionRead,
 ): WorkshopValidationExecutionAttemptResult {
-  if (persisted.status !== 'completed' && persisted.status !== 'failed') {
+  const { validationRunId, status } = persisted;
+  if (status !== 'completed' && status !== 'failed') {
     throw new WorkshopValidationError(
       'VALIDATION_INFRASTRUCTURE_FAILED',
       'A finalized Workshop validation run is not terminal',
     );
   }
-  const { validationRunId } = persisted;
-  const run: SettledValidationRun = persisted.status === 'completed'
-    ? { validationRunId, status: persisted.status, report: persisted.report }
-    : { validationRunId, status: persisted.status, report: persisted.report };
-  return Object.freeze({ kind: 'settled' as const, run: Object.freeze(run) });
+  return Object.freeze({ kind: 'settled' as const, run: Object.freeze({ validationRunId, status }) });
 }
 
 /** Request admission and promotion, which never execute validation rules. */
@@ -143,30 +141,8 @@ export type WorkshopValidationService<Transaction> =
   ) => Promise<WorkshopValidationExecutionAttemptResult>;
 }>;
 
-type TerminalValidationReport<Status extends ValidationExecutionReportDataV1['status']> = Extract<
-  ValidationExecutionReportDataV1,
-  Readonly<{ status: Status }>
->;
-
-/**
- * The committed terminal state of a run. Freshness against the current
- * draft, ruleset and catalog belongs to status reads and submission, so
- * settling never consults them after the result is committed.
- */
-export type SettledValidationRun =
-  | Readonly<{
-    validationRunId: string;
-    status: 'completed';
-    report: TerminalValidationReport<'completed'>;
-  }>
-  | Readonly<{
-    validationRunId: string;
-    status: 'failed';
-    report: TerminalValidationReport<'failed'>;
-  }>;
-
 export type WorkshopValidationExecutionAttemptResult =
-  | Readonly<{ kind: 'settled'; run: SettledValidationRun }>
+  | Readonly<{ kind: 'settled'; run: ValidationExecutionWorkflowResultEnvelopeV1['data'] }>
   | Readonly<{ kind: 'obsolete' }>
   /** The attempt recorded this failure and expects another one; in process only. */
   | Readonly<{ kind: 'retry'; cause: unknown }>;

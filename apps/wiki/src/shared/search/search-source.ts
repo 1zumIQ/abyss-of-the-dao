@@ -21,12 +21,10 @@ export function catalogSearchPolicyOf(source: CatalogSearchSource): SearchArtifa
   return source === WORKSHOP_SEARCH_SOURCE ? workshopSearchArtifactPolicy : catalogSearchArtifactPolicy;
 }
 
-/**
- * The Wiki path of one search resource, `manifest` or `<scope>.<orama|legacy>`,
- * named by a session token. The Workshop token is the search manifest
- * revision, which alone names the search and its artifacts, so its path
- * carries no version segment.
- */
+/** A lookup hint for artifact requests. The URL digest alone determines the response bytes. */
+export const SEARCH_DATASET_HEADER = 'X-Wiki-Search-Dataset';
+
+/** Builtin artifacts use their exact SHA-256. Manifests and Workshop resources use the session token. */
 export function catalogSearchResourcePath(source: CatalogSearchSource, resource: string, token: string): string {
   return source === WORKSHOP_SEARCH_SOURCE
     ? `/api/v1/workshop-search/${resource}.${token}.json`

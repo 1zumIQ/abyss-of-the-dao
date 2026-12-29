@@ -6,7 +6,7 @@ import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
+import { ReturnLink } from '@daoyuan/workshop-client/shell/ReturnLink';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { Button } from '@daoyuan/ui/button';
 import { StatePanel } from '@daoyuan/ui/state-panel';
@@ -81,7 +81,7 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
               />
             ) : null}
             <Button asChild variant="outline">
-              <IntentPrefetchLink href={publicPageRoute('/workshop')} prefetchMode="full">{t("back_to_public_directory")}</IntentPrefetchLink>
+              <ReturnLink href={publicPageRoute('/workshop')}>{t("back_to_public_directory")}</ReturnLink>
             </Button>
           </>
         )}

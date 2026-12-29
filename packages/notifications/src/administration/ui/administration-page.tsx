@@ -197,7 +197,7 @@ function NotificationManagement() {
       initialAudience={newAudience}
       onAccessFailure={setListAccessFailure}
       onCancel={closeEditor}
-      onSaved={() => { closeEditor(); setNotice('saved'); void refreshLists(); }}
+      onSaved={() => { closeEditor(); setNotice('saved'); void refreshLists(editor === 'new' ? undefined : editor.id); }}
     /> : <div className="c-notification-admin-page">
       {notice ? <p className="c-workshop-notice" data-tone="success" role="status">{notice === 'saved' ? copy('saved') : copy('deleted')}</p> : null}
       {openingError ? <p className="c-workshop-notice" data-tone="error" role="alert">{openingError instanceof NotificationAdministrationClientError && openingError.code === 'NOT_FOUND' ? copy('notFound') : copy('unavailable')}</p> : null}

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { managedImageSchema } from '@daoyuan/content/images';
 
 import {
-  projectReleaseManagedImages,
+  createReleaseImageProjector,
   type ReleaseManagedImageAsset,
 } from './release-managed-images';
 
@@ -29,11 +29,12 @@ function asset(digit: string, width: number, height: number): ReleaseManagedImag
   } as ReleaseManagedImageAsset;
 }
 
-describe('projectReleaseManagedImages', () => {
+describe('release image projection', () => {
   const document = { assets: { portrait: asset('a', 1_024, 1_536), map: asset('b', 2_000, 1_000) } };
+  const projectImages = createReleaseImageProjector(baseUrl, document);
 
   it('completes release images from their assets and the shared OG profile', () => {
-    const projection = projectReleaseManagedImages(baseUrl, document, [
+    const projection = projectImages([
       { url: `${baseUrl}${assetPathname('a')}`, theme: '战斗', tags: ['立绘'], comment: '第二章' },
       { url: `${baseUrl}${assetPathname('b')}`, theme: 'map', tags: [] },
       { url: `${baseUrl}${assetPathname('a')}`, theme: 'female', tags: [] },
@@ -66,7 +67,7 @@ describe('projectReleaseManagedImages', () => {
     const elsewhere = { url: 'https://images.example/portrait.png', theme: 'default', tags: [] };
     const otherRelease = { url: `${baseUrl}${assetPathname('c')}`, theme: 'default', tags: [] };
 
-    const projection = projectReleaseManagedImages(baseUrl, document, [elsewhere, otherRelease]);
+    const projection = projectImages([elsewhere, otherRelease]);
 
     expect(projection).toEqual({ images: [], assets: [], external: [elsewhere, otherRelease] });
   });

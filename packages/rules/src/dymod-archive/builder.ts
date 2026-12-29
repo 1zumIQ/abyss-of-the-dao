@@ -11,12 +11,7 @@ import {
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
-  dymodManifestPayloadSchemaV1,
-  dymodManifestPayloadSchemaV2,
-  dymodManifestPayloadSchemaV3,
-  dymodManifestPayloadSourceSchemaV1,
-  dymodManifestPayloadSourceSchemaV2,
-  dymodManifestPayloadSourceSchemaV3,
+  parseDymodManifestSource,
   type DymodManifestWire,
   type DymodManifestPayloadSourceV1,
   type DymodManifestPayloadSourceV2,
@@ -25,11 +20,6 @@ import {
 } from '@daoyuan/domain/dymod/manifest-wire';
 import { dymodKeyIdSchema, type DymodManifestV4 } from '@daoyuan/domain/mod-content/manifest';
 import type { DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
-import type {
-  ManifestPayloadV1,
-  ManifestPayloadV2,
-  ManifestPayloadV3,
-} from '@daoyuan/domain/mod-content/manifest';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -57,14 +47,6 @@ export type BuildDymodArchiveInput = Readonly<{
   manifestPayloadSource: DymodManifestPayloadSourceV1 | DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3;
   files: readonly DymodArchiveContentFile[];
 }>;
-
-const taggedPayload = { source: dymodManifestPayloadSourceSchemaV3, payload: dymodManifestPayloadSchemaV3 };
-const manifestPayloadSchemas = Object.freeze({
-  1: { source: dymodManifestPayloadSourceSchemaV1, payload: dymodManifestPayloadSchemaV1 },
-  2: { source: dymodManifestPayloadSourceSchemaV2, payload: dymodManifestPayloadSchemaV2 },
-  3: taggedPayload,
-  4: taggedPayload,
-});
 
 export type BuildDymodArchiveOptions = Readonly<{
   expectedSigningKeyId: string;
@@ -166,7 +148,7 @@ const assembleSignedDymodArchive = Effect.fn('rules.assemble-signed-dymod-archiv
 
   const orderedFiles = [{ path: 'manifest.json', bytes: manifestBytes }, ...files];
 
-  // The writer's fresh buffer never leaves this function; callers get copies.
+  // Only the shared read-only view exposes the writer's own buffer.
   const artifactBytes = yield* portStep(() => writeDymodArchiveContainer(orderedFiles, options.signal));
   const verified = yield* portStep(() => verifyDymodArchiveSnapshot(artifactBytes, {
     expectedSigningKeyId: options.expectedSigningKeyId,
@@ -201,10 +183,9 @@ export function buildDymodArchive(
     // Limits are checked before any untrusted file bytes are duplicated.
     const files = snapshotFiles(input.files, options.filesOwned);
     const manifestVersion = input.manifestVersion ?? 4;
-    const schemas = manifestPayloadSchemas[manifestVersion];
     let payloadSourceSnapshot: DymodManifestPayloadSourceV1 | DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3;
     try {
-      payloadSourceSnapshot = schemas.source.parse(input.manifestPayloadSource);
+      payloadSourceSnapshot = parseDymodManifestSource(manifestVersion, input.manifestPayloadSource).manifestPayloadSource;
     } catch (error) {
       throw new DymodArchiveError(
         'MANIFEST_INVALID',
@@ -220,17 +201,6 @@ export function buildDymodArchive(
         byteLength: bytes.byteLength,
       })),
     };
-    let parsedPayload: ManifestPayloadV1 | ManifestPayloadV2 | ManifestPayloadV3;
-    try {
-      parsedPayload = schemas.payload.parse(rawPayload);
-    } catch (error) {
-      throw new DymodArchiveError(
-        'MANIFEST_INVALID',
-        'Manifest payload source does not match the selected historical schema',
-        { cause: error },
-      );
-    }
-    const payload = deepFreeze(parsedPayload);
     const expectedSigningKeyId = dymodKeyIdSchema.parse(options.expectedSigningKeyId);
     if (options.manifestSigner.keyId !== expectedSigningKeyId) {
       throw new DymodArchiveError(
@@ -238,15 +208,25 @@ export function buildDymodArchive(
         'Manifest signer does not match the frozen expected signing key',
       );
     }
-    const provisionalManifest = deepFreeze(dymodManifestWireSchema.parse({
+    // The selected wire schema checks the whole payload, including the file
+    // inventory, before the signer receives the frozen snapshot.
+    const provisional = dymodManifestWireSchema.safeParse({
       schemaVersion: manifestVersion,
-      payload,
+      payload: rawPayload,
       signature: {
         algorithm: 'Ed25519',
         keyId: expectedSigningKeyId,
         value: 'A'.repeat(86),
       },
-    }));
+    });
+    if (!provisional.success) {
+      throw new DymodArchiveError(
+        'MANIFEST_INVALID',
+        'Manifest payload source does not match the selected historical schema',
+        { cause: provisional.error },
+      );
+    }
+    const provisionalManifest = deepFreeze(provisional.data);
     encodeAndAssertArchiveSize(provisionalManifest, files);
     // Every content, resource, and dependency invariant must pass before the
     // platform private key is allowed to sign any bytes.
@@ -259,7 +239,7 @@ export function buildDymodArchive(
     if (
       signedManifest.schemaVersion !== manifestVersion
       || signedManifest.signature.keyId !== expectedSigningKeyId
-      || !canonicalJsonEquals(payload, signedManifest.payload)
+      || !canonicalJsonEquals(provisionalManifest.payload, signedManifest.payload)
     ) {
       throw new DymodArchiveError(
         'MANIFEST_INVALID',

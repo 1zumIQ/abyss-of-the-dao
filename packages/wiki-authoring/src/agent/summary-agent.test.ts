@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { AGENT_DOCUMENT_PAGE_BYTES } from '@daoyuan/agent-runtime/sandbox';
 import { fakeAgentSandbox, memoryAttemptAgentState, memorySdkBucket } from '@daoyuan/agent-runtime/testing/attempt-agent';
 
 import { wikiGenerationWorkflowInputCodec } from './generation';
@@ -225,7 +226,7 @@ it('reads and searches the release\'s source from the workspace', async () => {
 });
 
 it('opens a search result by path and resumes inside a single long Unicode line', async () => {
-  const { agent, files: workspace } = await preparedAgent(3);
+  const { agent, files: workspace, fs } = await preparedAgent(3);
   const search = await execute(agent, 'search_source_entries', { query: '李青' }) as { results: { path: string }[] };
   const path = search.results[0]!.path;
   const source = '源文🌊'.repeat(3500);
@@ -234,6 +235,7 @@ it('opens a search result by path and resumes inside a single long Unicode line'
   const pages: string[] = [];
   while (true) {
     const page = await execute(agent, 'read', { path, offset }) as { nextOffset: number | null; text: string };
+    expect(fs.readFile).toHaveBeenLastCalledWith(path, { byteOffset: offset, byteLength: AGENT_DOCUMENT_PAGE_BYTES + 1 });
     pages.push(page.text);
     if (page.nextOffset === null) break;
     expect(page.nextOffset).toBeGreaterThan(offset);

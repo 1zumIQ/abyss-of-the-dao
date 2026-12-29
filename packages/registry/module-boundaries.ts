@@ -55,6 +55,7 @@ export default {
       'effect-kit.dom',
       'effect-kit.failure',
       'effect-kit.timer-port',
+      'effect-kit.timers',
       'effect-kit.lifetime',
       'effect-kit.ports',
       'effect-kit.run',

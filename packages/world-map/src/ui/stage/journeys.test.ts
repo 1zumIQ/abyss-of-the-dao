@@ -39,11 +39,12 @@ vi.mock('../render/graphics', () => ({ openGraphics: ((_canvas, life, begin) => 
 vi.mock('../render/painting', async (original) => {
   const { createPainting } = await original<typeof import('../render/painting')>();
   return {
-    createPainting: (...given: Parameters<typeof createPainting>) => {
-      const painting = createPainting(...given);
+    createPainting: (device, life, still, cast) => {
+      // The decoder replies between simulated frames, on the same clock as the stage.
+      const painting = createPainting(device, life, still, cast, () => last?.moment.now ?? 0);
       return { ...painting, draw: (view: View, moment: Moment) => { last = { view, moment, hands: painting.hands }; return painting.draw(view, moment); } };
     },
-  };
+  } satisfies Pick<typeof import('../render/painting'), 'createPainting'>;
 });
 
 const STAGE = { width: 1440, height: 900 };

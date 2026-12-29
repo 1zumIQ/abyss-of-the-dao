@@ -13,7 +13,7 @@ import {
   type WorkshopClientFailureContext,
 } from '@daoyuan/workshop-observability/browser-reporter';
 import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
-import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
+import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload-availability';
 
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 

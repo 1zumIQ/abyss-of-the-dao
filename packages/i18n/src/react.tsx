@@ -25,14 +25,14 @@ import {
 type LocaleContextValue = Readonly<{
   locale: Locale;
   setLocale: (locale: Locale) => void;
-  /** Whether this surface's page addresses name their locale. */
-  addressed: boolean;
+  /** Use the same address for a link, a router navigation or a shallow history write. */
+  localizeHref: (href: string) => string;
 }>;
 
 const LocaleContext = createContext<LocaleContextValue>({
   locale: DEFAULT_LOCALE,
   setLocale: setClientLocale,
-  addressed: false,
+  localizeHref: (href) => href,
 });
 
 /**
@@ -62,8 +62,11 @@ export function LocaleProvider({
     const persisted = setClientLocale(selectedLocale);
     if (selectedLocale !== locale && persisted) onLocaleChange?.(selectedLocale);
   }, [locale, onLocaleChange]);
-  const addressed = localeAddress !== undefined;
-  const value = useMemo(() => ({ locale, setLocale, addressed }), [addressed, locale, setLocale]);
+  const value = useMemo<LocaleContextValue>(() => ({
+    locale,
+    setLocale,
+    localizeHref: (href) => localeAddress === undefined ? href : localizedHref(href, locale),
+  }), [locale, localeAddress, setLocale]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -80,8 +83,8 @@ export function LocaleProvider({
 export function replaceLocaleAddress(locale: Locale, basePath: LocaleBasePath): void {
   const { pathname, search, hash } = window.location;
   const target = localizedPathname(pathname, locale, basePath);
-  // The router integrates native history writes, so its pathname follows.
-  if (target !== pathname) window.history.replaceState(null, '', `${target}${search}${hash}`);
+  // Changing the language keeps the same entry, including its pagination and selection.
+  if (target !== pathname) window.history.replaceState(window.history.state, '', `${target}${search}${hash}`);
 }
 
 export function useLocale(): LocaleContextValue {
@@ -94,8 +97,7 @@ export function useLocale(): LocaleContextValue {
  * does not address its locale, such as a Tavern host page, keeps the link as it is.
  */
 export function useLocalizedHref(href: string): string {
-  const { locale, addressed } = useLocale();
-  return addressed ? localizedHref(href, locale) : href;
+  return useLocale().localizeHref(href);
 }
 
 export function useTranslations<Key extends string>(messages: LocalizedMessages<Key>) {

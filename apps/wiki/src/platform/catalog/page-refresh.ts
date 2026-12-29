@@ -15,7 +15,8 @@ import {
 import { MARKDOWN_ROOT_PATH } from '@daoyuan/publishing/paths';
 import type { PinnedWikiCatalog, PinnedWikiDataset, WikiDatasetReader } from '@daoyuan/data/dataset-reader';
 
-import { workshopCharacterNeighbours, workshopLoreList, workshopLoreNeighbours } from '@/features/workshop-dataset/projection';
+import { workshopCharacterNeighboursAt, workshopLoreList } from '@/features/workshop-dataset/projection';
+import { listNeighbours, type ListNeighbours } from '@/shared/catalog/list-neighbours';
 import { WORKSHOP_LORE_DIRECTORY_PATH } from '@/shared/workshop/lore-directory';
 import * as Effect from 'effect/Effect';
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
@@ -65,11 +66,6 @@ function sameMap(left: ReadonlyMap<string, string>, right: ReadonlyMap<string, s
   return left.size === right.size && [...left].every(([key, value]) => right.get(key) === value);
 }
 
-/** Whether a page would render the same from both of its own projections. */
-function sameView(before: unknown, after: unknown): boolean {
-  return JSON.stringify(before) === JSON.stringify(after);
-}
-
 /** What a citing page shows of a cited entry: its link and title. */
 function citedFacts(entry: WikiDatasetEntrySummary | undefined): string | null {
   return entry === undefined ? null : JSON.stringify([entry.kind, entry.title]);
@@ -92,9 +88,28 @@ class PageSet {
     }
   }
 
-  /** An entry's own page. Its embed and Modal transport render the entry alone. */
-  detail(kind: WikiEntryKind, id: string): void {
-    this.pages.add(workshopEntryPath(kind, id));
+  /** Only the detail page shows neighbours. Walk each ordered list once, including moves between categories. */
+  changedNeighbours<Entry extends { id: string }>(
+    kind: WikiEntryKind,
+    before: readonly (readonly Entry[])[],
+    after: readonly (readonly Entry[])[],
+    neighboursAt: (entries: readonly Entry[], index: number) => ListNeighbours<unknown>,
+  ): void {
+    const previous = new Map<string, ListNeighbours<unknown>>();
+    for (const entries of before) {
+      entries.forEach(({ id }, index) => previous.set(id, neighboursAt(entries, index)));
+    }
+    const missing = neighboursAt([], -1);
+    const compare = (id: string, neighbours: ListNeighbours<unknown>) => {
+      if (JSON.stringify(previous.get(id) ?? missing) !== JSON.stringify(neighbours)) {
+        this.pages.add(workshopEntryPath(kind, id));
+      }
+      previous.delete(id);
+    };
+    for (const entries of after) {
+      entries.forEach(({ id }, index) => compare(id, neighboursAt(entries, index)));
+    }
+    for (const id of previous.keys()) compare(id, missing);
   }
 }
 
@@ -158,18 +173,17 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
   // embed and Modal transport render the entry alone.
   if (loreDirectoryChanged || searchChanged) pages.routes.add(WORKSHOP_LORE_DIRECTORY_PATH);
   if (loreDirectoryChanged) {
-    const [listBefore, listAfter] = [workshopLoreList(loreBefore), workshopLoreList(loreAfter)];
-    for (const { id } of [...loreBefore?.lore ?? [], ...loreAfter?.lore ?? []]) {
-      if (!sameView(workshopLoreNeighbours(listBefore, id), workshopLoreNeighbours(listAfter, id))) pages.detail('lore', id);
-    }
+    pages.changedNeighbours('lore',
+      workshopLoreList(loreBefore).groups.map(({ entries }) => entries),
+      workshopLoreList(loreAfter).groups.map(({ entries }) => entries),
+      listNeighbours,
+    );
   }
 
   // A character's page links its neighbours in the character index by title;
   // its embed and Modal transport do not.
   if (charactersChanged) {
-    for (const { id } of [...charactersBefore?.characters ?? [], ...charactersAfter?.characters ?? []]) {
-      if (!sameView(workshopCharacterNeighbours(charactersBefore, id), workshopCharacterNeighbours(charactersAfter, id))) pages.detail('character', id);
-    }
+    pages.changedNeighbours('character', [charactersBefore?.characters ?? []], [charactersAfter?.characters ?? []], workshopCharacterNeighboursAt);
   }
 
   // A page of another Dataset names the entries it cites by title. Its

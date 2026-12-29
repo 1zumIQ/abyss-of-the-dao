@@ -81,7 +81,7 @@ export function evaluateWorkshopAccessFlag(
 }
 
 /** A feature flag that an unavailable binding or failed evaluation turns off, with a warning that names the flag. */
-function evaluateWorkshopFeatureFlag(
+export function evaluateWorkshopFeatureFlag(
   flags: WorkshopFlagshipBinding | undefined,
   flagKey: string,
   context?: Readonly<Record<string, string>>,

@@ -14,7 +14,7 @@ import {
   type PublicExactReleaseDetail,
 } from '@daoyuan/registry/domain/contracts';
 import { ogImagePath } from '@daoyuan/sharing/domain';
-import { createOgResolver, ogMessages, type OgCard } from '@daoyuan/sharing/og';
+import { createOgResolver, ogMessages, wikiEntryCardCodec, type OgCard } from '@daoyuan/sharing/og';
 
 import { createSubjectReads, type SubjectOwners } from './owners';
 import { serveOgImage, type OgServer } from './serve';
@@ -170,6 +170,26 @@ describe('subject reads', () => {
     expect(hidden.headers.get('Cache-Control')).toBe('no-store');
   });
 
+  it('requests the full Wiki document only for a shared passage', async () => {
+    const requested: (string | undefined)[] = [];
+    const reads = createSubjectReads({
+      WORKSHOP: { fetch: async () => new Response(null, { status: 404 }) },
+      WIKI: {
+        readCharacter: async () => null,
+        readEntry: async (_kind, _id, projection) => {
+          requested.push(projection);
+          return projection === 'card' ? wikiEntryCardCodec.encode(lore) : wikiEntryDocumentCodec.encode(lore);
+        },
+      },
+    }, ORIGIN);
+    const subject = { kind: 'wiki-entry', entryKind: 'lore', entryId } as const;
+    await expect(runPromise(reads.readCard(subject, 'en'))).resolves.toMatchObject({ title: lore.title });
+    await expect(runPromise(reads.readCard({ ...subject, fragment: 'one night' }, 'en'))).resolves.toMatchObject({
+      kind: 'excerpt', excerpt: { selected: 'one night' },
+    });
+    expect(requested).toEqual(['card', undefined]);
+  });
+
   it.each([
     ['the Workshop is down', packageImage, { workshop: () => new Response(null, { status: 503 }) }],
     ['the Workshop answers another package', packageImage, {
@@ -188,6 +208,24 @@ describe('subject reads', () => {
 });
 
 describe('finished images', () => {
+  it('answers a cold image independently if another request is stranded mid-render', async () => {
+    let signalStart!: () => void;
+    let releaseRender!: (bytes: ArrayBuffer) => void;
+    const started = new Promise<void>((resolve) => { signalStart = resolve; });
+    const rendering = new Promise<ArrayBuffer>((resolve) => { releaseRender = resolve; });
+    const { ask } = createWorker({
+      workshop: answering(packageBody()),
+      render: vi.fn<OgServer['render']>()
+        .mockReturnValueOnce(Effect.promise(() => { signalStart(); return rendering; }))
+        .mockReturnValue(Effect.succeed(new ArrayBuffer(4))),
+    });
+    const first = ask(packageImage);
+    await started;
+    expect((await ask(packageImage)).status).toBe(200);
+    releaseRender(new ArrayBuffer(4));
+    await first;
+  });
+
   it('draws a card once and still reads its subject for every request', async () => {
     const { ask, drawn, fetchWorkshop } = createWorker({ workshop: answering(packageBody()) });
     const first = await ask(packageImage);

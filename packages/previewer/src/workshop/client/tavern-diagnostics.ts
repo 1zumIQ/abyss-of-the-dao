@@ -9,7 +9,7 @@ import {
   type WorkshopTavernCacheConflictDifferenceV1,
   type WorkshopTavernFailureEvidence,
   type WorkshopTavernWriteCompletion,
-} from '@daoyuan/domain/tavern';
+} from '@daoyuan/domain/tavern/apply-status';
 import { failureLabel } from '@daoyuan/monitoring/failure-facts';
 
 import {

@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ApplauseRankingsBoardData } from '@/features/rankings/rankings-presentation';
+import { createBoardPresentation } from './rankings-board-presentation';
 
-const getVersionDatasetMock = vi.hoisted(() => vi.fn());
+const getGalleryCharacters = vi.fn();
+const { tryResolveBoardPresentation: resolve } = createBoardPresentation({ getGalleryCharacters });
 
-
-function boardOf(entries: { characterId: number; name: string; count: number }[]): ApplauseRankingsBoardData {
+function boardOf(entries: ApplauseRankingsBoardData['entries']): ApplauseRankingsBoardData {
   return {
     period: 'weekly',
     periodId: '2026-W31',
@@ -13,37 +14,21 @@ function boardOf(entries: { characterId: number; name: string; count: number }[]
   };
 }
 
-async function loadResolver() {
-  const mod = await import("./rankings-board-presentation");
-  return mod.createBoardPresentation({ getVersionDataset: getVersionDatasetMock }).tryResolveBoardPresentation;
-}
-
 describe('tryResolveBoardPresentation', () => {
   beforeEach(() => {
-    vi.resetModules();
-    getVersionDatasetMock.mockReset();
+    getGalleryCharacters.mockReset();
   });
 
   it('ranks positive-count entries and enriches them from the default-version dataset', async () => {
-    getVersionDatasetMock.mockResolvedValue({
-      characters: [
-        {
-          id: 1,
-          name: '甲',
-          affiliation: '青云宗',
-          images: [{
-            theme: 'default',
-            tags: [],
-            url: '/portraits/1.webp',
-            width: 640,
-            height: 960,
-            blurDataURL: 'data:1',
-          }],
-        },
-        { id: 2, name: '乙', affiliation: '' },
-      ],
-    });
-    const resolve = await loadResolver();
+    getGalleryCharacters.mockResolvedValue([
+      {
+        id: 1,
+        name: '甲',
+        affiliation: '青云宗',
+        portrait: { url: '/portraits/1.webp', width: 640, height: 960, blurDataURL: 'data:1' },
+      },
+      { id: 2, name: '乙', affiliation: '' },
+    ]);
 
     const entries = await resolve(boardOf([
       { characterId: 1, name: '甲', count: 1234 },
@@ -69,15 +54,10 @@ describe('tryResolveBoardPresentation', () => {
 
   it('gives a placeholder to the podium portraits but not to the avatars below them', async () => {
     const ids = [1, 2, 3, 4, 5];
-    getVersionDatasetMock.mockResolvedValue({
-      characters: ids.map((id) => ({
-        id,
-        images: [{
-          theme: 'default', tags: [], url: `/portraits/${id}.webp`, width: 640, height: 960, blurDataURL: `data:${id}`,
-        }],
-      })),
-    });
-    const resolve = await loadResolver();
+    getGalleryCharacters.mockResolvedValue(ids.map((id) => ({
+      id,
+      portrait: { url: `/portraits/${id}.webp`, width: 640, height: 960, blurDataURL: `data:${id}` },
+    })));
 
     const entries = await resolve(boardOf(ids.map((characterId) => ({ characterId, name: `c${characterId}`, count: 9 }))));
 
@@ -85,9 +65,13 @@ describe('tryResolveBoardPresentation', () => {
     expect(entries.map(({ portrait }) => portrait?.blurDataURL)).toEqual(['data:1', 'data:2', 'data:3', undefined, undefined]);
   });
 
+  it('skips the catalog when there are no ranked entries', async () => {
+    await expect(resolve(boardOf([{ characterId: 1, name: '甲', count: 0 }]))).resolves.toEqual([]);
+    expect(getGalleryCharacters).not.toHaveBeenCalled();
+  });
+
   it('still emits names and links when the catalog dataset fails', async () => {
-    getVersionDatasetMock.mockRejectedValue(new Error('dataset unavailable'));
-    const resolve = await loadResolver();
+    getGalleryCharacters.mockRejectedValue(new Error('dataset unavailable'));
 
     const entries = await resolve(boardOf([
       { characterId: 1, name: '甲', count: 9 },
@@ -101,8 +85,7 @@ describe('tryResolveBoardPresentation', () => {
 
   it('fails on unusable published bytes instead of degrading the stored board', async () => {
     const unusable = Object.assign(new Error('Missing published value'), { name: 'WikiDatasetUnavailableError' });
-    getVersionDatasetMock.mockRejectedValue(unusable);
-    const resolve = await loadResolver();
+    getGalleryCharacters.mockRejectedValue(unusable);
 
     await expect(resolve(boardOf([{ characterId: 1, name: '甲', count: 9 }]))).rejects.toBe(unusable);
   });
@@ -116,24 +99,19 @@ describe('tryResolveBoardPresentation', () => {
     ['monthly', '2026-08', '/portraits/default.webp'],
     ['yearly', '2026', '/portraits/default.webp'],
   ] as const)('selects the portrait for the displayed %s period %s', async (period, periodId, expectedUrl) => {
-    const image = (url: string, theme: string, tags: string[]) => ({
-      url: `/portraits/${url}.webp`, theme, tags, width: 640, height: 960, blurDataURL: 'data:portrait',
+    const portrait = (url: string) => ({
+      url: `/portraits/${url}.webp`, width: 640, height: 960, blurDataURL: 'data:portrait',
     });
-    getVersionDatasetMock.mockResolvedValue({
-      characters: [{
-        id: 1,
-        images: [
-          image('default', 'default', []),
-          image('near-match', 'special', ['WIKI-2026-W330', 'wiki-2026-W33']),
-          image('swimsuit', 'swimsuit', ['event', 'WIKI-2026-W33']),
-          image('second-match', 'special', ['WIKI-2026-W33']),
-          image('qipao', 'qipao', ['WIKI-2026-W35']),
-          image('year-end', 'jk', ['WIKI-2026-W53']),
-          image('new-year', 'magic', ['WIKI-2027-W01']),
-        ],
-      }],
-    });
-    const resolve = await loadResolver();
+    getGalleryCharacters.mockResolvedValue([{
+      id: 1,
+      portrait: portrait('default'),
+      weeklyPortraits: {
+        'WIKI-2026-W33': portrait('swimsuit'),
+        'WIKI-2026-W35': portrait('qipao'),
+        'WIKI-2026-W53': portrait('year-end'),
+        'WIKI-2027-W01': portrait('new-year'),
+      },
+    }]);
     const board = {
       ...boardOf([{ characterId: 1, name: '甲', count: 9 }]),
       period,

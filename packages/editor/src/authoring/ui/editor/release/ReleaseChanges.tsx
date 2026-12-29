@@ -19,7 +19,6 @@ import {
   type ReleaseChangeRow,
 } from './release-changes';
 import { messages } from './messages';
-import { useReleaseEntryLabels } from './use-release-entry-labels';
 
 const OP_GLYPH: Readonly<Record<ReleaseChangeOp, string>> = {
   added: '+',
@@ -65,7 +64,6 @@ function ChangeRow({ row }: Readonly<{ row: ReleaseChangeRow }>) {
 }
 
 export interface ReleaseChangesProps {
-  draftId: string;
   projectionRevision: number | null;
   /** The release the Draft builds on, which the diff compares with; the page header reads the same one. */
   baseVersion: string | null;
@@ -74,7 +72,6 @@ export interface ReleaseChangesProps {
 
 /** "Changes in this version": category rail, then the bounded change list of the open category. */
 export function ReleaseChanges({
-  draftId,
   projectionRevision,
   baseVersion,
   diffState,
@@ -82,15 +79,10 @@ export function ReleaseChanges({
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const [current, setCurrent] = useState<ReleaseChangeCategoryId>('work');
-  const diff = diffState.data?.diff ?? null;
-  const entryLabels = useReleaseEntryLabels(
-    draftId,
-    diffState.data?.revision ?? null,
-    (diff?.entryChanges.length ?? 0) > 0,
-  );
+  const projection = diffState.data;
   const categories = useMemo(
-    () => (diff ? releaseChangeCategories(diff, entryLabels, locale) : null),
-    [diff, entryLabels, locale],
+    () => (projection ? releaseChangeCategories(projection.diff, projection.entryLabels, locale) : null),
+    [projection, locale],
   );
   const category = categories?.[current] ?? null;
   const number = (value: number) => value.toLocaleString(locale);
@@ -102,9 +94,9 @@ export function ReleaseChanges({
   let unavailable = false;
   if (projectionRevision === null) {
     state = translateCopy('versionsubmissionworkspace.saveToViewTheLatestDiff');
-  } else if (!diff && diffState.isLoading) {
+  } else if (!projection && diffState.isLoading) {
     state = translateCopy('versionsubmissionworkspace.generatingVersionDiff');
-  } else if (!diff) {
+  } else if (!projection) {
     unavailable = true;
     state = diffState.error instanceof WorkshopDataError
       && (diffState.error.status === 404 || diffState.error.status === 422)

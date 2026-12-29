@@ -100,7 +100,7 @@ function reviewDetail(draft = createReviewTestDraft()) {
         textFileChanges: 0,
       },
     },
-    resolutionEvidence: {
+    resolution: projectReviewResolutionSummaryTransport({
       resolvable: true,
       compatibleCoreVersions: ['5.2.0'],
       attempts: [{
@@ -121,7 +121,7 @@ function reviewDetail(draft = createReviewTestDraft()) {
           range: '^5.2.0',
         }],
       }],
-    },
+    }),
     validationEvidence: { isStale: false, staleReasons: [] },
     publisher: {
       publisherId: `pub_v1_${'a'.repeat(32)}`,
@@ -373,9 +373,7 @@ describe('Workshop review server transport', () => {
   });
 
   it('reduces resolver attempts to bounded counts', () => {
-    const projected = projectReviewResolutionSummaryTransport(
-      reviewDetail().resolutionEvidence,
-    );
+    const projected = reviewDetail().resolution;
     expect(projected).toEqual({
       resolverVersion: 2,
       resolvable: true,
@@ -437,7 +435,7 @@ describe('Workshop review server transport', () => {
 
     expect(projectReviewSubmissionSectionTransport(detail, { kind: 'entries', offset: 0 })).toEqual({
       kind: 'entries',
-      contentVersion: 4,
+      contentVersion: base.contentVersion,
       total: 2,
       nextOffset: null,
       items: [

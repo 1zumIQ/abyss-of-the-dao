@@ -139,8 +139,8 @@ export function dispatchWeeklyCronRevalidation(
  * Invalidates both locales of the Gallery page route (whose previous-week Top N
  * changes at the Beijing Monday boundary) and every page of the rankings
  * subtree, whose layout-scoped tag each of them carries without a layout file.
- * Matching cached pages regenerate on demand; closed periods render
- * identical content and simply re-fill.
+ * Every historical board also renders the latest period links and archive.
+ * Those change even on a board whose counts are final.
  */
 export function revalidateWeeklyApplausePages(): number {
   revalidatePath('/[locale]/(route-modal)/[version]/(gallery)', 'page');

@@ -91,13 +91,15 @@ describe('the page a route modal is open over', () => {
     expect(screen.getByRole('status')).toHaveTextContent('/changelog');
   });
 
-  it('is forgotten when the opening is cancelled', () => {
+  it('leaves the localized background in place when the opening is cancelled before navigation', () => {
+    window.history.replaceState({}, '', '/zh/changelog');
     renderCoordinator();
     open();
     act(() => {
       probe.coordinator!.cancelRouteModalOpen();
     });
     expect(screen.getByRole('status')).toHaveTextContent('none');
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });
 

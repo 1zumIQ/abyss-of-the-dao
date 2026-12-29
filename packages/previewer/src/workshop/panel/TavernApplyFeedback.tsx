@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { useToast } from '@daoyuan/ui/toast';
-import { useDiagnosticsUploadAvailable } from '@daoyuan/ui/diagnostics-upload';
+import { useDiagnosticsUploadAvailable } from '@daoyuan/ui/diagnostics-upload-availability';
 import {
   LocalPreviewCopyFailureButton,
   LocalPreviewFailureUploadSwitch,

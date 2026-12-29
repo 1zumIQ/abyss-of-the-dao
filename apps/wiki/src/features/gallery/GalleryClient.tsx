@@ -43,12 +43,10 @@ import { FilterPanel, GalleryFilterSheet, SortModeControl } from '@/features/gal
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { GalleryResultsState } from '@/features/gallery/components/StateViews';
 import { VersionControl } from '@/features/gallery/components/VersionControl';
-import { GalleryMap, WorldMapEntry } from '@/features/gallery/components/WorldMapFilter';
+import type { CardApplause } from './components/CharacterCard';
 import { VersionMenuGroup } from '@/shared/shell/VersionSelect';
 import { VirtualizedCharacterGrid } from '@/features/gallery/components/VirtualizedCharacterGrid';
 import { ThemeToggle } from '@daoyuan/ui/theme';
-import { useWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
-import { LOCATIONS } from '@daoyuan/world-map/atlas';
 import type { MapSize } from '@daoyuan/world-map/ui';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { versionPath } from '@daoyuan/content/versioning';
@@ -59,8 +57,6 @@ import { useUserPreferences } from '@/features/preferences/UserPreferencesProvid
 import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
 import { isRootModalSlotPath } from '@/features/modal/navigation/canonical-modal-route';
-import { livesInOne } from './filter-characters';
-import { WORLD_MAP_VISIBILITY_PATH } from './world-map-visibility-path';
 import { useGallerySearchModes } from "./gallery-search-modes";
 import { useGalleryFilters } from "./use-gallery-filters";
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
@@ -71,7 +67,6 @@ import {
   useApplauseStore,
   useApplauseWeeklyConsumer,
 } from '@daoyuan/applause/client/provider';
-import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { useAuth } from '@daoyuan/auth/wiki/client';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
@@ -137,22 +132,31 @@ function GalleryPageRoot({
   );
 }
 
-export function GalleryClient(props: GalleryClientProps) {
-  // Applause belongs to a version's characters; the Workshop gallery keeps the store inert.
+type GalleryViewProps = GalleryClientProps & {
+  CardApplause?: CardApplause;
+  map?: typeof import('./components/WorldMapFilter');
+  /** The map module did not load, so a linked place cannot narrow the gallery. */
+  mapFailed?: boolean;
+};
+
+export function GalleryClient(props: GalleryViewProps) {
   return (
-    <ApplauseCoreBoundary enabled={gallerySourceVersion(props.initialData.source) !== null}>
+    <>
       <GalleryFontPreload />
       <GalleryClientContent {...props} />
-    </ApplauseCoreBoundary>
+    </>
   );
 }
 
 function GalleryClientContent({
+  CardApplause,
+  map,
+  mapFailed = false,
   initialData,
   rankingsHref,
   initialShareToastMessage,
   children,
-}: GalleryClientProps) {
+}: GalleryViewProps) {
   const t = useTranslations(messages);
   const componentText = useTranslations(componentMessages);
   const searchModes = useGallerySearchModes();
@@ -182,8 +186,6 @@ function GalleryClientContent({
   const data = initialData;
   const { source } = data;
   const version = gallerySourceVersion(source);
-  // The atlas describes the game's own characters; a Workshop character carries nothing that places it.
-  const hasMap = useWikiVisibility(version === null ? null : WORLD_MAP_VISIBILITY_PATH);
   const titles = SOURCE_TITLES[source.kind];
   const galleryPath = gallerySourcePath(source);
   const isGalleryModalPath = isRootModalSlotPath(pathname);
@@ -208,6 +210,7 @@ function GalleryClientContent({
     setSearchMode,
     filterGroups,
     locationIds,
+    placeLinked,
     setLocation,
     mappedCharacters,
     favoritesOnly,
@@ -229,7 +232,7 @@ function GalleryClientContent({
     packages: 'packages' in data ? data.packages : NO_PACKAGES,
     favoriteIds,
     source,
-    hasMap,
+    map,
     preservedBackgroundSearch: preserveBackgroundSearch ? modalBackgroundSearch : undefined,
     onResetModalBackgroundFilters: resetModalBackgroundFilters,
   });
@@ -301,8 +304,8 @@ function GalleryClientContent({
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [mapSize, setMapSize] = useState<MapSize>('folded');
-  const mapCoversPage = hasMap && mapSize === 'full';
-  const placeNames = [...locationIds].map((id) => LOCATIONS.get(id)?.name ?? componentText('unrecordedPlace'));
+  const mapCoversPage = map !== undefined && mapSize === 'full';
+  const placeNames = [...locationIds].map((id) => map?.placeName(id) ?? componentText('unrecordedPlace'));
   const filterReturnFocusRef = useRef<(() => void) | null>(null);
   /** Where focus goes after a map that the phone's filter sheet opened: that sheet is gone by then, and a phone draws no folded map. */
   const mapReturnFocusRef = useRef<(() => void) | null>(null);
@@ -312,8 +315,8 @@ function GalleryClientContent({
     mapReturnFocusRef.current?.();
     mapReturnFocusRef.current = null;
   };
-  const mapEntry = hasMap ? (
-    <WorldMapEntry selected={locationIds} onOpen={() => {
+  const mapEntry = map ? (
+    <map.WorldMapEntry selected={locationIds} onOpen={() => {
       mapReturnFocusRef.current = filterReturnFocusRef.current;
       filterReturnFocusRef.current = null;
       setFilterSheetOpen(false);
@@ -321,8 +324,8 @@ function GalleryClientContent({
     }} />
   ) : undefined;
   const residentsOf = (locationId: string) => {
-    const location = new Set([locationId]);
-    return ordering.characters.filter((character) => livesInOne(character, location)).slice(0, NAMED_RESIDENTS).map((character) => {
+    if (!map) return [];
+    return ordering.characters.filter(map.inPlaces(new Set([locationId]))).slice(0, NAMED_RESIDENTS).map((character) => {
       const target = buildCharacterRouteTarget(character);
       return {
         name: character.name,
@@ -465,8 +468,8 @@ function GalleryClientContent({
   ));
 
   return (
-    <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed} covered={mapCoversPage} map={hasMap ? (
-      <GalleryMap size={mapSize} onSizeChange={changeMapSize} characters={mappedCharacters} placeNames={placeNames}
+    <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed} covered={mapCoversPage} map={map ? (
+      <map.GalleryMap size={mapSize} onSizeChange={changeMapSize} characters={mappedCharacters} placeNames={placeNames}
         selected={locationIds} onSelect={setLocation} resultCount={candidates.length} residentsOf={residentsOf} />
     ) : null}>
       <PageScrollProgress label={t('characterBrowsingProgress')} />
@@ -558,6 +561,9 @@ function GalleryClientContent({
         <div
           className={`l-results-panel c-app-entrance__main${hasResultsState ? ' l-results-panel--empty' : ''}`}
         >
+          {mapFailed && placeLinked ? (
+            <GalleryResultsState state="place-unavailable" onReload={() => window.location.reload()} />
+          ) : null}
           {searchIndexState.status === 'error' ? (
             <GalleryResultsState
               state="error"
@@ -572,6 +578,7 @@ function GalleryClientContent({
             />
           ) : (
             <VirtualizedCharacterGrid
+              CardApplause={CardApplause}
               characters={ordering.characters}
               featuredCount={ordering.featuredCount}
               deferImages={ordering.provisional}

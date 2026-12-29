@@ -64,6 +64,7 @@ const secondRunId = '01890d57-02d8-7cc1-98a1-123456789a02';
 
 function validation(
   validationRunId: string,
+  warningCount = 0,
 ): WorkshopAuthorValidationRunTransportV1 {
   return {
     purpose: 'draft_gate',
@@ -76,7 +77,7 @@ function validation(
     status: 'completed',
     summary: {
       errorCount: 0,
-      warningCount: 0,
+      warningCount,
       infoCount: 0,
       gate: 'passed',
     },
@@ -123,7 +124,7 @@ function editor(
   return {
     draft: { draftId },
     validation: validationOverride === undefined
-      ? validation(firstRunId)
+      ? validation(firstRunId, 2)
       : validationOverride,
     rejection: null,
   } as WorkshopAuthoringEditorReadModelV1;
@@ -232,7 +233,7 @@ describe('Authoring validation findings', () => {
     await screen.findByText('second page');
 
     server.runId = secondRunId;
-    view.rerender(findingsView(editor(validation(secondRunId))));
+    view.rerender(findingsView(editor(validation(secondRunId, 1))));
 
     expect(await screen.findByText('new run')).toBeInTheDocument();
     await waitFor(() => {
@@ -354,6 +355,7 @@ describe('Authoring validation run polling', () => {
     await advance(2_250);
     expect(result.current.validation.validation).toMatchObject({ status: 'completed', canSubmit: true });
     expect(result.current.validation.pollFailure).toBeNull();
+    expect(api.getValidationFindings).not.toHaveBeenCalled();
   });
 
   it('adopts and polls the run a release command reported to the editor', async () => {

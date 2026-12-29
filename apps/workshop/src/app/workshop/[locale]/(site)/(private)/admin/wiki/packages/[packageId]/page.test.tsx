@@ -14,7 +14,7 @@ vi.mock('@daoyuan/workshop-governance/moderation/server/release-governance', () 
   findWorkshopPackageRecordId: runtime.find,
 }));
 vi.mock('@/app/workshop/_lib/private-page-request', () => ({
-  createPrivateWorkshopPageRequest: async (pathname: string) => new Request(`http://workshop.internal${pathname}`),
+  createPrivateWorkshopPageRequest: async () => new Request('http://workshop.internal/workshop'),
   workshopPageRequestIdentity: {
     withReadOnlyActor: async (_request: unknown, callback: (actor: unknown, transaction: unknown) => unknown) => ({
       result: await callback({}, {}),

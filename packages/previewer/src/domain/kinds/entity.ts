@@ -6,6 +6,7 @@ import {
   type WorldbookEntryV1,
 } from '@daoyuan/domain/entry-content/kind-content';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { retainedWorldbookMvuScope } from '@daoyuan/domain/tavern/installation';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   builtinWorldbookIdentity, projectTavernOriginalToWorkshopEntryContent,
@@ -105,10 +106,12 @@ export function entityPreviewerKind(
         return { observed: capture.value.content, expected: projected.content };
       },
     },
-    reusesLedgerMetadata: (entry, definition) => (
-      // Snapshot v6 has no character switches to compare with signed values.
+    reusesLedgerMetadata: (entry, definition, installed, sourceName) => (
+      // Captured inventories omit character switches. The physical title supplies the retained scope.
       !(definition.type === 'character' && definition.content.injection !== undefined)
       && entry.displayName === definition.content.displayName
+      && retainedWorldbookMvuScope(installed, installed.displayName, entry.displayName, sourceName)
+        === definition.content.mvuScope
       && canonicalJsonEquals(entry.images, definition.content.images)
     ),
   };

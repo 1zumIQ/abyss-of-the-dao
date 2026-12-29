@@ -571,7 +571,7 @@ export type WikiGenerationLaneRuntime = Readonly<{
    * Prepares one batch of images for the requested entries only. `images` is
    * complete at `pending` zero, by entry ID; null for an unavailable release.
    */
-  prepareImages(release: ReleaseIdentity, entryIds: readonly string[]): Promise<PreparedImages | null>;
+  prepareImages(release: ReleaseIdentity, entryIds: readonly string[], remaining?: number): Promise<PreparedImages | null>;
   /**
    * Whether the lane may start writing now, under the bound of
    * `WIKI_GENERATION_MAX_WRITING_LANES` lanes writing across every run.
@@ -900,10 +900,13 @@ export function runWikiGenerationLane(
     }
 
     const prepareImages = Effect.fn('wiki-authoring.prepare-images')(function* () {
+      // The release and lane membership are immutable. Earlier checkpoints
+      // already recorded the unclaimed suffix of this same queue as pending.
+      let remaining: number | undefined;
       for (let round = 1; ; round += 1) {
         const policy = round === 1 ? POLICIES.prepare : POLICIES.stage;
         const batch = yield* workflowStep(step, `prepare images ${round}`, policy, Effect.gen(function* () {
-          const preparation = yield* portStep(() => runtime.prepareImages(release, laneEntryIds));
+          const preparation = yield* portStep(() => runtime.prepareImages(release, laneEntryIds, remaining));
           if (preparation === null) return yield* Effect.fail(new Error(`Release ${input.version} of ${input.packageId} is not available`));
           const { pending, created, images, document } = preparation;
           // Pin the exact batch membership for replay without checkpointing the release.
@@ -920,6 +923,7 @@ export function runWikiGenerationLane(
         if (batch.created === 0 || round >= IMAGE_PREPARATION_ROUNDS) {
           return yield* Effect.fail(new Error(`${batch.pending} images of ${input.packageId} ${input.version} stay unprepared`));
         }
+        remaining = batch.pending;
       }
     });
 

@@ -53,7 +53,7 @@ describe('release document controller', () => {
     await waitFor(() => expect(view.result.current.viewFailure).toMatchObject({
       reason: 'module-load-failed', failureId: expect.any(String),
     }));
-    expect(view.result.current.styleDetail).toBeNull();
+    expect(view.result.current.preview).toBeNull();
     expect(view.result.current.overview).toBe(overview);
     expect(view.result.current.pendingViews.has('style-detail')).toBe(false);
     expect(reported).toHaveBeenCalledOnce();

@@ -1,14 +1,14 @@
 import 'server-only';
 
 import { parseWikiQueueQuery, parseWikiRunsQuery } from '@/app/workshop/_lib/wiki-query';
+import { readWorkshopQuery } from '@/app/workshop/_lib/query';
 
 import * as z from 'zod';
 
 import { workshopEntryId } from '@daoyuan/content/workshop-identity';
-import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-import { wikiSourceEntry } from '@daoyuan/wiki-authoring/agent/source';
+import { wikiSourceEntry, type WikiSourceEntry } from '@daoyuan/wiki-authoring/agent/source';
 import { setWikiEntryVisibility } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
   countUnresolvedWikiGenerationFailures,
@@ -20,6 +20,7 @@ import {
 import {
   countWikiQueues,
   listWikiQueue,
+  listWikiQueueWorks,
   markWikiRevisionsReviewed,
   readWikiQueueEntries,
   readWikiQueueTargets,
@@ -38,6 +39,7 @@ import {
   wikiGenerationCommandSchema,
   wikiGenerationTotals,
   wikiQueueResponseSchema,
+  wikiQueueWorksResponseSchema,
   wikiRegenerationResultSchema,
   wikiRunResponseSchema,
   wikiRunsResponseSchema,
@@ -65,6 +67,8 @@ import { hasNoQueryParameters } from '@daoyuan/http/request-body';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type Release = Readonly<{ document: ReleaseDocument }>;
+type ReleaseIdentity = Pick<WikiGenerationRunRow, 'packageId' | 'version'>;
+type EntryName = Pick<WikiSourceEntry, 'name' | 'kind'>;
 
 /** Entries one round of a filter-wide review mark changes. */
 const REVIEW_ROUND = 200;
@@ -77,7 +81,7 @@ export type WikiAdministrationHandlerDependencies = GenerationCommands & Readonl
   environment: WorkshopEnvironment;
   requireAccess: (request: Request, environment: WorkshopEnvironment) => Promise<string>;
   database: WorkshopDatabaseExecutor;
-  loadRelease: (identity: Readonly<{ packageId: string; version: string }>) => Promise<Release | null>;
+  loadRelease: (identity: ReleaseIdentity) => Promise<Release | null>;
   /** Asks for a publish run of the packages these entries belong to. It never rejects: its owner reports a failed start. */
   requestPublication: (entryIds: readonly string[]) => Promise<WikiPublicationStart>;
   now?: () => Date;
@@ -122,24 +126,29 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
   /** The names of these entries in their works' releases; an unreadable release leaves its names out. */
   const entryNames = Effect.fn('workshop.api.entry-names')(function* (
     request: Request,
-    entries: readonly Readonly<{ entryId: string; packageId: string; version: string }>[],
-  ): Effect.fn.Return<ReadonlyMap<string, Readonly<{ name: string; kind: WikiEntryKind | null }>>, unknown> {
-    const releases = new Map<string, Readonly<{ packageId: string; version: string }>>();
-    for (const { packageId, version } of entries) releases.set(`${packageId}@${version}`, { packageId, version });
-    const loaded = new Map<string, Release | null>();
-    yield* Effect.forEach([...releases.entries()], ([key, identity]) => portStep(() => dependencies.loadRelease(identity)).pipe(
+    entries: readonly (ReleaseIdentity & Pick<WikiSourceEntry, 'entryId'>)[],
+  ): Effect.fn.Return<ReadonlyMap<string, EntryName>, unknown> {
+    const releases = new Map<string, { identity: ReleaseIdentity; entryIds: string[] }>();
+    for (const { entryId, packageId, version } of entries) {
+      const key = `${packageId}@${version}`;
+      const group = releases.get(key);
+      if (group) group.entryIds.push(entryId);
+      else releases.set(key, { identity: { packageId, version }, entryIds: [entryId] });
+    }
+    const names = new Map<string, EntryName>();
+    yield* Effect.forEach(releases.values(), ({ identity, entryIds }) => portStep(() => dependencies.loadRelease(identity)).pipe(
       Effect.catch((error) => Effect.sync(() => {
         reportWorkshopFailure(error, { boundary: 'http', subsystem: 'administration', operation: 'load_wiki_entry_names' }, request);
         return null;
       })),
-      Effect.map((release) => { loaded.set(key, release); }),
+      Effect.map((release) => {
+        if (!release) return;
+        for (const entryId of entryIds) {
+          const source = wikiSourceEntry(release.document, workshopEntryId(entryId));
+          if (source !== null) names.set(entryId, { name: source.name, kind: source.kind });
+        }
+      }),
     ), { concurrency: RELEASE_READ_CONCURRENCY, discard: true });
-    const names = new Map<string, Readonly<{ name: string; kind: WikiEntryKind | null }>>();
-    for (const { entryId, packageId, version } of entries) {
-      const release = loaded.get(`${packageId}@${version}`);
-      const source = release ? wikiSourceEntry(release.document, workshopEntryId(entryId)) : null;
-      if (source !== null) names.set(entryId, { name: source.name, kind: source.kind });
-    }
     return names;
   });
 
@@ -255,6 +264,13 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
     /** One page of a queue with every queue's count, the filter options and the entries' names. */
     listQueue(request: Request): Promise<Response> {
       return runPromise(guard(request, 'list_wiki_queue', 'GET', () => Effect.gen(function* () {
+        if (readWorkshopQuery(request, ['view'])?.get('view') === 'works') {
+          const works = yield* portStep(() => database(listWikiQueueWorks));
+          return workshopBrowserJsonResponse(wikiQueueWorksResponseSchema, {
+            schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
+            data: { works },
+          }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
+        }
         const query = parseWikiQueueQuery(request);
         if (query === null) return workshopPublisherAdminHttpError('INVALID_REQUEST');
         const [page, failed] = yield* Effect.all([portStep(() => database((connection) => listWikiQueue(connection, { ...query, limit: WIKI_ADMINISTRATION_PAGE_SIZE }))), portStep(() => failedRuns())], { concurrency: 'unbounded' });

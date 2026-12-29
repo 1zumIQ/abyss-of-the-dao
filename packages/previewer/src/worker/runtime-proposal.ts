@@ -68,6 +68,7 @@ type PackageIntentsRequest = Extract<WorkshopPreviewWorkerRequest, {
 export type ProposalOutcome = Readonly<{
   kind: 'state';
   analysis?: LocalPreviewReplacementAnalysis;
+  unchanged?: true;
   packageIntentDirection?: WorkshopPreviewPackageIntentDirection | null;
   /** The members of a batch it left out, with why. */
   skippedIntents?: readonly WorkshopPreviewSkippedIntent[];
@@ -127,14 +128,14 @@ export function executeWorkshopPreviewPackageIntent(
     if (intent.operation !== 'clear' && (intent.operation !== 'remove' || !context.actualReleases.has(packageId))) {
       throw new PackageSelectionError('card-unsupported');
     }
-    if (context.packageIntents.matches(packageId, intent)) return { kind: 'state' };
+    if (context.packageIntents.matches(packageId, intent)) return { kind: 'state', unchanged: true };
     context.undo.push({ kind: 'direct-intent', ...context.packageIntents.captureUndo(packageId) });
     context.packageIntents.commit(packageId, intent);
     return { kind: 'state', packageIntentDirection: intent.operation === 'remove' ? 'uninstall' : 'install' };
   }
   const resolved = resolvePackageIntentAction(request, context);
   // Idempotent intents change nothing and must not broadcast a direction.
-  if (resolved === null) return { kind: 'state' };
+  if (resolved === null) return { kind: 'state', unchanged: true };
   return {
     kind: 'proposal',
     action: resolved,
@@ -176,7 +177,7 @@ export function executeWorkshopPreviewPackageIntents(
     actions.push(resolved);
     intents.push(member);
   }
-  if (actions.length === 0) return { kind: 'state', skippedIntents: skipped };
+  if (actions.length === 0) return { kind: 'state', unchanged: true, skippedIntents: skipped };
   return {
     kind: 'proposal',
     action: { kind: 'package-batch', actions },

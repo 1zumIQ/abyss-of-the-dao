@@ -79,6 +79,7 @@ const readModel = {
   draftId,
   revision: 7,
   baseReleaseId: null,
+  entryLabel: () => undefined,
   diff: {
     isInitialRelease: true,
     baselinePackage: null,
@@ -760,6 +761,11 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
 
   it('strips current additions and rejects obsolete or future transport versions', () => {
     const safe = projectWorkshopAuthoringDraftDiffTransport(readModel);
+    const { entryLabels, ...beforeLabels } = safe;
+    expect(workshopAuthoringDraftDiffTransportSchemaV2.parse(beforeLabels).entryLabels).toEqual(entryLabels);
+    expect(workshopAuthoringDraftDiffTransportSchemaV2.safeParse({
+      ...safe, entryLabels: { [entryIds.added]: 'Not in the diff' },
+    }).success).toBe(false);
 
     expect(workshopAuthoringDraftDiffTransportResponseSchemaV2.parse({
       schemaVersion: 2,

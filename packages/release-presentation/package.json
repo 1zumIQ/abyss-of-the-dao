@@ -14,6 +14,7 @@
     "./domain/package-tags": "./src/domain/package-tags.ts",
     "./domain/worldbook-positions": "./src/domain/worldbook-positions.ts",
     "./messages": "./src/messages/index.ts",
+    "./ui/DeferredMarkdown": "./src/ui/DeferredMarkdown.tsx",
     "./ui/EntryModalSummaryHead": "./src/ui/EntryModalSummaryHead.tsx",
     "./ui/entry-badge-tones": "./src/ui/entry-badge-tones.ts",
     "./ui/OpeningPresetValues": "./src/ui/OpeningPresetValues.tsx",

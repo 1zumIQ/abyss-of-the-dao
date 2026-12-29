@@ -40,6 +40,7 @@ import type {
   WorkshopReplacementOriginals,
   WorkshopValidationRuleInput,
 } from '@daoyuan/rules/submission';
+import { retainSubmissionResourceAnalysis } from '@daoyuan/rules/submission/resource-analysis';
 import {
   type StoredValidationSnapshotData,
   type ValidationSnapshotDataV3,
@@ -295,6 +296,7 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
   execution: RulesetExecution,
 ) {
   const { deadline, onFailure, runner } = execution;
+  const ruleInput = replacementOriginals === undefined ? snapshot : Object.freeze({ ...snapshot, replacementOriginals });
   let findingCount = 0;
   let completedRuleCount = 0;
   const executionStartedAt = yield* Clock.monotonicTimeNanos;
@@ -343,16 +345,18 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
         locator: finding.locator, relatedLocators: finding.relatedLocators,
       }));
     });
-    return completedRunnerReport.parse({
+    const report = completedRunnerReport.parse({
       ...reportBase(input, snapshot),
       status: 'completed',
       findings,
       summary: result.summary,
     });
+    if (report.summary.gate === 'passed') retainSubmissionResourceAnalysis(input.snapshot, ruleInput);
+    return report;
   });
 
   return yield* Effect.tryPromise({
-    try: () => runRuleset(input.registry, replacementOriginals === undefined ? snapshot : Object.freeze({ ...snapshot, replacementOriginals }), {
+    try: () => runRuleset(input.registry, ruleInput, {
       evaluate: (operation, rule) => runPromise(evaluateRule(operation, rule.ruleId, deadline), { runner }),
       normalizeFindings(findings) {
         const normalized = sortRuleFindings(findings.map(finding => validationRuleFindingSchemaV1.parse(finding)));
@@ -391,15 +395,16 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
   // bytes that fail their identity or contract will not.
   const read = yield* Effect.result(Effect.gen(function* () {
     const { legacySnapshot } = input;
-    if (legacySnapshot && !(yield* portStep(() => verifyLegacyEntryContentRecord(
+    const verified = legacySnapshot ? yield* portStep(() => verifyLegacyEntryContentRecord(
       legacySnapshot.envelope,
       legacySnapshot,
       input.entryContent,
       canonicalJsonIdentity,
-    )))) {
+    )) : input.entryContent;
+    if (!verified) {
       return yield* Effect.fail(new EntryContentIntegrityError('Frozen validation snapshot does not match its recorded identity'));
     }
-    return yield* portStep(() => materializeValidationSnapshot(input.snapshot, input.entryContent));
+    return yield* portStep(() => materializeValidationSnapshot(input.snapshot, verified));
   }));
   if (Result.isFailure(read)) {
     const error = read.failure;

@@ -192,7 +192,7 @@ export function EntryModal({
     return (
       <WorkshopEntryModalContent
         asset={detail.asset}
-        allowedImageUrls={detail.allowedImageUrls}
+        imagesByUrl={detail.imagesByUrl}
         onRequestClose={onClose}
         renderBodySupplement={(data) => (
           <WorkshopEntrySettings

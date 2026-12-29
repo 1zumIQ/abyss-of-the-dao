@@ -67,19 +67,27 @@ export function openingRootGrades(coreVersion: string) {
   return openingSnapshot(coreVersion).grades;
 }
 
+/** Frozen candidates in the card's free-choice display order. */
+export function openingFortuneCandidates(coreVersion: string): readonly OpeningFortuneCandidate[] {
+  return openingSnapshot(coreVersion).candidates;
+}
+
 function indexOpeningData(version: OpeningCoreVersion) {
   const data = deepFreeze(openingSourceDataSchema.parse(rawSnapshot[version]));
-  const keys = (pool: OpeningSourceFortune[], kind: OpeningFortuneCandidate['kind'], isTrue = false) =>
-    pool.map((fortune) => openingFortuneKey(toOpeningFortuneCandidate(fortune, kind, isTrue)));
-  const trueKeys = keys(data.trueFortunePresets, 'normal', true);
-  const fortunes = new Set([...keys(data.restrictedFortunePresets, 'normal'), ...trueKeys, ...keys(getOpeningEroFortunePool(data), 'ero')]);
-  const randomTrue = new Set(trueKeys.slice(0, data.restrictedFortunePresets.length));
+  const candidates = deepFreeze([
+    ...data.trueFortunePresets.map(fortune => toOpeningFortuneCandidate(fortune, 'normal', true)),
+    ...data.restrictedFortunePresets.map(fortune => toOpeningFortuneCandidate(fortune, 'normal')),
+    ...getOpeningEroFortunePool(data).map(fortune => toOpeningFortuneCandidate(fortune, 'ero')),
+  ]);
+  const keys = candidates.map(openingFortuneKey);
+  const fortunes = new Set(keys);
+  const randomTrue = new Set(keys.slice(0, Math.min(data.trueFortunePresets.length, data.restrictedFortunePresets.length)));
   const grades = deepFreeze(data.spiritRootConfig.grades.map(grade => ({
     probability: grade.probability,
     outcomes: rootOutcomes(data.spiritRootConfig, grade),
   })));
   const spiritRootValues = new Set(grades.flatMap(grade => grade.outcomes));
-  return { data, fortunes, randomTrue, grades, spiritRootValues };
+  return { data, fortunes, candidates, randomTrue, grades, spiritRootValues };
 }
 
 function openingSnapshot(coreVersion: string) {

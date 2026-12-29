@@ -228,6 +228,22 @@ describe('local preview in-place replacement analysis', () => {
     expect(only(result)).toMatchObject({ status: 'merged', content: { injection: { automaticEncounters: false } } });
   });
 
+  it('keeps the owner’s MVU scope when a patch edits only the body', () => {
+    const source = owner({ ...character, mvuScope: 'plot' });
+    const result = analyze([
+      { ...source, document: { ...source.document, contentVersion: 5 } },
+      patch(MOD_A, [{ op: 'replace', path: '/worldbook/content', value: 'Updated story.' }]),
+    ]);
+    expect(only(result)).toMatchObject({
+      status: 'merged', content: { mvuScope: 'plot', worldbook: { content: 'Updated story.' } },
+    });
+  });
+
+  it('blocks a patch that redirects an existing character to another model', () => {
+    const result = analyze([owner(), patch(MOD_A, [{ op: 'add', path: '/mvuScope', value: 'update' }])]);
+    expect(only(result)).toMatchObject({ status: 'invalid-patch', failures: [{ failure: { reason: 'identity-changed' } }] });
+  });
+
   describe('failures that block before any host mutation', () => {
     it('names a patch that cannot be evaluated on its own', () => {
       const failed = only(analyze([

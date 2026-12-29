@@ -12,7 +12,6 @@ import {
 } from '@daoyuan/content/character/domain/contracts';
 import { builtinWikiCharacterFacetValues, WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { characterLocations, type MapCharacter } from '@daoyuan/world-map/atlas';
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 
 /**
@@ -138,8 +137,8 @@ export interface CharacterFilters {
   facets: FacetFilters;
   /** The packages a Workshop character must come from; null when the gallery filters no package. */
   packageIds: ReadonlySet<string> | null;
-  /** The world map locations a character must belong to one of; empty when the gallery filters by none. */
-  locationIds: ReadonlySet<string>;
+  /** The place filter, only while a version gallery has places selected. */
+  inPlace?: (character: GalleryCharacter) => boolean;
   favoritesOnly: boolean;
   favoriteIds: ReadonlySet<WikiEntryId>;
 }
@@ -160,12 +159,6 @@ function facetMatcher(facet: GalleryFacet, filter: FacetFilter): (character: Gal
   };
 }
 
-/** A character as the world map places it. */
-export const onMap = (character: GalleryCharacter): MapCharacter => ({ name: character.name, affiliations: characterAffiliations(character) });
-
-/** Whether a character belongs to any of some world map locations. */
-export const livesInOne = (character: GalleryCharacter, locationIds: ReadonlySet<string>) => [...characterLocations(onMap(character))].some((id) => locationIds.has(id));
-
 /** The filters a gallery combines: a character is shown when it passes every one. */
 export type GalleryFilter = GalleryFilterGroup['key'] | 'place' | 'favorites';
 
@@ -176,7 +169,7 @@ function filterFailures(filters: CharacterFilters): (character: GalleryCharacter
     const failures: GalleryFilter[] = facetMatchers.filter(({ matches }) => !matches(character)).map(({ facet }) => facet);
     if (filters.packageIds && 'packageId' in character && !filters.packageIds.has(character.packageId)) failures.push('package');
     if (filters.favoritesOnly && !filters.favoriteIds.has(character.entryId)) failures.push('favorites');
-    if (filters.locationIds.size > 0 && !livesInOne(character, filters.locationIds)) failures.push('place');
+    if (filters.inPlace && !filters.inPlace(character)) failures.push('place');
     return failures;
   };
 }
@@ -195,7 +188,7 @@ export function filterCharacters(characters: readonly GalleryCharacter[], filter
   const failuresOf = filterFailures(filters);
   const options = { gender: new Set<string>(), world: new Set<string>(), realm: new Set<string>(), affiliation: new Set<string>(), package: new Set<string>() };
   const shown: GalleryCharacter[] = [];
-  const mapped: GalleryCharacter[] = [];
+  const mapped: GalleryCharacter[] | undefined = filters.inPlace ? [] : undefined;
   for (const character of characters) {
     const [failure, ...more] = failuresOf(character);
     if (more.length > 0) continue;
@@ -204,9 +197,9 @@ export function filterCharacters(characters: readonly GalleryCharacter[], filter
       if (failure === undefined || failure === facet) for (const value of FACET_VALUES[facet](character)) options[facet].add(value);
     }
     if ((failure === undefined || failure === 'package') && 'packageId' in character) options.package.add(character.packageId);
-    if (failure === undefined || failure === 'place') mapped.push(character);
+    if (failure === undefined || failure === 'place') mapped?.push(character);
   }
-  return { shown, options, mapped };
+  return { shown, options, mapped: mapped ?? shown };
 }
 
 /**

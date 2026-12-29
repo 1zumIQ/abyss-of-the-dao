@@ -107,6 +107,11 @@ export const wikiQueueResponseSchema = z.strictObject({
 });
 export type WikiQueueView = z.infer<typeof wikiQueueResponseSchema>['data'];
 
+/** The generation dialog on the runs page uses just the work selector. */
+export const wikiQueueWorksResponseSchema = wikiQueueResponseSchema.extend({
+  data: wikiQueueResponseSchema.shape.data.pick({ works: true }),
+});
+
 // --- Bulk actions ---
 
 export const wikiBulkTargetSchema = z.discriminatedUnion('type', [

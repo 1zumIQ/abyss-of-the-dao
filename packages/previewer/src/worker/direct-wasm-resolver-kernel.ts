@@ -6,7 +6,6 @@ import initialize, {
 import {
   asLocalPreviewSolverFailureError,
   createJsonLocalPreviewSolverKernelV1,
-  type LocalPreviewSolverKernelV1,
 } from '@daoyuan/previewer/domain/resolver/kernel';
 
 /**
@@ -15,7 +14,7 @@ import {
  */
 export function createDirectBrowserLocalPreviewSolverKernelV1(
   options: Readonly<{ wasmModuleUrl?: string }> = {},
-): LocalPreviewSolverKernelV1 {
+) {
   let initialization: Promise<InitOutput> | null = null;
   const ensureInitialized = async (): Promise<void> => {
     if (initialization) {
@@ -40,12 +39,12 @@ export function createDirectBrowserLocalPreviewSolverKernelV1(
       throw asLocalPreviewSolverFailureError(error, 'wasm-initialization');
     }
   };
-  const jsonKernel = createJsonLocalPreviewSolverKernelV1({ solveJson });
-
+  const solve = async (json: string) => {
+    await ensureInitialized();
+    return solveJson(json);
+  };
   return Object.freeze({
-    async solve(input: Parameters<typeof jsonKernel.solve>[0]) {
-      await ensureInitialized();
-      return jsonKernel.solve(input);
-    },
+    solveJson: solve,
+    ...createJsonLocalPreviewSolverKernelV1({ solveJson: solve }),
   });
 }

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
 
 import { localEntryIssues } from './local-validation';
+import { messages } from './messages';
 
 function worldbookEntry(
   extensionOverrides: Record<string, unknown> = {},
@@ -83,6 +84,14 @@ describe('localEntryIssues', () => {
         severity: 'error',
       },
     ]);
+  });
+
+  it('updates the message when the reader changes language without editing the entry', () => {
+    const entry = worldbookEntry();
+    entry.content.displayName = '';
+    const key = 'humanentryissue.theEntityNameMustNotBeEmptyOrHave';
+    expect(localEntryIssues(entry, 'en')[0]?.message).toBe(messages.en[key]);
+    expect(localEntryIssues(entry, 'zh')[0]?.message).toBe(messages.zh[key]);
   });
 
   it('locates invalid image comments separately from entry names', () => {

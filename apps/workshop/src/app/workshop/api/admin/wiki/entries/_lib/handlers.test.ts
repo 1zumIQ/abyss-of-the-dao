@@ -15,7 +15,8 @@ import {
   WIKI_ENTRY_TEXT_LIMITS,
   type WikiEntryContent,
 } from '@daoyuan/content/wiki-dataset/entry-content';
-import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   enabledWorkshopEnvironment,
   expectPrivateNoStore,
@@ -28,7 +29,7 @@ import {
 
 const editor = vi.hoisted(() => ({
   readWikiEntryEditorState: vi.fn(),
-  readWikiEntryHistory: vi.fn(),
+  readWikiEntryEditor: vi.fn(),
   readWikiEntryRevision: vi.fn(),
   readWikiPackageEntries: vi.fn(),
 }));
@@ -61,6 +62,10 @@ const releaseId = '018f0000-0000-7000-8000-0000000000aa';
 const headId = '018f0000-0000-7000-8000-0000000000b1';
 const operationId = '018f0000-0000-7000-8000-0000000000c1';
 const actor = '018f0000-0000-7000-8000-0000000000d1';
+const moderator: WorkshopActor = {
+  profileId: actor, publisherId: `pub_v1_${'a'.repeat(32)}`, status: 'active', roles: ['moderator'],
+};
+const snapshot = {} as WorkshopDatabaseTransaction;
 const packageId = 'dlc:daoyuan.example';
 const packageRecordId = '018f0000-0000-7000-8000-0000000000e1';
 const work = {
@@ -140,11 +145,19 @@ function state(overrides: Partial<WikiEntryEditorState> = {}): WikiEntryEditorSt
   };
 }
 
+function editorView(overrides: Partial<WikiEntryEditorState> = {}) {
+  return {
+    state: state(overrides),
+    history: [{ ...revision, title: 'Sect', sourceVersion: '1.0.0', actorName: 'Editor', contentAuthorName: 'Editor' }],
+  };
+}
+
 function handlers(overrides: Partial<Dependencies> = {}) {
   const dependencies = {
     environment: enabledWorkshopEnvironment,
     requireAccess: vi.fn(async () => actor),
     database: ((operation: (database: never) => Promise<unknown>) => operation({} as never)) as Dependencies['database'],
+    readAsModerator: (_request, _environment, read) => read(moderator, snapshot),
     readWork: vi.fn(async () => work),
     loadRelease: vi.fn(async () => release),
     prepareImages: vi.fn(async () => ({
@@ -179,9 +192,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   installWorkshopFailureReporter(reporter);
   editor.readWikiEntryEditorState.mockResolvedValue(state());
-  editor.readWikiEntryHistory.mockResolvedValue([{
-    ...revision, title: 'Sect', sourceVersion: '1.0.0', actorName: 'Editor', contentAuthorName: 'Editor',
-  }]);
+  editor.readWikiEntryEditor.mockResolvedValue(editorView());
   revisions.saveWikiEntryRevision.mockResolvedValue({
     status: 'selected', revision: { ...revision, revisionId: operationId },
   });
@@ -423,7 +434,7 @@ describe('Wiki entry editor reads', () => {
       images: [],
       sources: [{ kind: 'workshop', releaseId, entryId, version: '1.0.0' }],
     });
-    editor.readWikiEntryEditorState.mockResolvedValue(state({
+    editor.readWikiEntryEditor.mockResolvedValue(editorView({
       initialSource: { releaseId, version: '1.0.0', displayName: 'Pack', kind: 'character' },
       head: { ...revision, document, sourceVersion: '1.0.0', sourceAvailable: true },
     }));
@@ -442,7 +453,7 @@ describe('Wiki entry editor reads', () => {
     ['nothing published while hidden', null, false, 'absent'],
     ['an unreadable publication', undefined, true, 'unknown'],
   ] as const)('compares the selection with %s in the catalog', async (_label, published, isPublic, expected) => {
-    editor.readWikiEntryEditorState.mockResolvedValue(state({ public: isPublic }));
+    editor.readWikiEntryEditor.mockResolvedValue(editorView({ public: isPublic }));
     const revisionOf = published === 'head' ? readWikiEntryRevisionDocument(headDocument)!.revision : published;
     const subject = handlers({ readPublishedRevision: vi.fn(async () => revisionOf) });
 
@@ -469,7 +480,6 @@ describe('Wiki entry editor reads', () => {
 
   it('heads a work\'s entries with the work and names them by the highest available release', async () => {
     editor.readWikiPackageEntries.mockResolvedValue({
-      packageId,
       release: { releaseId, version: '1.0.0', displayName: 'Pack' },
       entries: [{
         entryId,
@@ -487,8 +497,8 @@ describe('Wiki entry editor reads', () => {
       Promise.resolve({ packageRecordId }),
     );
 
-    expect(editor.readWikiPackageEntries).toHaveBeenCalledWith(expect.anything(), packageRecordId);
-    expect(subject.readWork).toHaveBeenCalledWith(expect.any(Request), subject.environment, packageRecordId);
+    expect(editor.readWikiPackageEntries).toHaveBeenCalledWith(snapshot, packageRecordId);
+    expect(subject.readWork).toHaveBeenCalledWith(moderator, snapshot, packageRecordId);
     const { data } = wikiPackageEntriesResponseSchema.parse(await response.json());
     expect(data.package).toEqual(work);
     expect(data.release).toEqual({ releaseId, version: '1.0.0', displayName: 'Pack' });
@@ -504,9 +514,20 @@ describe('Wiki entry editor reads', () => {
     ['an unknown entry', entryParams],
     ['a malformed entry ID', Promise.resolve({ entryId: 'not-a-uuid' })],
   ])('answers 404 for %s', async (_label, params) => {
-    editor.readWikiEntryEditorState.mockResolvedValue(null);
+    editor.readWikiEntryEditor.mockResolvedValue(null);
 
     expect((await handlers().http.getEntry(get(), params)).status).toBe(404);
+  });
+
+  it('denies access before resolving package identifiers or loading a release', async () => {
+    const params = unobservedParams();
+    const subject = handlers({ readAsModerator: async () => { throw new WorkshopIdentityError('FORBIDDEN', 'denied'); } });
+
+    const response = await subject.http.listPackageEntries(get('packages/x/entries'), params);
+
+    expect(response.status).toBe(403);
+    expect(params.then).not.toHaveBeenCalled();
+    expect(subject.loadRelease).not.toHaveBeenCalled();
   });
 
   it('answers 404 for a malformed package record ID', async () => {
@@ -519,8 +540,6 @@ describe('Wiki entry editor reads', () => {
   });
 
   it('answers 404 for a package whose work cannot be read', async () => {
-    editor.readWikiPackageEntries.mockResolvedValue({ packageId, release: null, entries: [] });
-
     const response = await handlers({ readWork: vi.fn(async () => null) }).http.listPackageEntries(
       get(`packages/${packageRecordId}/entries`), Promise.resolve({ packageRecordId }),
     );

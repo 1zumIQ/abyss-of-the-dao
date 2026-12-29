@@ -1,5 +1,6 @@
 'use client';
 import useSWR from 'swr';
+import useSWRImmutable from 'swr/immutable';
 import { wikiQueueParameters, wikiRunsParameters, withSearch } from '@daoyuan/workshop-administration/routes';
 
 import {
@@ -12,6 +13,7 @@ import {
   wikiBulkResponseSchema,
   wikiGenerationResponseCodec,
   wikiQueueResponseSchema,
+  wikiQueueWorksResponseSchema,
   wikiRunResponseSchema,
   wikiRunsResponseSchema,
   type WikiBulkCommand,
@@ -64,15 +66,23 @@ function readWikiQueue(query: WikiQueueQuery): Promise<WikiQueueView> {
   ));
 }
 
-/**
- * A queue's page and counts. The previous page stays shown while the next one loads. A null query
- * reads nothing, for a page that needs the queue only once a dialog opens.
- */
-export function useWikiQueue(query: WikiQueueQuery | null) {
+/** A queue's page and counts. The previous page stays shown while the next one loads. */
+export function useWikiQueue(query: WikiQueueQuery) {
   return useSWR<WikiQueueView, WorkshopDataError>(
-    query === null ? null : wikiAdministrationDataKeys.queue(query),
-    () => readWikiQueue(query!),
+    wikiAdministrationDataKeys.queue(query),
+    () => readWikiQueue(query),
     { keepPreviousData: true },
+  );
+}
+
+export function useWikiQueueWorks(open: boolean) {
+  return useSWR<Pick<WikiQueueView, 'works'>, WorkshopDataError>(
+    open ? ['workshop-data', 'administration', 'wiki-queue-works'] : null,
+    () => envelopeData(requestWorkshopData(
+      `${API_ROOT}/queue?view=works`,
+      wikiQueueWorksResponseSchema,
+      { subsystem: 'administration', operation: 'list_wiki_queue' },
+    )),
   );
 }
 
@@ -161,15 +171,17 @@ export function useWikiEntryEditor(entryId: string) {
   );
 }
 
-export function getWikiEntryRevision(
-  entryId: string,
-  revisionId: string,
-): Promise<WikiEntryRevisionContentView> {
-  return envelopeData(requestWorkshopData(
-    `${API_ROOT}/entries/${entryId}/revisions/${revisionId}`,
-    wikiEntryRevisionResponseSchema,
-    { subsystem: 'administration', operation: 'get_wiki_entry_revision' },
-  ));
+/** A revision's content never changes. The editor already has the current head. */
+export function useWikiEntryRevision(entryId: string, revisionId: string | null) {
+  return useSWRImmutable<WikiEntryRevisionContentView, WorkshopDataError>(
+    revisionId === null ? null : ['workshop-data', 'administration', 'wiki-entry-revision', entryId, revisionId],
+    () => envelopeData(requestWorkshopData(
+      `${API_ROOT}/entries/${entryId}/revisions/${revisionId}`,
+      wikiEntryRevisionResponseSchema,
+      { subsystem: 'administration', operation: 'get_wiki_entry_revision' },
+    )),
+    { shouldRetryOnError: false },
+  );
 }
 
 export const WIKI_ENTRY_REVISION_REPORT: WorkshopRequestReport = { subsystem: 'administration', operation: 'select_wiki_entry_revision' };

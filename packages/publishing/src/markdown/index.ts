@@ -10,7 +10,6 @@ import {
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
   type CharacterLinkEntry,
-  type CharacterNavigationEntry,
 } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
@@ -27,6 +26,7 @@ import { linkResolvedTerms, normalizeCatalogMarkdown } from '@daoyuan/content/te
 import {
   wikiEntryOwnSource,
   type WikiEntryDocument,
+  type WikiResourceRevision,
 } from '@daoyuan/content/wiki-dataset';
 import {
   characterTermRecordId,
@@ -43,6 +43,7 @@ import {
   type WikiCitedEntryLink,
 } from '@daoyuan/content/wiki-dataset/routes';
 import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
+import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { absolutePublicUrl, markdownPath } from '@daoyuan/publishing/paths';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -77,22 +78,24 @@ export {
 } from './document';
 export { renderLlmsTxt } from './llms-txt';
 
-type CharacterMarkdownData = {
+type VersionMarkdownSource = {
   /** App-selected public site URL for canonical and link targets. */
   siteUrl: URL;
   version: VersionKey;
-  character: CharacterRecord;
-  canonicalName: string;
-  charactersForNavigation: readonly CharacterNavigationEntry[];
-  loreEntriesForLinks: readonly LoreIndexEntry[];
+  /** Both link indexes come from the same immutable Dataset manifest. */
+  manifestRevision: WikiResourceRevision;
+  catalog: Pick<CatalogSource, 'loadDatasetIndex' | 'loadLoreIndex'>;
 };
 
-type LoreMarkdownData = {
-  siteUrl: URL;
-  version: VersionKey;
+type VersionMarkdownData = Awaited<ReturnType<typeof prepareMarkdownEdition>>;
+
+type CharacterMarkdownData = VersionMarkdownData & {
+  character: CharacterRecord;
+  canonicalName: string;
+};
+
+type LoreMarkdownData = VersionMarkdownData & {
   entry: LoreRecord;
-  characterLinks: readonly CharacterLinkEntry[];
-  loreEntriesForLinks: readonly LoreIndexEntry[];
 };
 
 type WorkshopEntryMarkdownData = {
@@ -131,7 +134,7 @@ export function renderCharacterMarkdown(data: CharacterMarkdownData): Promise<Ma
       ['Female portrait', femalePortrait],
     ]);
     const linkedProfile = yield* linkMarkdownTerms(normalizeCatalogMarkdown(character.rawText), {
-      matcher: versionTermMatcher(siteUrl, version, data.charactersForNavigation, data.loreEntriesForLinks),
+      matcher: data.matcher,
       excludeTerms: new Set(characterTerms(character)),
     });
 
@@ -171,7 +174,7 @@ export function renderLoreMarkdown(data: LoreMarkdownData): Promise<MarkdownDocu
       ['Keys', nonEmptyArray(entry.keys).join(', ')],
     ]);
     const linkedEntry = yield* linkMarkdownTerms(normalizeCatalogMarkdown(entry.rawText), {
-      matcher: versionTermMatcher(siteUrl, version, data.characterLinks, data.loreEntriesForLinks),
+      matcher: data.matcher,
       excludeTerms: new Set(loreTerms(entry)),
     });
 
@@ -267,47 +270,46 @@ function normalizeUrl(siteUrl: URL, value: string | undefined): string | undefin
   return trimmed;
 }
 
-type CachedVersionTermMatcher = {
-  /** The link sources the matcher was built from, serialized. */
-  sources: string;
-  matcher: ResolvedTermMatcher<AutoLinkTarget>;
-};
-
-/** Most site URL and version pairs a process serves; older matchers are rebuilt on demand. */
+/** Most pinned editions a process serves; older matchers are rebuilt on demand. */
 const VERSION_TERM_MATCHER_LIMIT = 16;
-const versionTermMatchers = new Map<string, CachedVersionTermMatcher>();
+const versionTermMatchers = new Map<string, ResolvedTermMatcher<AutoLinkTarget>>();
 
 /**
  * The term matcher over a version's characters and Lore entries. Every detail
  * page of a version links the same terms, so the matcher is built once per
- * site URL, version and link sources; a page's own names are excluded per
+ * site URL, version and manifest; a page's own names are excluded per
  * match instead.
  */
-function versionTermMatcher(
-  siteUrl: URL,
-  version: VersionKey,
-  characters: readonly CharacterLinkEntry[],
-  loreEntries: readonly LoreIndexEntry[],
-): ResolvedTermMatcher<AutoLinkTarget> {
-  const key = `${siteUrl.href}\n${version}`;
-  const sources = JSON.stringify([
-    characters.map(({ name, aliases }) => [name, aliases]),
-    loreEntries.map(({ id, category, title, keys }) => [id, category, title, keys]),
-  ]);
+const versionTermMatcher = Effect.fn('publishing.version-term-matcher')(function* ({
+  siteUrl, version, manifestRevision, catalog,
+}: VersionMarkdownSource) {
+  const key = `${siteUrl.href}\n${version}\n${manifestRevision}`;
   const cached = versionTermMatchers.get(key);
-  if (cached?.sources === sources) return cached.matcher;
+  if (cached) return cached;
 
+  const [index, lore] = yield* Effect.all([
+    portStep(() => catalog.loadDatasetIndex(version)),
+    portStep(() => catalog.loadLoreIndex(version)),
+  ], { concurrency: 'unbounded' });
+  // Concurrent requests own their reads, but only the first to finish builds the matcher.
+  const built = versionTermMatchers.get(key);
+  if (built) return built;
   const matcher = createResolvedTermMatcher([
-    ...characterTargets(siteUrl, version, characters),
-    ...loreTargets(siteUrl, version, loreEntries),
+    ...characterTargets(siteUrl, version, index.characters),
+    ...loreTargets(siteUrl, version, lore.entries),
   ]);
-  versionTermMatchers.delete(key);
-  versionTermMatchers.set(key, { sources, matcher });
+  versionTermMatchers.set(key, matcher);
   if (versionTermMatchers.size > VERSION_TERM_MATCHER_LIMIT) {
     const oldest = versionTermMatchers.keys().next();
     if (!oldest.done) versionTermMatchers.delete(oldest.value);
   }
   return matcher;
+});
+
+/** Prepare the link targets in parallel with a route's entry read. */
+export function prepareMarkdownEdition(source: VersionMarkdownSource) {
+  const { siteUrl, version } = source;
+  return runPromise(Effect.map(versionTermMatcher(source), (matcher) => ({ siteUrl, version, matcher })));
 }
 
 function characterTargets(

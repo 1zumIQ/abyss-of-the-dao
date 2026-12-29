@@ -1,6 +1,8 @@
 // @vitest-environment node
 
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
+import { catalogSearchManifestCodec } from '@daoyuan/content/search';
+import { wikiDatasetKeys, wikiDatasetManifestCodec } from '@daoyuan/content/wiki-dataset';
 import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import { APPLAUSE_ORIGIN_AGE_HEADER, APPLAUSE_SCHEMA_VERSION } from '@daoyuan/applause/protocol';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
@@ -18,6 +20,7 @@ import {
   createMemoryWikiDatasetStore,
   listProducedWikiDatasets,
   producedWikiDatasetValues,
+  putCanonicalWikiDatasetValue,
   type MemoryWikiDatasetStore,
 } from '@daoyuan/data/testing/wiki-dataset-store';
 import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
@@ -276,12 +279,15 @@ describe('public Wiki JSON response caching', () => {
     }
   });
 
-  it('fills cold search resources from a browser with cookies and reuses them on the next page', async () => {
+  it.each(['same', 'timestamp-only'])('reuses the index from a browser with cookies on a %s Dataset revision', async (change) => {
     const index = await generatedCatalogSource.loadDatasetIndex('v53');
     const identity = { sourceVersion: 'v53', scope: 'characters' } as const;
     const expectedKeys = index.characters.map(({ id }) => `character:${id}`);
     const cache = fixture();
-    const path = `/api/v1/catalog/v53/search/characters.orama.${revision}.json`;
+    const store = datasets.store!;
+    const dataset = wikiDatasetManifestCodec.decodeJson(store.values.get(wikiDatasetKeys.dataset(revision))!).data;
+    const artifact = dataset.search.find(({ scope, kind }) => scope === 'characters' && kind === 'orama')!;
+    const path = `/api/v1/catalog/v53/search/characters.orama.sha256:${artifact.resource}.json`;
     const cookie = 'daoyuan.locale=zh; session=browser-session';
     const credentialed = await cache.fetch(path, 'GET', { Cookie: cookie });
     expect(credentialed.response.headers.get('X-Vinext-Cache')).toBe('BYPASS');
@@ -298,25 +304,35 @@ describe('public Wiki JSON response caching', () => {
       downloads.push({ cookie: request.headers.get('Cookie'), cacheStatus: response.headers.get('X-Vinext-Cache') });
       return new Response(body, { status: response.status, headers: response.headers });
     });
+    const replacement = { ...session };
     try {
       const first = await getWikiCatalogSearchProvider(identity, session, expectedKeys).search('林若悠', new AbortController().signal);
       expect(first).toMatchObject({ status: 'success', provider: 'orama' });
       expect(downloads.length).toBeGreaterThan(0);
       expect(downloads.every(download => download.cookie === null && download.cacheStatus === 'MISS')).toBe(true);
-      const downloadCount = downloads.length;
-      downloads.length = 0;
-
-      resetWikiCatalogSearchProvider(identity, session);
-      const next = await getWikiCatalogSearchProvider(identity, session, expectedKeys).search('林若悠', new AbortController().signal);
-      expect(next).toEqual(first);
-      expect(downloads).toHaveLength(downloadCount);
-      expect(downloads.every(download => download.cookie === null && download.cacheStatus === 'HIT')).toBe(true);
-
       const warmCredentialed = await cache.fetch(path, 'GET', { Cookie: cookie });
       expect(warmCredentialed.response.headers.get('X-Vinext-Cache')).toBe('HIT');
       expect(warmCredentialed.body).toBe(credentialed.body);
-    } finally {
+
+      // A source timestamp changes the Dataset and manifest bytes but leaves the index intact.
+      if (change === 'timestamp-only') {
+        const ref = dataset.resources.find(({ name }) => name === 'search-manifest')!;
+        const manifest = catalogSearchManifestCodec.decodeJson(store.values.get(wikiDatasetKeys.resource(ref.resource))!);
+        ref.resource = putCanonicalWikiDatasetValue(store, wikiDatasetKeys.resource, catalogSearchManifestCodec.encode({
+          ...manifest.data, generatedAt: '2000-01-01T00:00:00.000Z',
+        }));
+        replacement.token = putCanonicalWikiDatasetValue(store, wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode(dataset));
+      }
       resetWikiCatalogSearchProvider(identity, session);
+      downloads.length = 0;
+      const result = await getWikiCatalogSearchProvider(identity, replacement, expectedKeys).search('林若悠', new AbortController().signal);
+      expect(result).toEqual(first);
+      expect(downloads).toEqual([
+        { cookie: null, cacheStatus: change === 'same' ? 'HIT' : 'MISS' },
+        { cookie: null, cacheStatus: 'HIT' },
+      ]);
+    } finally {
+      resetWikiCatalogSearchProvider(identity, replacement);
     }
   });
 

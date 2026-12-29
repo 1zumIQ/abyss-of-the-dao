@@ -8,7 +8,8 @@ import {
   parseWikiDatasetKey,
   wikiDatasetKeys,
   wikiDatasetManifestCodec,
-  wikiEntryDocumentCodec,
+  wikiEntryFromStorage,
+  wikiStoredEntryCodec,
   type WikiDatasetManifest,
 } from '@daoyuan/content/wiki-dataset';
 import { builtinWikiEntryNumber } from '@daoyuan/content/wiki-dataset/identity';
@@ -56,9 +57,9 @@ function dataset(version: string): ProducedBuiltinWikiDataset {
 function documentOf(produced: ProducedBuiltinWikiDataset, id: string) {
   const entry = manifestOf(produced).entries.find((candidate) => candidate.id === id);
   const value = produced.resources.find(({ key }) => key === wikiDatasetKeys.entry(entry?.document ?? ''))?.value;
-  const decoded = wikiEntryDocumentCodec.safeDecodeJson(value ?? '');
+  const decoded = wikiStoredEntryCodec.safeDecodeJson(value ?? '');
   if (!decoded.success) throw new Error(`${produced.datasetId} has no document for ${id}`);
-  return decoded.data.data;
+  return wikiEntryFromStorage(decoded.data.data);
 }
 
 beforeAll(async () => {
@@ -105,7 +106,7 @@ describe('produceBuiltinWikiDatasets', () => {
       expect(new Set(produced.resources.map(({ key }) => key))).toEqual(reached);
       for (const { document } of manifest.entries) {
         const value = produced.resources.find(({ key }) => key === wikiDatasetKeys.entry(document))?.value;
-        expect(wikiEntryDocumentCodec.safeDecodeJson(value ?? '').success).toBe(true);
+        expect(wikiStoredEntryCodec.currentSchema.safeParse(JSON.parse(value ?? 'null')).success).toBe(true);
       }
     }
   });
@@ -116,7 +117,7 @@ describe('produceBuiltinWikiDatasets', () => {
       const manifest = manifestOf(produced);
       expect(manifest.presentation).toEqual({ kind: 'builtin', version: produced.version });
       expect(manifest.resources.map(({ name }) => name)).toEqual([
-        'changelog', 'dataset-index', 'fortune-index', 'lore-index', 'search-manifest', 'term-summaries',
+        'changelog', 'dataset-index', 'fortune-index', 'gallery', 'lore-index', 'search-manifest', 'term-summaries',
       ]);
       expect(manifest.search.map(({ scope, kind }) => `${scope}.${kind}`)).toEqual([
         'characters.documents', 'characters.orama',
@@ -191,6 +192,20 @@ describe('Dataset catalog source over the produced Datasets', () => {
     const memory = createMemoryStore(producedValues());
     memory.publish(listed(produced));
     datasetSource = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
+  });
+
+  it('reads the published gallery without opening character documents', async () => {
+    const memory = createMemoryStore(producedValues());
+    memory.publish(listed(produced));
+    const source = createDatasetCatalogSource(createWikiDatasetReader({ store: memory }));
+    const cards = await source.loadGalleryCharacters('v57');
+    const index = await generatedCatalogSource.loadDatasetIndex('v57');
+    expect(cards?.map(({ id }) => id)).toEqual(index.characters.map(({ id }) => id));
+    expect(cards?.find(({ name }) => name === '林若悠')).toMatchObject({
+      portrait: { url: expect.stringMatching(/^https:/u) },
+      cardSummary: expect.any(String),
+    });
+    expect(memory.reads.some((key) => key.startsWith(wikiDatasetKeys.entryPrefix))).toBe(false);
   });
 
   it('equals the generated source for every registered version', async () => {

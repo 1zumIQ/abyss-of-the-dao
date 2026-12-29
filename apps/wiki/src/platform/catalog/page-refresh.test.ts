@@ -92,6 +92,7 @@ describe('planWikiPageRefresh', () => {
     { change: 'a renamed neighbour', mod: [yun, gate, { ...guild, title: 'Sky Guild' }] },
     { change: 'a neighbour with new aliases', mod: [yun, gate, { ...guild, aliases: ['The Guild'] }] },
     { change: 'an added neighbour', mod: [yun, gate, pavilion, guild] },
+    { change: 'a neighbour that moved to another category', mod: [yun, gate, { ...guild, category: 'Places' }] },
     { change: 'a removed neighbour', mod: [yun, gate] },
   ])('refreshes the Lore directory and the page, not the transport, of an entry of another package with $change', async ({ mod: documents }) => {
     const before = publishWorkshopDatasets(memory, [template(lin, sect, vault), mod(yun, gate, guild)]);

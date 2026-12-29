@@ -85,7 +85,7 @@ export default {
       'domain.resolution',
       'schema.text',
     ],
-    'rules.opening': ['content.versioning', 'domain.opening'],
+    'rules.opening': ['content.versioning', 'domain.opening', 'schema.canonical-json'],
     'rules.tavern-apply': ['domain.dymod', 'domain.tavern', 'rules.tavern-apply.kinds', 'rules.tavern-projection'],
     'rules.tavern-apply.kinds': [
       'content.workshop-identity',

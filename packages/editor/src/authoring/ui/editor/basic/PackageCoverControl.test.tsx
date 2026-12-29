@@ -351,7 +351,7 @@ describe('PackageCoverControl', () => {
       })));
       expect(fetchImage).toHaveBeenCalledWith(
         `/workshop/api/drafts/${draftId}/assets/${other.assetId}/preview/${contentVersion}`,
-        expect.objectContaining({ credentials: 'same-origin' }),
+        expect.objectContaining({ credentials: 'same-origin', cache: 'default' }),
       );
     } finally {
       vi.unstubAllGlobals();

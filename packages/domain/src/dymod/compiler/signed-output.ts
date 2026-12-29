@@ -1,17 +1,11 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
-import {
-  dymodManifestWireSchema,
-  type DymodManifestWire,
-} from '@daoyuan/domain/dymod/manifest-wire';
+import type { DymodManifestWire } from '@daoyuan/domain/dymod/manifest-wire';
 import {
   type DymodContentCompilerProfile,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import { compareBinaryText } from '@daoyuan/schema/text';
 
 import {
   compileDymodContent,
@@ -26,37 +20,20 @@ export class DymodSignedOutputClosureError extends TypeError {
   }
 }
 
-function fileIdentity(file: CompiledDymodContent['files'][number]) {
-  return Object.freeze({
-    path: file.path,
-    sha256: createHash('sha256').update(file.bytes).digest('hex'),
-    byteLength: file.bytes.byteLength,
-  });
-}
-
 /**
- * Recompiles one frozen publication source and proves that the complete output
- * closure is exactly the content committed by its signed manifest.
+ * Selects the sealed compiler version and binds the compiled metadata to the
+ * decoded signed source. The archive builder checks the ordered file inventory
+ * against these compiled bytes before writing, then verifies the ZIP readback.
  */
-export function requireSignedCompiledDymodContent(
+export function compileDymodReplaySource(
   input: CompileDymodContentInput,
   profile: DymodContentCompilerProfile,
-  rawManifest: DymodManifestWire,
+  manifest: DymodManifestWire,
 ): CompiledDymodContent {
   try {
-    const manifest = dymodManifestWireSchema.parse(rawManifest);
     const compiled = compileDymodContent(input, { profile, manifestVersion: manifest.schemaVersion });
-    const { files: signedFiles, ...signedSource } = manifest.payload;
-    const compiledFiles = compiled.files
-      .map(fileIdentity)
-      .sort((left, right) => compareBinaryText(left.path, right.path));
-    const expectedFiles = [...signedFiles]
-      .sort((left, right) => compareBinaryText(left.path, right.path));
-
-    if (
-      !canonicalJsonEquals(compiled.manifestPayloadSource, signedSource)
-      || !canonicalJsonEquals(compiledFiles, expectedFiles)
-    ) {
+    const { files: _files, ...signedSource } = manifest.payload;
+    if (!canonicalJsonEquals(compiled.manifestPayloadSource, signedSource)) {
       throw new DymodSignedOutputClosureError();
     }
     return compiled;

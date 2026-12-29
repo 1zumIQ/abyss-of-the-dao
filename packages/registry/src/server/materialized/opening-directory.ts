@@ -13,6 +13,7 @@ import {
   openingDirectoryMatchesReleases,
 } from '@daoyuan/domain/registry/opening-directory';
 import type {
+  MaterializedRegistryByteFetcher,
   MaterializedRegistryReader,
   MaterializedRegistrySnapshot,
 } from './registry-reader';
@@ -23,11 +24,6 @@ import type { EffectRunner } from '@daoyuan/effect-kit/run';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { createColdReadLeases } from './cold-read-lease';
-
-export type MaterializedOpeningDirectoryByteFetcher = (
-  url: string,
-  options: Readonly<{ cache: 'force-cache'; expectedByteLength: number }>,
-) => Promise<Uint8Array>;
 
 export type MaterializedOpeningDirectoryReader = () => Promise<string>;
 
@@ -45,7 +41,7 @@ export class MaterializedOpeningDirectoryReadError extends Error {
  */
 export function createMaterializedOpeningDirectoryReader(options: Readonly<{
   loadSnapshot: MaterializedRegistryReader;
-  fetchBytes: MaterializedOpeningDirectoryByteFetcher;
+  fetchBytes: MaterializedRegistryByteFetcher;
   now?: () => number;
   /** Runs the cold-read leases; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;

@@ -409,28 +409,22 @@ function createHarness(options: Readonly<{
   let finalization = finalizationFixture();
   let eligibilityCheckCount = 0;
   let failEligibilityAt: number | null = null;
-  const lockFinalization = async () => {
-    return {
-      ok: true as const,
-      value: { publishedAt: PUBLISHED_AT },
-    };
+  const lockFinalization = async (transaction: Transaction) => {
+    eligibilityCheckCount += 1;
+    eligibilityTransactions.push(transaction.id);
+    if (eligibilityCheckCount === failEligibilityAt) {
+      return { ok: false as const, code: 'state_conflict' as const };
+    }
+    return { ok: true as const, value: { ...finalization, publishedAt: PUBLISHED_AT } };
   };
   let failFinalization = options.failFirstFinalization ?? false;
   const publicationPersistence = {
     assertCurrentAttempt: async () => ({ ok: true as const, value: undefined }),
     readRegistryHandoffFence: async (_transaction, address) => ({ ok: true as const, value: address }),
     readFinalization: async () => ({ ok: true as const, value: finalization }),
-    lockCurrentEligibility: async (transaction: Transaction) => {
-      eligibilityCheckCount += 1;
-      eligibilityTransactions.push(transaction.id);
-      if (eligibilityCheckCount === failEligibilityAt) {
-        return { ok: false as const, code: 'state_conflict' as const };
-      }
-      return { ok: true as const, value: { state: 'eligible' as const } };
-    },
     lockFinalization,
     // Relocks the current frozen facts, so a source changed mid-run diverges.
-    relockFinalization: async () => ({ ok: true as const, value: finalization }),
+    relockFinalization: lockFinalization,
     async finalizeReleasePostCas(transaction, _record, finalizeRegistry) {
       if (failFinalization) {
         failFinalization = false;

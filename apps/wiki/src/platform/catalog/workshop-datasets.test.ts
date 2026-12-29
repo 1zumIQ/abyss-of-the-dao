@@ -153,10 +153,10 @@ describe('Workshop content of the request catalog', () => {
     expect(memory.pointerReads).toBe(0);
   });
 
-  it('reads the same entries for metadata without answering 404', async () => {
-    await expect(datasets().findEntry(workshopEntryUuid(2), 'lore')).resolves.toMatchObject({ document: sect });
-    await expect(datasets().findEntry(workshopEntryUuid(2), 'character')).resolves.toBeNull();
-    await expect(datasets().findEntry('v55', 'character')).resolves.toBeNull();
+  it('reads the same subjects for metadata without answering 404', async () => {
+    await expect(datasets().findSubject(workshopEntryUuid(2), 'lore')).resolves.toMatchObject({ document: sect });
+    await expect(datasets().findSubject(workshopEntryUuid(2), 'character')).resolves.toBeNull();
+    await expect(datasets().findSubject('v55', 'character')).resolves.toBeNull();
     expect(cacheLife).not.toHaveBeenCalled();
   });
 

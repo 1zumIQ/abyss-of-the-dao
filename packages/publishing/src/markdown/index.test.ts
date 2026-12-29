@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
-import type { LoreRecord } from '@daoyuan/content/lore/domain';
+import type { LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
+import type { DatasetIndex, DatasetLoreIndex } from '@daoyuan/data/artifacts';
 import {
+  prepareMarkdownEdition,
   renderAgentMarkdownSitemap,
   renderCharacterMarkdown,
   renderLoreMarkdown,
@@ -9,6 +12,23 @@ import {
 } from './index';
 
 const SITE_URL = new URL('https://dao.example.com');
+
+let revision = 0;
+function source(characters: CharacterLinkEntry[], entries: LoreIndexEntry[]) {
+  return {
+    siteUrl: SITE_URL,
+    version: 'v52' as const,
+    manifestRevision: (++revision).toString(16).padStart(64, '0'),
+    catalog: {
+      loadDatasetIndex: vi.fn(async () => ({ characters }) as DatasetIndex),
+      loadLoreIndex: vi.fn(async () => ({ entries }) as DatasetLoreIndex),
+    },
+  };
+}
+
+function edition(characters: CharacterLinkEntry[], entries: LoreIndexEntry[]) {
+  return prepareMarkdownEdition(source(characters, entries));
+}
 
 function image(url: string, theme = 'default') {
   return {
@@ -80,12 +100,9 @@ const spiritLore = {
 describe('agent Markdown rendering', () => {
   it('renders character frontmatter with concise YAML and portrait fields', async () => {
     const { markdown } = await renderCharacterMarkdown({
-      siteUrl: SITE_URL,
-      version: 'v52',
       character: maleCharacterWithFemalePortrait,
       canonicalName: '苏辰',
-      charactersForNavigation: [maleCharacterWithFemalePortrait, targetCharacter],
-      loreEntriesForLinks: [realmLore],
+      ...await edition([maleCharacterWithFemalePortrait, targetCharacter], [realmLore]),
     });
 
     expect(markdown).toContain('type: "character"');
@@ -101,12 +118,9 @@ describe('agent Markdown rendering', () => {
 
   it('links character and lore terms to their Markdown while preserving links and code', async () => {
     const { markdown } = await renderCharacterMarkdown({
-      siteUrl: SITE_URL,
-      version: 'v52',
       character: baseCharacter,
       canonicalName: '林若悠',
-      charactersForNavigation: [baseCharacter, targetCharacter],
-      loreEntriesForLinks: [realmLore],
+      ...await edition([baseCharacter, targetCharacter], [realmLore]),
     });
 
     expect(markdown).toContain('[顾长枫](https://dao.example.com/md/v52/characters/%E9%A1%BE%E9%95%BF%E6%9E%AB)');
@@ -115,13 +129,24 @@ describe('agent Markdown rendering', () => {
     expect(markdown).toContain('`境界`');
   });
 
+  it('shares term indexes across Markdown pages until the pinned edition changes', async () => {
+    const first = source([targetCharacter], [realmLore]);
+    await renderCharacterMarkdown({ ...await prepareMarkdownEdition(first), character: baseCharacter, canonicalName: baseCharacter.name });
+    const entry = { ...realmLore, enabled: true, sourceComment: 'source', images: [], rawText: targetCharacter.name };
+    const same = await renderLoreMarkdown({ ...await prepareMarkdownEdition(first), entry });
+    expect(first.catalog.loadDatasetIndex).toHaveBeenCalledTimes(1);
+    expect(first.catalog.loadLoreIndex).toHaveBeenCalledTimes(1);
+    expect(same.markdown).toContain('[顾长枫](');
+
+    const next = await renderLoreMarkdown({ ...await edition([], [realmLore]), entry });
+    expect(next.markdown).not.toContain('[顾长枫](');
+  });
+
   it('normalizes catalog prose and leaves code and list spacing to the author', async () => {
+    const pinned = await edition([], []);
     const render = async (rawText: string) => (await renderLoreMarkdown({
-      siteUrl: SITE_URL,
-      version: 'v52',
       entry: { ...realmLore, enabled: true, sourceComment: 'source', images: [], rawText },
-      characterLinks: [],
-      loreEntriesForLinks: [],
+      ...pinned,
     })).markdown;
 
     expect(await render('  **功法**名称\u3000原文\n\n  `**甲**乙\u3000丙`\n\n  ```text\n  **丁**戊\u3000己\n  ```')).toContain(
@@ -132,8 +157,6 @@ describe('agent Markdown rendering', () => {
 
   it('links duplicate terms to exact lore titles before character aliases', async () => {
     const { markdown } = await renderCharacterMarkdown({
-      siteUrl: SITE_URL,
-      version: 'v52',
       character: {
         ...baseCharacter,
         name: '旁白',
@@ -141,13 +164,12 @@ describe('agent Markdown rendering', () => {
         rawText: '东极青木域是重要地点。',
       },
       canonicalName: '旁白',
-      charactersForNavigation: [
-        { id: 1, name: '旁白', aliases: [] },
-        { id: 4, name: '苏琉璃', aliases: ['东极青木域'] },
-      ],
-      loreEntriesForLinks: [
+      ...await edition([
+        { name: '旁白', aliases: [] },
+        { name: '苏琉璃', aliases: ['东极青木域'] },
+      ], [
         { id: 89, category: '地点', title: '东极青木域', keys: [] },
-      ],
+      ]),
     });
 
     expect(markdown).toContain('[东极青木域](https://dao.example.com/md/v52/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F)');
@@ -169,12 +191,9 @@ describe('agent Markdown rendering', () => {
       rawText: '未知。',
     };
     const { markdown } = await renderCharacterMarkdown({
-      siteUrl: SITE_URL,
-      version: 'v52',
       character: unknownCharacter,
       canonicalName: '林若悠',
-      charactersForNavigation: [unknownCharacter],
-      loreEntriesForLinks: [],
+      ...await edition([unknownCharacter], []),
     });
 
     expect(markdown).toContain('gender: "未知"');
@@ -197,14 +216,11 @@ describe('agent Markdown rendering', () => {
       images: [],
     };
     const { markdown } = await renderLoreMarkdown({
-      siteUrl: SITE_URL,
-      version: 'v52',
       entry,
-      characterLinks: [{ name: '林若悠', aliases: ['玉灵宫圣女'] }],
-      loreEntriesForLinks: [
+      ...await edition([{ name: '林若悠', aliases: ['玉灵宫圣女'] }], [
         { id: 10, category: '境界体系', title: '境界', keys: ['修炼序列'] },
         spiritLore,
-      ],
+      ]),
     });
 
     expect(markdown).toContain('type: "lore"');
@@ -230,11 +246,8 @@ describe('agent Markdown rendering', () => {
       images: [],
     };
     const { markdown } = await renderLoreMarkdown({
-      siteUrl: SITE_URL,
-      version: 'v52',
       entry,
-      characterLinks: [],
-      loreEntriesForLinks: [],
+      ...await edition([], []),
     });
 
     expect(markdown).toContain('canonical: "https://dao.example.com/v52/lore/%E5%85%B6%E5%AE%83%E5%BA%95%E5%B1%82%E6%9C%BA%E5%88%B6/1-%E7%A7%98%E5%A2%83~2F%E9%81%97%E8%BF%B9%E7%94%9F%E6%88%90"');

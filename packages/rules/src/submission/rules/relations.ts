@@ -5,7 +5,7 @@ import { workshopCandidateEntries } from '@daoyuan/domain/entry-content/facts';
 import {
   isHistoricalCardComponentId,
   prePublicationPackageCandidateSchemaV1,
-  resolveParsedPrePublicationCandidate,
+  canResolveParsedPrePublicationCandidate,
   DAOYUAN_CORE_ID,
 } from '@daoyuan/domain/resolution';
 import { trustedRelationTargetIds } from '@daoyuan/domain/resolution/contracts';
@@ -128,7 +128,7 @@ export const relationsGraphRule = defineRule<WorkshopValidationRuleInput, Valida
       )];
     }
 
-    if (!resolveParsedPrePublicationCandidate(candidate.data, snapshotTrustedCatalog(snapshot)).resolvable) {
+    if (!canResolveParsedPrePublicationCandidate(candidate.data, snapshotTrustedCatalog(snapshot))) {
       findings.push(ruleFinding(
         'dependency_graph_unresolvable',
         'Dependencies cannot resolve to any core version in the frozen trusted catalog',

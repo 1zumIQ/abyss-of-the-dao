@@ -10,6 +10,8 @@ import {
   wikiDatasetManifestCodec,
   projectWikiWorkshopCitationIndex,
   wikiEntryDocumentCodec,
+  wikiEntryFromStorage,
+  wikiStoredEntryCodec,
   wikiWorkshopCharacterIndexCodec,
   wikiWorkshopCitationIndexCodec,
   wikiWorkshopLoreIndexCodec,
@@ -103,6 +105,23 @@ describe('Wiki Dataset v1 resources', () => {
     expect(wikiEntryDocumentCodec.safeDecodeJson(
       documentV1.replace(`"id":"workshop:${entryId}"`, '"id":"241"'),
     ).success).toBe(false);
+  });
+});
+
+describe('Builtin entry storage', () => {
+  it.each([builtinLoreV1, builtinCharacterV1])('keeps the same document across storage versions %#', (v1) => {
+    const original = wikiEntryDocumentCodec.decodeJson(v1).data;
+    expect(wikiEntryFromStorage(wikiStoredEntryCodec.decodeJson(v1).data)).toEqual(original);
+    const stored = wikiStoredEntryCodec.encode(original);
+    expect(stored.data.builtin).not.toHaveProperty('rawText');
+    expect(stored.data.builtin).not.toHaveProperty('images');
+    expect(wikiEntryFromStorage(wikiStoredEntryCodec.decode(stored).data)).toEqual(original);
+  });
+
+  it('refuses future versions and a document missing the only stored body', () => {
+    const stored = wikiStoredEntryCodec.encode(wikiEntryDocumentCodec.decodeJson(builtinLoreV1).data);
+    expect(wikiStoredEntryCodec.safeDecode({ ...stored, schemaVersion: 3 }).success).toBe(false);
+    expect(wikiStoredEntryCodec.safeDecode({ ...stored, data: { ...stored.data, body: undefined } }).success).toBe(false);
   });
 });
 

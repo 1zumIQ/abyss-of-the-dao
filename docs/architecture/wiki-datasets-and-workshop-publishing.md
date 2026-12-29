@@ -60,9 +60,10 @@ category belong to their respective variants. Workshop output does not invent
 builtin-only fields or reuse `rawText` to mean generated prose. Keep authored
 languages; filter choices come from the values entries actually carry.
 
-A builtin document also carries the complete generated record in an optional
-`builtin` field of its variant (the character record or the Lore record), so a
-builtin page renders exactly what the generated catalog gives today. Its common
+The builtin KV writer stores the body and images once in the document's common
+fields. The v2 reader reconstructs the complete generated `builtin` record with
+those values for the page and accepts retained v1 documents that carried both
+copies. Workshop documents and editorial history keep their v1 format. Common
 fields are derived from that record: the name or title, aliases, Lore keys as
 keywords, images, the validated term summary, `rawText` as the body, the
 character's facets (the record's fields of the same names, empty ones left out)
@@ -139,7 +140,11 @@ extras omits the field, so builtin document bytes are unchanged.
 A Workshop character's manifest summary carries its facets and extras when it
 has any, and the [Workshop gallery index](#workshop-gallery-resources) is
 built from those summaries, so the gallery filters without reading documents.
-Builtin summaries carry neither; the builtin gallery reads the generated index. The
+Builtin summaries carry neither. The builtin gallery and rankings use the
+Dataset's `gallery` resource, which holds the card fields, primary portraits
+and the first portrait for each weekly ranking tag. Only rankings use those
+weekly portraits. An older manifest without the resource still renders the
+same cards from its full documents. The
 Dataset lineage stays at schema version 1: the earlier open-facet shape never
 reached Production, and unpublished development shapes need no readers
 ([schema evolution](./schema-evolution.md), §2.2).
@@ -180,7 +185,7 @@ existing canonical JSON/hash utilities. Named resources and search artifacts
 keep the bytes and schemas of their existing formats; the manifest lists them as
 `resources: [{ name, resource }]` and `search: [{ scope, kind, resource }]`, with
 `kind` `orama` or `documents`. A name identifies its format to readers. Builtin
-manifests name `dataset-index`, `lore-index`, `fortune-index`, `term-summaries`,
+manifests name `dataset-index`, `gallery`, `lore-index`, `fortune-index`, `term-summaries`,
 `changelog` and `search-manifest`; the cross-version changelog is one resource
 that every builtin manifest references. A Workshop manifest names no resources
 and no search: Workshop search is a catalog-level manifest, described under
@@ -623,7 +628,9 @@ A Workshop Lore entry page renders only what its entry, its Dataset and its
 neighbours say: the document, its package's title and other entries (which
 its body links), its citations, its release list and the previous and next
 entries of its category in the Lore index. Its directory, package choice and
-search load from the Lore directory route after the stored page, so an
+search share one browser cache entry for a minute. The Workshop Lore list
+supplies the initial value when available. Otherwise the browser reads the
+Lore directory route alongside the stored page, so an
 unrelated publication changes that one response and not every entry page
 ([#1249](https://github.com/1zumIQ/abyss-of-the-dao/issues/1249)). An entry
 page therefore still refreshes when its own Dataset changes, when a neighbour
