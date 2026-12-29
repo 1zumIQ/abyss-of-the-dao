@@ -10,10 +10,12 @@ import {
 } from '@daoyuan/content/lore/routes';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import { createPinnedCatalogSource, type PinnedWikiDataset } from '@daoyuan/data/dataset-reader';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   createMarkdownDocumentResponse,
+  prepareMarkdownEdition,
   renderCharacterDirectory,
   renderCharacterMarkdown,
   renderFortuneCategory,
@@ -34,7 +36,6 @@ import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { workshopEntryView } from '@/features/workshop-dataset/projection';
 import {
   loadPublishedVersionKeys,
-  requirePublishedVersion,
   wikiCatalog,
   wikiCatalogSource,
   wikiPublishedVersions,
@@ -63,11 +64,11 @@ function documentRoute<Params>(
 
 /** A document of one published edition. */
 function versionRoute<Params extends { version: string }>(
-  render: (version: VersionKey, params: Params) => Effect.Effect<MarkdownDocument | null, unknown>,
+  render: (version: VersionKey, params: Params, dataset: PinnedWikiDataset) => Effect.Effect<MarkdownDocument | null, unknown>,
 ) {
   return documentRoute((params: Params) => Effect.flatMap(
-    portStep(() => requirePublishedVersion(params.version)),
-    (version) => render(version, params),
+    portStep(() => wikiPublishedVersions.requireDataset(params.version)),
+    ({ version, dataset }) => render(version, params, dataset),
   ));
 }
 
@@ -135,41 +136,38 @@ export const fortuneCategoryRoute = versionRoute((version, params: { version: st
   }));
 }));
 
-export const characterRoute = versionRoute((version, { name }: { version: string; name: string }) => Effect.gen(function* () {
+function markdownEdition(version: VersionKey, dataset: PinnedWikiDataset) {
+  return portStep(() => prepareMarkdownEdition({
+    siteUrl: resolveMetadataBaseUrl(),
+    version,
+    catalog: createPinnedCatalogSource(dataset),
+    manifestRevision: dataset.manifestRevision,
+  }));
+}
+
+export const characterRoute = versionRoute((version, { name }: { version: string; name: string }, dataset) => Effect.gen(function* () {
   const character = yield* portStep(() => wikiCatalog.findDatasetCharacterByName(version, name));
   if (!character) return null;
   if (!isCanonicalRouteName(name, character.name)) redirect(markdownPath(characterPath(version, character.name)));
 
-  const [charactersForNavigation, loreData] = yield* Effect.all([
-    portStep(() => wikiCatalog.getCharacterNavigationEntries(version)),
-    portStep(() => wikiCatalog.getLoreIndexData(version)),
-  ], { concurrency: 'unbounded' });
+  const edition = yield* markdownEdition(version, dataset);
   return yield* portStep(() => renderCharacterMarkdown({
+    ...edition,
     character,
     canonicalName: character.name,
-    siteUrl: resolveMetadataBaseUrl(),
-    version,
-    charactersForNavigation,
-    loreEntriesForLinks: loreData.entries,
   }));
 }));
 
-export const loreEntryRoute = versionRoute((version, params: { version: string; category: string; entry: string }) => Effect.gen(function* () {
-  const [loreData, characterLinks] = yield* Effect.all([
+export const loreEntryRoute = versionRoute((version, params: { version: string; category: string; entry: string }, dataset) => Effect.gen(function* () {
+  const [loreData, edition] = yield* Effect.all([
     portStep(() => wikiCatalog.getLoreEntryData(version, params.category, params.entry)),
-    portStep(() => wikiCatalog.getCharacterNavigationEntries(version)),
+    markdownEdition(version, dataset),
   ], { concurrency: 'unbounded' });
   if (!loreData) return null;
   if (!isCanonicalLoreCategory(params.category, loreData.category) || !isCanonicalLoreEntrySlug(params.entry, loreData.entry)) {
     redirect(markdownPath(loreEntryPath(version, loreData.entry)));
   }
-  return yield* portStep(() => renderLoreMarkdown({
-    siteUrl: resolveMetadataBaseUrl(),
-    version,
-    entry: loreData.entry,
-    characterLinks,
-    loreEntriesForLinks: loreData.entries,
-  }));
+  return yield* portStep(() => renderLoreMarkdown({ ...edition, entry: loreData.entry }));
 }));
 
 /** `/md/vws`, or one kind's directory below it. */
