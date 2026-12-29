@@ -54,10 +54,12 @@ interface CharacterCardProps {
   imageLoading?: 'eager' | 'lazy';
 }
 
-/** Card widths of the auto-filled grid. Above 93.75rem they are those beside the open filter panel, which leaves the wider cards. */
+/** Card widths of the auto-filled grid, whose cards and gaps are smaller up to 45rem. Above 93.75rem they are those beside the open filter panel, which leaves the wider cards. */
 const GALLERY_PORTRAIT_SIZES = [
-  '(max-width: 24.25rem) calc(100vw - 1.25rem)',
-  '(max-width: 36.625rem) calc((100vw - 2.25rem) / 2)',
+  '(max-width: 19.9375rem) calc(100vw - 1.25rem)',
+  '(max-width: 29.625rem) calc((100vw - 1.875rem) / 2)',
+  '(max-width: 39.3125rem) calc((100vw - 2.5rem) / 3)',
+  '(max-width: 45rem) calc((100vw - 3.125rem) / 4)',
   '(max-width: 50.5rem) calc((100vw - 3.25rem) / 3)',
   '(max-width: 62.625rem) calc((100vw - 5rem) / 4)',
   '(max-width: 74.75rem) calc((100vw - 6rem) / 5)',
