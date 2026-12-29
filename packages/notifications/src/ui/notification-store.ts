@@ -267,13 +267,18 @@ export class NotificationStore {
           this.detailError = new NotificationRequestError('NOT_FOUND', 404, { reason: 'http-status', operation: 'read_detail' });
         }
         break;
-      case 'voted': {
-        const row = this.rows.get(frame.id);
-        if (row) this.rows.set(frame.id, { ...row, participatedPolls: frame.participatedPolls });
+      case 'voted':
+        if (!this.updateParticipation(frame.id, frame.participatedPolls)) return;
         break;
-      }
     }
     this.publish();
+  }
+
+  private updateParticipation(id: string, participatedPolls: number): boolean {
+    const row = this.rows.get(id) ?? this.history.find((entry) => entry.id === id);
+    if (!row || row.participatedPolls === participatedPolls) return false;
+    row.participatedPolls = participatedPolls;
+    return true;
   }
 
   private applyFeedPage(page: NotificationFeedPage): void {
@@ -615,8 +620,7 @@ export class NotificationStore {
     this.feed.request('vote', { op: 'vote', notificationId: id, vote: command }, notificationDetailResponseSchema).pipe(
       Effect.map((response) => {
         this.details.set(id, response);
-        const row = this.rows.get(id);
-        if (row) this.rows.set(id, { ...row, participatedPolls: response.participatedPolls });
+        this.updateParticipation(id, response.participatedPolls);
         this.publish();
       }),
       Effect.catch((error) => Effect.gen({ self: this }, function* () {

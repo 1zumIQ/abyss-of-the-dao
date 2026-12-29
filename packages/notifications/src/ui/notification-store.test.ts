@@ -1530,6 +1530,29 @@ describe('votes', () => {
     expect(item(store, 'Weekly vote').participatedPolls).toBe(1);
   });
 
+  it.each(['vote response', 'voted frame'])('updates a poll displaced into history from the %s', async (source) => {
+    server.windowSize = 1;
+    server.seed(details()).seed(notice(1));
+    const store = await openStore();
+    await settle(store.loadMore());
+    store.setSurface(id, false);
+    await server.flush();
+    server.publish(poll(2, localNow() + 7_200_000));
+    await server.flush();
+    expect(store.canDismiss(id)).toBe(false);
+
+    if (source === 'vote response') {
+      // Deliver the response alone so the broadcast cannot mask a stale row.
+      server.onRequest('vote', () => fakeReply.data(details({ participatedPolls: 1 })));
+      await settle(store.vote(id, ballot));
+    } else {
+      server.push('feed', { type: 'voted', id, participatedPolls: 1 });
+      await server.flush();
+    }
+    store.setSurface(null, true);
+    expect(item(store, 'Weekly vote').participatedPolls).toBe(1);
+  });
+
   it('keeps another open detail intact when an earlier vote response arrives late', async () => {
     const nextId = notificationIdFixture(2);
     server.seed(details()).seed(details({ id: nextId, title: 'Another vote' }));
