@@ -433,8 +433,8 @@ const ON_DEMAND = {
   hairline: { ...LIVING, vertices: 'corner', textures: ['grainMap', 'scene'], numbers: { area: 4, origin: 2, gaze: 1, held: 1 } },
   /** The way of a spark from the seal, bent over a spot, and how much of it has been flown. */
   guide: { ...LOGIN, textures: [], numbers: { from_: 2, over_: 2, to_: 2, run: 1 } },
-  /** The login behind the rift, over all of the map. `source` is where the rift is, and `reach` how far the light has come from there, then how high and how long it stands in the middle. `line` is how much there is of the level line of light. */
-  bleach: { ...LOGIN, textures: ['scene', 'grainMap'], numbers: { source: 2, reach: 3, line: 1 } },
+  /** The login behind the rift, over all of the map. `source` is where the two ends of the rift are, and `reach` how far the light has come from there, then how high and how long it stands in the middle. `line` is how much there is of the level line of light. */
+  bleach: { ...LOGIN, textures: ['scene', 'grainMap'], numbers: { source: 4, reach: 3, line: 1 } },
   /** The middle and the size of a text, its cell on the sheet in shares of that, its ink, and how far from half height it is uncovered. */
   legend: { ...LOGIN, textures: ['picture'], numbers: { area: 4, cell: 4, ink: 4, within: 1 } },
   /** How far the weft has gone in and the land has taken its ink, and how much light there is on fresh threads. */

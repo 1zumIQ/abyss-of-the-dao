@@ -62,10 +62,11 @@ export type Login = ReturnType<typeof createLogin>;
 /** What has gone by of a stretch, from 0 to 1. */
 const part = (since: number, from: number, to: number) => clamp((since - from) / (to - from));
 
-/** How far the light has come from the rift, and how high and how long it stands in the middle, where it is calm and white from the first frame on. In shares of the shorter side. */
-export function lightAt(since: number) {
-  const comes = smooth(since / LINK_TIME.bare);
-  return [2.6 * comes, .3 + 1.5 * comes, .95 + 3 * comes] as const;
+/** How far the light has come from the rift, and how high and how long it stands in the middle, where it is calm and white from the first frame on. In shares of the shorter side, half of the picture is `high` of these. */
+export function lightAt(since: number, high: number) {
+  const gone = clamp(since / LINK_TIME.bare);
+  const comes = (gone * (2 - gone) + smooth(gone)) / 2;
+  return [.05 + 1.5 * comes, .28 + (1.2 * high - .24) * comes, 1.5 + 2.2 * comes] as const;
 }
 /** How much of the level line of light there is. The login leaves it on the silk, and it goes under as the first threads are laid along it. */
 export const lineAt = (since: number) => smooth(part(since, LINK_TIME.weaves - .3, LINK_TIME.weaves)) * (1 - smooth(part(since, LINK_TIME.weaves, LINK_TIME.weaves + .3)));

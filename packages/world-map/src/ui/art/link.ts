@@ -16,8 +16,11 @@ const [REACH, AROUND] = [92, 620];
 /** The wall that takes a tap of a reader who is held here: so far beyond either end, and so far to each side. */
 const [BEYOND, BESIDE] = [60, 84];
 
+/** A spot so far along the rift from its middle, and so far beside it. */
+const spotAt = (along: number, across: number): Point => [east + along * COS - across * SIN, north + along * SIN + across * COS];
+
 export const LINK = {
-  rift: [east, north], strands: STRANDS, leans: LEANS, reach: REACH,
+  rift: [east, north], strands: STRANDS, leans: LEANS, reach: REACH, ends: [spotAt(-REACH, 0), spotAt(REACH, 0)],
   /** How far to each side of the hairline it takes a tap otherwise. */
   within: 11,
   body: [east - AROUND, north - AROUND, east + AROUND, north + AROUND] as Extent,
@@ -25,8 +28,5 @@ export const LINK = {
   scale: 3,
   /** CSS pixels across from which it can be told from the strands around it. */
   meantFrom: 26,
-  ...outlineOf([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([along, across]): Point => {
-    const [a, b] = [along * (REACH + BEYOND), across * BESIDE];
-    return [east + a * COS - b * SIN, north + a * SIN + b * COS];
-  })),
+  ...outlineOf([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([along, across]) => spotAt(along * (REACH + BEYOND), across * BESIDE))),
 } as const;

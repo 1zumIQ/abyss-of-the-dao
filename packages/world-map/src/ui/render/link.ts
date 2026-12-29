@@ -30,8 +30,8 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
   function washing(draw: Draw, since: number, look: Look) {
     const { width, height } = look;
     const short = Math.min(width, height);
-    const [east, north] = look.on(LINK.rift);
-    draw({ pipeline: 'bleach', mesh: whole, numbers: { source: [(east - width / 2) / short, (north - height / 2) / short], reach: lightAt(since), line: lineAt(since) }, textures });
+    const source = LINK.ends.flatMap((end) => { const [east, north] = look.on(end); return [(east - width / 2) / short, (north - height / 2) / short]; });
+    draw({ pipeline: 'bleach', mesh: whole, numbers: { source, reach: lightAt(since, height / short / 2), line: lineAt(since) }, textures });
   }
 
   /** The world is woven from the level line outwards. */
@@ -81,7 +81,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
       const nearest = pointer ? Math.hypot(pointer[0] - LINK.rift[0], pointer[1] - LINK.rift[1]) : Infinity;
       gaze += (smooth(1 - (nearest - 40) / 170) - gaze) * goes;
       held += (Number(login.stay === 'held') - held) * goes;
-      if ((since !== undefined && since < LINK_TIME.weaves) || !overlap(look.ground, LINK.body)) return;
+      if ((since !== undefined && since >= LINK_TIME.bare && since < LINK_TIME.weaves) || !overlap(look.ground, LINK.body)) return;
       draw({
         pipeline: 'hairline', mesh: quad, textures,
         numbers: { area: areaOf(look, LINK.body), origin: look.on(LINK.rift), gaze: gaze < .002 ? 0 : gaze, held: held < .002 ? 0 : held },
