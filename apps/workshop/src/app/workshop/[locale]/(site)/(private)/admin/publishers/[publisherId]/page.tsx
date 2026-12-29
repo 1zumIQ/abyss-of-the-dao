@@ -20,6 +20,7 @@ export default function PublisherAdministrationDetailPage({
     if (!parsedPublisherId.success || !queries) notFound();
     return (
       <PublisherDetailData
+        key={parsedPublisherId.data}
         publisherId={parsedPublisherId.data}
         queries={queries}
       />

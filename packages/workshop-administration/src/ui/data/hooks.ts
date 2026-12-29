@@ -1,7 +1,7 @@
 'use client';
 import useSWR from 'swr';
 
-import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { shouldWithdrawWorkshopData, useWorkshopDataReload, WorkshopDataError } from '@daoyuan/workshop-client/data';
 import type {
   ListWorkshopPrivateObjectCleanupQueryV1,
   ListWorkshopPublicationCleanupQueryV1,
@@ -25,7 +25,10 @@ import {
   getAdministrationUploadCleanup,
   getAdministrationPackageReleases,
   getAdministrationPackages,
-  getAdministrationPublisherDetail,
+  getAdministrationPublisher,
+  getAdministrationPublisherWorks,
+  getAdministrationPunishments,
+  getAdministrationRoleHistory,
   getAdministrationPublishers,
   type PublisherAdministrationDetailQueries,
 } from './client';
@@ -64,14 +67,25 @@ export function useAdministrationPublisherDetail(
   publisherId: string,
   queries: PublisherAdministrationDetailQueries,
 ) {
-  return useSWR<
-    Awaited<ReturnType<typeof getAdministrationPublisherDetail>>,
-    WorkshopDataError
-  >(
-    administrationDataKeys.publisherDetail(publisherId, queries),
-    () => getAdministrationPublisherDetail(publisherId, queries),
-    listOptions,
-  );
+  const reload = useWorkshopDataReload();
+  const keys = administrationDataKeys.publisherDetail(publisherId, queries);
+  const account = useSWR(keys.account, () => getAdministrationPublisher(publisherId));
+  const punishments = useSWR(keys.punishments, () => getAdministrationPunishments(publisherId, queries.punishments), listOptions);
+  const roles = useSWR(keys.roles, () => getAdministrationRoleHistory(publisherId, queries.roles), listOptions);
+  const works = useSWR(keys.works, () => getAdministrationPublisherWorks(publisherId, queries.works), listOptions);
+  const reads = [account, punishments, roles, works];
+  // Any refusal withdraws the whole record, even if an unrelated lane also failed.
+  const errors = reads.map((read): unknown => read.error);
+  return {
+    data: account.data && punishments.data && roles.data && works.data
+      ? { publisher: account.data, punishments: punishments.data, roleHistory: roles.data, works: works.data }
+      : undefined,
+    error: errors.find(shouldWithdrawWorkshopData) ?? errors.find(Boolean),
+    mutate: () => Promise.all(reads.filter((read) => read.error).map((read) => read.mutate())),
+    reloadAccount: () => reload([keys.account, keys.roles, keys.punishments]),
+    reloadWorks: () => reload([keys.works]),
+    pending: { punishments: punishments.isLoading, roles: roles.isLoading, works: works.isLoading },
+  };
 }
 
 export function useAdministrationPackages(

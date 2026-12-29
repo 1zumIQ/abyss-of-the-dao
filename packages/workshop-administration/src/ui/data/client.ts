@@ -45,11 +45,7 @@ import {
   type ListWorkshopAdminHistoryQueryV1,
   type ListWorkshopPublisherWorksQueryV1,
   type ListWorkshopPublishersQueryV1,
-  type WorkshopPublisherDetailReadModelV1,
   type WorkshopPublisherListReadModelV1,
-  type WorkshopPublisherPunishmentHistoryReadModelV1,
-  type WorkshopPublisherWorksReadModelV1,
-  type WorkshopPublisherRoleHistoryReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   listWorkshopPackageGovernanceQuerySchemaV1,
@@ -66,13 +62,6 @@ export type PublisherAdministrationDetailQueries = Readonly<{
   punishments: ListWorkshopAdminHistoryQueryV1;
   roles: ListWorkshopAdminHistoryQueryV1;
   works: ListWorkshopPublisherWorksQueryV1;
-}>;
-
-export type PublisherAdministrationDetailData = Readonly<{
-  publisher: WorkshopPublisherDetailReadModelV1;
-  punishments: WorkshopPublisherPunishmentHistoryReadModelV1;
-  roleHistory: WorkshopPublisherRoleHistoryReadModelV1;
-  works: WorkshopPublisherWorksReadModelV1;
 }>;
 
 /** A list's `limit` parameter; the server reads its own schema's default when it is left out. */
@@ -129,40 +118,40 @@ export function getAdministrationPublishers(
   ));
 }
 
-export function getAdministrationPublisherDetail(
-  publisherId: string,
-  queries: PublisherAdministrationDetailQueries,
-): Promise<PublisherAdministrationDetailData> {
-  const base = `/workshop/api/admin/publishers/${encodeURIComponent(publisherId)}`;
-  return runPromise(Effect.gen(function* () {
-    const [publisher, punishments, works, roleHistory] = yield* Effect.all([
-      awaitPort(requestWorkshopData(base, workshopPublisherDetailResponseSchemaV1, { subsystem: 'administration', operation: 'get_publisher' })),
-      awaitPort(requestWorkshopData(
-        historyPath(`${base}/punishments`, queries.punishments),
-        workshopPublisherPunishmentHistoryResponseSchemaV1,
-        { subsystem: 'administration', operation: 'list_punishments' },
-      )),
-      awaitPort(requestWorkshopData(
-        worksPath(`${base}/works`, queries.works),
-        workshopPublisherWorksResponseSchemaV1,
-        { subsystem: 'administration', operation: 'list_publisher_works' },
-      )),
-      awaitPort(requestWorkshopData(
-        historyPath(
-          `/workshop/api/admin/roles/${encodeURIComponent(publisherId)}`,
-          queries.roles,
-        ),
-        workshopPublisherRoleHistoryResponseSchemaV1,
-        { subsystem: 'administration', operation: 'list_role_history' },
-      )),
-    ], { concurrency: 'unbounded' });
-    return {
-      publisher: publisher.data,
-      punishments: punishments.data,
-      roleHistory: roleHistory.data,
-      works: works.data,
-    };
-  }));
+function publisherPath(publisherId: string) {
+  return `/workshop/api/admin/publishers/${encodeURIComponent(publisherId)}`;
+}
+
+export function getAdministrationPublisher(publisherId: string) {
+  return envelopeData(requestWorkshopData(
+    publisherPath(publisherId),
+    workshopPublisherDetailResponseSchemaV1,
+    { subsystem: 'administration', operation: 'get_publisher' },
+  ));
+}
+
+export function getAdministrationPunishments(publisherId: string, query: ListWorkshopAdminHistoryQueryV1) {
+  return envelopeData(requestWorkshopData(
+    historyPath(`${publisherPath(publisherId)}/punishments`, query),
+    workshopPublisherPunishmentHistoryResponseSchemaV1,
+    { subsystem: 'administration', operation: 'list_punishments' },
+  ));
+}
+
+export function getAdministrationPublisherWorks(publisherId: string, query: ListWorkshopPublisherWorksQueryV1) {
+  return envelopeData(requestWorkshopData(
+    worksPath(`${publisherPath(publisherId)}/works`, query),
+    workshopPublisherWorksResponseSchemaV1,
+    { subsystem: 'administration', operation: 'list_publisher_works' },
+  ));
+}
+
+export function getAdministrationRoleHistory(publisherId: string, query: ListWorkshopAdminHistoryQueryV1) {
+  return envelopeData(requestWorkshopData(
+    historyPath(`/workshop/api/admin/roles/${encodeURIComponent(publisherId)}`, query),
+    workshopPublisherRoleHistoryResponseSchemaV1,
+    { subsystem: 'administration', operation: 'list_role_history' },
+  ));
 }
 
 function packageGovernancePath(
