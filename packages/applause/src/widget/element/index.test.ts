@@ -231,6 +231,41 @@ describe('daoyuan applause V2 web component', () => {
       ))).toBe(true);
   });
 
+  it('sends only the final changed anchor in a frame and stops tracking a released owner', async () => {
+    const { element, surface, postMessage } = await mountReadyApplause();
+    let next = 0;
+    const callbacks = new Map<number, FrameRequestCallback>();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      callbacks.set(++next, callback);
+      return next;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { callbacks.delete(id); });
+    const paint = () => {
+      for (const [id, callback] of callbacks) {
+        callbacks.delete(id);
+        callback(0);
+      }
+    };
+    let left = 0;
+    const rect = vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => new DOMRect(left, 2, 5, 8));
+    surface.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    rect.mockClear();
+    left = 10;
+    window.dispatchEvent(new Event('scroll'));
+    left = 20;
+    window.dispatchEvent(new Event('resize'));
+    paint();
+    expect(rect).toHaveBeenCalledOnce();
+    window.dispatchEvent(new Event('scroll'));
+    paint();
+    left = 30;
+    window.dispatchEvent(new Event('scroll'));
+    element.remove();
+    paint();
+    expect(postedHostMessages(postMessage).filter((message) => message.type === 'anchor'))
+      .toMatchObject([{ payload: { left: 20 } }]);
+  });
+
   it('translates a nested iframe anchor into the promoted surface viewport', () => {
     const surfaceWindow = { parent: undefined } as unknown as Window;
     const wrapperFrame = {

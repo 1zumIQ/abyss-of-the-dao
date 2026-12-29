@@ -49,6 +49,8 @@ type ActiveOwner = {
   ownerId: string;
   revision: number;
   surface: ApplauseEmbedSurface;
+  lastAnchor?: ApplauseEmbedAnchor;
+  anchorFrame?: number;
 };
 
 const RELEASED_OWNER_LIMIT = 8;
@@ -553,15 +555,21 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       encodeApplauseHostMessage(message),
       this.appOrigin,
     );
+    if (this.active && message.type === 'gesture') this.active.lastAnchor = message.payload.anchor;
   }
 
   private readonly publishAnchor = () => {
     const active = this.active;
-    if (!active || this.state !== 'ready') return;
-    this.post(createApplauseHostMessage(this.owner(active), {
-      type: 'anchor',
-      payload: this.getAnchor(active.element),
-    }));
+    if (!active || this.state !== 'ready' || active.anchorFrame !== undefined) return;
+    active.anchorFrame = this.surfaceWindow.requestAnimationFrame(() => {
+      active.anchorFrame = undefined;
+      const anchor = this.getAnchor(active.element);
+      const previous = active.lastAnchor;
+      if (previous && previous.left === anchor.left && previous.top === anchor.top
+        && previous.width === anchor.width && previous.height === anchor.height) return;
+      this.post(createApplauseHostMessage(this.owner(active), { type: 'anchor', payload: anchor }));
+      active.lastAnchor = anchor;
+    });
   };
 
   private owner(
@@ -592,6 +600,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private releaseActive(notifyFrame: boolean, restoreFocus = true): void {
     const active = this.active;
     if (!active) return;
+    if (active.anchorFrame !== undefined) this.surfaceWindow.cancelAnimationFrame(active.anchorFrame);
     if (notifyFrame && this.state === 'ready') {
       this.post(createApplauseHostMessage(this.owner(active), { type: 'release' }));
     }
