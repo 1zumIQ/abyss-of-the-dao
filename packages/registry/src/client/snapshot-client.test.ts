@@ -1,3 +1,4 @@
+import { deferred } from '../../testing/deferred';
 import { contentBaseUrl, createSignedChain, keyId, sha256 } from '../../testing/signed-snapshot';
 import { describe, expect, it, vi } from 'vitest';
 import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
@@ -493,12 +494,13 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     await cancelled;
   });
 
-  it('never decodes the cached Index once the current descriptor names another one', async () => {
+  it('does not read the old Index body when current names another one', async () => {
     const chain = await createSignedChain();
     const storage = new MemoryRegistryCacheStorage();
     await createClient(chain, { storage }).load();
     await awaitLkgPersisted(storage);
     const changed = await createSignedChain({ generation: '43' }, otherIndexBytes(), chain.keyPair);
+    storage.onlyCache().operations.length = 0;
     const digest = vi.spyOn(nativeSubtleForTest(), 'digest');
 
     try {
@@ -507,9 +509,46 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       const hashed = digest.mock.calls.map(([, bytes]) => (
         ArrayBuffer.isView(bytes) ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) : Buffer.from(bytes)
       ));
+      expect(storage.onlyCache().operations.filter(op => op.startsWith('match:') && op.includes('/indexes/'))).toEqual([]);
       expect(hashed.filter((bytes) => bytes.equals(Buffer.from(chain.indexBytes)))).toHaveLength(0);
       expect(hashed.filter((bytes) => bytes.equals(Buffer.from(changed.indexBytes)))).toHaveLength(1);
     } finally { digest.mockRestore(); }
+  });
+
+  it('accepts a new generation without waiting for a stalled recovery copy', async () => {
+    const chain = await createSignedChain();
+    const storage = new MemoryRegistryCacheStorage();
+    await createClient(chain, { storage }).load();
+    await awaitLkgPersisted(storage);
+    const changed = await createSignedChain({ generation: '43' }, otherIndexBytes(), chain.keyPair);
+    const clock = virtualClock();
+    const cache = storage.onlyCache();
+    const match = cache.match.bind(cache);
+    const recoveryRead = deferred<void>();
+    const interrupted = deferred<void>();
+    cache.match = (request) => request.url.includes('/indexes/')
+      ? Promise.resolve(new Response(new ReadableStream({
+          pull() { recoveryRead.resolve(); },
+          cancel() { interrupted.resolve(); },
+        })))
+      : match(request);
+    const newIndex = deferred<Response>();
+    const fetching = deferred<void>();
+    const loading = createClient(chain, {
+      clock, storage,
+      fetch: async url => {
+        if (url.toString() === currentUrl) return bodyResponse(changed.descriptorBytes);
+        fetching.resolve();
+        return newIndex.promise;
+      },
+    }).load();
+    await fetching.promise;
+    clock.advance(NETWORK_DEADLINE_MS / 2);
+    await recoveryRead.promise;
+    newIndex.resolve(bodyResponse(changed.indexBytes));
+    await expect(loading).resolves.toMatchObject({ source: 'current', handle: { identity: { generation: '43' } } });
+    await interrupted.promise;
+    expect(clock.pending()).toBe(0);
   });
 
   it('keeps the cached Index under a renewed descriptor and stores the new pointer', async () => {
@@ -856,10 +895,11 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       ).resolves.toMatchObject({ source: 'last-known-good' });
       await vi.waitFor(() => {
         expect(fetchRegistry, testCase.label).toHaveBeenCalledTimes(testCase.requests);
-        // The cache read ends by sweeping other generations.
-        expect(operations, testCase.label).toContain('keys');
       });
-      clock.advance(NETWORK_DEADLINE_MS);
+      clock.advance(NETWORK_DEADLINE_MS / 2);
+      // The recovery copy is ready before the network deadline.
+      await vi.waitFor(() => expect(operations, testCase.label).toContain('keys'));
+      clock.advance(NETWORK_DEADLINE_MS / 2);
       await acceptanceExpectation;
       expect(clock.pending(), testCase.label).toBe(0);
       const signals = fetchRegistry.mock.calls.map(([, init]) => init?.signal);

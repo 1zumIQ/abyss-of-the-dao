@@ -192,7 +192,9 @@ function withDedicatedCacheLock<Output>(
 export async function readWorkshopRegistryLkgBytes(
   storage: WorkshopRegistryCacheStorage,
   trustDomain: RegistryTrustDomain,
-): Promise<WorkshopRegistryLkgStoredBytes | null> {
+  signal: AbortSignal,
+  expectedIndexSha256?: string,
+): Promise<WorkshopRegistryLkgStoredBytes | 'other-index' | null> {
   return withDedicatedCacheLock(storage, trustDomain, async () => {
     const cache = await storage.open(cacheName(trustDomain));
     const pointerResponse = await cache.match(cacheKey(trustDomain, 'pointer'));
@@ -207,6 +209,7 @@ export async function readWorkshopRegistryLkgBytes(
       const pointerBytes = await readRegistryResponseBytesWithinLimit(
         pointerResponse,
         POINTER_MAX_BYTES,
+        signal,
       );
       const pointerJson = new TextDecoder('utf-8', { fatal: true }).decode(pointerBytes);
       const decoded = workshopRegistryLkgPointerCodec.safeDecodeJson(pointerJson);
@@ -214,6 +217,9 @@ export async function readWorkshopRegistryLkgBytes(
         throw new TypeError('Registry cache pointer is invalid');
       }
       const pointer = decoded.data.data;
+      // A different Index is useful only for recovery. Leave its bytes under
+      // the pointer and take the same lock again if recovery needs them.
+      if (expectedIndexSha256 !== undefined && pointer.indexSha256 !== expectedIndexSha256) return 'other-index';
       const [descriptorResponse, indexResponse] = await Promise.all([
         cache.match(cacheKey(trustDomain, 'descriptor', pointer.descriptorSha256)),
         cache.match(cacheKey(trustDomain, 'index', pointer.indexSha256)),
@@ -226,15 +232,18 @@ export async function readWorkshopRegistryLkgBytes(
         readRegistryResponseBytesWithinLimit(
           descriptorResponse,
           REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+          signal,
         ),
         readRegistryResponseBytesWithinLimit(
           indexResponse,
           REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+          signal,
         ),
       ]);
       await keepOnlyCurrentObjects(cache, trustDomain, pointer);
       return Object.freeze({ pointer, descriptorBytes, indexBytes });
     } catch (error) {
+      if (signal.aborted) throw error;
       // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- an unreadable cache is not served whether or not clearing it succeeds; the read's own failure is thrown below
       await clearDedicatedCache(cache).catch(() => undefined);
       throw asWorkshopRegistryCacheError(error, 'cache-corrupt');

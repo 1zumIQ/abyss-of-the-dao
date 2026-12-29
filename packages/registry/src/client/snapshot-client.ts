@@ -325,11 +325,12 @@ async function readStoredLkg(
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
   signal: AbortSignal,
   onCacheFailure: (error: unknown) => void,
-): Promise<WorkshopRegistryLkgStoredBytes | null> {
+  indexSha256?: string,
+): ReturnType<typeof readWorkshopRegistryLkgBytes> {
   if (!storage) return null;
   try {
     return await settleRegistryOperationBeforeAbort(
-      readWorkshopRegistryLkgBytes(storage, trustRoot.trustDomain),
+      readWorkshopRegistryLkgBytes(storage, trustRoot.trustDomain, signal, indexSha256),
       signal,
     );
   } catch (error) {
@@ -613,17 +614,29 @@ export function createWorkshopRegistrySnapshotClient(
     const abortForLifetime = () => loadController.abort(lifetimeSignal.reason);
     lifetimeSignal.addEventListener('abort', abortForLifetime, { once: true });
     const reportCacheFailure = (error: unknown) => {
-      if (!lifetimeSignal.aborted) onCacheFailure(asWorkshopRegistryCacheError(error, 'cache-unverified'));
+      if (!signal.aborted) onCacheFailure(asWorkshopRegistryCacheError(error, 'cache-unverified'));
     };
-    // Reads the cached copy beside the descriptor request. Its bytes are
-    // decoded only when the current descriptor names the same Index, or when
-    // the current one cannot be checked.
-    let stored = readStoredLkg(storage, trustRoot, signal, reportCacheFailure);
-    const verifyStoredIndex = async (descriptor: VerifiedDescriptor) => {
+    let stored: ReturnType<typeof readStoredLkg> | undefined;
+    let verifiedStoredDescriptor: string | undefined;
+    const readCache = (hash?: string) => readStoredLkg(storage, trustRoot, signal, reportCacheFailure, hash);
+    const fallback = async () => {
+      const pending = stored ??= readCache();
+      if (await pending === 'other-index' && stored === pending) stored = readCache();
       const copy = await stored;
+      return copy === 'other-index' ? null : copy;
+    };
+    // A slow or stalled current request still needs a recovery copy ready
+    // before the one network deadline. A fast generation change reads only
+    // the small old pointer, leaving the old Index in Cache Storage.
+    const recovery = timers.setTimeout(() => { void fallback(); }, NETWORK_DEADLINE_MS / 2);
+    const verifyStoredIndex = async (descriptor: VerifiedDescriptor) => {
+      const copy = await (stored ??= readCache(descriptor.descriptor.indexSha256));
+      if (copy === 'other-index') return null;
       if (copy?.pointer.indexSha256 !== descriptor.descriptor.indexSha256) return null;
       try {
-        return await verifyIndexForDescriptor(descriptor, copy.indexBytes);
+        const verified = await verifyIndexForDescriptor(descriptor, copy.indexBytes);
+        verifiedStoredDescriptor = copy.pointer.descriptorSha256;
+        return verified;
       } catch (error) {
         reportCacheFailure(error);
         // Neither serve this copy nor keep it: the fetched Index replaces it.
@@ -645,13 +658,13 @@ export function createWorkshopRegistrySnapshotClient(
         throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
       }
       current.handle.assertFreshAt(requireObservedAt(now));
-      // The settled read has released the cache lock this write takes.
-      if ((await stored)?.pointer.descriptorSha256 !== current.descriptorSha256) {
+      // A speculative fallback must not block acceptance of the current Index.
+      if (verifiedStoredDescriptor !== current.descriptorSha256) {
         void persistVerifiedSnapshotBestEffort(storage, current, onCacheFailure);
       }
       return Object.freeze({ handle: current.handle, source: 'current' });
     } catch (error) {
-      const copy = lifetimeSignal.aborted ? null : await stored;
+      const copy = lifetimeSignal.aborted ? null : await fallback();
       const lastKnownGood = copy && await verifyStoredLkg(copy, observedAt, trustRoot, reportCacheFailure);
       if (lifetimeSignal.aborted) {
         throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED', { cause: error });
@@ -666,6 +679,8 @@ export function createWorkshopRegistrySnapshotClient(
       }
       throw refreshFailure;
     } finally {
+      timers.clearTimeout(recovery);
+      loadController.abort();
       timers.clearTimeout(deadline);
       lifetimeSignal.removeEventListener('abort', abortForLifetime);
     }
