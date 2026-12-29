@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { EXPLOSION } from '../art/explosion';
-import { ACTS, awayFrom, blastAt, EXPLODES as T, EXPLOSION_COURSE, HITS, waveAt } from './explosion';
+import { ACTS, awayFrom, blastAt, craterAt, EXPLODES as T, EXPLOSION_COURSE, HITS, LAID_BARE, waveAt } from './explosion';
 import { celOf } from './explosion-drawings';
-import { fireAt, MOST_BILLOWS } from './explosion-fire';
+import { fireAt, MOST_BILLOWS, spillAt } from './explosion-fire';
 import { heldAt, onHer, REACH, shownAt, swordAt, waitingAt, windAt } from './explosion-girl';
 import { CATCHES, lotusAt } from './explosion-lotus';
-import { mirrorAt, ringsAt, shaftAt, threadAt } from './explosion-spell';
+import { mirrorAt, sealsAt, shaftAt, threadAt } from './explosion-spell';
 import { createStrands, WORN } from './explosion-strands';
+import { focusAt, streamsAt } from './explosion-streams';
 
 const BEAT = 1 / 60;
 const beats = Array.from({ length: Math.ceil(T.sleeps / BEAT) }, (_, beat) => beat * BEAT);
@@ -17,13 +18,48 @@ const inOrder = (moments: readonly number[]) => moments.every((moment, index) =>
 const gripAt = (since: number) => swordAt(since).grip[1];
 
 describe('the explosion', () => {
-  it('locks its rings from the ground up once the thread is there, and strikes only when all are locked', () => {
+  it('burns its great seal into the meadow, builds a tower over that from the ground up, and strikes only when all of it is drawn', () => {
     const across = when((since) => (threadAt(since)?.head ?? 0) >= 1);
-    const locked = [0, 1, 2].map((ring) => when((since) => (ringsAt(since)[ring]?.lit ?? 0) >= 1));
+    const [comes, drawn] = [0, 1].map((lit) => T.seals.map((_, seal) => when((since) => (sealsAt(since)[seal]?.lit ?? -1) >= lit)));
     const strikes = when((since) => shaftAt(since) !== undefined);
-    expect(inOrder([across, ...locked, strikes])).toBe(true);
-    const heights = ringsAt(T.contracts).map(({ y }) => y);
-    expect(inOrder(heights)).toBe(true);
+    expect(inOrder(comes)).toBe(true);
+    // The thread is there before the great seal is drawn, and that before anything hangs over it.
+    expect(inOrder([across, drawn[0], comes[1], Math.max(...drawn), T.contracts, strikes])).toBe(true);
+    const seals = sealsAt(T.contracts).flatMap((seal) => seal ?? []);
+    expect(seals).toHaveLength(T.seals.length);
+    expect(inOrder(seals.map(({ y }) => y))).toBe(true);
+    // The one on the ground and the crown are wider than all between them, and between these it is as narrow as a waist.
+    const wide = seals.map((seal) => seal.wide);
+    expect(Math.min(wide[0], wide[wide.length - 1])).toBeGreaterThan(Math.max(...wide.slice(1, -1)));
+    expect(Math.min(...wide)).toBeLessThan(wide[0] / 4);
+  });
+
+  it('draws all its streams into the middle of the great seal before the tower stands, and nothing is left of them but a spark when everything holds its breath', () => {
+    const NUMBERS = 12;
+    const headsAt = (since: number) => { const rows = streamsAt(since) ?? new Float32Array(); return Array.from({ length: rows.length / NUMBERS }, (_, stream) => rows.subarray(stream * NUMBERS, (stream + 1) * NUMBERS)); };
+    expect(streamsAt(T.gathers - BEAT)).toBeUndefined();
+    const [arrived, gone] = [headsAt(T.contracts), headsAt(T.held)];
+    expect(arrived.length).toBeGreaterThan(20);
+    expect(arrived.every(([, , , , , , , , head, tail]) => head >= 1 && tail === 0)).toBe(true);
+    expect(gone.every(([, , , , , , , , , tail]) => tail > .99)).toBe(true);
+    // The first of them is there by the time in which the star in the middle lights up.
+    const first = when((since) => headsAt(since).some(([, , , , , , , , head]) => head >= 1));
+    expect(Math.abs(first - when((since) => focusAt(since) !== undefined))).toBeLessThan(.3);
+    expect(focusAt((T.held + T.shaft) / 2)?.wide).toBeLessThan((focusAt(T.held - .1)?.wide ?? 0) / 2);
+  });
+
+  it('opens the crater only as far as fire covers it, and has all of its land laid bare while that still burns', () => {
+    expect(craterAt(T.bursts)).toBeUndefined();
+    const opens = beats.filter((since) => since > T.bursts + .05 && since < LAID_BARE);
+    for (const since of opens) {
+      const { reach = 0 } = craterAt(since) ?? {};
+      // Beyond the crater itself only soot lies on the grass, and dust rolls over that by then.
+      if (reach < EXPLOSION.crater) expect(reach, `at ${since}`).toBeLessThan((spillAt(since - T.bursts)?.reach ?? 0) * 1.1);
+    }
+    expect(craterAt(LAID_BARE)?.reach).toBeGreaterThan(2 * EXPLOSION.crater);
+    // It glows until the camera is with her again, and is cold before she sleeps.
+    expect(craterAt(T.returns)?.glow).toBeGreaterThan(.4);
+    expect(craterAt(T.sleeps)?.glow).toBe(0);
   });
 
   it('has one light that grows once and then only ever falls', () => {

@@ -216,7 +216,9 @@ export function Viewer({ selection, setSelection, locale, live, setLive, browse,
   const fixedPanel = useRef<HTMLDialogElement>(null);
   const selectMode = (value: boolean) => { if (value !== live) { setFixed(); setLive(value); } };
   const fullLabel = full ? t.exit : t.full;
-  const liveHint = changesLand(id) && (live ? frame.changed : changed) ? id === 'army' ? t.iceHint : t.deerHint : hint;
+  // On the land that they leave, these two are woken in another way.
+  const again: Readonly<Partial<Record<SceneId, string>>> = { army: t.iceHint, deer: t.deerHint };
+  const liveHint = ((live ? frame.changed : changed) && again[id]) || hint;
   return (
     <main ref={main}>
       <header className="top">

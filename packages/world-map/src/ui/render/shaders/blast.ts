@@ -37,6 +37,11 @@ fn pushed() -> vec2f {
   if (its.blast.w <= 0.) { return vec2f(0.); }
   stir(1u);
   let b = fromBlast(); let x = front_(b.z); var by = vec2f(0.);
+  if (its.blast.z < 0.) {
+    // Before it goes off the mist of the valley winds itself around it and is drawn in.
+    let mist = textureSampleLevel(haze, clamped, at, 2.).a; let much = -its.blast.z * mist * smoothstep(400., 170., b.z) * smoothstep(20., 90., b.z);
+    by = (vec2f(-b.y / LIES, b.x * LIES) * 7. - b.xy * 5.) * much;
+  }
   // From close by it is a jolt. The air shivers as it goes through, but no roof and no rock may bend.
   let most = 40. / frame.scale;
   if (abs(x) < 3.) { by = b.xy * (min(.9, most) * its.blast.w * 2.33 * x * exp(-x * x)); }
@@ -57,6 +62,8 @@ fn pushed() -> vec2f {
 fn bowed(soft: f32) -> vec2f {
   if (its.blast.w <= 0.) { return vec2f(0.); }
   let b = fromBlast();
+  // Drawn towards it at first, and trembling.
+  if (its.blast.z < 0.) { return (vec2f(-b.y / LIES, b.x * LIES) * .5 - b.xy) * (min(1.5, 20. / frame.scale) * soft * -its.blast.z * exp(-b.z / 240.) * (.78 + .22 * sin(11. * frame.time - .06 * b.z)) * frame.scale); }
   if (b.z >= its.blast.z) { return vec2f(0.); }
   let since = pow(its.blast.z / FAST, 1. / SLOWS) - pow(b.z / FAST, 1. / SLOWS);
   return (b.xy * vec2f(1., 1.) - vec2f(0., .35)) * (min(1.9, 26. / frame.scale) * soft * min(1., 2.5 * its.blast.w) * exp(-1.45 * since) * cos(6.2 * since) * smoothstep(0., .06, since)) * frame.scale;

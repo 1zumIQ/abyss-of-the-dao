@@ -83,10 +83,11 @@ export const FOX_PICTURES = {
 
 const wideSheet = (name: string, { grid: [acrossSheet] }: Readonly<{ grid: readonly number[] }>, cell: number) => across(name, 'exact', acrossSheet * cell, acrossSheet * cell / CHEST_SHEET.scale);
 const plot = (name: string, ground: readonly number[], scale: number) => across(name, 'packed', wideOf(ground) * scale, wideOf(ground));
-/** The ridge on which 苏灿灿 waits and the ledge under her feet, what a quiet map shows of her, and all the drawings of her scene. */
+/** The ridge on which 苏灿灿 waits and the ledge under her feet, what a quiet map shows of her, all the drawings of her scene, and what is known of the crater in which that ends. */
 export const EXPLOSION_PICTURES = {
   ridge: plot('explosion-ridge', EXPLOSION.ridge, EXPLOSION.fine.ridge), ledge: plot('explosion-ledge', EXPLOSION.ledge, EXPLOSION.fine.ledge),
   waits: across('explosion-waits', 'exact', CELS.rest[0], CELS.rest[0] / CELS.fine), acts: across('explosion', 'exact', CELS.acts[0], CELS.acts[0] / CELS.fine),
+  crater: across('explosion-crater', 'apart', EXPLOSION.cooling.size[0], wideOf(EXPLOSION.cooling.ground)),
 } as const;
 
 /** What shows of the chest at rest, the ground it stands on, and all the drawings of the scene. */

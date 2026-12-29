@@ -1,6 +1,6 @@
 import { RISE, TILT } from '../art/kun';
 import { along, chance, mix, smooth, TURN, type Keys } from '../math';
-import { heightAt } from './explosion-land';
+import { bowlAt, heightAt } from './explosion-land';
 
 /**
  * The fire over the far bank, form by form. It is no simulation: a ring of fire climbs and widens on a column, and every billow in it rides up the inside, over the top and down the outside, which rolls the whole crown while it
@@ -10,10 +10,13 @@ import { heightAt } from './explosion-land';
 /** For so many seconds something of it is left. */
 export const SMOKES = 18;
 
+/** The fire has to be a match for the tower of seals. It only grows by so much once it has begun to climb: in its first moments white and red follow each other so fast that a larger one would flash (`tooling/kit/flashes.py`). */
+const LARGE = 1.12;
+const enlarged = (keys: Keys): Keys => keys.map(([time, value]) => [time, value * mix(1, LARGE, smooth((time - .9) / 1.6))] as const);
 /** How high the ring hangs, how wide it is from its middle, how thick, and how far it has rolled, in radians. */
-const HIGH: Keys = [[0, 3], [.12, 9], [.3, 20], [.6, 34], [.95, 52], [1.8, 85], [3, 106], [5, 122], [8, 142], [13, 162]];
-const WIDE: Keys = [[0, 4], [.12, 18], [.3, 33], [.6, 44], [.95, 55], [1.8, 74], [3, 90], [5, 106], [8, 124], [13, 146]];
-const THICK: Keys = [[0, 8], [.12, 27], [.3, 37], [.6, 40], [.95, 38], [1.8, 35], [3, 33], [5, 35], [8, 41], [13, 50]];
+const HIGH: Keys = enlarged([[0, 3], [.12, 9], [.3, 20], [.6, 34], [.95, 52], [1.8, 85], [3, 106], [5, 128], [6.5, 160], [8, 196], [10, 240], [13, 290]]);
+const WIDE: Keys = enlarged([[0, 4], [.12, 18], [.3, 33], [.6, 44], [.95, 55], [1.8, 74], [3, 90], [5, 104], [8, 124], [13, 160]]);
+const THICK: Keys = enlarged([[0, 8], [.12, 27], [.3, 37], [.6, 40], [.95, 38], [1.8, 35], [3, 33], [5, 34], [8, 38], [13, 46]]);
 const ROLLED: Keys = [[0, 0], [.8, 1.6], [2, 3.6], [3.5, 5.4], [6, 7.4], [10, 9.4], [14, 10.4]];
 /** How hot the fire as a whole is: above 1 all of it is white gold, and at 0 it is smoke. */
 const HEAT: Keys = [[0, 1.75], [.28, 1.7], [.5, 1.42], [.9, 1.16], [1.5, .98], [2.4, .82], [3.4, .62], [4.4, .34], [5.6, .08], [7.5, -.2], [9.4, -.75]];
@@ -53,10 +56,10 @@ function crown(t: number): readonly [behind: Billow[], before: Billow[]] {
   const halves: readonly [Billow[], Billow[]] = [[], []];
   // As it cools, its far side swells and climbs over the near one, which sinks: a cap over a heart that still glows. In the end the wind takes all of it along, and it thins to mist.
   const cools = smooth((t - 2.7) / 3);
-  const [old, thin] = [smooth((t - 6.5) / 7), 1 - .7 * smooth((t - 9) / 7)];
-  const blown = 1.5 * Math.max(0, t - 4.6) ** 1.55;
+  const [old, thin] = [smooth((t - 6) / 6), 1 - .88 * smooth((t - 7.2) / 5)];
+  const blown = 3.4 * Math.max(0, t - 4.4) ** 1.6;
   /** One after another they are eaten away, from their creases on, and the mountains show through. */
-  const lost = (luck: number, from = 5.6) => smooth((t - from - 5 * luck) / 4.6);
+  const lost = (luck: number, from = 5.2) => smooth((t - from - 4 * luck) / 3.8);
   /** At first it is a dome. Then no side of it is like the other. */
   const bent = smooth((t - .7) / 1.4);
   const [AROUND, OVER] = [12, 3];
@@ -81,7 +84,7 @@ function crown(t: number): readonly [behind: Billow[], before: Billow[]] {
     const luck = luckOf(44, i);
     const off = (i - 3) / 3;
     halves[0].push({
-      at: [off * wide * .66 + blown, wide * .34, high * (.92 - .16 * off * off)], size: wide * mix(.42, .54, luck(1)) * smooth((t - 1) / .5), around: Math.PI / 2, roll: -.5 * t, luck: luck(2), gone: lost(luck(3), 5.6), hot: Math.min(heat - .2, .34) + .10 * (luck(4) - .5), lit: .5, shown: thin,
+      at: [off * wide * .66 + blown, wide * .34, high * (.92 - .16 * off * off)], size: wide * mix(.42, .54, luck(1)) * smooth((t - 1) / .5), around: Math.PI / 2, roll: -.5 * t, luck: luck(2), gone: lost(luck(3), 4.8), hot: Math.min(heat - .2, .34) + .10 * (luck(4) - .5), lit: .5, shown: thin,
     });
   }
   // Half a beat later smoke climbs out of the cup, head by head. Each is a small crown itself, which rolls as it climbs, on a stem.
@@ -124,7 +127,8 @@ function crown(t: number): readonly [behind: Billow[], before: Billow[]] {
     const far = wide * (.19 + .26 * (1 - share) ** 3 + .17 * share ** 3);
     halves[Math.sin(turn) > 0 ? 0 : 1].push({
       at: [far * Math.cos(turn) + blown * share, far * Math.sin(turn), share * high * .82], size: (15 + 9 * luck(1)) * grows * smooth(share / .1) * smooth((1 - share) / .1), around: turn, roll: -climbs * TURN, luck: luck(2),
-      gone: lost(luck(3), 5.4), hot: heat + .10 - .24 * share, lit: 1, shown: thin,
+      // It is torn off from the ground first, so that one sees what is left there.
+      gone: smooth((t - 4.1 - 1.7 * share - .7 * luck(3)) / 1.5), hot: heat + .10 - .24 * share, lit: 1, shown: thin,
     });
   }
   // Small ones break away from its outline, and the wind takes them.
@@ -159,7 +163,7 @@ function* burning(t: number): Generator<Billow> {
     const turn = i / 8 * TURN + .3 * t;
     const far = i === 8 ? 0 : wide * .20 * (1 - .85 * lies);
     yield {
-      at: [far * Math.cos(turn), far * Math.sin(turn) - 3, wide * .05], size: wide * mix(.11, .19, luck(1)) * smooth((t + .1) / .5) * (1 - .66 * lies), around: turn, roll: -2.2 * t, luck: luck(2), gone: smooth((t - 5.6) / 1.4),
+      at: [far * Math.cos(turn), far * Math.sin(turn) - 3, wide * .05 + bowlAt(far, t)], size: wide * mix(.11, .19, luck(1)) * smooth((t + .1) / .5) * (1 - .66 * lies), around: turn, roll: -2.2 * t, luck: luck(2), gone: smooth((t - 4.3) / 1.3),
       hot: heat + .12 - .20 * spent, lit: 1,
     };
   }
@@ -172,8 +176,8 @@ function* burning(t: number): Generator<Billow> {
     const waist = (.12 * wide + .26 * wide * (1 - share) ** 3 + .44 * wide * share ** 4) * smooth((t + .1) / .5) * (1 - .62 * smooth((t - 3) / 3.4));
     const turn = luck(1) * TURN + t * .5;
     yield {
-      at: [waist * Math.cos(turn), waist * Math.sin(turn), share * high * .92], size: mix(.15, .24, luck(2)) * wide * (1 - .6 * smooth((t - 3.6) / 3.4)) + 3, around: turn, roll: -climbs * TURN * 1.4, luck: luck(3),
-      gone: smooth((t - 6.6) / 1.4), hot: heat + .30 - .34 * spent * (1 - share) - .22 * share + .24 * (luck(5) - .5), lit: 1,
+      at: [waist * Math.cos(turn), waist * Math.sin(turn), mix(bowlAt(waist, t), high * .92, share)], size: mix(.15, .24, luck(2)) * wide * (1 - .6 * smooth((t - 3.6) / 3.4)) + 3, around: turn, roll: -climbs * TURN * 1.4, luck: luck(3),
+      gone: smooth((t - 4.7 - 1.4 * share) / 1.4), hot: heat + .30 - .34 * spent * (1 - share) - .22 * share + .24 * (luck(5) - .5), lit: 1,
     };
   }
   // At the very first it is one ball of light on the ground. The ring has the same outline by the time in which that has spread, and is as white: so it only has to climb out of the ball, which goes down behind it.
@@ -262,7 +266,7 @@ function* tongues(t: number): Generator<Tongue> {
     const waist = wide * mix(.10, .34, luck(4)) * (1 - .55 * smooth((t - 2.6) / 3));
     const left = stays(4.6, chance(15, i, 77));
     yield {
-      at: [waist * Math.cos(turn), waist * Math.sin(turn) * .8 - 2, mix(-1, high * .34, luck(5) ** 2)], long: mix(26, 58, luck(6)) * smooth(share * 2.2) * smooth((t - .2) / .5) * (.45 + .55 * dies) * left, leans: .7 * Math.cos(turn) * (1 - luck(5)), rises: 1.3,
+      at: [waist * Math.cos(turn), waist * Math.sin(turn) * .8 - 2, mix(bowlAt(waist, t) - 1, high * .34, luck(5) ** 2)], long: mix(26, 58, luck(6)) * smooth(share * 2.2) * smooth((t - .2) / .5) * (.45 + .55 * dies) * left, leans: .7 * Math.cos(turn) * (1 - luck(5)), rises: 1.3,
       curls: 1.6 * Math.cos(turn) + (luck(7) - .5), wide: mix(6, 12, luck(8)) * (.4 + .6 * left), torn: tears(smooth((share - .5) / .5), left), hot: heat + .16 - .25 * (1 - left), luck: luck(9), sways: .8,
     };
   }
@@ -273,7 +277,7 @@ function* tongues(t: number): Generator<Tongue> {
     const far = wide * mix(.20, .80, luck(4)) * (1 - .34 * smooth((t - 2) / 3));
     const left = stays(3.2, chance(18, i, 77));
     yield {
-      at: [far * Math.cos(turn), far * Math.sin(turn), 0], long: mix(16, 46, luck(5) ** 1.6) * smooth(share * 3) * smooth((t - .5) / .5) * left, leans: .45 * Math.cos(turn) + .5 * (luck(6) - .5), rises: .8, curls: 2.4 * (luck(7) - .5) + 1.4 * Math.cos(turn),
+      at: [far * Math.cos(turn), far * Math.sin(turn), bowlAt(far, t)], long: mix(16, 46, luck(5) ** 1.6) * smooth(share * 3) * smooth((t - .5) / .5) * left, leans: .45 * Math.cos(turn) + .5 * (luck(6) - .5), rises: .8, curls: 2.4 * (luck(7) - .5) + 1.4 * Math.cos(turn),
       wide: mix(5, 10, luck(8)), torn: tears(smooth((share - .5) / .5), left), hot: heat + .06 - .25 * (1 - left), luck: luck(9), sways: 1,
     };
   }
@@ -383,7 +387,7 @@ export function dustAt(t: number) {
   const age = t - .12;
   if (age <= 0 || age > 11) return undefined;
   return {
-    front: frontAt(age), high: 8 + 9 * smooth(age / 1.7) + .5 * age, hole: mix(roundAt(Math.min(t, .9)) * .96, .34 * along(WIDE, t), smooth((t - .75) / 1.1)), age, gone: smooth((age - 2.4) / 8.5), amount: smooth((age - .30) / .45) * (1 - smooth((age - 5.5) / 5.5)),
+    front: frontAt(age), high: 8 + 9 * smooth(age / 1.7) + .5 * age, hole: mix(mix(roundAt(Math.min(t, .9)) * .96, .34 * along(WIDE, t), smooth((t - .75) / 1.1)), 112, smooth((t - 2.6) / 2.6)), age, gone: smooth((age - 2.4) / 6.5), amount: smooth((age - .30) / .45) * (1 - smooth((age - 4.4) / 3.6)),
   };
 }
 /** The crown as the river sees it: how high its middle hangs on the picture, how wide it is from there and how thick. */

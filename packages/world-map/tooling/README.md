@@ -32,7 +32,7 @@ preview or the tests needs only the finished art. Rebuilding the art also needs 
 | [`ape`](ape/README.md) | the young ape, the hand behind the ridge and the light on the ore in 万妖山脉 |
 | [`desk`](desk/README.md) | the painting table beyond the wall, the ink island and the hand that rolls up 玄天界 |
 | [`chest`](chest/README.md) | the coffer that swallows treasure hunters in 陨圣乱墟, both sisters and the ground under them |
-| [`explosion`](explosion/README.md) | 苏灿灿 and the ledge on which she stands, north-east of 神都洛阳. All that burns there is computed by the map |
+| [`explosion`](explosion/README.md) | 苏灿灿 and the ledge on which she stands, north-east of 神都洛阳, and the crater that her spell leaves in the river bend. All that burns there is computed by the map |
 | [`ginseng`](ginseng/README.md) | the shore by the forest pool in 东极青木域, the ginseng spirit in all its drawings, its leaves, its pot and the stone |
 | [`gourd`](gourd/README.md) | the round beast that catches its tamer at 灵墟宗, his sleeve, and the slope and the sleeping dragon behind them |
 | [`suns`](suns/README.md) | the pilgrim who praises the three suns of 炎极仙域, the saddle under the mist on which he stands and the colossus behind it |
@@ -307,9 +307,10 @@ to replace. What a finished painting has under it now, or what was read from it 
 - The tiles are cut from the painting, and what moves is cut out of the tiles (`map`, `map/maps`).
 - The market's lamps and travellers are drawn and packed separately from the same hollow and four pose sheets (`market`).
 - Everything else begins with the tiles as they are published: the city, the veins, the coast before which the Kun
-  leaps, and the land that the deer and the army change. **So whoever renews tiles there runs their `make.sh` once
+  leaps, and the land that the deer, the army and the explosion change. **So whoever renews tiles there runs their `make.sh` once
   more.** Where nothing has changed they write the same files. The changed lands have to follow wherever in the mortal
-  world that is, for from afar their tiles show all of it (`deer/make.sh land`, `army/make.sh land`).
+  world that is, for from afar their tiles show all of it (`deer/make.sh land`, `army/make.sh land`,
+  `explosion/make.sh`).
 
 **`make.sh` in this folder makes all of it in this order**, from the originals to the last film, in half an hour, and
 lists what has come out otherwise than it is committed. In an empty checkout that proves that nothing is missing here:
@@ -347,7 +348,8 @@ What holds for all of them:
 - **What is new in the land is painted by Nano Banana**, which keeps everything else in its place. GPT Image shifts what
   it should keep and leaves a grain that makes land restless. So it is for designs, and for what is cut out of its
   painting and gets a sheet of its own: the rock of the veins, the buried city, the Kun and the wanderer. It can also paint
-  over a collage of the land's own strokes, if that is [laid back over the land](suns/README.md#the-saddle) afterwards.
+  over a collage in the tones of the land, if that is laid back over the land afterwards: [the saddle](suns/README.md#the-saddle)
+  of the suns and [the crater](explosion/README.md#the-crater) of the explosion, for which it had a mask.
 - **What moves is designed, and drawn anew for every picture**, in the hand of the map: neither simulated nor a painting
   that is moved. A simulation has no composition, and a painting that is stretched, bent or faded looks like a toy. Only
   how it looks counts, not whether it could be. The fires of the dragon are older than this rule and were accepted.

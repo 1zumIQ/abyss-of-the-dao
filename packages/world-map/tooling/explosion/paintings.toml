@@ -564,3 +564,55 @@ forward.
 ROW 3: (9) under it, arms bent. (10) pushing it higher than her head. (11) nearly upright, a last push. (12) it stands, both
 hands on it, a deep breath, the cocky grin is back.
 '''
+
+# The crater. GPT Image paints it, for the user asked for that: only where the mask lets it, over a layout from the height model
+# (`crater.py`) and after a plan drawn by hand.
+[crater]
+by = "gpt"
+size = "2400x1600"
+keeps = 2400
+shows = ["made/crater-guide", { lines = "guides/crater.svg", over = "made/crater-before" }, "made/crater-stones"]
+mask = "made/crater-mask"
+prompt = '''
+The FIRST image is a piece of a finished hand-painted map of an old fantasy China, seen obliquely from above. A ROUGH LAYOUT has been laid
+into its middle: the great fresh crater of a blast that has torn open the meadow and the bend of the river. Paint this crater into the map
+so that it looks as if the painter of the map had painted it himself, with the same brushes, the same colours and the same patience as
+the meadow, the river and the forest around it. Nobody may see that it was added later.
+
+The SECOND image shows the same piece of the map as it was before, with the PLAN of the crater drawn over it in thin lines: its torn rim, what is
+left of ledges in its wall, the slides that have come down from the rim in fans, slabs, the cracks in its floor, heaps of earth, trees that
+lie flat, and in blue the water. The lines are only there to tell you where things are. No line may be seen in your picture.
+
+The THIRD image shows two pieces of this same map enlarged: how this painter paints stone. Take over exactly that hand and exactly those
+COLOURS: cool slate grey with green in it, olive where earth and moss lie, teal in the shade, broad flat planes, soft long strokes from top to
+bottom, dark accents only in a few clefts, pale edges only where light falls. No violet, no purple brown, no orange anywhere.
+
+FORM. Keep the rim, the slides, the floor and the water exactly where layout and plan have them, in the same view from above: one sees all of the
+far wall and both sides, and the near wall is hidden behind the near rim. It is a deep, wide, irregular bowl, and no two of its sides are alike.
+It must NEVER look like a quarry or an open-cast mine: NO terraces, NO rings, no step that runs on around the wall. Here a piece of bare cliff
+stands under the rim, there a whole piece of the meadow has slid in and lies in one long slope of earth and tilted slabs down to the floor, and
+of ledges only short broken pieces are left, each at another height. Under the turf runs a thin ragged band of olive brown soil, over which torn sods
+of grass hang here and there. The floor is burnt dark, a plate of baked stone that has burst into a few large slabs, with broad dark cracks
+between them that run out from its middle like a star.
+
+FRESH. It was blasted open only a moment ago, and everything about it is raw. NOTHING grows on the rim: it is an uneven bank of thrown-up dark
+earth, clods and boulders, higher here and nearly gone there, with torn pieces of turf tilted outwards, and never a neat edge or a path. From there
+long and short rays of dark earth and soot shoot out over the grass, straight away from the middle, narrow and broken like strokes of a dry brush.
+They thin out little by little, and the farther out the more grass shows between them, first singed OLIVE YELLOW and soon as green as it always
+was. No ring of bare ground has an outer border. At the edge of the forest the nearest trees lie flat with bare charred trunks, side by side, all
+of them pointing away from the crater, and the leaves of the trees that still stand behind them are singed brown on the side that faces it.
+
+WATER. The river comes from the upper left as before, breaks over the torn rim and falls in three short white steps down the left wall, from
+ledge to ledge, into a SMALL dark pool on the left of the floor. It has the pale blue, the foam and the softness of the river beside it. Below
+the lower left rim the old river bed begins again among wet rubble, and from there the river runs on as before.
+
+LIGHT. Soft overcast light from the UPPER LEFT, as everywhere on this map: the left inner wall lies in cool blue green shade, the right inner
+wall is pale. The teal air of the valley lies over all of it, so nothing is black and nothing is white but the foam. No glow, no lava, no fire, no
+embers, no smoke, no mist inside the crater.
+
+CALM. Large quiet planes come first. The crater has NO more detail and NO more contrast than the forest and the crags around it, and the same soft edges.
+No fine hatching, no scratches, no gravel texture everywhere, no sharpening, no grain. If in doubt, leave it out.
+
+ALL ELSE STAYS exactly as it is, in place, tone and softness: the river above and below, the paths, the forest, the mist, the floating rock. Do not repaint,
+sharpen, relight or tidy any of it. No people, no buildings, no lettering, no frame, no photograph, no 3D render, no satellite picture.
+'''

@@ -1,6 +1,7 @@
 import { RISE, TILT } from '../../art/kun';
 import { AIRED } from './explosion-spell';
 import { constants, EDGES } from './numbers';
+import { tileOf } from './tiles';
 
 /** Embers: slivers that the hot air carries up and lets go of. Each follows from four chance numbers and the time. */
 export const EMBER_FLIGHT = `
@@ -52,7 +53,7 @@ ${AIRED}
   return vec4f(aired(c, .5) * edged(pixelOf(in.position) / frame.pixels), 1.) * cover * its.amount;
 }`;
 
-/** The cleft in which the sword stands: the stone has split around it, and chips of that stand up along both its lips. With \`near\` 1 only those that lie before the blade. */
+/** The cleft in which the sword stands: the stone has split around it, and chips of that stand up along both its lips. With `near` 1 only those that lie before the blade. */
 export const CLEFTS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between { let p = (corner * 2. - 1.) * vec2f(.74, .30); return Between(clip(its.origin + p * its.size), p); }`;
@@ -80,13 +81,13 @@ ${AIRED}
   return vec4f(aired(paint.rgb / paint.a, .35) * edged(pixelOf(in.position) / frame.pixels), 1.) * paint.a * its.amount;
 }`;
 
-/** What fire has done to the ground, on the ground itself, so that mist and light lie over it: burns that are bare and black, or with \`grown\` 1 such as have long been grown over. */
+/** What sparks have done to the ground, on the ground itself, so that mist and light lie over it: burns that are bare and black, or with `grown` 1 such as have long been grown over. */
 export const SCORCH = `
 ${constants({ lies: TILT, rises: RISE })}
 fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let p = vec2f(mix(its.ground.x, its.ground.z, in.at.x), mix(its.ground.w, its.ground.y, in.at.y));
-  var dark = 0.; var ash = 0.; var glow = vec3f(0.);
+  var dark = 0.; var ash = 0.;
   for (var i = 0; i < 10; i++) {
     let mark = its.marks[i]; if (mark.w <= 0.) { continue; }
     let g = vec2f(p.x - mark.x, (p.y - mark.y) / LIES) / mark.z; let r = length(g); if (r > 1.75) { continue; }
@@ -99,15 +100,65 @@ fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.
     let turn = atan2(g.y, g.x) / 6.28319; let rays = grain(vec2f(turn * 2., own)).r * .62 + grain(vec2f(turn * 7., own + .37)).g * .26 + grain(vec2f(turn * 19., own + .61)).b * .12; let edge = .46 + 1.05 * max(rays - .30, 0.);
     let bare = r + .42 * (soil.b - .5) + .26 * (fine.g - .5); let burnt = smoothstep(edge + .24, edge - .16, bare); let core = smoothstep(.58, .10, r + .46 * (soil.r - .5));
     dark = max(dark, mark.w * (.66 * burnt * (.55 + .8 * fine.r) + .42 * core)); ash = max(ash, mark.w * smoothstep(.18, .02, abs(bare - .42)) * burnt * .55 * soil.a);
-    if (its.glow > 0.) {
-      // The fresh one still glows, in cracks and longest in its middle.
-      let cracks = smoothstep(.075, .012, abs(grain(g * .95 + .3).r - .5) + .05 * r) + .7 * smoothstep(.05, .01, abs(grain(g * 1.9 + .7).g - .5) + .05 * r);
-      let heat = its.glow * (1.25 - r) * (.55 + .7 * soil.r); glow += (vec3f(1., .22, .05) * smoothstep(.16, .60, heat) + vec3f(.4, .5, .28) * smoothstep(.62, 1., heat)) * cracks * burnt * 1.2 + vec3f(.55, .10, .03) * core * smoothstep(.35, 1., heat) * .8;
-    }
   }
   if (its.grown > .5) { return vec4f(mix(vec3f(.215, .290, .195), vec3f(.330, .335, .205), ash), 1.) * (min(dark, 1.) * .30 * its.opacity); }
-  let c = mix(vec3f(.098, .088, .082), vec3f(.400, .390, .370), clamp(ash, 0., .6)); let cover = clamp(dark, 0., .86) * its.opacity;
-  return vec4f(c * cover + glow * its.opacity, cover);
+  return vec4f(mix(vec3f(.098, .088, .082), vec3f(.400, .390, .370), clamp(ash, 0., .6)), 1.) * (clamp(dark, 0., .86) * its.opacity);
+}`;
+
+/** The land that it leaves behind, tile by tile, as far as the fire has run out over it: `blast` has the spot on the ground and how far that is, in 亿里. */
+export const UNEARTHED = `
+${constants({ lies: TILT })}
+fn laidBare(position: vec4f) -> f32 {
+  let d = frame.camera.xy + (pixelOf(position) - .5 * frame.pixels) * frame.camera.z - its.blast.xy; let g = vec2f(d.x, d.y / LIES); let ragged = textureSampleLevel(grainMap, tiled, g / 96., 0.);
+  return smoothstep(its.blast.z, its.blast.z - 14., length(g) + 26. * (ragged.r - .5));
+}
+${tileOf(' * laidBare(in.position)')}`;
+
+/**
+ * The crater as it cools. A small picture tells for each spot of it how deep that lies, whether a crack was painted there, and whether water stands or falls there (`tooling/explosion/land.py`). The deeper, the longer it glows, and the cracks go out last. Where
+ * water runs it is dark at once.
+ */
+export const COOLING = `
+${EDGES}
+fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.); }
+@fragment fn fragment(in: Between) -> @location(0) vec4f {
+  let told = apart(picture, in.at, 0.); let deep = told.r; if (deep <= .01) { discard; }
+  let p = in.at * vec2f(1.78, 1.96); let slow = grain(p * .9 + .2); let fine = grain(p * 3.7 + .6); let breathes = grain(p * 1.4 + vec2f(.031, -.022) * frame.time).g;
+  // Beside the painted cracks a finer net of them glows.
+  let net = smoothstep(.040, .006, abs(slow.r - .5)) * .26 + smoothstep(.060, .010, abs(fine.g - .5)) * .20; let cracks = max(told.g, net * smoothstep(.55, .95, deep));
+  let heat = its.glow * (1.42 - .30 * its.glow) * smoothstep(.05, 1., deep) * (.72 + .56 * slow.b) + .22 * its.glow * (breathes - .5) - .10; let dry = 1. - smoothstep(.10, .45, told.b);
+  // Flat tones again: the red of the stone, then orange and yellow in what is open.
+  let stone = mix(vec3f(0.), vec3f(.30, .035, .018), smoothstep(.16, .44, heat)) + mix(vec3f(0.), vec3f(.34, .110, .020), smoothstep(.55, .92, heat + .16 * (fine.r - .5)));
+  let open_ = mix(mix(vec3f(.50, .045, .020), vec3f(1., .270, .045), smoothstep(.22, .42, heat)), vec3f(1., .780, .330), smoothstep(.52, .80, heat)) * smoothstep(.06, .24, heat);
+  let light = (stone * (.55 + .7 * fine.b) + open_ * cracks * 1.15) * dry; let shown = max(light.r, max(light.g, light.b));
+  return vec4f(light, .55 * min(shown, 1.)) * edged(pixelOf(in.position) / frame.pixels);
+}`;
+
+/** The steam that stands up where the river falls into the hot crater. */
+export const STEAMS = `
+struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
+@vertex fn vertex(@location(0) corner: vec2f) -> Between { let p = mix(vec2f(-110., -54.), vec2f(104., 116.), corner); return Between(clip(its.origin + p * frame.scale), p); }`;
+/** Wisps that climb, lean with the wind and are torn off by it, as soft and as pale as the mist of this valley. Only at its foot it is lit by what glows there. */
+export const STEAM = `
+${EDGES}
+fn grain(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.); }
+@fragment fn fragment(in: Between) -> @location(0) vec4f {
+  let p = in.at; let t = its.age; let up = (p.y + 24.) / 118.; let lean = 58. * up * up; var cover = 0.; var tone = 0.;
+  // The air rolls as it climbs, and takes along what is in it.
+  let rolls = vec2f(grain(vec2f(p.x / 150., (p.y - 9. * t) / 130.)).r, grain(vec2f(p.x / 130. + .4, (p.y - 12. * t) / 110.)).g) - .5; let q = p + rolls * mix(4., 44., smoothstep(0., .7, up));
+  // One column over the foot of the falls and two small ones over the edge of the water.
+  for (var i = 0; i < 3; i++) {
+    let own = vec3f(array(-26., 3., -9.)[i], array(1., .58, .42)[i], array(0., .37, .71)[i]); let high = up / own.y; let x = q.x - own.x - lean; let wide = (6. + 27. * pow(max(high, 0.), .8)) * own.y; let far = abs(x) / wide;
+    let folds = textureSampleLevel(hills, tiled, vec2f(x / 74. + own.z, (q.y - 14. * t) / 88.), 0.).r; let a = grain(vec2f(x / 70. + own.z, (q.y - 16. * t) / 120.)); let b = grain(vec2f(x / 30. + own.z, (q.y - 22. * t) / 64.));
+    let forms = .46 * folds + .36 * a.g + .24 * b.b; let climbs = smoothstep(-.06, .26, high) * smoothstep(1.02, .14, high + .6 * (a.b - .5)); let body = (1. - far * far) * .62 + 1.50 * (forms - .54) - .95 * (1. - climbs) - .8 * (1. - its.amount);
+    let own_ = smoothstep(-.05, .95, body) * .62 * mix(1., .50, smoothstep(.15, .9, high)); tone = mix(tone, smoothstep(.40, .70, forms + .08 * high), own_ / max(own_ + cover * (1. - own_), .001)); cover = own_ + cover * (1. - own_);
+  }
+  // It all begins as a low haze over the water.
+  let low = (p - vec2f(-20., -23.)) / vec2f(30., 8.5); let haze_ = exp(-dot(low, low)) * (.30 + .5 * grain(vec2f((p.x - 6. * t) / 90., p.y / 40.)).b) * its.amount; cover = haze_ + cover * (1. - haze_); tone = mix(tone, .6, haze_);
+  if (cover <= .004) { discard; }
+  // The dusk lies on it as on all else.
+  let c = mix(vec3f(.56, .63, .66), vec3f(.88, .92, .92), tone) * mix(vec3f(1.), vec3f(.46, .57, .74), (1. - its.night) / .62); let lit = c + vec3f(.46, .130, .040) * its.glow * smoothstep(.26, -.05, up) * (1. - .5 * tone);
+  return vec4f(lit * edged(pixelOf(in.position) / frame.pixels), 1.) * cover;
 }`;
 
 /** A spirit stone that catches the light: a small cut crystal in the grass, and a star over it that is drawn with four strokes. From afar only the star is left, and that never gets too small to be found. */

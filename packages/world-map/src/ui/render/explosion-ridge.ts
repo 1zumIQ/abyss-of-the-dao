@@ -126,11 +126,11 @@ export function createRidge({ mesh, quad, surroundings: { grainMap } }: Palette 
       };
       const armed = () => {
         // Under a pointer the first runes wake, and nothing else moves.
-        const lit = Math.max(.24 * gaze, clamp((time - T.lit + .55) / .55) * (1 - smooth((time - 22.5) / 2)));
+        const lit = Math.max(.24 * gaze, clamp((time - T.lit + .55) / .55) * (1 - smooth((time - ACTS.salutes) / 2)));
         strand(TASSEL, TUFT, RED, 1);
         draw({
           pipeline: 'blade', mesh: quad, textures,
-          numbers: { origin: at(sword.grip), way: [Math.cos(sword.turn), Math.sin(sword.turn)], size: scale, turn: 1, lit, burn: clamp((time - T.lit) / .1) * clamp((T.swings + .5 - time) / .3), sunk: sword.sunk, air, amount },
+          numbers: { origin: at(sword.grip), way: [Math.cos(sword.turn), Math.sin(sword.turn)], size: scale, turn: 1, lit, burn: clamp((time - T.lit) / .1) * clamp((T.swings + .5 - time) / .3) * (1 - smooth(sword.sunk / .3)), sunk: sword.sunk, air, amount },
         });
       };
 

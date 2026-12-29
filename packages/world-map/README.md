@@ -166,7 +166,7 @@ Search by scene, place or id. The URL follows the scene, mode and language, so a
   the current camera, or click the coordinates below the picture to set a position and scale.
 - **Interact** opens [the map loop](src/ui/stage/map.ts) at the scene. Use the hint to trigger it yourself.
   The outline button shows fixed targets. Recenter keeps progress, while Reset visit clears it.
-  The deer and the army can also start on the changed terrain. This stage omits the gallery and its filters.
+  The deer, the army and the explosion can also start on the changed terrain. This stage omits the gallery and its filters.
 - **Capture** downloads the canvas alone. A screenshot is a PNG. Recording starts at the current frame,
   runs in real time and saves when stopped or at the end of playback. The browser chooses MP4 or WebM.
   For deterministic 60 fps exports, use [the command-line stage](tooling/README.md#running-them).
@@ -207,7 +207,7 @@ The last two are [hidden details](#hidden-details) in the landscape.
 | [`ape`](#a-star-for-the-young-ape-万妖山脉--神猿摘星) | a young ape on the red peak in 万妖山脉 | the star glints above the reaching fingers | a great hand reaches out of the cloud, plucks the star and gives it to the little one |
 | [`desk`](#the-unfinished-map-界壁之外--画不完的地图) | a brush dipping into a map of 玄天界 beyond the south-eastern wall | the ferrule catches the lamplight | the brush stops, draws a hand and steps aside. The hand reaches out of the paper and rolls the map shut |
 | [`chest`](#the-glutton-coffer-of-陨圣乱墟) | a pair of boots in the mouth of a red chest under the third of the giant ribs in 陨圣乱墟 | the boots stop swinging and fingertips drum under the lid | her sister pulls, gives up and slaps a talisman on it. It spits the girl out, and she cannot leave the gold alone |
-| [`explosion`](#the-explosion-over-the-river-bend) | 苏灿灿 on the ridge west of the pavilion, between 神都洛阳 and the river bend to its north-east | she looks up and points at herself, and the first runes on her sword wake | three scarlet rings lock over the far bank and the whole foothill goes up. The spell takes all her strength, and a lotus catches her |
+| [`explosion`](#the-explosion-over-the-river-bend) | 苏灿灿 on the ridge west of the pavilion, between 神都洛阳 and the river bend to its north-east | she looks up and points at herself, and the first runes on her sword wake | streams of black and violet light wind themselves into a great seal beyond the river, a tower of burning seals rises over it, and the whole foothill goes up. Where the meadow was there is a crater, into which the river falls. The spell takes all her strength, and a lotus catches her |
 | [`ginseng`](#the-stone-by-the-forest-pool) | a flat stone in a ring of pebbles on the left bank below the falls in 东极青木域 | the two leaves under it prick up | hold the stone up and a ginseng spirit thanks its rescuer. Let go and it is back underneath, each time better prepared |
 | [`gourd`](#caught-at-灵墟宗) | a small round beast and a berry on the grass below the stone bridge of 灵墟宗 | the beast pricks up its ears, and a straw hat in the silver grass ducks | a gourd takes the beast in, shakes twice and a half and bursts open. The beast turns it round, and this time there are three shakes |
 | [`suns`](#the-pilgrim-of-炎极仙域) | nothing but the three suns of 炎极仙域, and deep in the mist south-east of its gate the hands of a pilgrim of stone | a glint goes round the rim of the sun | the sun goes into eclipse, the mist parts and the pilgrim wakes to praise it. After all three, one pair of arms is not enough |
@@ -300,7 +300,7 @@ Move the name of its land if that stands on the drawing (`LAND_NAMES`).
 **The programs that make its art come with it**, so that it can be changed later.
 
 **Land changes.** The [encounter runtime](src/ui/stage/runtime.ts) owns the land for one open map.
-The deer and the army have replacement land, listed in [CHANGING](src/ui/art/lands.ts). During a shot
+The deer, the army and the explosion have replacement land, listed in [CHANGING](src/ui/art/lands.ts). During a shot
 the drawing describes the transition with `lies`. A shot cancelled before playback leaves the land untouched.
 Switching between the minimap and full screen keeps the land. Folding the map ends the instance.
 Opening it again starts with the original land.
@@ -689,10 +689,13 @@ there.
 
 Tap her, or the glint at her feet. She heaves at 修罗魔剑 twice before the ground lets go of it, staggers under it, gets it upright
 and throws herself into a lunge behind it. A circle bursts into light under her boots, the runes draw the light out of the day, a red
-ray leaves the tip, throws her back and races over the river, three rings lock from the ground up, everything holds its breath, and
-she strikes. For a moment there is nothing but black land, red air and
-one white line. Then light, fire, shock wave, dust and smoke cross the valley, each in its own time, and the wave reaches her last. By
-then the lotus of her mother 慕清弦 has opened behind her. She looks back at it, takes two tiny steps and lets herself fall, and the
+ray leaves the tip, throws her back and races over the river, and where it strikes the meadow a great seal burns itself into the
+ground. Streams of black and violet light come over the hills from all sides, wind themselves around it and run together in its middle,
+and what they bring climbs up as a tower of nine more seals. It draws together, the last of the streams is gone, everything holds its
+breath, and she strikes. The seals fly to pieces, and for a moment there is nothing but black land, red air and
+one white line. Then light, fire, shock wave, dust and smoke cross the valley, each in its own time, and the wave reaches her last.
+The wind takes the smoke away, and the camera bends over what is left: a glowing crater, into which the river falls. It stays there for as
+long as the map is open. By then the lotus of her mother 慕清弦 has opened behind her. She looks back at it, takes two tiny steps and lets herself fall, and the
 flower has to hop a step to catch her. Only after that does the sword fall over as well.
 
 **Everything over the far bank is computed as the map runs**, from the seconds since the press. There is no film, no sheet of
@@ -701,10 +704,21 @@ effects and no simulation behind it.
 - [`life/explosion.ts`](src/ui/life/explosion.ts) has the clock, the camera, the dusk and the one light, which grows once and from
   then on only falls. Trees fly past bright mist while the camera leaves her and comes back. Only because the dusk has fallen by
   then nothing flickers.
+- [`life/explosion-spell.ts`](src/ui/life/explosion-spell.ts) builds the tower: how high each seal hangs, how wide it is, which way it turns
+  and when it opens. Each lifts off from the one below it. Their [shader](src/ui/render/shaders/explosion-spell.ts) knows six figures of
+  rings, petals, stars and talisman script. It lays every stroke down as heat, so strokes that cross run into each other, and paints that
+  in five flat tones from red to pale gold. The brush presses here and hardly touches there, and two brushes draw a rim from both its ends.
+- [`life/explosion-streams.ts`](src/ui/life/explosion-streams.ts) says from where each stream comes, how high it flies and how often it goes
+  around. It is black where it is broad and violet along its rims, and the nearer it gets to the seal the more of it is light and the less
+  of it is left, so that the seals stay in sight. All of them, the spiral on the ground and the sparks go by
+  [one way](src/ui/render/shaders/explosion-streams.ts) (`drawnIn`). What passes behind the tower is drawn before that, and what comes round after it.
 - [`life/explosion-fire.ts`](src/ui/life/explosion-fire.ts) says where every billow, flame and stone is. The billows roll about a ring that
   climbs. Their [shader](src/ui/render/shaders/explosion.ts) looks for the nearest surface of all of them in each pixel, so they grow
   out of each other and meet in creases. What burns within is painted tone by tone, so that it is one fire.
-- [`shaders/blast.ts`](src/ui/render/shaders/blast.ts) is what a blast does to the land: the wave drives the mist before it, plants bow,
+- The crater is [painted](tooling/explosion/README.md#the-crater), and its tiles take the place of the meadow while fire covers all of it. Until then
+  they are drawn only as far as that has run (`UNEARTHED` in the [shaders](src/ui/render/shaders/explosion-traces.ts)). `COOLING` makes it
+  glow, by a small picture that knows how deep each spot lies, where a crack was painted and where water runs.
+- [`shaders/blast.ts`](src/ui/render/shaders/blast.ts) is what a blast does to the land: before it the mist and the trees are drawn in a little, then the wave drives the mist before it, plants bow,
   and the air shivers, but no roof and no rock ever bends. Slopes that face the fire are lit and others lie in shadow. While there is none the map only looks at one number. The heights
   come from [crests that were traced by hand](src/ui/art/explosion.ts). From these `render/explosion-relief.ts` works out a relief in
   small steps once somebody has woken her, and the line of fire runs over the same hills.

@@ -106,6 +106,8 @@ export const ROWS = {
   puff: [4, 4, 4],
   /** A tongue of its flames: where it is rooted, how near to us and how long, in 亿里; which way it sets out and how far it bends, in radians, how wide it is and how much of it has torn off; how hot it is, a chance number, how much it sways and by how much of its lean it straightens up again. */
   tongue: [4, 4, 4],
+  /** A stream that the spell draws in: from which side it comes, in radians, how far away it begins and how high it flies, in 亿里, and how far around it goes; how soon it falls towards the middle, whether it falls all the way, half its width and a chance number; how far its head has come and its tail has followed, how brightly it shines and how blue it is. */
+  stream: [4, 4, 4],
   /** A stone that it throws out: where it sets out and how fast, both as seen, in 亿里 and seconds; its size, for how long it has flown, a chance number and how much of it is gone. */
   stone: [4, 4],
   /** A petal of the lotus: which way it lies, how long and how wide it is and how far from the heart it begins; how far it is raised at its foot and at its tip, how hollow it is and a chance number; how high its foot is and how far in its whorl. */
@@ -268,7 +270,7 @@ const PAINTED = {
       sleeper: 4, breath: 3,
       /** Where the ground swells before the deer breaks through it: the middle and the reach of each swelling in 亿里, and how far all of them are lifted. */
       swells: { rows: MOST_SWELLS }, lifts: 3,
-      /** A blast: its spot on the ground, how far its wave has gone, in 亿里, and how hard that pushes, or 0 while there is none. Then how dark it is around, how high over the ground its light stands, how far away half of that still falls on it, and how hot the air over it is; and the colour of the light, as strong as that is. */
+      /** A blast: its spot on the ground, how far its wave has gone, in 亿里, or below 0 how much it draws in before that, and how hard the wave pushes, or 0 while there is none. Then how dark it is around, how high over the ground its light stands, how far away half of that still falls on it, and how hot the air over it is; and the colour of the light, as strong as that is. */
       blast: 4, around: 4, glare: 3,
     },
   },
@@ -430,11 +432,20 @@ const ON_DEMAND = {
   /** The foot of the fire along the line across the foothills, by the seconds since the blast. */
   curtain: { on: 'canvas', blend: 'over', vertices: 'cut', textures: ['hills', 'grainMap', 'relief'], numbers: { origin: 2, age: 1, night: 1, glare: 3, lies_: 1 } },
   /**
-   * What casts the spell and what is seen of its light, all of it from the spot of the blast in 亿里. A ring: how high over that on the picture and how wide it is, how far it has turned, how many runes it has and which figure, how much of
-   * them is alight, how strongly it shines, a jerk that goes through it, and for how many seconds it has been in pieces. `half_` is 1 for its far half, -1 for the near one and 0 for both, `tall` how high its light stands, and `ground_` 1
-   * if it lies on the ground.
+   * What casts the spell and what is seen of its light, all of it from the spot of the blast in 亿里. A seal: how high over that on the picture and how wide it is, how far it has turned, which figure it has, how much of that is alight, how
+   * strongly it shines, a jerk that goes through it, how bright what climbs through it makes it, how far it leans, and for how many seconds it has been in pieces. `half_` is 1 for its far half, -1 for the near one and 0 for both, `tall`
+   * how high its light stands, and `ground_` 1 if somebody stands in it.
    */
-  seal: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, y: 1, wide: 1, turned: 1, runes: 1, style: 1, lit: 1, shine: 1, jerk: 1, broken: 1, half_: 1, tall: 1, ground_: 1 } },
+  seal: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, y: 1, wide: 1, turned: 1, style: 1, lit: 1, shine: 1, jerk: 1, pulse: 1, lean: 2, broken: 1, half_: 1, tall: 1, ground_: 1 } },
+  /** What the spell draws together. The spiral on the ground: how far in its arms have come and from how far out they are gone again, in 亿里, how far it has turned and how strongly it shows. */
+  spiral: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, comes: 1, goes: 1, turned: 1, shine: 1 } },
+  /** The streams, and the sparks in them, those behind the tower with `half_` 1 and those before it with -1. Sparks that go up along the ray climb so many 亿里 in `climbs`. */
+  stream: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'stream', textures: ['grainMap'], numbers: { origin: 2, half_: 1 } },
+  mote: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'seed', textures: [], numbers: { origin: 2, age: 1, until: 1, lives: 1, amount: 1, half_: 1, climbs: 1 } },
+  /** The light that the tower sheds on the air behind it: how high and how wide that is, in 亿里, how strong, and how much violet is in it where the streams end. */
+  bloom: { on: 'canvas', blend: 'over', vertices: 'corner', textures: [], numbers: { origin: 2, high: 1, wide: 1, shine: 1, drawn: 1 } },
+  /** Where they all end: how large the star there is, in 亿里, how brightly it burns and how fast it draws in what is around. */
+  focus: { on: 'canvas', blend: 'over', vertices: 'corner', textures: [], numbers: { origin: 2, wide: 1, shine: 1, drawn: 1 } },
   /** The thread between two spots, in pixels, how much of it has come and how much of it has gone again, how thick it is in pixels, how strongly it shines, how it trembles, how far it bends, as a share of its length, whether it is white gold and not red, and how much its head blazes as it flies. */
   thread: { on: 'canvas', blend: 'over', vertices: 'corner', textures: [], numbers: { from_: 2, to: 2, head: 1, tail: 1, thick: 1, shine: 1, shaken: 1, bow: 1, gold: 1, blaze: 1 } },
   shaft: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, from_: 1, wide: 1, shine: 1, top: 1 } },
@@ -449,8 +460,13 @@ const ON_DEMAND = {
   scuff: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, size: 1, age: 1, spread: 2, luck: 1, air: 4, amount: 1 } },
   /** The cleft in which the sword stands, by its middle in pixels and how many of them an 亿里 has. `near` is 1 for the chips that lie before the blade. */
   cleft: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], numbers: { origin: 2, size: 1, near: 1, air: 4, amount: 1 } },
-  /** Burns on a piece of the ground, `ground` by its borders in 亿里 from the spot to which they are told: where each is, how large and how dark, how much they still glow, and whether grass has grown over them. */
-  scorch: { ...RESTING, on: 'ground', blend: 'over', textures: ['grainMap'], numbers: { ...PICTURE.numbers, ground: 4, marks: { rows: 10 }, glow: 1, grown: 1 } },
+  /** Burns on a piece of the ground, `ground` by its borders in 亿里 from the spot to which they are told: where each is, how large and how dark, and whether grass has grown over them. */
+  scorch: { ...RESTING, on: 'ground', blend: 'over', textures: ['grainMap'], numbers: { ...PICTURE.numbers, ground: 4, marks: { rows: 10 }, grown: 1 } },
+  /** The land that the explosion leaves: a tile of it, and where the blast is and how far around that the land is new, in 亿里. */
+  unearthed: { ...RESTING, on: 'ground', blend: 'over', textures: ['picture', 'grainMap'], numbers: { ...PICTURE.numbers, overlap: 1, bare: 1, blast: 3 } },
+  /** The crater in that while it still glows, and the steam where the river falls into it: for how long that has climbed, how much of it there is, how dark it is around and how much the ground glows. */
+  cooling: { ...PICTURE, on: 'canvas', blend: 'over', textures: ['picture', 'grainMap'], numbers: { area: 4, glow: 1 } },
+  steam: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['hills', 'grainMap'], numbers: { origin: 2, age: 1, amount: 1, night: 1, glow: 1 } },
   /** The lotus: its foot in pixels and how many of them an 亿里 has in it, how far it is pressed down and how brightly its heart shines. `air` is the same for all that stands on the ridge: the light of the fire that gets here, and how deep the dusk is. `rests` is the line along which somebody lies on it, in 亿里 from its foot, and `bears` how much of their weight it has. */
   lotus: { on: 'canvas', blend: 'over', vertices: 'corner', instances: 'petal', textures: ['grainMap'], numbers: { origin: 2, size: 1, squash: 1, glow: 1, rests: 4, bears: 1, air: 4, amount: 1 } },
   /** The spirit stone at her feet: its middle in pixels, how many of them an 亿里 has, half the width of the star over it, in 亿里, and how bright that is. */

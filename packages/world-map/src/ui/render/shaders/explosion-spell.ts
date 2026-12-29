@@ -36,107 +36,145 @@ fn rune(p: vec2f, number: f32) -> f32 {
   return d;
 }`;
 
-/** A ring lies flat over the ground, so that one looks at it from the side. Its light stands up from its edge like the wall of a glass. */
+/** A seal lies flat over the ground, so that one looks at it from the side, and it leans a little as it swings into its place. What is told of it is a share of its width, as if one looked at it from above. */
 export const SEALS = `
 struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f }
 @vertex fn vertex(@location(0) corner: vec2f) -> Between {
-  let wide = its.wide * (1.12 + .5 * its.ground_ + 1.9 * its.broken);
-  let p = vec2f((corner.x * 2. - 1.) * wide, mix(-wide * LIES - .4 * its.tall, wide * LIES + 4.8 * its.tall, corner.y));
-  return Between(clip(its.origin + (p + vec2f(0., its.y)) * frame.scale), p);
+  let room = 1.14 + .5 * its.ground_ + 1.9 * its.broken; var q = (corner * 2. - 1.) * room;
+  // Light stands up from its edge like the wall of a glass where somebody stands in it.
+  q.y += corner.y * 4.8 * its.tall / (its.wide * LIES);
+  let p = vec2f(q.x, q.y * LIES + its.lean.x * q.x + its.lean.y * q.y) * its.wide;
+  return Between(clip(its.origin + (p + vec2f(0., its.y)) * frame.scale), q);
 }`;
 /**
- * What is engraved in it: rims, broken grooves, a band of talisman script and a figure of its own within, which are the eight trigrams around the two halves of a whole, two squares laid over each other, or the seven stars. The runes
- * are made of strokes by chance, as a seal is of bars, stems and hooks. They catch fire one after the other.
+ * What burns in a stroke of the brush, from the red of its rim to the pale gold in its middle: a few flat tones, as they are painted for a film. All strokes of a figure are laid down as heat, and the hottest of them counts, so that they run into each other
+ * where they cross.
+ */
+const STROKES = `
+const RIM = vec3f(.640, .030, .030); const SCARLET = vec3f(.965, .125, .035); const ORANGE = vec3f(1., .430, .060); const YELLOW = vec3f(1., .765, .210); const PALE = vec3f(1., .965, .735);
+/** How hot the brush has left a spot, over how much of that an edge between two tones is drawn there, how much light falls beside the strokes, far and near, and how wide a pixel is, as a share of the seal across it and along the way on which it is foreshortened. */
+var<private> heat: f32; var<private> wet: f32; var<private> halo: vec2f; var<private> foot: vec2f; var<private> thick: f32;
+/** Lays down a stroke. 'd' is how far a spot is from its middle, 'wide' half its width, 'n' which way it lies across, and 'hot' how hard it burns. One that is thinner than a pixel only gets fainter. */
+fn stroke(d: f32, wide: f32, n: vec2f, hot: f32) {
+  if (hot <= .01) { return; }
+  let px = length(n * foot); let own = wide * thick; let w = max(own, .75 * px); let off = abs(d);
+  let h = hot * min(own / w + .12, 1.) * (1.12 - pow(off / w, 1.6));
+  if (h > heat) { heat = h; wet = clamp(1.25 * px / w, .03, .42); }
+  halo += min(hot, 1.5) * min(own / .010, 1.6) * vec2f(exp(-max(off - w, 0.) / .038), exp(-max(off - w, 0.) / .0095));
+}
+fn toned(h: f32, soft: f32) -> vec4f {
+  var c = mix(RIM, SCARLET, smoothstep(.30 - soft, .30 + soft, h)); c = mix(c, ORANGE, smoothstep(.50 - soft, .50 + soft, h)); c = mix(c, YELLOW, smoothstep(.70 - soft, .70 + soft, h)); c = mix(c, PALE, smoothstep(.89 - soft, .89 + soft, h));
+  return vec4f(c, 1.) * smoothstep(.10 - min(soft, .10), .10 + soft, h);
+}`;
+/**
+ * The figures of the seals. Each is drawn with rings, rows of rings that overlap like petals, stars of thin straight lines and the script of the talismans. A row of rings and a star look the same again after so many parts of a turn, so only
+ * the nearest few are looked at.
  */
 export const SEAL = `
 ${LAND}
-const TRIGRAMS = array(7u, 6u, 5u, 4u, 0u, 1u, 2u, 3u);
-const STARS = array(vec2f(-.46, .10), vec2f(-.30, .17), vec2f(-.16, .10), vec2f(-.02, .06), vec2f(.05, -.11), vec2f(.29, -.14), vec2f(.31, .07));
-fn turned(p: vec2f, by: f32) -> vec2f { let c = cos(by); let s = sin(by); return vec2f(c * p.x - s * p.y, s * p.x + c * p.y); }
 ${SCRIPT}
-/** A line of the engraving: 1 on it, and a trace of its light beside it. */
-fn cut(d: f32, thick: f32, px: f32) -> f32 { return smoothstep(thick + px, thick - px, d) + .16 * exp(-max(d - thick, 0.) / .022); }
+${STROKES}
+fn turned(p: vec2f, by: f32) -> vec2f { let c = cos(by); let s = sin(by); return vec2f(c * p.x - s * p.y, s * p.x + c * p.y); }
+/** What has caught fire by now of all that is drawn, from the first at 0 to the last at 1, and how fresh that is. */
+fn lit(when_: f32) -> f32 { let since = its.lit - .86 * when_; return smoothstep(0., .07, since) * (1. + .75 * exp(-11. * max(since, 0.))); }
+/** The brush presses here and hardly touches there, and what it has drawn flickers. */
+var<private> press: vec4f; var<private> spot: vec2f; var<private> r: f32; var<private> whole: f32;
+fn ring(at: f32, wide: f32, hot: f32) { stroke(r - at, wide, spot / max(r, .001), hot); }
+/** A row of rings around the middle: how many, how far out, how wide each is, by which part of a step they are turned on, how thick the brush is, and how much of that is left on the side to which they do not curl. Tells how deep a spot is in one of them. */
+fn row(many: f32, out_: f32, wide: f32, shift: f32, brush: f32, other: f32, when_: f32) -> f32 {
+  let step_ = 6.28319 / many; let near = floor(atan2(spot.y, spot.x) / step_ - shift + .5); var deep = 9.;
+  for (var i = -2; i <= 2; i++) {
+    let turn = (near + f32(i) + shift) * step_; let way = vec2f(cos(turn), sin(turn)); let q = spot - way * out_; let far = length(q); deep = min(deep, far - wide);
+    let curls = smoothstep(-.35, .35, (way.x * q.y - way.y * q.x) / wide);
+    stroke(far - wide, brush * mix(other, 1., curls) * mix(.72, 1.18, smoothstep(.2, .95, r)), q / max(far, .001), lit(when_ + .45 * r) * mix(.80, 1., curls));
+  }
+  return deep;
+}
+/** A star of straight lines from every point to one that lies some points farther on: how many points, how far on, how far out they are. */
+fn star(many: i32, on: f32, out_: f32, brush: f32, hot: f32) {
+  let step_ = 6.28319 / f32(many); let off = out_ * cos(.5 * step_ * on); let half_ = out_ * sin(.5 * step_ * on); let c = cos(step_); let s = sin(step_); var n = vec2f(1., 0.);
+  for (var i = 0; i < many; i++) {
+    let along = dot(spot, vec2f(-n.y, n.x)); if (abs(along) < half_) { stroke(dot(spot, n) - off, brush * (1.25 - .75 * abs(along) / half_), n, hot); }
+    n = vec2f(c * n.x - s * n.y, s * n.x + c * n.y);
+  }
+}
+/** Script in a band: how many runes, where the middle of the band is and half its height. */
+fn script(many: f32, at: f32, high: f32, own: f32) {
+  if (abs(r - at) > high * 1.15) { return; }
+  let cell = whole * many; let number = floor(cell); let p = vec2f((fract(cell) - .5) * 6.28319 * at / many / high * .92, (r - at) / high);
+  if (abs(p.x) < 1.15) { stroke(rune(p, number + own) * high, .155 * high, vec2f(.7, .7), lit(.30 + .62 * fract(cell / many * 2.)) * 1.02); }
+}
+/** Short strokes across a ring. */
+fn ticks(many: f32, from_: f32, to_: f32, brush: f32, hot: f32) {
+  if (r < from_ || r > to_) { return; }
+  stroke((fract(whole * many) - .5) * 6.28319 * r / many, brush, vec2f(-spot.y, spot.x) / r, hot);
+}
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let w = its.wide; let flat_ = vec2f(in.at.x, in.at.y / LIES) / w;
-  // Behind the shaft or before it.
-  let half_ = select(1., select(smoothstep(.02, -.02, flat_.y), smoothstep(-.02, .02, flat_.y), its.half_ > 0.), its.half_ != 0.);
-  var r = length(flat_); var turn = atan2(flat_.y, flat_.x) - its.turned; var gone = 0.;
+  let q = in.at; let w = its.wide;
+  // The half that lies behind the ray, or the one before it.
+  if (its.half_ != 0. && (q.y > 0.) != (its.half_ > 0.)) { discard; }
+  r = length(q); var turn = atan2(q.y, q.x) - its.turned; var gone = 0.;
   if (its.broken > 0.) {
-    // It flies apart in arcs, each at a pace of its own.
-    let many = 9. + 2. * its.style; let which = floor(fract(turn / 6.28319) * many); let own = luck(which + 11. * its.style);
-    r -= its.broken * (.55 + 1.5 * own.x); turn -= (own.y - .5) * its.broken * 1.1; gone = smoothstep(.10 + .25 * own.z, .30 + .45 * own.z, its.broken);
+    // It flies apart in arcs, ring by ring, with ragged ends and each at a pace of its own.
+    let ragged = grain(q * 1.3 + its.style * .21); let ring_ = floor(clamp(r - its.broken * 1.15, 0., .99) * 3.4); let many = 7. + 2. * its.style + 3. * ring_; let which = floor(fract(turn / 6.28319 + .31 * ring_ + .035 * (ragged.r - .5)) * many); let own = luck(which + 11. * its.style + 37. * ring_);
+    r -= its.broken * (.50 + 1.2 * own.x + .30 * ring_); turn -= (own.y - .5) * its.broken * 1.3; gone = smoothstep(.06 + .12 * own.z, .23 + .18 * own.z, its.broken);
   }
-  let px = clamp(length(vec2f(dpdx(r), dpdy(r))) * .75, .0015, .03);
-  let whole = fract(turn / 6.28319); let spot = vec2f(cos(turn), sin(turn)) * r;
-  let count = its.runes; let cell = whole * count; let number = floor(cell);
-  // How long ago this part of the ring caught fire, in runes.
-  // On the ground it burns outwards from under whoever stands there.
-  let spread = (its.lit * 1.22 - r + .16 * (grain(flat_ * .8).r - .5)) * count; let since = mix(its.lit * count - cell, spread, its.ground_); let on = smoothstep(0., .5, since); let fresh = on * exp(-.55 * max(since, 0.)); let runOn = mix(its.lit * count - number - 1., spread - 1.5, its.ground_); let own = smoothstep(-.6, 0., runOn);
-  // The stone under it is rough, and has cracks.
-  let worn = mix(1., smoothstep(.31, .45, grain(flat_ * .85 + .2).g * .6 + grain(flat_ * 2.9 + .4).b * .4), its.ground_);
-  var lines = 0.; var script = 0.;
-  if (r < 1.06 && r > .02) {
-    lines += cut(abs(r - .985), .011, px) * 1.1 + cut(abs(r - .935), .004, px) * .7;
-    let part = floor(whole * 40.); let gap = smoothstep(.06, .10, abs(fract(whole * 40.) - .5) - .36 + .5 * luck(part + 7.).x * step(.55, luck(part).y));
-    lines += cut(abs(r - .905), .010, px) * (1. - gap) * .9;
-    lines += cut(abs(r - .695), .006, px) + cut(abs(r - .665), .003, px) * .6;
-    let p = vec2f((fract(cell) - .5) * 2.35, (r - .80) / .078);
-    if (max(abs(p.x), abs(p.y)) < 1.2) { script = smoothstep(.17 + px / .078, .17 - px / .078, rune(p, number + 40. * its.style)) + .22 * exp(-max(rune(p, number + 40. * its.style) - .17, 0.) / .24); }
-    if (its.style < .5) {
-      let eighth = floor(whole * 8.); let q = turned(spot, -(eighth + .5) * .785398); let bits = TRIGRAMS[i32(eighth)];
-      for (var i = 0u; i < 3u; i++) {
-        let at = .43 + .075 * f32(i); let full = ((bits >> i) & 1u) == 1u;
-        lines += cut(max(abs(q.x - at) - .014, abs(q.y) - .145), .004, px) * select(smoothstep(.022, .036, abs(q.y)), 1., full) * .9;
-      }
-      lines += cut(abs(r - .335), .006, px);
-      // Two halves of one whole.
-      let up = length(spot - vec2f(0., .15)); let down = length(spot + vec2f(0., .15));
-      lines += (cut(abs(up - .15), .006, px) * step(0., spot.x) + cut(abs(down - .15), .006, px) * step(spot.x, 0.) + cut(up - .035, .004, px) + cut(down - .035, .004, px)) * .9;
-    } else if (its.style < 1.5) {
-      let q = abs(spot); let o = abs(turned(spot, .785398));
-      lines += (cut(abs(max(q.x, q.y) - .465), .006, px) + cut(abs(max(o.x, o.y) - .465), .006, px)) * step(r, .665) + cut(abs(r - .335), .007, px) + cut(abs(r - .30), .003, px) * .6;
-      let ray = abs(fract(whole * 16.) - .5) * r; lines += cut((.5 * r - ray) * .39, .003, px) * step(.10, r) * step(r, .30);
-    } else {
-      lines += cut(abs(r - .56), .004, px) * .7;
-      let tick = abs(fract(whole * 28.) - .5); lines += cut((.5 - tick) * r * .224, .003, px) * step(.60, r) * step(r, .665);
-      for (var side = 0; side < 2; side++) {
-        let q = turned(spot, f32(side) * 3.14159);
-        for (var i = 0; i < 7; i++) {
-          let star = STARS[i] + vec2f(0., .22); lines += cut(length(q - star) - .012, .004, px);
-          if (i < 6) { lines += cut(segment(q, star, STARS[i + 1] + vec2f(0., .22)), .0025, px) * .6; }
-        }
-      }
-    }
+  whole = fract(turn / 6.28319); spot = vec2f(cos(turn), sin(turn)) * r; foot = vec2f(1., 1. / LIES) / (w * frame.scale); thick = mix(pow(62. / w, .42), 1.25, its.ground_); heat = 0.; wet = .05; halo = vec2f(0.);
+  let seed = its.style * .173; let slow = grain(spot * .47 + seed); let fast = grain(spot * 1.7 + vec2f(seed, .13 * frame.time)); let fine = grain(spot * 5.1 - vec2f(.31 * frame.time, seed));
+  // Now heavy and now light, and ragged where it burns. On the ground the stone is rough, and has cracks.
+  let presses = smoothstep(.24, .80, .66 * slow.r + .34 * fast.r); let heavy = (.42 + 1.75 * presses) * (.86 + .28 * fine.g); let light_ = .60 + 1.1 * smoothstep(.25, .75, fast.b);
+  let worn = mix(1., smoothstep(.29, .44, grain(q * .85 + .2).g * .6 + grain(q * 2.9 + .4).b * .4), its.ground_);
+  let wobble = .008 * (fast.g - .5); r += wobble; let burst = mix(.80, 1.08, presses) + .42 * its.jerk + .22 * its.pulse + .5 * max(its.shine - 1., 0.);
+  // Two brushes draw a ring at once, from both ends of it. Until it is closed each stroke begins as thin as the tip of its brush.
+  let round_ = lit(mix(.40, 0., step(its.style, .5)) + mix(.58, 1., step(its.style, .5)) * fract(whole * 2.)) * burst; let rim = heavy * mix(smoothstep(-.004, .07, fract(whole * 2.)), 1., smoothstep(.90, 1.02, its.lit)); var body = r - .972;
+  if (its.style < .5) {
+    // The great one: script within a double rim, twelve small seals, petals, and a star of twelve points around its heart.
+    ring(.968, .0150 * rim, round_); ring(.926, .0042 * light_, lit(.2 + .5 * whole)); ticks(96., .934, .952, .0022, lit(.35) * .8); script(52., .868, .038, 0.); ring(.808, .0068 * light_, lit(.25 + .5 * fract(whole + .5)) * burst);
+    let step_ = 6.28319 / 12.; let near = (floor(turn / step_) + .5) * step_; let c = vec2f(cos(near), sin(near)); let m = turned(spot - c * .672, -near + .35 * frame.time); let far = length(m); let own = lit(.42 + .3 * fract(near / 6.28319));
+    stroke(far - .119, .0092 * heavy, m / max(far, .001), own * burst); stroke(far - .088, .0030, m / max(far, .001), own * .85);
+    if (far < .088) { let k = m / .068; stroke(max(abs(k.x), abs(k.y)) * .068 - .040, .0030, vec2f(.7, .7), own * .8); stroke((min(abs(k.x + k.y), abs(k.x - k.y)) * .7071 + .16 * length(k) - .13) * .068, .0035, vec2f(.7, .7), own); }
+    ring(.538, .0056 * light_, lit(.5) * burst); _ = row(12., .345, .205, .5, .0082 * heavy, .45, .25); star(12, 5., .535, .0024, lit(.62) * .92); ring(.242, .0150 * heavy, lit(.08) * burst * 1.08); ring(.200, .0034, lit(.1));
+  } else if (its.style < 1.5) {
+    // Eight petals that all curl the same way around a white ring.
+    body = min(r - .60, row(8., .566, .398, 0., .0175 * heavy, .36, .05)); ring(.300, .0240 * heavy, lit(.0) * burst * 1.12); ring(.228, .0050, lit(.05)); ring(.655, .0034 * light_, lit(.5) * .8); _ = row(16., .465, .165, .5, .0036 * light_, .5, .35);
+  } else if (its.style < 2.5) {
+    // A star of eight points in a heavy rim, with a bead on every one of them.
+    ring(.960, .0230 * rim, round_); ring(.880, .0042, lit(.3)); star(8, 3., .880, .0066 * light_, lit(.35) * burst); body = min(body, row(8., .880, .080, 0., .0092, .8, .25)); ring(.345, .0195 * heavy, lit(.02) * burst * 1.08); _ = row(6., .170, .172, .5, .0078, .5, .0);
+  } else if (its.style < 3.5) {
+    // Nine rings around nine smaller ones, as wheels that drive each other.
+    body = min(r - .74, row(9., .732, .236, 0., .0170 * heavy, .55, .2)); ring(.498, .0130 * heavy, lit(.3) * burst); _ = row(9., .382, .114, .5, .0074 * light_, .8, .15); ring(.262, .0210 * heavy, lit(.02) * burst * 1.08); ring(.210, .0040, lit(.05)); star(9, 4., .735, .0027, lit(.6) * .85);
+  } else if (its.style > 4.5) {
+    // A hoop: nothing but script between two thin rims.
+    body = max(r - .985, .868 - r); ring(.972, .0066 * rim, round_); ring(.880, .0048 * light_, lit(.15 + .6 * whole)); script(72., .926, .034, 160.); ticks(24., .985, 1.012, .0040, lit(.7));
+  } else {
+    // The crown: an iris of thin petals between a band of script and a small white ring.
+    ring(.968, .0168 * rim, round_ * 1.02); ring(.934, .0040, lit(.45 + .45 * whole)); script(64., .880, .036, 80.); ring(.822, .0076 * light_, lit(.3 + .4 * whole) * burst); _ = row(16., .478, .342, 0., .0095 * heavy, .30, .12); ring(.560, .0030, lit(.5) * .8); ticks(28., .790, .815, .0035, lit(.6));
+    ring(.158, .0270 * heavy, lit(.0) * burst * 1.15); ring(.108, .0054, lit(.05)); star(7, 3., .815, .0021, lit(.7) * .7);
   }
-  // Scarlet, and white gold where it has only just caught fire.
-  let warm = clamp(fresh + .55 * its.jerk + .35 * (its.shine - .72), 0., 1.);
-  lines *= mix(.12, 1., worn); script *= mix(.35, 1., worn); let engraved = lines * mix(.30, 1., on) * mix(1., step(.001, since), its.ground_) + script * mix(.22, 1.25, own) * mix(1., step(.001, since), its.ground_);
-  let hue = mix(vec3f(1., .085, .035), vec3f(1., .80, .50), clamp(warm * .8 + .25 * script * own, 0., 1.));
-  var light = hue * min(engraved, 1.6) * half_;
-  var cover = min(lines + script, 1.) * .55 * half_ * mix(1., on, its.ground_);
-  // The wall of light over its edge, behind and in front.
-  let x = flat_.x;
-  if (abs(x) < 1. && its.broken <= 0.) {
-    let edge = sqrt(1. - x * x); let high = its.tall * (1. + 2.6 * its.jerk);
+  // As it flies apart its skin burns away like paper, and what is left of the strokes burns out.
+  heat *= mix(.55, 1., worn) * (1. - .95 * gone); halo *= 1. - gone; var skin = 1.;
+  if (its.broken > 0.) { let hole = its.broken - .10 - .30 * smoothstep(.22, .78, slow.b * .62 + fast.r * .38); skin = smoothstep(.030, -.02, hole) * (1. - gone); heat = max(heat, .62 * smoothstep(.034, .006, abs(hole)) * step(body, 0.) * (1. - gone)); }
+  // Thin red air is spanned over it, in two flat tones like a stain, and it is hottest around the heart.
+  let px = length(q / max(r, .001) * foot); let on = smoothstep(.12, .85, its.lit); let inside = smoothstep(px, -px, body) * on * skin; let stain = smoothstep(.47, .52, slow.g * .65 + fast.r * .35 + .10 * (r - .5));
+  let ember = exp(-pow(r / .30, 2.)) * on; let red = mix(vec3f(.300, .012, .022), vec3f(.610, .040, .030), stain) + vec3f(.55, .16, .03) * ember; let veil = inside * mix(.50, .60, stain) * mix(1., .60, step(its.style, .5)) * mix(1., .30, its.ground_);
+  var paint = vec4f(red, 1.) * veil;
+  // Beside every stroke and around its rim the air glows.
+  let glows = 1. - exp(-vec2f(.60, .50) * halo); let near = 1. + .5 * its.pulse + .8 * its.jerk;
+  paint = vec4f(paint.rgb + (vec3f(1., .105, .040) * glows.x * .62 + vec3f(1., .400, .080) * glows.y * .52 + vec3f(1., .10, .04) * exp(-max(body, 0.) / .046) * step(0., body) * .62 * on * skin) * near, paint.a);
+  let ink = toned(heat * mix(.93, 1.05, fast.r), wet); paint = ink + paint * (1. - ink.a);
+  if (its.tall > 0. && abs(q.x) < 1. && its.broken <= 0.) {
+    let edge = sqrt(1. - q.x * q.x); let high = its.tall * (1. + 2.6 * its.jerk) / (w * LIES);
     for (var i = 0; i < 2; i++) {
-      let side = select(-1., 1., i == 0); if (its.half_ != 0. && its.half_ != side) { continue; }
-      let h = in.at.y - side * edge * w * LIES;
-      if (h < 0. || h > 3.5 * high) { continue; }
-      let around = atan2(side * edge, x) - its.turned; let streaks = grain(vec2f(around * mix(1.9, .7, its.ground_), .13 + h / its.tall * .02 - frame.time * .11)).r * .6 + grain(vec2f(around * mix(5.7, 1.9, its.ground_), .57)).g * .6;
-      let lit = mix(smoothstep(0., .5, its.lit * count - fract(around / 6.28319) * count), smoothstep(.80, .95, its.lit), its.ground_);
-      light += vec3f(1., .13, .05) * mix(1., lit, its.ground_) * exp(-2.1 * h / high / mix(1., .3 + 1.6 * grain(vec2f(around * 1.1, .81)).b, its.ground_)) * smoothstep(.36, .86, streaks) * (.20 + .5 * lit + .8 * its.jerk) * .8;
+      let side = select(-1., 1., i == 0); let h = q.y - side * edge; if (h < 0. || h > 3.5 * high) { continue; }
+      let around = atan2(side * edge, q.x) - its.turned; let streaks = grain(vec2f(around * .7, .13 + h / high * .02 - frame.time * .11)).r * .6 + grain(vec2f(around * 1.9, .57)).g * .6;
+      paint += vec4f(vec3f(1., .15, .05) * exp(-2.1 * h / high / (.3 + 1.6 * grain(vec2f(around * 1.1, .81)).b)) * smoothstep(.36, .86, streaks) * (.20 + .5 * smoothstep(.80, .95, its.lit) + .8 * its.jerk) * .8, 0.);
     }
   }
-  // Thin air over it glows a little, in two flat steps.
-  let haze = smoothstep(1.02, .99, r) * half_ * (.030 + .035 * step(.69, r)) * (.5 + .5 * on);
-  light += vec3f(1., .06, .03) * haze;
   if (its.ground_ > 0.) {
-    // It lies on the ground, and that is red with it, in flat steps with a ragged border.
-    let own_ = grain(flat_ * .30 + .37); let reach = r + (own_.r - .5) * .42; let lies_ = smoothstep(1.58, 1.52, reach) * .07 + smoothstep(1.32, 1.27, reach) * .09 + smoothstep(1.03, .97, r) * .13;
-    light += vec3f(1., .13, .06) * lies_ * clamp(its.lit, 0., 1.) * (1. + .9 * its.jerk) * its.ground_;
+    // The ground around is red with it, in flat steps with a ragged border.
+    let reach = r + (grain(q * .30 + .37).r - .5) * .36; let lies_ = smoothstep(1.44, 1.38, reach) * .07 + smoothstep(1.24, 1.19, reach) * .09 + smoothstep(1.03, .97, r) * .10; paint += vec4f(vec3f(1., .13, .06) * lies_ * clamp(its.lit, 0., 1.) * (1. + .9 * its.jerk) * (1. - gone), 0.);
   }
-  let shown = its.shine * (1. - gone);
-  return vec4f(light * shown, min(cover, .6) * shown) * edged(pixelOf(in.position) / frame.pixels);
+  return paint * (min(its.shine, 1.) * edged(pixelOf(in.position) / frame.pixels));
 }`;
 
 /** The ray from the tip of the sword to the ring, tight as a string, and trembling like one that was plucked. It is thickest at the sword, and as it flies it has a head that blazes. */
@@ -154,8 +192,8 @@ struct Between { @builtin(position) position: vec4f, @location(0) at: vec2f, @lo
 }`;
 export const THREAD = `
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  // Its head is round.
-  let d = length(vec2f(in.at.y, max(in.nose, 0.) * .62)); let runs = .5 + .5 * sin(in.at.x * 60. - frame.time * 24.); let head = exp(-90. * abs(in.at.x - min(its.head, 1.))) * step(its.head, 1.);
+  // Its head is round. The ray through the tower runs out thin above the crown.
+  let d = length(vec2f(in.at.y, max(in.nose, 0.) * .62)) / mix(1., smoothstep(-.01, .16, in.at.x), its.gold); let runs = .5 + .5 * sin(in.at.x * 60. - frame.time * 24.); let head = exp(-90. * abs(in.at.x - min(its.head, 1.))) * step(its.head, 1.);
   let core = smoothstep(1.15, .55, d); let red = smoothstep(2.4, 1.2, d) * .80 + exp(-.95 * d) * .16;
   // The light runs along it in drops. The ray through the rings is white gold, and nothing of it is red.
   let drops = pow(runs, 3.); let light = mix(vec3f(1., .60, .48), vec3f(1., .95, .80), max(its.gold, its.blaze * head)) * core * (.62 + .75 * drops + 1.5 * head) + mix(vec3f(1., .07, .04), vec3f(1., .44, .16), max(its.gold, .8 * its.blaze * head)) * red * (.7 + .5 * drops);

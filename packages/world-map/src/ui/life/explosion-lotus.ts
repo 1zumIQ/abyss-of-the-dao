@@ -5,13 +5,13 @@ import { ACTS, EXPLODES as T } from './explosion';
 /** Where the flower opens, from her feet, on the picture. There she would miss it by a head, and so it comes to meet her while she falls. */
 const [OPENS, MEETS]: Point[] = [[-3.0, .08], [-2.12, .02]];
 /** When it begins to open. The camera is far away by then, and she looks the other way. When she is on her feet again it closes. */
-const [BLOOMS, CLOSES] = [12.6, ACTS.rises + 1.3];
+const [BLOOMS, CLOSES] = [T.returns - 1.5, ACTS.rises + 1.3];
 /** When she comes down on it. */
-export const CATCHES = 20.6;
+export const CATCHES = ACTS.topples + .65;
 /** When it has closed and leaves. */
 const LEAVES = CLOSES + 1.05;
 /** It sets out, and is under her. */
-const [HOPS, LANDS] = [20.12, 20.5];
+const [HOPS, LANDS] = [ACTS.topples + .17, ACTS.topples + .55];
 /** When the sword comes down on them. */
 export const STRUCK = ACTS.sword + .74;
 

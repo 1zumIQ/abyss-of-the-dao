@@ -52,8 +52,8 @@ const filmed = () => [
   [LUNGED - .25, REARS], [LUNGED - .17, REARS + 1], [LUNGED - .055, STRIDES, LUNGE / 2], ...round(LUNGED, T.threads, .13, [LUNGES, LUNGES + 1], LUNGE), [T.threads, STRIDES + 1, LUNGE], ...round(T.threads + .19, LEAVES, .13, [LUNGES + 1, LUNGES], LUNGE),
   [LEAVES, STRIDES], [T.swings - .36, STRIKES], ...run(T.swings, .055, STRIKES + 1, 4), [T.swings + .22, STRIKES + 5], [T.swings + .52, STRIKES + 6], [T.swings + .64, STRIKES + 7], [T.bursts + .8, STRIKES + 8],
   [HITS - .07, STRIKES + 9], ...round(HITS + .03, HITS + .75, .12, [STRIKES + 10, STRIKES + 11]), [HITS + .75, BRACES], [HITS + 1.1, BRACES + 1], [HITS + 1.5, BRACES + 2], [HITS + 1.62, BRACES + 3],
-  ...round(HITS + 1.8, 16.4, .17, [BRACES + 4, BRACES + 5]),
-  [16.4, BRACES + 6], [16.5, BRACES + 7], [16.68, BRACES + 8], [16.75, BRACES + 9], [17.15, BRACES + 10], [17.4, BRACES + 11],
+  ...round(HITS + 1.8, T.back - .1, .17, [BRACES + 4, BRACES + 5]),
+  [T.back - .1, BRACES + 6], [T.back, BRACES + 7], [T.back + .18, BRACES + 8], [T.back + .25, BRACES + 9], [T.back + .65, BRACES + 10], [T.back + .9, BRACES + 11],
   // She looks back at the flower. It is there. Two tiny steps, and she lets herself fall.
   [ACTS.glances, PROUD], [ACTS.glances + .1, PROUD + 1], [ACTS.glances + .19, PROUD + 2], [ACTS.glances + .5, PROUD + 3], [ACTS.glances + .8, PROUD + 4], [ACTS.glances + 1.12, PROUD + 5], [ACTS.glances + 1.22, PROUD + 6],
   ...run(ACTS.steps, .09, PROUD + 7, 3), [ACTS.steps + .29, PROUD + 10, -.12], [ACTS.steps + .37, PROUD + 11, -.20],
@@ -285,6 +285,6 @@ export function heldAt(strand: number, since: number): Held {
 export function windAt(since: number): Point {
   const spell = smooth((since - LUNGED + .1) / .15) * (1 + .9 * smooth((T.crosses - since) / .8)) * (1 - smooth((since - T.held) / .15));
   const wave = since < HITS ? 0 : Math.exp(-(since - HITS) / 1.2);
-  const rest = smooth((since - T.bursts) / .6) * (1 - smooth((since - 13.6) / 2.4));
+  const rest = smooth((since - T.bursts) / .6) * (1 - smooth((since - T.returns + .5) / 2.4));
   return [-4 - 17 * spell - 78 * wave - 15 * rest, 2 + 7 * spell + 10 * wave + 5 * rest];
 }

@@ -1,20 +1,21 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { EXPLOSION } from '../art/explosion';
-import { blastAt } from '../life/explosion';
+import { blastAt, craterAt, steamAt } from '../life/explosion';
 import { crownAt, dustAt, fireAt, heartAt, lineFireAt, lineOf, SMOKES, spillAt, stonesAt } from '../life/explosion-fire';
-import { auraAt, CUT, cutAt, mirrorAt, rayAt, ringsAt, shaftAt, surgeAt, threadAt, type Ring } from '../life/explosion-spell';
+import { auraAt, bloomAt, CUT, cutAt, mirrorAt, rayAt, sealsAt, shaftAt, surgeAt, threadAt, type Seal } from '../life/explosion-spell';
+import { climbingAt, focusAt, motesAt, spiralAt, streamsAt } from '../life/explosion-streams';
 import { EXPLODES as T } from '../life/explosion';
 import type { Texture } from './device';
-import type { Look } from './look';
+import { areaOf, type Look } from './look';
 import { gridOf, QUAD, seedsOf } from './meshes';
 import type { Palette } from './painter';
 import type { Draw } from './recorder';
 
 /** The tones of a fire, from crimson to white gold (`FLAT` in its shader). All that burns together is drawn in one of them before the next, so that it runs into one body, and only the edge between two tones is seen. */
 const TONES = [2, 3, 4, 5, 6];
-/** Spots along the thread, along the line across the foothills and along a flame. */
-const [THREAD, LINE, FLAME] = [90, 140, 18];
-const EMBERS = 190;
+/** Spots along the thread, along the line across the foothills, along a flame and along a stream. */
+const [THREAD, LINE, FLAME, STREAM] = [90, 140, 18, 180];
+const [EMBERS, MOTES, CLIMBING] = [190, 210, 90];
 
 /** A line over the ground as one strip: at each of its spots where that is, how far out, as a share of all of it, and on which side of the line. */
 const strip = (spots: readonly Readonly<{ x: number; y: number }>[]) => Float32Array.from(spots.flatMap(({ x, y }) => { const share = x / Math.abs(spots[x < 0 ? 0 : spots.length - 1].x); return [x, y, share, -1, x, y, share, 1]; }));
@@ -39,9 +40,11 @@ export function createValley({ mesh, quad, surroundings: { grainMap, motion, fro
   const cut = mesh({ row: 'cut', data: strip(cutLine()) });
   const foot = mesh({ row: 'cut', data: strip(lineOf(LINE)) });
   const embers = mesh({ row: 'corner', data: QUAD }, seedsOf(EMBERS, 91));
+  const streams = mesh({ row: 'corner', data: gridOf(STREAM, 1) }, { row: 'stream' });
+  const [motes, climbing] = [mesh({ row: 'corner', data: QUAD }, seedsOf(MOTES, 93)), mesh({ row: 'corner', data: QUAD }, seedsOf(CLIMBING, 95))];
 
   /** `tip` is where the point of her sword is on the canvas, from which the thread comes. */
-  return (draw: Draw, look: Look, since: number, tip: Point, { hills, relief }: Readonly<{ hills: Texture; relief: Texture }>) => {
+  return (draw: Draw, look: Look, since: number, tip: Point, { hills, relief, crater }: Readonly<{ hills: Texture; relief: Texture; crater: Texture }>) => {
     const { scale, ratio } = look;
     const origin = look.on(EXPLOSION.impact);
     const t = since - T.bursts;
@@ -49,31 +52,49 @@ export function createValley({ mesh, quad, surroundings: { grainMap, motion, fro
     const light = { night: 1 - .62 * Math.min(dusk, 1), glare };
     const textures = { hills, grainMap, relief, front };
 
-    const rings = ringsAt(since);
+    const seals = sealsAt(since);
+    const [great, ...tower] = seals;
     const river = mirrorAt(since);
-    if (rings.length > 0 || river.fire > 0 || river.streak > 0) {
-      const shown = [0, 1, 2].flatMap((index) => { const ring = rings[index]; return ring ? [ring.y, ring.wide, ring.shine * (.35 + .65 * ring.lit) * Math.max(0, 1 - ring.broken * 2), 0] : [0, 1, 0, 0]; });
-      draw({ pipeline: 'mirror', mesh: quad, numbers: { origin, rings: shown, fire: [t > 0 ? river.fire : 0, ...crownAt(Math.max(t, 0))], ran: river.ran, streak: river.streak }, textures: { motion, grainMap } });
+    if (great || river.fire > 0 || river.streak > 0) {
+      draw({ pipeline: 'mirror', mesh: quad, numbers: { origin, rings: river.rings, fire: [t > 0 ? river.fire : 0, ...crownAt(Math.max(t, 0))], ran: river.ran, streak: river.streak }, textures: { motion, grainMap } });
     }
     const aura = auraAt(since);
     if (aura > 0) draw({ pipeline: 'flare', mesh: quad, numbers: { origin, aura }, textures });
 
-    // The far halves of the rings lie behind the shaft, and the near ones before it.
-    const shaft = shaftAt(since);
-    const seal = ({ y, wide, turned, runes, style, lit, shine, jerk, broken }: Ring, half_: number) => { draw({ pipeline: 'seal', mesh: quad, numbers: { origin, y, wide, turned, runes, style, lit, shine, jerk, broken, half_, tall: 5, ground_: 0 }, textures }); };
-    const ray = rayAt(since);
-    for (const ring of rings) seal(ring, shaft || ray ? 1 : 0);
+    // From the ground up: what turns on it, the great seal, and what comes over the hills behind the tower.
+    const spiral = spiralAt(since);
+    if (spiral) draw({ pipeline: 'spiral', mesh: quad, numbers: { origin, ...spiral }, textures });
+    const bloom = bloomAt(since);
+    if (bloom) draw({ pipeline: 'bloom', mesh: quad, numbers: { origin, ...bloom, drawn: Math.min(1, focusAt(since)?.shine ?? 0) }, textures: {} });
+    const seal = (one: Seal | undefined, half_: number) => { if (one) draw({ pipeline: 'seal', mesh: quad, numbers: { origin, ...one, half_, tall: 0, ground_: 0 }, textures }); };
+    seal(great, 0);
+    const [rows, motesNow] = [streamsAt(since), motesAt(since)];
+    const drawnIn = (half_: 1 | -1) => {
+      if (rows) draw({ pipeline: 'stream', mesh: streams, stream: rows, numbers: { origin, half_ }, textures });
+      if (motesNow) draw({ pipeline: 'mote', mesh: motes, numbers: { origin, ...motesNow, half_, climbs: 0 }, textures: {} });
+    };
+    drawnIn(1);
+    // The far halves of the seals lie behind the ray and the shaft, and the near ones before them.
+    const [shaft, ray] = [shaftAt(since), rayAt(since)];
+    for (const one of tower) seal(one, 1);
     if (ray) {
       const [east, north] = EXPLOSION.impact;
       const { from, thick, ...looks } = ray;
-      draw({ pipeline: 'thread', mesh: string, numbers: { from_: look.on([east, north + from + 6]), to: origin, thick: Math.max(.8 * ratio, .10 * scale) * thick, bow: 0, gold: 1, blaze: 0, ...looks }, textures: {} });
+      draw({ pipeline: 'thread', mesh: string, numbers: { from_: look.on([east, north + from]), to: origin, thick: Math.max(.9 * ratio, .32 * scale) * thick, bow: 0, gold: 1, blaze: 0, ...looks }, textures: {} });
     }
-    if (!shaft && ray) for (const ring of rings) seal(ring, -1);
     if (shaft) {
       const { from, wide, shine } = shaft;
       draw({ pipeline: 'shaft', mesh: quad, numbers: { origin, from_: from, wide, shine, top: Math.max(60, look.ground[3] - EXPLOSION.impact[1] + 20) }, textures });
-      for (const ring of rings) seal(ring, -1);
     }
+    for (const one of tower) seal(one, -1);
+    drawnIn(-1);
+    const climbs = climbingAt(since);
+    if (climbs) draw({ pipeline: 'mote', mesh: climbing, numbers: { origin, ...climbs, half_: 0 }, textures: {} });
+    const focus = focusAt(since);
+    if (focus) draw({ pipeline: 'focus', mesh: quad, numbers: { origin, ...focus }, textures: {} });
+    // What is left of the meadow glows, and the river falls into that.
+    const cools = craterAt(since);
+    if (cools && cools.glow > 0) draw({ pipeline: 'cooling', mesh: quad, textures: { picture: crater, grainMap }, numbers: { area: areaOf(look, EXPLOSION.cooling.ground), glow: cools.glow } });
     // The far half of the wave runs behind the fire, and the near one is ahead of it.
     const surge = surgeAt(since);
     if (surge) draw({ pipeline: 'surge', mesh: quad, numbers: { origin, ...surge, ...light }, textures });
@@ -111,11 +132,13 @@ export function createValley({ mesh, quad, surroundings: { grainMap, motion, fro
       half(near);
       dust(0);
     }
+    const steam = steamAt(since);
+    if (steam) draw({ pipeline: 'steam', mesh: quad, numbers: { origin, ...steam, night: light.night }, textures });
     const thread = threadAt(since);
     if (thread) {
-      const [ring] = rings;
       const [east, north] = EXPLOSION.impact;
-      const rim: Point = ring ? [east - ring.wide * .97, north + ring.y - 2] : [east - 49, north];
+      // It strikes the middle of the meadow first, and from then on it holds the great seal by its rim.
+      const rim: Point = great ? [east - great.wide * .965, north + great.y - .05 * great.wide] : [east, north];
       draw({ pipeline: 'thread', mesh: string, numbers: { from_: tip, to: look.on(rim), thick: Math.max(.9 * ratio, .017 * scale), bow: .012, gold: 0, ...thread }, textures: {} });
     }
   };

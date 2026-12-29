@@ -9,6 +9,8 @@ export const EXPLOSION = {
   meantFrom: 20, feet, impact,
   /** The ridge painted finer, with a ledge for her to stand on, and that once more as fine as one sees it from closest by, with how many pixels of each an 亿里 has. */
   ridge: [520, 509, 616, 573], ledge: [feet[0] - 11.6, 527.4, feet[0] + 12.4, 551.4], fine: { ridge: 20, ledge: 104 },
+  /** The crater that it leaves in the bend of the river: how far its rim is from the middle, on the ground, and on which piece of the map a small picture tells where it still glows. */
+  crater: 72, cooling: { ground: [impact[0] - 80, impact[1] - 45, impact[0] + 80, impact[1] + 45], size: [640, 360] },
   /** The girl and the glint at her feet. */
   ...outlineOf([[-4.4, -1.6], [4.4, -1.6], [4.4, 5.4], [-4.4, 5.4]].map(([x, y]): Point => [feet[0] + x, feet[1] + y])),
 } as const;

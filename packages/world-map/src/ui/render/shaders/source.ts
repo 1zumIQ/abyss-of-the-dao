@@ -20,7 +20,8 @@ import { HEART, HEARTS, JADE, PETALS as LOTUS_PETALS } from './explosion-lotus';
 import { POUCH, POUCHES, STRAND, STRANDS as WORN } from './explosion-strands';
 import { FIGURE, FIGURES } from './explosion-figure';
 import { BLADE, BLADES } from './explosion-sword';
-import { EMBER_FLIGHT, EMBER_LIGHT, GLINT as STONE_LIGHT, GLINTS as STONE_STAR, CLEFT, CLEFTS, SCORCH, SCUFF, SCUFFS } from './explosion-traces';
+import { EMBER_FLIGHT, EMBER_LIGHT, GLINT as STONE_LIGHT, GLINTS as STONE_STAR, CLEFT, CLEFTS, COOLING, SCORCH, SCUFF, SCUFFS, STEAM, STEAMS, UNEARTHED } from './explosion-traces';
+import { BLOOM, BLOOMS, FOCI, FOCUS, MOTE, MOTES, SPIRAL_ARMS, SPIRALS, STREAMER, STREAMERS } from './explosion-streams';
 import { CUT_LIGHT, CUTS, FLARE, FLARES, MIRROR, MIRRORS, SEAL, SEALS, SHAFT, SHAFTS, SURGE, SURGES, THREAD as RED_THREAD, THREADS } from './explosion-spell';
 import { CLIFF, GILT, RIFT, SHARD } from './falling-isle';
 import { FALLS, SPINDRIFT } from './falls';
@@ -99,8 +100,8 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   city: [RECTANGLE, CITY], masonry: [BLOCKS, MASONRY], sand: [GRAINS, SAND], street: [TRAVELLERS, STREET],
   coffer: [COFFER, LACQUER], gold: [RECTANGLE, GOLD], coins: [COINS, CASH], turf: [TURF, CRUMB],
   puff: [PUFFS, BURNING], crown: [ROOM, CROWN], stone: [STONES, STONE], tongue: [TONGUES, TONGUE_FIRE], dust: [CARPET, DUST], spill: [SPILLS, SPILL], curtain: [CURTAINS, LINE_FIRE],
-  lotus: [LOTUS_PETALS, JADE], heart: [HEARTS, HEART], glint: [STONE_STAR, STONE_LIGHT], blade: [BLADES, BLADE], figure: [FIGURES, FIGURE], strand: [WORN, STRAND], pouch: [POUCHES, POUCH], ember: [EMBER_FLIGHT, EMBER_LIGHT], scuff: [SCUFFS, SCUFF], cleft: [CLEFTS, CLEFT], scorch: [THROUGH, SCORCH],
-  seal: [SEALS, SEAL], thread: [THREADS, RED_THREAD], shaft: [SHAFTS, SHAFT], cut: [CUTS, CUT_LIGHT], flare: [FLARES, FLARE], surge: [SURGES, SURGE], mirror: [MIRRORS, MIRROR],
+  lotus: [LOTUS_PETALS, JADE], heart: [HEARTS, HEART], glint: [STONE_STAR, STONE_LIGHT], blade: [BLADES, BLADE], figure: [FIGURES, FIGURE], strand: [WORN, STRAND], pouch: [POUCHES, POUCH], ember: [EMBER_FLIGHT, EMBER_LIGHT], scuff: [SCUFFS, SCUFF], cleft: [CLEFTS, CLEFT], scorch: [THROUGH, SCORCH], unearthed: [THROUGH, UNEARTHED], cooling: [RECTANGLE, COOLING], steam: [STEAMS, STEAM],
+  seal: [SEALS, SEAL], spiral: [SPIRALS, SPIRAL_ARMS], stream: [STREAMERS, STREAMER], mote: [MOTES, MOTE], bloom: [BLOOMS, BLOOM], focus: [FOCI, FOCUS], thread: [THREADS, RED_THREAD], shaft: [SHAFTS, SHAFT], cut: [CUTS, CUT_LIGHT], flare: [FLARES, FLARE], surge: [SURGES, SURGE], mirror: [MIRRORS, MIRROR],
   shore: [RECTANGLE, SHORE], root: [ROOT, BARK], rootLeaves: [ROOT_LEAF, LEAF_VEINS], thing: [THING, SOLID], fruit: [RECTANGLE, FRUIT], rootDust: [ROOT_DUST, ROOT_PUFF], clods: [CLODS, CLOD], charmFlare: [RECTANGLE, CHARM_FLARE],
   fineShade: [RECTANGLE, finer('shade')], fineLight: [RECTANGLE, finer('light')],
   calabash: [TURNED, CALABASHES], beast: [BEAST, PELT], unravel: [UNRAVEL, STROKED], coils: [COILS, BANDS], glimpse: [GLIMPSE, GAPING], shine: [RECTANGLE, SHINE], reeds: [REEDS, REED], cord: [CORD, TWIST], goldStars: [GOLD_STARS, STRUCK],

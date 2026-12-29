@@ -14,7 +14,7 @@ console.log(JSON.stringify({
   films: map.FILMS, sheets: map.SHEETS, framesASecond: map.FRAMES_A_SECOND,
   alchemy: map.WONDERS.alchemy,
   chest: { ...map.WONDERS.chest, sheet: map.CHEST_SHEET },
-  explosion: map.WONDERS.explosion,
+  explosion: { ...map.WONDERS.explosion, windows: map.CHANGED_MOTION.explosion },
   ginseng: { ...map.WONDERS.ginseng, root: map.ROOT_SHEET, rest: map.REST_SHEET, props: map.PROPS_SHEET, dust: map.DUST_SHEET },
   gourd: { ...map.WONDERS.gourd, sheet: map.GOURD_SHEET, sleeper: map.SLEEPER },
   suns: { ...map.WONDERS.suns, sheet: map.SUNS_SHEET, avatar: map.AVATAR, three: map.THREE_SUNS },

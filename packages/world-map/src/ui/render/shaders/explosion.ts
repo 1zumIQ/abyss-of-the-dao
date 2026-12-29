@@ -327,10 +327,12 @@ fn stands(g: vec2f, fine: bool) -> vec2f {
   if (found && h > .2) {
     // What rises towards us from the fire is dark, and what falls away towards it is lit. All edges are drawn with a wet brush.
     let d = 3.4; let slope = (stands(ground_ - way * d, true).x - stands(ground_ + way * d, true).x) / (2. * d); let west = (stands(ground_ + vec2f(-d, d * .8), true).x - here_.x) / d; let own = (grain(p / 52.).g - .5) * .16;
-    let tone = .52 - .26 * west + .55 * (here_.y - .68) + own; var c = mix(vec3f(.285, .275, .325), vec3f(.430, .415, .445), smoothstep(.31, .43, tone)); c = mix(c, vec3f(.610, .592, .600), smoothstep(.56, .70, tone));
+    // At first these are heavy rolls. As they come to rest they lose their edges and their weight, and what is left are wisps like those of this valley, which blow away from where it was.
+    let rests = smoothstep(1.3, 3.8, its.age); let blown = grain(vec2f(turn * 9., r * .0036 - .045 * its.age)).g * .55 + grain(vec2f(turn * 26., r * .0062 - .07 * its.age)).b * .45;
+    let tone = .52 - .26 * west + .55 * (here_.y - .68) + own; var c = mix(vec3f(.285, .275, .325), vec3f(.430, .415, .445), smoothstep(mix(.31, .02, rests), mix(.43, .66, rests), tone)); c = mix(c, vec3f(.610, .592, .600), smoothstep(mix(.56, .34, rests), mix(.70, .98, rests), tone)); c = mix(c, vec3f(.560, .600, .615), .62 * rests);
     let gives = c + .08; c *= its.night; let faces = -slope * .75 + .5 * (here_.y - .62) + own; c += gives * its.glare * near * (.75 * smoothstep(-.32, .06, faces) + 1.0 * smoothstep(.10, .42, faces));
     // Thin where it is low, so that the river and the trees show through.
-    let cover = smoothstep(.1, 5. + 12. * (1. - its.amount), h) * .90; paint = vec4f(c, 1.) * cover + paint * (1. - cover);
+    let cover = smoothstep(.1, 5. + 12. * (1. - its.amount) + 22. * rests, h) * mix(.90, .74 * smoothstep(.34, .64, blown), rests); paint = vec4f(c, 1.) * cover + paint * (1. - cover);
   }
   if (paint.a <= .003) { discard; }
   return paint * vec4f(vec3f(edged(pixelOf(in.position) / frame.pixels)), 1.) * shown;
