@@ -218,14 +218,16 @@ for (const width of [320, 1280]) {
 // Phones move an administration page's header into the shell's top bar, so its content follows the
 // main column's padding there and the page header below the desktop top bar.
 for (const { width, header } of [{ width: 390, header: 'top bar' }, { width: 1280, header: 'page' }] as const) {
-  for (const [path, title, content] of [
-    ['/review-desk', 'Review desk', { role: 'group', name: review('reviewqueue.triage') }],
-    ['/works', 'Works', { role: 'search', name: 'Works search' }],
+  for (const [path, title, sections] of [
+    ['/review-desk', data('reviewqueuedatapage.reviewQueue'), [
+      { role: 'navigation', name: review('desktabs.reviewDesk') },
+      { role: 'group', name: review('reviewqueue.triage') },
+    ]],
+    ['/works', 'Works', [{ role: 'search', name: 'Works search' }]],
   ] as const) {
-    test(`${title} content starts one stack gap below the page header at ${width}px`, async ({ page }) => {
+    test(`${title} content keeps one gap between sections from the header at ${width}px`, async ({ page }) => {
       await open(page, width, path);
       const main = page.getByRole('main');
-      const body = await box(page.getByRole(content.role, { name: content.name, exact: true }));
       const heading = main.getByRole('heading', { level: 1, name: title, exact: true });
       let reference: number;
       if (header === 'page') {
@@ -238,7 +240,11 @@ for (const { width, header } of [{ width: 390, header: 'top bar' }, { width: 128
           + parseFloat(getComputedStyle(element).paddingTop));
       }
       const stackGap = await main.evaluate((element) => parseFloat(getComputedStyle(element.firstElementChild!).rowGap));
-      expect(body.y - reference).toBeLessThanOrEqual(Math.max(stackGap, 0) + 1);
+      for (const { role, name } of sections) {
+        const section = await box(main.getByRole(role, { name, exact: true }));
+        expect(section.y - reference, name).toBeLessThanOrEqual(stackGap + 1);
+        reference = section.y + section.height;
+      }
       await expectNoPageScroll(page);
     });
   }
@@ -251,6 +257,28 @@ test('the list loading skeleton stays within a phone screen', async ({ page }) =
   const loading = page.getByRole('status', { name: 'Loading works', exact: true });
   await expect(loading).toBeVisible();
   await expectContainedHorizontally(loading, await viewport(page));
+  await expectNoPageScroll(page);
+});
+
+test('review desk tabs fit without scrollbars on desktop', async ({ page }) => {
+  await open(page, 1280, '/review-desk?locale=zh');
+  const name = translate(reviewMessages, 'zh', 'desktabs.reviewDesk');
+  await expectNoOverflow(page.getByRole('navigation', { name, exact: true }));
+});
+
+test('review desk tabs scroll only sideways on a narrow phone', async ({ page }) => {
+  await open(page, 320, '/review-desk');
+  const tabs = page.getByRole('navigation', { name: review('desktabs.reviewDesk'), exact: true });
+  const decided = tabs.getByRole('link', { name: startingWith(review('desktabs.decided')) });
+  const { scrollWidth, overflowY } = await tabs.evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    overflowY: element.scrollHeight - element.clientHeight,
+  }));
+  expect(overflowY).toBe(0);
+  await expect(decided).not.toBeInViewport({ ratio: 0.99 });
+  await tabs.hover();
+  await page.mouse.wheel(scrollWidth, 0);
+  await expect(decided).toBeInViewport({ ratio: 0.99 });
   await expectNoPageScroll(page);
 });
 

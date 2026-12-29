@@ -10,10 +10,12 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { MobileShell } from '@daoyuan/ui/mobile-shell';
 import { AdministrationPage } from '@daoyuan/workshop-administration/ui/admin-page';
 import { ManagementLoading } from '@daoyuan/workshop-administration/ui/management-loading';
+import { listReviewQueueQuerySchemaV1, WorkshopReviewProtocolSchemaVersion } from '@daoyuan/review/domain';
 import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@daoyuan/review/ui/client/ReviewDiffCompact';
 import { ReviewStaleData } from '@daoyuan/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
 import { messages as reviewDataMessages } from '@daoyuan/review/ui/data/messages';
+import { DeskTabs } from '@daoyuan/review/ui/desk-list';
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
 import { ReviewQueue } from '@daoyuan/review/ui/review-queue';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
@@ -178,18 +180,25 @@ function Diffs() {
   );
 }
 
+const reviewQuery = listReviewQueueQuerySchemaV1.parse({ schemaVersion: WorkshopReviewProtocolSchemaVersion, data: {} });
+const reviewLanes = { waiting: 0, overdue: 0, stale: 0, scripts: 0 };
+
 /** Both management pages wrap loaded content in the shared stale-data boundary; `works-loading` shows the list skeleton. */
 function ManagementPages() {
   return (
     <Shell>
       {view === 'review-desk' ? (
-        <ReviewPage lead="Review submitted content." title="Review desk">
+        <ReviewPage
+          lead={translate(reviewDataMessages, locale, 'reviewqueuedatapage.reviewSubmittedContentAndValidationReportsApprovedContentIs')}
+          title={translate(reviewDataMessages, locale, 'reviewqueuedatapage.reviewQueue')}
+        >
+          <DeskTabs packageType={reviewQuery.data.packageType} view="waiting" waitingCount={reviewLanes.waiting} />
           <ReviewStaleData error={null} onRetry={() => undefined}>
             <ReviewQueue
-              query={{ schemaVersion: 1, data: { packageType: 'all', lane: 'all', cursor: null, limit: 30 } }}
+              query={reviewQuery}
               queue={{
                 allowedPackageTypes: ['mod', 'dlc'],
-                lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
+                lanes: reviewLanes,
                 items: [],
                 unavailable: [],
                 nextCursor: null,
