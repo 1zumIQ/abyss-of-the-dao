@@ -56,10 +56,12 @@ export function planHighlightSpans(
   return { status: 'ok', plans };
 }
 
-/** Resolve a non-mutating live Range for a validated span plan. */
+/** A streaming painter can lend an existing Range. Its live endpoints
+ * may have moved even if the host replaced a node with identical text. */
 export function resolveHighlightSpanRange(
   snapshot: NormalizedTextSnapshot,
   plan: HighlightSpanPlan,
+  previous?: Range,
 ): SpanRangeResult {
   const startPoint = pointAtAggregateOffset(snapshot, plan.absoluteStart, 'start');
   const endPoint = pointAtAggregateOffset(snapshot, plan.absoluteEnd, 'end');
@@ -85,10 +87,14 @@ export function resolveHighlightSpanRange(
     return { status: 'missing', reason: 'stale-locator' };
   }
 
-  const range = startPoint.node.ownerDocument.createRange();
+  const range = previous ?? startPoint.node.ownerDocument.createRange();
   try {
-    range.setStart(startPoint.node, startPoint.offset);
-    range.setEnd(endPoint.node, endPoint.offset);
+    if (range.startContainer !== startPoint.node || range.startOffset !== startPoint.offset) {
+      range.setStart(startPoint.node, startPoint.offset);
+    }
+    if (range.endContainer !== endPoint.node || range.endOffset !== endPoint.offset) {
+      range.setEnd(endPoint.node, endPoint.offset);
+    }
   } catch {
     return { status: 'missing', reason: 'range-set-failed' };
   }
