@@ -212,7 +212,7 @@ The last two are [hidden details](#hidden-details) in the landscape.
 | [`gourd`](#caught-at-灵墟宗) | a small round beast and a berry on the grass below the stone bridge of 灵墟宗 | the beast pricks up its ears, and a straw hat in the silver grass ducks | a gourd takes the beast in, shakes twice and a half and bursts open. The beast turns it round, and this time there are three shakes |
 | [`suns`](#the-pilgrim-of-炎极仙域) | nothing but the three suns of 炎极仙域, and deep in the mist south-east of its gate the hands of a pilgrim of stone | a glint goes round the rim of the sun | the sun goes into eclipse, the mist parts and the pilgrim wakes to praise it. After all three, one pair of arms is not enough |
 | [`duel`](#blades-against-gold-at-庚金剑冢) | the great blade that leans against the cliff west of the sword heap | a glint of blue light slides up its edge | the canyon turns to sunset. Gold weapons rain out of rings in the sky, and the buried swords rise to meet them |
-| [`link`](#the-rift-in-the-northwest-wall) | the wall of heaven north-west of 北冥雪原, across the sea | a streak of light lies out of line, and its edges part for a pointer | the map logs its reader in. It cannot be closed after that until the rift is found again |
+| [`link`](#the-rift-in-the-northwest-wall) | the wall of heaven north-west of 北冥雪原, across the sea | a streak of light lies out of line, and its edges part for a pointer | the rift tears open, the reader flies through it, and the map logs them in. It cannot be closed after that until the rift is found again |
 | [`market`](#the-market-under-the-tree) | four lamps among the roots west of the falls above 建木 | hold a finger or the pointer over the hollow, then move away | the lamps go out and relight one by one as animals visit the stalls |
 | [`skiff`](#the-skiff-south-of-the-buried-city) | a boat below the white stupa south of the buried city in 西漠佛国 | move close to the boat or touch it | the boatman draws in his paddle and sinks into the sand, hat last |
 | [`wedding`](#the-wedding-outside-luoyang) | the arched bridge outside the south-west wall of 神都洛阳 | tap the red chair as the bearers cross | one corner of the curtain lifts |
@@ -274,14 +274,14 @@ They mark when the camera sets out, arrives, turns back and returns to the origi
 
 1. Large scenes use a shot to show the whole action. These are the veins, the city, the monk, the Kun, the deer, the army,
    the web, the explosion and the duel.
-   Small scenes play where the reader found them. The feather and the desk have their own paintings and need a close view every time.
+   Small scenes play where the reader found them. The feather and the desk have their own paintings and need a close view every time, and the rift is flown through.
 2. [`closestAt`](src/ui/art/index.ts) limits magnification for both the reader and the camera. A shot with its own painting supplies its density in `paint`.
    Ground that an encounter lays over the tiles and that is finer than these is listed in [`BEDS`](src/ui/art/beds.ts), which lets a reader come closer there.
-3. `shotFor` gives the camera to a scene on its first playback in this map. Only the feather and the desk set `always` for repeat shots.
+3. `shotFor` gives the camera to a scene on its first playback in this map. Only the feather, the desk and the rift set `always` for repeat shots.
    The [runtime](src/ui/stage/runtime.ts) counts an encounter once its clock advances. Cancelling while the first frame loads leaves the shot available.
 
 Dragging, zooming or visiting another place takes the camera back at once. Folding the map clears the playback history.
-Only [the login](#the-rift-in-the-northwest-wall) moves the camera without a shot, while it covers the map.
+Only [the login](#the-rift-in-the-northwest-wall) takes it elsewhere, which nobody sees while it covers the map.
 
 **How one is built.** Each has a module of its own name in every part of the map:
 
@@ -877,25 +877,30 @@ rustiest sword of the field sends it home.
 
 Follow the wall of heaven across the sea between 西漠佛国 and 北冥雪原 to where one streak of light is out of line. Close by
 it is a hairline between the strands of the wall, and what shows in it runs against them. Tap it and the map logs its
-reader in. Seven seconds later it shows its ordinary view of 玄天界 again, with a seal on the close button. The only way
+reader in. Nine seconds later it shows its ordinary view of 玄天界 again, with a seal on the close button. The only way
 out is the way in: find the rift a second time.
 
-Light washes the painting off the silk, from the rift outwards and from the middle of the picture. On the white the reader logs
-in as in Sword Art Online: Link Start, a dive between bars of light, one check for each of the five senses, and a login that
-leads to 玄天界. It folds into a level line of light, and from that line the world is woven again: sea and sky first, then bare
-land that takes its ink, then the names.
+The rift tears open under the hand and the camera flies into it. Behind the wall hang six more sheets of the same threads,
+each torn like the wall and lighter than the one before, and they part one after the other until only the white is left. Out
+of that comes the title, and the reader logs in as in Sword Art Online: Link Start, a dive between bars of light, one check
+for each of the five senses, and a login that leads to 玄天界. It folds into a level line of light, and from that line the world
+is woven again: sea and sky first, then bare land that takes its ink, then the names.
 
-- [`life/link.ts`](src/ui/life/link.ts) has every time by name, and [`render/link.ts`](src/ui/render/link.ts) draws in lengths of
-  the shorter side, so that a phone shows the same composition. What the login says the page writes in its own faces on
-  [a sheet](src/ui/stage/legend.ts) as soon as the reader comes near the rift.
+- [`life/link.ts`](src/ui/life/link.ts) has every time by name, and [`render/link.ts`](src/ui/render/link.ts) draws in lengths
+  of the shorter side, so that a phone shows the same composition. The camera does the flight up to the wall. As its lips
+  leave the picture the [passage](src/ui/render/shaders/link.ts) goes on without it from the same distance, `aheadAt`, so that
+  nobody sees the camera leave.
+- **The login speaks English** to every reader (`SPOKEN` in [`render/login.ts`](src/ui/render/login.ts)). Beside it stand, in
+  the reader's own language, the names of the senses that have been found and the language itself, and 玄天界 is always written
+  so. The page writes these in its own faces on [a sheet](src/ui/stage/legend.ts) as soon as the reader comes near the rift.
 - The login itself was never painted, filmed or keyed. [`life/login.ts`](src/ui/life/login.ts) says where everything is at a moment,
   [`render/login.ts`](src/ui/render/login.ts) lays it out for the shape of the screen, and [its shaders](src/ui/render/shaders/login.ts)
   work out bars in true perspective, rings, plates and letters for every pixel. The letters are
   [strokes and quarter circles](src/ui/art/login-type.ts), sharp at any size. What they cannot write comes from the page's sheet.
-- **So much light must not flash.** Every broad bar keeps to one of 26 directions, and in each of these there is one every
-  0.6 seconds. Silver bars are as bright as the void. The turning rings of a disc differ in hue and not in brightness. What changes
-  its size or crosses the picture is small or nothing but thin lines. Run `tooling/kit/flashes.py` over a film of the login after every
-  change, in landscape and portrait and in both languages.
+- **So much light must not flash.** Every broad bar keeps to one of 26 directions, and in each of these there is one every 0.6
+  seconds. Silver bars are as bright as the void. The turning rings of a disc differ in hue and not in brightness. The sheets
+  behind the rift only ever grow lighter. What changes its size or crosses the picture is small or nothing but thin lines. Run
+  `tooling/kit/flashes.py` over a film of the login after every change, in landscape and portrait and in both languages.
 - [`life/stay.ts`](src/ui/life/stay.ts) says how the reader stands with the login: free, entering, held or leaving. The encounter
   owns that for as long as the map is open and tells the page every change. The page then shuts every way out: the close button,
   Escape, the minimap and the button that shows the characters. It leaves the browser's own navigation alone. A try to leave

@@ -74,8 +74,8 @@ Some scenes are drawn as the map runs. They need no separate picture to fetch or
   1920 by 1008 view at `-1584,105,16`. The [two walks](../src/ui/life/caravan.ts) use the same poses.
   The [shadow](../src/ui/render/shaders/caravan.ts) takes its colour from the sand under each stroke.
 
-- At the rift in the north-west wall the map is washed off its silk and woven again. Both follow [the login's times](../src/ui/life/link.ts)
-  in [shaders of their own](../src/ui/render/shaders/link.ts). `stage.ts` takes `en` for what the login says in English, and with
+- At the rift in the north-west wall the reader flies through the wall, and in the end the map is woven again. Both follow [the login's times](../src/ui/life/link.ts)
+  in [shaders of their own](../src/ui/render/shaders/link.ts). `stage.ts` takes `en` for a reader of English, `at=` for where they stand when they touch the rift, and with
   `changed` it shows the wall as a reader sees it who is held there.
 
 The walkers on 黄泉冥河引 have a [sheet drawn with the other maps](map/maps/README.md).

@@ -20,12 +20,14 @@ const [BEYOND, BESIDE] = [60, 84];
 const spotAt = (along: number, across: number): Point => [east + along * COS - across * SIN, north + along * SIN + across * COS];
 
 export const LINK = {
-  rift: [east, north], strands: STRANDS, leans: LEANS, reach: REACH, ends: [spotAt(-REACH, 0), spotAt(REACH, 0)],
+  rift: [east, north], strands: STRANDS, leans: LEANS, reach: REACH,
   /** How far to each side of the hairline it takes a tap otherwise. */
   within: 11,
   body: [east - AROUND, north - AROUND, east + AROUND, north + AROUND] as Extent,
   /** How many pixels an 亿里 has in the wall as it is drawn anew. */
   scale: 3,
+  /** How many it has where the camera goes through the rift. */
+  drawn: 80,
   /** CSS pixels across from which it can be told from the strands around it. */
   meantFrom: 26,
   ...outlineOf([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([along, across]) => spotAt(along * (REACH + BEYOND), across * BESIDE))),

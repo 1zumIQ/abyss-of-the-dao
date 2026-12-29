@@ -11,11 +11,12 @@ import type { Draw } from './recorder';
 const { senses, language, folds, ends } = LOGIN_TIME;
 /** In the order in which they are found. */
 const SENSES = ['touch', 'sight', 'hearing', 'taste', 'smell'] as const satisfies readonly Said[];
-const TITLE = 'Link Start';
+/** What the login says in its own language, whatever the reader's is. The senses are in the order in which they are found. */
+export const SPOKEN = { title: 'Link Start', senses: ['Touch', 'Sight', 'Hearing', 'Taste', 'Smell'], agreed: 'OK', language: 'Language', login: 'Log in', bound: 'Destination' } as const;
 /** The air between two of its letters and between its words, and how far the gap between these lies from its middle, in heights of a capital. */
 const [AIR, WORDS] = [.365, .8] as const;
 const GAP = (() => {
-  const [whole, first] = [setLine(TITLE, AIR, WORDS), setLine('Link', AIR)];
+  const [whole, first] = [setLine(SPOKEN.title, AIR, WORDS), setLine(SPOKEN.title.split(' ')[0], AIR)];
   return (first.long + whole.letters[4].at - whole.long) / 2;
 })();
 
@@ -38,12 +39,12 @@ const [TRIED, BEYOND] = [.05, 9] as const;
 /** What the first frames of it are drawn with, and then the rest. */
 export const LOGIN_FIRST = ['loginVoid', 'loginLetters'] as const;
 export const LOGIN_PIPELINES = ['loginBars', 'loginDiscs', 'loginPlates', 'legend'] as const;
-/** From this second on it needs all of them. Until then the first ones will do, and the white can stand a little longer. */
+/** From this second on it needs all of them. Until then the first ones will do, and the title can stand a little longer. */
 export const LOGIN_READY_BY = .4;
 
 /**
- * Draws the login over the whole canvas, from the title on the first frame until all of it has folded into one level line. Nothing of it was ever painted: bars, rings, plates and letters are worked out for every
- * frame from the seconds since the press and the shape of the canvas.
+ * Draws the login over the whole canvas, from the title at the end of the rift until all of it has folded into one level line. Nothing of it was ever painted: bars, rings, plates and letters are worked out for every
+ * frame from the seconds since the title stands and the shape of the canvas.
  */
 export function createLoginPicture({ mesh, quad, surroundings, device }: Pick<Parameters<Encounter['mount']>[0], 'mesh' | 'quad' | 'surroundings'> & Readonly<{ device: Pick<Device, 'texture'> }>) {
   const corners = { row: 'corner', data: QUAD } as const;
@@ -120,14 +121,14 @@ export function createLoginPicture({ mesh, quad, surroundings, device }: Pick<Pa
   /** The plate on a dark heart with the name of a sense. Once that is found the plate turns green, and the answer joins the name. */
   function name(scene: Scene, sense: number, [x, y, radius]: Spot, answered: boolean, opacity = 1) {
     const [half, tall, high] = [.262 * radius, .076 * radius, .078 * radius];
-    const said = SENSES[sense];
+    const spoken = SPOKEN.senses[sense];
     plate(scene, [x, y, half, tall], answered ? PLATE.mint : PLATE.pale, .017 * radius, opacity);
     // The name keeps the place that it has beside the answer. If it moved, the plate would flicker.
-    const long = spokenOf(scene, said, high);
-    const [answer, gap] = [longOf('OK', high * .62), .045 * radius];
+    const long = longOf(spoken, high);
+    const [answer, gap] = [longOf(SPOKEN.agreed, high * .62), .045 * radius];
     const left = x - (long + gap + answer) / 2;
-    say(scene, said, [left, y, high], answered ? GREEN : DEEP, { opacity, from: 'left', weight: .085 });
-    if (answered) write(scene, 'OK', [left + long + gap, y - high * .19, high * .62], GREEN, { opacity, from: 'left', weight: .1 });
+    write(scene, spoken, [left, y, high], answered ? GREEN : DEEP, { opacity, from: 'left', weight: .085 });
+    if (answered) write(scene, SPOKEN.agreed, [left + long + gap, y - high * .19, high * .62], GREEN, { opacity, from: 'left', weight: .1 });
   }
 
   function check(scene: Scene) {
@@ -138,7 +139,7 @@ export function createLoginPicture({ mesh, quad, surroundings, device }: Pick<Pa
     for (const { sense, x, y, radius, seated, green, struck, hollow } of foundAt(since, wide, high)) {
       round(scene, { x, y, radius, open: 1.12, heart: FOUND, green, struck, turned: 0, seed: sense * 3 + 1, hollow, flat: 0 });
       if (green > 0) write(scene, '✓', [x, y, radius * .58], WHITE, { opacity: green * (1 - hollow), weight: .13 });
-      // In the column its name stays beside it, where there is room for that.
+      // In the column the reader's own name for it stays beside it, where there is room for that.
       if (wide > .62) say(scene, SENSES[sense], [x - .096, y, .027], green > .5 ? GREEN : DEEP, { opacity: seated, from: 'right', weight: .09 });
     }
     if (!stage?.speaks) return;
@@ -159,30 +160,30 @@ export function createLoginPicture({ mesh, quad, surroundings, device }: Pick<Pa
     const window = [y, tall] as const;
     plate(scene, [x, y, broad, tall], PLATE.panel, mix(.009, .012, widens), tells);
     if (parted > 0 && parted < 1) for (const side of [-1, 1]) plate(scene, [x, y + side * tall, broad, .0024], PLATE.border, 0);
-    const [login, spoken, gap] = [spokenOf(scene, 'login', .032), spokenOf(scene, 'language', .032), .034];
+    const [login, spoken, gap] = [longOf(SPOKEN.login, .032), spokenOf(scene, 'language', .032), .034];
     const tab: Box = [mix(apart + slides, 0, rises), mix(-.019, high + .054, rises), Math.max(short, mix(short, (login + gap + spoken) / 2 + .024, rises)), bar];
     // Where the two bars lie over each other they are darker.
     const [west, east] = [Math.max(x - broad, tab[0] - tab[2]), Math.min(x + broad, tab[0] + tab[2])];
     const [south, north] = [Math.max(y - tall, tab[1] - bar), Math.min(y + tall, tab[1] + bar)];
     const shares: Box | undefined = east > west ? [(west + east) / 2, (south + north) / 2, (east - west) / 2, (north - south) / 2] : undefined;
-    say(scene, 'tongue', [x, y, .032], WHITE, { opacity: tells * (1 - smooth(widens * 2.5)) });
+    write(scene, SPOKEN.language, [x, y, .032], WHITE, { opacity: tells * (1 - smooth(widens * 2.5)) });
     if (parted > 0) content(scene, tall, agreed, window);
     // The tab lies over all of it while it rises. It takes the language along, and the login joins that.
     plate(scene, tab, PLATE.tab, .009, tells);
     if (rises === 0 && shares) plate(scene, shares, PLATE.shared, 0, tells);
     say(scene, 'language', [tab[0] + rises * (login + gap) / 2, tab[1], .032], WHITE, { opacity: tells });
-    say(scene, 'login', [-(spoken + gap) / 2, tab[1], .032], WHITE, { opacity: smooth((rises - .8) / .2) });
+    write(scene, SPOKEN.login, [-(spoken + gap) / 2, tab[1], .032], WHITE, { opacity: smooth((rises - .8) / .2) });
   }
 
   /** What stands between the borders of the login: where it leads, and the answer that waits for all five. */
   function content(scene: Scene, tall: number, agreed: boolean, window: readonly [number, number]) {
     const reach = Math.min(REACH, scene.wide * .86);
-    say(scene, 'bound', [0, .168, .024], CLOUD, { window });
+    write(scene, SPOKEN.bound, [0, .168, .024], CLOUD, { window });
     say(scene, 'destination', [0, .054, .118], WHITE, { window });
     if (tall > .07) plate(scene, [0, -.062, reach, .0011], PLATE.cloud, 0);
     if (tall > .17) {
       plate(scene, [reach - ANSWER, ROW, ANSWER, .033], agreed ? PLATE.mint : PLATE.open, .033);
-      write(scene, 'OK', [reach - ANSWER, ROW, .031], agreed ? GREEN : CLOUD, { weight: .105 });
+      write(scene, SPOKEN.agreed, [reach - ANSWER, ROW, .031], agreed ? GREEN : CLOUD, { weight: .105 });
     }
   }
 
@@ -198,23 +199,22 @@ export function createLoginPicture({ mesh, quad, surroundings, device }: Pick<Pa
   }
 
   return {
-    /** Lets what lies under the white show for as long as the light has not washed that away. */
     paint(draw: Draw, since: number, { width, height }: Look, legend: Legend | undefined) {
       const least = Math.min(width, height);
       const [wide, high] = [width / least / 2, height / least / 2];
       const gone = travelled(since);
       const { stands, line } = panelAt(since);
       const scene: Scene = { draw, since, wide, high, legend, squash: stands };
-      const pace = smooth((since - .3) / .7) * (1 - smooth((since - 2.5) / .5));
+      const pace = since < 0 ? smooth(-since) : smooth((since - .3) / .7) * (1 - smooth((since - 2.5) / .5));
       const title = titleAt(since);
       const tall = Math.min(.17, wide * .262);
       const aside = GAP * tall * title.aside;
-      draw({ pipeline: 'loginVoid', mesh: whole, textures: { grainMap }, numbers: { gone, pace: .25 + .75 * pace, line, opacity: smooth((since - .34) / .26), aside } });
+      draw({ pipeline: 'loginVoid', mesh: whole, textures: { grainMap }, numbers: { gone, pace: .25 + .75 * pace, line, aside } });
       tryOut(scene);
       // The bars are tried out first: none of them is born before the dive.
       if (since >= LOGIN_READY_BY && since < senses) draw({ pipeline: 'loginBars', mesh: bars, numbers: { since, gone, cleared: clearedAt(since), aside }, textures: {} });
       // It grows about its gap, so that both words make room to their side.
-      if (title.shown) write(scene, TITLE, [GAP * tall * (1 - title.scale), 0, tall * title.scale], [mix(NAVY[0], WIRE[0], title.thin), mix(NAVY[1], WIRE[1], title.thin), mix(NAVY[2], WIRE[2], title.thin)], { weight: .066 * title.breadth, air: AIR, words: WORDS });
+      if (title.shown) write(scene, SPOKEN.title, [GAP * tall * (1 - title.scale), 0, tall * title.scale], [mix(NAVY[0], WIRE[0], title.thin), mix(NAVY[1], WIRE[1], title.thin), mix(NAVY[2], WIRE[2], title.thin)], { opacity: title.clear, weight: .066 * title.breadth, air: AIR, words: WORDS });
       if (since >= language && since < ends) panel(scene);
       if (since >= senses && since < folds + .14) check(scene);
     },

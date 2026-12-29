@@ -664,16 +664,19 @@ const ON_DEMAND = {
   pollen: { on: 'canvas', blend: 'over', vertices: 'corner', textures: ['grainMap'], instances: 'pollen', numbers: { origin: 2, since: 1, amount: 1, valleys: { rows: 12 } } },
   drizzle: { ...RAIN, textures: ['grainMap', 'haze', 'picture'] },
   silk: THREAD, dew: { ...THREAD, textures: ['grainMap', 'scene'] },
-  /** The hairline in the wall of heaven: its middle, how far it opens for a pointer that comes near, and whether it holds the reader. */
-  hairline: { ...LIVING, vertices: 'corner', textures: ['grainMap', 'scene'], numbers: { area: 4, origin: 2, gaze: 1, held: 1 } },
+  /** The hairline in the wall of heaven: its middle, how far it opens to each side, in 亿里, how near a pointer is, and whether it holds the reader. */
+  hairline: { ...LIVING, vertices: 'corner', textures: ['grainMap', 'scene'], numbers: { area: 4, origin: 2, wide: 1, gaze: 1, held: 1 } },
   /** The way of a spark from the seal, bent over a spot, and how much of it has been flown. */
   guide: { ...LOGIN, textures: [], numbers: { from_: 2, over_: 2, to_: 2, run: 1 } },
-  /** The login behind the rift, over all of the map. `source` is where the two ends of the rift are, and `reach` how far the light has come from there, then how high and how long it stands in the middle. `line` is how much there is of the level line of light. */
-  bleach: { ...LOGIN, textures: ['scene', 'grainMap'], numbers: { source: 4, reach: 3, line: 1 } },
+  /**
+   * The way through the rift. `mouth` is where that lies in the wall and how many 亿里 fit across the shorter side there, or 0 once the wall has left the picture, `centre` the spot to which the reader flies, and `ahead` how
+   * far they still have to the wall. `wide` is how far it is torn open.
+   */
+  passage: { ...LOGIN, numbers: { mouth: 3, centre: 2, ahead: 1, wide: 1 } },
   /** The middle and the size of a text, its cell on the sheet in shares of that, its ink, and how far from half height it is uncovered. */
   legend: { ...LOGIN, textures: ['picture'], numbers: { area: 4, cell: 4, ink: 4, within: 1 } },
   /** The white in which the reader logs in: how far they have flown, how fast, and how far the line of light at the end has come. */
-  loginVoid: { ...LOGIN, numbers: { gone: 1, pace: 1, line: 1, opacity: 1, aside: 1 } },
+  loginVoid: { ...LOGIN, numbers: { gone: 1, pace: 1, line: 1, aside: 1 } },
   /** `cleared` is how far from the middle the white has come back over the bars, and `aside` how far from there the way of the reader begins. */
   loginBars: { ...LOGIN, instances: 'bar', textures: [], numbers: { since: 1, gone: 1, cleared: 1, aside: 1 } },
   /** `squash` is how high all of it still stands as it folds into the horizon, from 1 to 0. */

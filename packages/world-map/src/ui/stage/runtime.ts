@@ -184,7 +184,10 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
           }
         }
         if (since === 0 && then > 0 && isTarget(id)) woken.add(id);
-        if (course.covers !== undefined && since < course.covers && then >= course.covers) camera.open();
+        if (course.covers !== undefined && since < course.covers && then >= course.covers) {
+          watched = undefined;
+          camera.open();
+        }
         course.update?.(then, pointed === id);
         if (pace !== 'ends' && then < course.lasts(land)) (next ??= {})[id] = then;
         else {

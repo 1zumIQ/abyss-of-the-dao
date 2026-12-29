@@ -40,8 +40,15 @@ describe('the dive', () => {
   });
 });
 
+it('has the title come up to its place, in which it comes to rest', () => {
+  const scales = moments(-1, 0).map((time) => titleAt(time).scale);
+  expect(scales.every((scale, index) => index === 0 || scale > scales[index - 1])).toBe(true);
+  expect(1 - scales[scales.length - 1]).toBeLessThan(.01);
+  expect(titleAt(-1).clear).toBe(0);
+});
+
 it('lets the title stand until the reader sets out, and makes its lines thin before they move', () => {
-  for (const time of [0, .3, .5]) expect(titleAt(time)).toMatchObject({ scale: 1, breadth: 1, thin: 0, shown: true });
+  for (const time of [0, .3, .5]) expect(titleAt(time)).toMatchObject({ scale: 1, breadth: 1, thin: 0, clear: 1, shown: true });
   const flying = moments(dives - .2, dives + .4).map(titleAt).filter(({ shown }) => shown);
   expect(flying.at(-1)?.scale).toBeGreaterThan(20);
   expect(flying.filter(({ scale }) => scale > 1.1).every(({ thin }) => thin > .9)).toBe(true);

@@ -1,9 +1,22 @@
 import { LAKES, LINK } from '../../art/link';
 import { SEA_SHORE } from '../../art/motion';
-import { float, GEOGRAPHY, vector } from './numbers';
+import { float, GEOGRAPHY, OVER, vector } from './numbers';
 import { WHOLE } from './scene';
 
 const NOISE = 'fn noise(at: vec2f) -> vec4f { return textureSampleLevel(grainMap, tiled, at, 0.); }';
+
+/** The shape of the rift, for the wall and for what lies behind it. */
+const SLIT = `
+const LEANS = ${vector(Math.cos(LINK.leans), Math.sin(LINK.leans))};
+const REACH = ${float(LINK.reach)};
+/** How far a spot lies along the rift and beside it, and how far that is open there to each side, where it is so \`wide\` in its middle. */
+fn slitAt(p: vec2f, wide: f32) -> vec3f {
+  let a = dot(p, LEANS); let u = a / REACH;
+  // It does not run quite straight, for it follows the threads that have given way.
+  let b = dot(p, vec2f(-LEANS.y, LEANS.x)) - (3.6 * sin(a * .024 + .7) + 1.5 * sin(a * .057 + 2.1) + .3 * sin(a * .16)) * exp(-max(abs(a) - REACH, 0.) / 70.);
+  return vec3f(a, b, wide * pow(max(0., 1. - u * u), .85) * (1. + .16 * sin(a * .041 + 1.2)));
+}
+`;
 
 /**
  * The rift in the wall of heaven: a slit in the painting, with the white silk behind it. The wall has slipped along it, so that every stroke breaks off there and goes on a little farther along. Close by the
@@ -11,24 +24,22 @@ const NOISE = 'fn noise(at: vec2f) -> vec4f { return textureSampleLevel(grainMap
  */
 export const HAIRLINE = `
 const STRANDS = ${vector(Math.cos(LINK.strands), Math.sin(LINK.strands))};
-const LEANS = ${vector(Math.cos(LINK.leans), Math.sin(LINK.leans))};
 /** How far the strands fall off beside the slit for each step along it. */
 const TURNS = ${float(Math.tan(LINK.strands - LINK.leans))};
-const REACH = ${float(LINK.reach)};
+${SLIT}
 ${NOISE}
 fn lightOf(c: vec3f) -> f32 { return dot(c, vec3f(.299, .587, .114)); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
   let at = pixelOf(in.position); let p = (at - its.origin) / frame.scale; let t = frame.time;
   let css = frame.scale / frame.ratio; let rim = min(in.at, 1. - in.at); let shown = smoothstep(0., .16, min(rim.x, rim.y));
-  let a = dot(p, LEANS); let u = a / REACH; let inside = max(0., 1. - u * u);
-  // It does not run quite straight, for it follows the threads that have given way.
-  let b = dot(p, vec2f(-LEANS.y, LEANS.x)) - (3.6 * sin(a * .024 + .7) + 1.5 * sin(a * .057 + 2.1) + .3 * sin(a * .16)) * exp(-max(abs(a) - REACH, 0.) / 70.);
-  let half_ = max((mix(.42, 4.8, its.gaze) + .9 * its.held) * pow(inside, .85) * (1. + .16 * sin(a * .041 + 1.2)), .55 / css * smoothstep(0., .22, inside));
+  let slit = slitAt(p, its.wide); let a = slit.x; let b = slit.y; let u = a / REACH; let inside = max(0., 1. - u * u);
+  let half_ = max(slit.z, .55 / css * smoothstep(0., .22, inside));
   let away = abs(b) - half_; let side = sign(b);
 
   // The wall on either side has slipped the other way.
   let slip = side * exp(-max(away, 0.) / 46.) * smoothstep(0., .4, inside);
-  let moved = STRANDS * slip * 17. + vec2f(-STRANDS.y, STRANDS.x) * slip * 3.2;
+  // Torn wide open, it is crowded together beside the lips.
+  let moved = STRANDS * slip * 17. + vec2f(-STRANDS.y, STRANDS.x) * slip * 3.2 - vec2f(-LEANS.y, LEANS.x) * side * max(half_ - 6., 0.) * exp(-max(away, 0.) / (30. + half_));
   let wall = lightOf(textureSampleLevel(scene, clamped, at / frame.pixels, clamp(4.5 + log2(css), 3., 7.)).rgb); let woven = smoothstep(.075, .135, wall);
   // From so close the painting would show its grain. It is made smooth and in the end painted over, and the strands are drawn upon that.
   let calm = smoothstep(.9, 2.6, css) * mix(2.8, 4.4, woven);
@@ -110,55 +121,84 @@ fn own(n: f32) -> f32 { return fract(sin(n * 127.1 + 11.7) * 43758.5453); }
 fn dithered(c: vec3f, at: vec2f) -> vec3f { return c + (fract(sin(dot(at * frame.pixels, vec2f(12.9898, 78.233))) * 43758.5453) - .5) / 255.; }
 `;
 
-/** What the login begins and ends with. */
+/** The white at both ends of the login. */
 const SILK = `
-/** The tips of the threads, whether light runs along them or the painting comes back. */
-const AZURE = vec3f(.247, .561, .878);
 /** Bare silk in the light, a little greyer towards the corners. */
 fn bareSilk(at: vec2f) -> vec3f { let corner = at - .5; return vec3f(.957, .974, .988) * (1. - .16 * dot(corner, corner) - .05 * smoothstep(.1, 1.1, length(spotOf(at)))); }
-/** The silk with the level line of light on it that the login leaves. */
-fn linedSilk(at: vec2f) -> vec3f {
-  let p = spotOf(at); let level = abs(p.y) * short() / frame.ratio;
-  let shade = (exp(-level * level / 5.) + .34 * exp(-level * level / 900.)) * smoothstep(1., .3, abs(p.x) / (.2 + 1.4 * its.line));
-  return mix(mix(bareSilk(at), vec3f(.30, .67, .93), .62 * its.line * shade), vec3f(1.), its.line * exp(-level * level / 1.2));
-}
 `;
 
 /**
- * The light washes the painting off the silk, from the rift and from the middle. It runs along the level threads: each of them takes it up a little sooner or later than its neighbours, and it comes to a
- * point in every one, azure at the tip, then pale, then white.
+ * What hangs between the wall of heaven and the white: how far behind it each sheet of threads is, how wide it is torn, in shares of how wide the wall is, which way its rift leans, and its tone. They turn a little from one to
+ * the next, and each is lighter than the one before it, so that the picture only ever grows brighter as they pass.
  */
-export const BLEACH = `
+const SHEETS: readonly (readonly [behind: number, torn: number, leans: number, tone: readonly [number, number, number]])[] = [
+  [34, .88, LINK.leans + .12, [.095, .185, .42]],
+  [82, .84, LINK.leans + .30, [.115, .285, .60]],
+  [144, .80, LINK.leans + .44, [.175, .425, .77]],
+  [218, .77, LINK.leans + .54, [.31, .59, .89]],
+  [304, .75, LINK.leans + .60, [.535, .765, .95]],
+  [396, .74, LINK.leans + .62, [.765, .885, .972]],
+];
+
+/**
+ * The way through the rift. Behind the wall hang more sheets of the same threads, each torn as the wall is, and the reader flies through one after the other until only the white is left. As long as the wall is still in the
+ * picture, all of it shows only through the rift in that, and the white is painted as well. After that the white is left open for what the reader comes to.
+ */
+export const PASSAGE = `
 ${WHOLE}
 ${SPACE}
 ${NOISE}
 ${SILK}
-/** How far a thread of light has come past a spot, and how much of its breadth it fills there. */
-struct Lit { into: f32, cover: f32 }
-fn litAt(p: vec2f, edge: f32, broad: f32, ahead: f32, seed: f32) -> Lit {
-  // No thread is as heavy as the next.
-  let line = (p.y + .011 * sin(p.y * 37. + seed) + .005 * sin(p.y * 91. + seed * 2.3)) / broad;
-  let lead = pow(own(floor(line) + seed * 19.), 3.4) * ahead; let into = lead - edge;
-  let pixels = broad * short(); let half_ = (.5 + 1. / pixels) * sqrt(clamp(into / .15, 0., 1.));
-  return Lit(into, clamp((half_ - abs(fract(line) - .5)) * pixels + .5, 0., 1.) * step(0., into));
-}
+${SLIT}
+${OVER}
+struct Sheet { behind: f32, torn: f32, leans: vec2f, tone: vec3f }
+const SHEETS = array(${SHEETS.map(([behind, torn, leans, tone]) => `Sheet(${float(behind)}, ${float(torn)}, ${vector(Math.cos(leans), Math.sin(leans))}, ${vector(...tone)})`).join(', ')});
+/** How the threads run beside the rift of a sheet, as they do in the wall. */
+const RUNS = ${vector(Math.cos(LINK.strands - LINK.leans), Math.sin(LINK.strands - LINK.leans))};
 @fragment fn fragment(in: Between) -> @location(0) vec4f {
-  let p = spotOf(in.at);
-  // It breaks out along all of the rift, and runs faster along the threads than across them.
-  let run = vec2f(.62, 1.); let rift = (its.source.zw - its.source.xy) * run; let from_ = (p - its.source.xy) * run;
-  let along = clamp(dot(from_, rift) / dot(rift, rift), 0., 1.); let burst = length(from_ - rift * along) - its.reach.x * (1. - 1.6 * (along - .5) * (along - .5));
-  let lens = abs(p.y) - its.reach.y * (1. - pow(abs(p.x) / its.reach.z, 2.6));
-  // Where the two meet they run together.
-  let k = clamp(.5 + .5 * (lens - burst) / .2, 0., 1.);
-  let edge = mix(lens, burst, k) - .2 * k * (1. - k) + (noise(p * vec2f(.13, .8) + .3).r - .5) * .16;
-  let fine = litAt(p, edge, 2.7 * frame.ratio / short(), .24, 1.); let broad = litAt(p, edge, 6. * frame.ratio / short(), .3, 5.);
-  let into = max(fine.into * step(.01, fine.cover), broad.into * step(.01, broad.cover));
-  let cover = max(fine.cover, broad.cover);
-  var c = mix(AZURE, vec3f(.749, .902, 1.), smoothstep(0., .09, into));
-  c = mix(c, linedSilk(in.at), smoothstep(.05, .2, into));
-  // What it has not reached yet it shines upon.
-  let glow = AZURE * .42 * exp(-max(edge, 0.) * 9.);
-  return vec4f(dithered(c, in.at) * cover + glow * (1. - cover), cover);
+  let p = spotOf(in.at); let pixel = 1. / short();
+  // Through the rift in the wall, and how far from its lip.
+  var shown = 1.; var lip = 9.;
+  if (its.mouth.z > 0.) {
+    let slit = slitAt((p - its.mouth.xy) * its.mouth.z, its.wide);
+    lip = (slit.z - abs(slit.y)) / its.mouth.z; shown = clamp(.5 + lip / pixel, 0., 1.) * clamp(slit.z / its.mouth.z / pixel, 0., 1.);
+    if (shown <= 0.) { return vec4f(0.); }
+  }
+  var c = vec4f(0.);
+  for (var i = 0; i < ${SHEETS.length}; i++) {
+    let sheet = SHEETS[i]; let deep = its.ahead + sheet.behind;
+    // What is right before the eye has left the picture on all sides.
+    if (deep < 9. || c.a > .996) { continue; }
+    let s = (p - its.centre) * deep; let seed = f32(i) * 3.7;
+    // Along its rift and beside it.
+    let a = dot(s, sheet.leans); let u = a / (REACH * 1.06);
+    let b = dot(s, vec2f(-sheet.leans.y, sheet.leans.x)) - (4.4 * sin(a * .027 + seed) + 1.7 * sin(a * .061 + 2. * seed) + .5 * sin(a * .19 + seed));
+    let open = its.wide * sheet.torn * pow(max(0., 1. - u * u), .8) * (1. + .15 * sin(a * .045 + seed));
+    let beside = abs(b) - open; let away = beside / deep; let cover = clamp(.5 + away / pixel, 0., 1.);
+    if (cover > 0.) {
+      // Its threads have been pushed aside where it is torn, and run round the rift.
+      let q = vec2f(a, b - b / sqrt(b * b + 30.) * open * exp(-max(beside, 0.) / (26. + .7 * open)));
+      let along = dot(q, RUNS); let across = dot(q, vec2f(-RUNS.y, RUNS.x));
+      let broad = noise(vec2f(across * .0125 + seed * .13, along * .0011 + seed)); let fine = noise(vec2f(across * .047 + broad.g * .06, along * .0021 + seed * .7));
+      // From afar its hairs are finer than a pixel, and would break into dots.
+      let hair = (1. - abs(fract(across * .29 + broad.r * 3. + fine.b * 1.6) * 2. - 1.)) * smoothstep(7., 20., short() / deep / .29);
+      let strand = (broad.b - .5) * .8 + (fine.r - .5) * 1.1;
+      // Its shades are deeper and never grey.
+      var t = mix(sheet.tone, sheet.tone * sheet.tone * vec3f(.80, .92, 1.), clamp(.42 - strand * 1.5, 0., 1.) * .46);
+      // Light comes from behind. It lies on the lip as far as that is open, and runs along the threads that are nearest to it.
+      let lit = (exp(-max(away, 0.) / .0035) * .9 + exp(-max(away, 0.) / .075) * (.30 + .5 * smoothstep(.62, .96, hair))) * smoothstep(0., .035, open / deep) + .10 * smoothstep(.80, .98, hair);
+      t = mix(t, mix(sheet.tone, mix(vec3f(.42, .72, 1.), vec3f(.90, .962, .988), smoothstep(.10, .5, sheet.tone.r)), .72), min(lit, 1.));
+      // The sheet before it throws its shadow on it.
+      t = mix(t, t * mix(vec3f(.30, .40, .60), vec3f(.62, .80, .93), sheet.tone.r), .9 * exp(-max(lip, 0.) / .05));
+      c = over(c, vec4f(t, 1.) * cover);
+    }
+    lip = min(lip, -away);
+  }
+  // As a slit it is nothing but light. Only as it opens does one see how deep it goes.
+  c = mix(c, vec4f(bareSilk(in.at), 1.), smoothstep(11., 4., its.wide));
+  // Where nothing hangs before it one sees the white.
+  if (its.mouth.z > 0.) { c = over(c, vec4f(bareSilk(in.at), 1.)); }
+  return vec4f(mix(vec3f(0.), dithered(c.rgb, in.at), step(.001, c.a)), c.a) * shown;
 }`;
 
 /** What the page has written for the login, in one ink. Level edges may uncover it as they part. */
@@ -187,6 +227,14 @@ ${GEOGRAPHY}
 ${SPACE}
 ${NOISE}
 ${SILK}
+/** The tips of the threads as the painting comes back. */
+const AZURE = vec3f(.247, .561, .878);
+/** The silk with the level line of light on it that the login leaves. */
+fn linedSilk(at: vec2f) -> vec3f {
+  let p = spotOf(at); let level = abs(p.y) * short() / frame.ratio;
+  let shade = (exp(-level * level / 5.) + .34 * exp(-level * level / 900.)) * smoothstep(1., .3, abs(p.x) / (.2 + 1.4 * its.line));
+  return mix(mix(bareSilk(at), vec3f(.30, .67, .93), .62 * its.line * shade), vec3f(1.), its.line * exp(-level * level / 1.2));
+}
 const LAKES = array(${LAKES.map((lake) => vector(...lake)).join(', ')});
 fn lightOf(at: vec2f, level: f32) -> f32 { return dot(textureSampleLevel(scene, clamped, at, level).rgb, vec3f(.299, .587, .114)); }
 @fragment fn fragment(in: Between) -> @location(0) vec4f {

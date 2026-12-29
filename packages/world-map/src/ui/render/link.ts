@@ -1,8 +1,8 @@
 import { LINK } from '../art/link';
 import { overlap } from '../art/ground';
 import { SEA_PICTURE } from '../art/index';
-import { BECKONS, lightAt, lineAt, LINK_TIME, weavingAt, type Login } from '../life/link';
-import { smooth } from '../math';
+import { aheadAt, BECKONS, lineAt, LINK_TIME, opensAt, weavingAt, type Login } from '../life/link';
+import { mix, smooth } from '../math';
 import type { Device } from './device';
 import type { Encounter, Drawing } from './encounter';
 import { createLoginPicture, LOGIN_FIRST, LOGIN_PIPELINES, LOGIN_READY_BY } from './login';
@@ -11,7 +11,7 @@ import { gridOf, WHOLE } from './meshes';
 import type { Draw } from './recorder';
 
 /** What the first frames of the login are drawn with, and then all of it. */
-const FIRST = ['bleach', ...LOGIN_FIRST] as const;
+const FIRST = ['passage', ...LOGIN_FIRST] as const;
 const PIPELINES = [...FIRST, ...LOGIN_PIPELINES, 'woven'] as const;
 
 /** Whether the rift is in sight and near enough to be told from the wall. */
@@ -26,12 +26,19 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
   const textures = { grainMap, scene };
   const picture = createLoginPicture({ mesh, quad, surroundings, device });
 
-  /** The light washes the painting off the silk, from the rift outwards and from the middle, where the reader logs in. */
-  function washing(draw: Draw, since: number, look: Look) {
-    const { width, height } = look;
+  /** The way through the rift, first behind the wall and then around the reader. */
+  function passage(draw: Draw, since: number, look: Look) {
+    const { width, height, scale } = look;
     const short = Math.min(width, height);
-    const source = LINK.ends.flatMap((end) => { const [east, north] = look.on(end); return [(east - width / 2) / short, (north - height / 2) / short]; });
-    draw({ pipeline: 'bleach', mesh: whole, numbers: { source, reach: lightAt(since, width / short / 2, height / short / 2), line: lineAt(since) }, textures });
+    const within = since < LINK_TIME.bare;
+    const [x, y] = look.on(LINK.rift).map((at, axis) => (at - [width, height][axis] / 2) / short);
+    // Beside the tools of the page the camera has the rift a little out of the middle, where all of this ends.
+    const aside = within ? 1 - smooth((since - LINK_TIME.nears) / (LINK_TIME.bare - LINK_TIME.nears)) : 0;
+    const [ahead, across] = [aheadAt(since), short / scale];
+    draw({
+      pipeline: 'passage', mesh: whole, textures: { grainMap },
+      numbers: { mouth: within ? [x, y, across] : [0, 0, 0], centre: [x * aside, y * aside], ahead: within ? across : ahead, wide: opensAt(since) },
+    });
   }
 
   /** The world is woven from the level line outwards. */
@@ -65,7 +72,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
   let played = 0;
 
   return {
-    get draws() { return played < LOGIN_READY_BY ? FIRST : PIPELINES; },
+    get draws() { return played < LINK_TIME.stands + LOGIN_READY_BY ? FIRST : PIPELINES; },
     needs({ look, awake: { link: since } }) {
       played = since ?? 0;
       if (made === PIPELINES.length) return undefined;
@@ -84,7 +91,7 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
       if ((since !== undefined && since >= LINK_TIME.bare && since < LINK_TIME.weaves) || !overlap(look.ground, LINK.body)) return;
       draw({
         pipeline: 'hairline', mesh: quad, textures,
-        numbers: { area: areaOf(look, LINK.body), origin: look.on(LINK.rift), gaze: gaze < .002 ? 0 : gaze, held: held < .002 ? 0 : held },
+        numbers: { area: areaOf(look, LINK.body), origin: look.on(LINK.rift), wide: Math.max(mix(.42, 4.8, gaze) + .9 * held, since !== undefined && since < LINK_TIME.bare ? opensAt(since) : 0), gaze: gaze < .002 ? 0 : gaze, held: held < .002 ? 0 : held },
       });
     },
     over(draw, { look, now, stage, signage, awake: { link: since } }) {
@@ -98,8 +105,8 @@ export function createLink({ mesh, quad, surroundings, show, blank, device }: Pa
         arrival(draw, since, now);
         return;
       }
-      washing(draw, since, look);
-      picture.paint(draw, since, look, login.legend);
+      if (since >= LINK_TIME.bare) picture.paint(draw, since - LINK_TIME.stands, look, login.legend);
+      if (since > 0 && since < LINK_TIME.stands) passage(draw, since, look);
     },
   };
 }

@@ -145,6 +145,20 @@ describe('the login behind the rift', () => {
     expect(view).not.toEqual(settled);
   });
 
+  it('takes the reader into the rift with every visit, before the login covers the map', () => {
+    const map = open();
+    for (const visit of ['first', 'second']) {
+      enter(map);
+      const from = view!.scale;
+      play(LINK_TIME.bare - .05);
+      expect(view!.scale, visit).toBeGreaterThan(from * 20);
+      // The tools of the page keep it a little off the middle.
+      expect(Math.hypot(view!.east - RIFT_EAST, view!.north - RIFT_NORTH), visit).toBeLessThan(4);
+      play(LOGIN);
+      expect(view, visit).toEqual(opening(FULL));
+    }
+  });
+
   it('waits on the minimap until the page has given it the whole screen, and fits its end to that', () => {
     const map = open({ size: MINIMAP });
     enter(map, MINIMAP);

@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
 import { messages } from '../messages';
+import { SPOKEN } from '../render/login';
 import { isDrawn, setLine } from './login-type';
 
-it('has every letter that the login says in English, and leaves Chinese to the page', () => {
-  const { touch, sight, hearing, taste, smell, tongue, language, login, bound, destination } = messages.en;
-  for (const text of ['Link Start', 'OK', '✓', touch, sight, hearing, taste, smell, tongue, language, login, bound]) expect(isDrawn(text), text).toBe(true);
+it('has every letter of the English on the login, and leaves Chinese to the page', () => {
+  const { touch, sight, hearing, taste, smell, language, destination } = messages.en;
+  for (const text of ['✓', ...Object.values(SPOKEN).flat(), touch, sight, hearing, taste, smell, language]) expect(isDrawn(text), text).toBe(true);
   expect(isDrawn(destination)).toBe(false);
 });
 

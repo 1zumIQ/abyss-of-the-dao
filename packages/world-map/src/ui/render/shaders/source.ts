@@ -35,7 +35,7 @@ import { BANDS, BEAST, CALABASHES, COILS, CORD, finer, GAPING, GLIMPSE, PELT, RE
 import { HUNDRED } from './hundred';
 import { DROPLETS, FLECKS, KUN, RUNOFF, SHEEN, SKIN, TIDE, WATER } from './kun';
 import { AIR, BOLT, CORE, CURTAIN, DIAL, FIRE, FURNACE, GHOSTS, GLARE, HALO, METEOR, PANEL, PATCHES, RIBBON, SHROUD, SOUL, STAR, STARS, SWORD, TRAIL, VEIN } from './living';
-import { BLEACH, GUIDE, GUIDES, HAIRLINE, LEGEND, LEGENDS, WOVEN } from './link';
+import { GUIDE, GUIDES, HAIRLINE, LEGEND, LEGENDS, PASSAGE, WOVEN } from './link';
 import { BAR, BARS, DISC, DISCS, LETTER, LETTERS, PLATE, PLATES, VOID } from './login';
 import { MARKET, STALLS } from './market';
 import { DRIFT, DRIFTS, GATE, LEAF, LEAVES } from './monk';
@@ -113,7 +113,7 @@ const STAGES: Readonly<Record<Pipeline, readonly [vertex: string, fragment: stri
   clearing: [RECTANGLE, CLEARING], drift: [RECTANGLE, SNOWDRIFT], flakes: [FLAKES, FLAKE], gleam: [WALL, GLEAM], glints: [GLINTS, GLINT], trickle: [LEDGES, TRICKLE], crumbs: [CRUMBS, FLAKE],
   renewed: [THROUGH, RENEWED], body: [RECTANGLE, BODY], standing: [RECTANGLE, STANDING], gaze: [LID, GAZE], flock: [FLOCK, BIRD], pollen: [SEEDS, SEED],
   drizzle: [RECTANGLE, DRIZZLE], silk: [STRANDS, SILK], dew: [BEADS, DEW],
-  hairline: [RECTANGLE, HAIRLINE], guide: [GUIDES, GUIDE], bleach: ['', BLEACH], legend: [LEGENDS, LEGEND], woven: ['', WOVEN],
+  hairline: [RECTANGLE, HAIRLINE], guide: [GUIDES, GUIDE], passage: ['', PASSAGE], legend: [LEGENDS, LEGEND], woven: ['', WOVEN],
   loginVoid: [WHOLE, VOID], loginBars: [BARS, BAR], loginDiscs: [DISCS, DISC], loginPlates: [PLATES, PLATE], loginLetters: [LETTERS, LETTER],
   sundown: [RECTANGLE, SUNDOWN], afterglow: [RECTANGLE, AFTERGLOW], arms: [ARMS, STEEL], bared: [THROUGH, BARED],
   gleaming: [RECTANGLE, GLEAMING], gates: [GATES, GATE_OF_GOLD], wakes: [WAKES, WAKE], billows: [BILLOWS, BILLOW], rolling: [RECTANGLE, ROLLING], exchanges: [EXCHANGES, EXCHANGE], ranks: [RANKS, RANK], hanging: [HANGING, HANGS], strike: [STRIKE, CONTACT], scatter: [SPARKS_FLY, SPARK_FLIES],

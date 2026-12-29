@@ -1,7 +1,6 @@
 import { chance, clamp, mix, smooth, TURN } from '../math';
-import { LINK_TIME } from './link';
 
-/** Seconds from the press. The title is there from the first frame. */
+/** Seconds since the title stands. Before that the reader is still on the way to it through the rift. */
 export const LOGIN_TIME = {
   /** The reader sets out through the gap between the two words. In the end white grows out of the middle again. */
   dives: .7, clears: 2.42,
@@ -10,7 +9,7 @@ export const LOGIN_TIME = {
   /** The language, then the login behind its two borders. All agree, and it folds into the horizon. */
   language: 4.36, opens: 4.74, agrees: 5.1, folds: 5.66,
   /** Where the world begins to be woven. */
-  ends: LINK_TIME.weaves,
+  ends: 5.8,
 } as const;
 const { dives, clears, senses, checks, every, answers, language, opens, agrees, folds, ends } = LOGIN_TIME;
 
@@ -18,9 +17,12 @@ const { dives, clears, senses, checks, every, answers, language, opens, agrees, 
 const part = (since: number, from: number, to: number) => clamp((since - from) / (to - from));
 const landing = (share: number) => 1 - (1 - clamp(share)) ** 3;
 
-/** How far the reader has flown by then. They set out at once and go on gathering speed, but never so much that the eye loses what passes from one frame to the next. */
-const [SETS_OUT, GATHERS, CURVE] = [8, 26, 1.9] as const;
+/**
+ * How far the reader has flown by then. They come to rest before the title, set out from it at once and go on gathering speed, but never so much that the eye loses what passes from one frame to the next.
+ */
+const [SLOWS, SETS_OUT, GATHERS, CURVE] = [34, 8, 26, 1.9] as const;
 export function travelled(since: number): number {
+  if (since < 0) return -SLOWS * since ** 2;
   const flying = Math.max(0, since - dives + .04);
   return SETS_OUT * flying + GATHERS * flying ** CURVE;
 }
@@ -72,14 +74,16 @@ export function createBars(dealt = DEALT): Float32Array {
   return Float32Array.from(rows.sort(([, a], [, b]) => b - a).flat());
 }
 
+/** How far off the title still is, a second before it stands, in shares of how far off it is then. */
+const COMES = 4.4;
 /**
- * How the title stands: how much larger it has become as the reader flies through the gap between its words, and how broad its strokes still are. Before they move they shrink to `thin` pale
- * lines, for broad dark ones that sweep over the picture would flash. `aside` is how far the way of the reader still lies where that gap was, before it comes to the middle.
+ * How the title stands: how much smaller it is while the reader comes to it out of the rift, how much larger it has become as the reader flies through the gap between its words, and how broad its strokes still are. Before they move they shrink to `thin` pale
+ * lines, for broad dark ones that sweep over the picture would flash. `clear` is how far it has come out of the white. `aside` is how far the way of the reader still lies where that gap was, before it comes to the middle.
  */
 export function titleAt(since: number) {
-  const scale = Math.exp(12 * Math.max(0, since - dives + .05) ** 1.25);
+  const scale = since < 0 ? 1 / (1 + COMES * since ** 2) : Math.exp(12 * Math.max(0, since - dives + .05) ** 1.25);
   const thin = smooth(part(since, dives - .18, dives - .03));
-  return { scale, thin, breadth: mix(1, .15, thin) / scale, shown: scale < 40, aside: 1 - smooth(part(since, dives + .02, dives + .42)) };
+  return { scale, thin, clear: smooth((since + 1) / .45), breadth: mix(1, .15, thin) / Math.max(1, scale), shown: scale < 40, aside: 1 - smooth(part(since, dives + .02, dives + .42)) };
 }
 
 /** How far from the middle the white has come back over the bars. */

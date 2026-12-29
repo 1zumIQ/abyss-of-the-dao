@@ -35,7 +35,7 @@ ${SPACE}
   c = mix(c, vec3f(.30, .67, .93), .62 * light);
   c = mix(c, vec3f(1.), its.line * exp(-level * level / 1.2));
   c += (fract(sin(dot(in.at * frame.pixels, vec2f(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
-  return vec4f(c, 1.) * its.opacity;
+  return vec4f(c, 1.);
 }`;
 
 /** Main tone, shaded side and lit end of cyan, blue, yellow, red, violet and silver. The red keeps just enough of the other two colours not to count as saturated, which flashes far more harmfully than any other. Silver is as bright as the void with its pale strokes: it is seen by its edges alone, and may pass as often as it likes. */

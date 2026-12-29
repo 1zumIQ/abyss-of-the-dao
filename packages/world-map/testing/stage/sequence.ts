@@ -56,7 +56,8 @@ export function createSequence(setting: Setting, fly = false) {
   }
   let since = -1;
   let active: TargetId | undefined;
-  const camera = fly && !setting.view ? createCamera(setting.ratio, () => initial) : undefined;
+  // The way into the rift begins wherever the reader stands.
+  const camera = (fly && !setting.view) || setting.wonder === 'link' ? createCamera(setting.ratio, () => initial) : undefined;
   camera?.resize(setting);
   const dragAt = (t: number) => smooth((t - .28) / .42) - smooth((t - 1.06) / .38);
   /** Whether a frame is the one that comes to a moment. */
@@ -140,7 +141,7 @@ export function createSequence(setting: Setting, fly = false) {
     const { wonder, width, height, ratio, view } = stage;
     // Under the bare silk the login goes to the whole of the mortal world, and stays there.
     if (wonder === 'link' && since >= LINK_TIME.bare) return opening();
-    if (view) return view;
+    if (view && (wonder !== 'link' || since < 0)) return view;
     const closest = (at: Point) => closestAt(initial, at) / ratio;
     if (wonder === 'footprints') return { east: CLIFF[0] + 91, north: CLIFF[1], scale: closest(CLIFF) };
     if (wonder === 'caravan') return { east: PASS[0] - 3, north: PASS[1] + 1.4, scale: Math.min(width / 62, closest(PASS)) };
