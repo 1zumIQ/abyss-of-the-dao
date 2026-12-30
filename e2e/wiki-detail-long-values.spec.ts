@@ -4,8 +4,12 @@ import { characterPath } from '@daoyuan/content/character/routes';
 import { wikiEntryContentSchema } from '@daoyuan/content/wiki-dataset/entry-content';
 import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
+import { modalMessages } from '@daoyuan/modal/messages';
+import { copy } from './fixtures/copy';
 import { waitForSettledPage } from './fixtures/settle';
-import { wikiCharacterFacts, wikiWorkshop } from './fixtures/wiki-detail-copy';
+import { wikiCharacterFacts } from './fixtures/wiki-detail-copy';
+
+const sharedModal = copy(modalMessages);
 
 /** The most entries a generated document cites: `WIKI_SUMMARY_MAX_CITATIONS` in packages/wiki-authoring/src/agent/summary.ts. */
 const MAX_CITATIONS = 16;
@@ -83,9 +87,9 @@ async function press(target: Locator, touch: boolean, position?: { x: number; y:
   else await target.click({ position });
 }
 
-async function openSource(page: Page, modal: Locator, touch: boolean) {
-  await press(modal.getByRole('button', { name: wikiWorkshop('entryInfo'), exact: true }), touch);
-  const card = page.getByRole('dialog', { name: wikiWorkshop('entryInfo'), exact: true });
+async function openInfo(page: Page, modal: Locator, touch: boolean) {
+  await press(modal.getByRole('button', { name: sharedModal('entryInfo'), exact: true }), touch);
+  const card = page.getByRole('dialog', { name: sharedModal('entryInfo'), exact: true });
   await expect(card).toBeVisible();
   await waitForSettledPage(page);
   return card;
@@ -121,7 +125,7 @@ const WHOLE = { ratio: 0.99 };
 const followed = (page: Page) => page.getByRole('status', { name: 'Followed link', exact: true });
 
 /**
- * The source card is checked in the short viewports its issue names; the
+ * The info card is checked in the short viewports its issue names; the
  * facts grid at the full height of a phone, where the Modal is as wide as the
  * screen, and of a desktop.
  */
@@ -135,8 +139,8 @@ for (const { label, short, tall, touch } of [
     for (const data of cases) {
       const last = data.citations.at(-1)!;
 
-      test(`the source card holds ${data.label} citations within itself and the viewport`, async ({ page }) => {
-        const card = await openSource(page, await openDetail(page, data), touch);
+      test(`the info card holds ${data.label} citations within itself and the viewport`, async ({ page }) => {
+        const card = await openInfo(page, await openDetail(page, data), touch);
 
         expect(await withinViewport(card), 'the card fits the viewport').toBe(true);
         expect(await overflowsInline(card), 'no citation widens the card').toBe(false);
@@ -147,8 +151,8 @@ for (const { label, short, tall, touch } of [
         }
       });
 
-      test(`a pointer reaches the last of ${data.label} citations by scrolling the source card`, async ({ page }) => {
-        const card = await openSource(page, await openDetail(page, data), touch);
+      test(`a pointer reaches the last of ${data.label} citations by scrolling the info card`, async ({ page }) => {
+        const card = await openInfo(page, await openDetail(page, data), touch);
         const link = card.getByRole('link', { name: last.title });
         const box = (await card.boundingBox())!;
 
@@ -177,18 +181,18 @@ for (const { label, short, tall, touch } of [
         await expect(followed(page)).toHaveText(`Opened ${last.path}`);
       });
 
-      test(`the keyboard reaches the last of ${data.label} citations inside the source card`, async ({ page }) => {
+      test(`the keyboard reaches the last of ${data.label} citations inside the info card`, async ({ page }) => {
         const modal = await openDetail(page, data);
-        await modal.getByRole('button', { name: wikiWorkshop('entryInfo'), exact: true }).focus();
+        await modal.getByRole('button', { name: sharedModal('entryInfo'), exact: true }).focus();
         await page.keyboard.press('Enter');
-        const card = page.getByRole('dialog', { name: wikiWorkshop('entryInfo'), exact: true });
+        const card = page.getByRole('dialog', { name: sharedModal('entryInfo'), exact: true });
         const link = card.getByRole('link', { name: last.title });
         await expect(card).toBeVisible();
 
         for (let step = 0; step <= data.citations.length + 2; step += 1) {
           if (await link.evaluate((element) => element === document.activeElement)) break;
           await page.keyboard.press('Tab');
-          expect(await card.evaluate((element) => element.contains(document.activeElement)), 'Tab stays in the source card').toBe(true);
+          expect(await card.evaluate((element) => element.contains(document.activeElement)), 'Tab stays in the info card').toBe(true);
         }
 
         await expect(link).toBeFocused();

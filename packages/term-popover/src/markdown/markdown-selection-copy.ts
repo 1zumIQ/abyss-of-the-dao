@@ -18,8 +18,20 @@ import type {
   Strong,
 } from 'mdast';
 import type { Plugin } from 'unified';
+import type {
+  TemplateBranch,
+  TemplateCode,
+  TemplateCondition,
+  TemplateInclude,
+  TemplateIncludes,
+  TemplateInlineBranch,
+  TemplateInlineCondition,
+  TemplateInlineTag,
+} from '@daoyuan/content/template-markdown';
 import { isGeneratedLinkUrl } from './markdown-term-links';
 
+/** Marks words a template's view adds to the author's text. */
+const TEMPLATE_LABEL_SELECTOR = '[data-template-label]';
 const COPY_NODE_ID_ATTR = 'data-markdown-copy-node-id';
 const BLOCK_SEPARATOR = '\n\n';
 const LIST_ITEM_SEPARATOR = '\n';
@@ -75,7 +87,16 @@ function canAttachElementMetadata(node: CopyableNode): boolean {
     || node.type === 'code'
     || node.type === 'break'
     || node.type === 'image'
+    || node.type === 'templateIncludes'
+    || node.type === 'templateBranch'
+    || node.type === 'templateInlineBranch'
+    || isTemplateTag(node)
   );
+}
+
+/** Template code copies as written, and whole. */
+function isTemplateTag(node: CopyableNode): node is TemplateCode | TemplateInclude | TemplateInlineTag {
+  return node.type === 'templateCode' || node.type === 'templateInclude' || node.type === 'templateInlineTag';
 }
 
 function childNodes(node: CopyableNode): CopyableNode[] {
@@ -141,7 +162,12 @@ function assignRanges(state: MarkdownSelectionCopyState, node: CopyableNode, cur
     case 'text':
     case 'inlineCode':
     case 'code':
+    case 'templateCode':
+    case 'templateInclude':
       end = cursor + node.value.length;
+      break;
+    case 'templateInlineTag':
+      end = cursor + node.text.length;
       break;
     case 'break':
       end = cursor + 1;
@@ -222,10 +248,26 @@ function textOffsetWithinElement(element: HTMLElement, point: SelectionPoint): n
   try {
     range.selectNodeContents(element);
     range.setEnd(point.container, point.offset);
-    return range.toString().length;
+    if (!element.querySelector(TEMPLATE_LABEL_SELECTOR)) return range.toString().length;
+    const content = range.cloneContents();
+    content.querySelectorAll(TEMPLATE_LABEL_SELECTOR).forEach((label) => label.remove());
+    return content.textContent.length;
   } catch {
     // The page changed under the selection, so its point has no offset here.
     return null;
+  } finally {
+    range.detach();
+  }
+}
+
+/** Whether a selection that starts or ends at `point` holds none of what `element` shows. */
+function touchesEdge(element: HTMLElement, point: SelectionPoint, edge: 'start' | 'end'): boolean {
+  const range = element.ownerDocument.createRange();
+  try {
+    range.selectNodeContents(element);
+    if (edge === 'start') range.setStart(point.container, point.offset);
+    else range.setEnd(point.container, point.offset);
+    return range.toString() === '';
   } finally {
     range.detach();
   }
@@ -235,6 +277,7 @@ function selectionPointCoordinate(
   state: MarkdownSelectionCopyState,
   root: HTMLElement,
   point: SelectionPoint,
+  edge: 'start' | 'end',
 ): number | null {
   const element = nearestCopyElement(point.container, root);
   if (!element) return null;
@@ -244,6 +287,10 @@ function selectionPointCoordinate(
 
   const record = state.nodesById.get(id);
   if (!record) return null;
+  if (isTemplateTag(record.node)) {
+    // A selection that only touches a tag, as a triple-click on the text before it does, leaves the tag out.
+    return touchesEdge(element, point, edge) ? record[edge === 'start' ? 'end' : 'start'] : record[edge];
+  }
 
   const localOffset = textOffsetWithinElement(element, point);
   if (localOffset == null) return null;
@@ -267,6 +314,11 @@ function sliceRoot(state: MarkdownSelectionCopyState, selection: CopyRange): Roo
     );
   }
 
+  /** A condition's own tags are part of a selection that covers it and reaches further. */
+  function coversCondition({ start, end }: CopyRange): boolean {
+    return selection.start <= start && selection.end >= end && (selection.start < start || selection.end > end);
+  }
+
   function slicePhrasingChildren(children: readonly PhrasingContent[]): PhrasingContent[] {
     return children.flatMap(slicePhrasingContent);
   }
@@ -285,7 +337,16 @@ function sliceRoot(state: MarkdownSelectionCopyState, selection: CopyRange): Roo
         return value ? [{ ...node, value }] : [];
       }
       case 'break':
+      case 'templateInlineTag':
         return [{ ...node }];
+      case 'templateInlineCondition': {
+        const branches = node.children.map((branch): TemplateInlineBranch => (
+          { ...branch, children: slicePhrasingChildren(branch.children) }
+        ));
+        return coversCondition(range)
+          ? [{ ...node, children: branches } satisfies TemplateInlineCondition]
+          : branches.flatMap(({ children }) => children);
+      }
       case 'strong': {
         const children = slicePhrasingChildren(node.children);
         return children.length ? [{ ...node, children } satisfies Strong] : [];
@@ -317,46 +378,58 @@ function sliceRoot(state: MarkdownSelectionCopyState, selection: CopyRange): Roo
     }
   }
 
-  function sliceBlockContent(node: SerializableBlockContent): SerializableBlockContent | null {
+  function sliceBlockContent(node: SerializableBlockContent): SerializableBlockContent[] {
     const range = overlapping(node);
-    if (!range) return null;
+    if (!range) return [];
 
     switch (node.type) {
       case 'paragraph': {
         const children = slicePhrasingChildren(node.children);
-        return children.length ? { ...node, children } satisfies Paragraph : null;
+        return children.length ? [{ ...node, children } satisfies Paragraph] : [];
       }
       case 'heading': {
         const children = slicePhrasingChildren(node.children);
-        return children.length ? { ...node, children } satisfies Heading : null;
+        return children.length ? [{ ...node, children } satisfies Heading] : [];
       }
       case 'code': {
         const value = sliceText(node.value, range);
-        return value ? { ...node, value } satisfies Code : null;
+        return value ? [{ ...node, value } satisfies Code] : [];
       }
       case 'blockquote': {
         const children = sliceBlockChildren(node.children as SerializableBlockContent[]);
-        return children.length ? { ...node, children: children as ParentBlockContent[] } satisfies Blockquote : null;
+        return children.length ? [{ ...node, children: children as ParentBlockContent[] } satisfies Blockquote] : [];
       }
       case 'list': {
         const children = sliceBlockChildren(node.children as SerializableBlockContent[]) as ListItem[];
-        return children.length ? { ...node, children } satisfies List : null;
+        return children.length ? [{ ...node, children } satisfies List] : [];
       }
       case 'listItem': {
         const children = sliceBlockChildren(node.children as SerializableBlockContent[]);
-        return children.length ? { ...node, children: children as ParentBlockContent[] } satisfies ListItem : null;
+        return children.length ? [{ ...node, children: children as ParentBlockContent[] } satisfies ListItem] : [];
+      }
+      case 'templateCode':
+        return [node];
+      case 'templateIncludes':
+        return [{ ...node, children: node.children.filter(overlapping) } satisfies TemplateIncludes];
+      case 'templateIndent':
+        return sliceBlockChildren(node.children);
+      case 'templateCondition': {
+        const branches = node.children.map((branch): TemplateBranch => (
+          { ...branch, children: sliceBlockChildren(branch.children) as ParentBlockContent[] }
+        ));
+        return coversCondition(range)
+          ? [{ ...node, children: branches } satisfies TemplateCondition]
+          : branches.flatMap(({ children }) => children);
       }
       default:
-        return null;
+        return [];
     }
   }
 
   function sliceBlockChildren(
     children: readonly SerializableBlockContent[],
   ): SerializableBlockContent[] {
-    return children
-      .map(sliceBlockContent)
-      .filter((child): child is SerializableBlockContent => Boolean(child));
+    return children.flatMap(sliceBlockContent);
   }
 
   const children = sliceBlockChildren(root.children as SerializableBlockContent[]) as RootContent[];
@@ -386,7 +459,11 @@ function serializeInline(children: readonly PhrasingContent[]): string {
       case 'text':
         return child.value;
       case 'inlineCode':
-        return child.data?.daoyuanTemplateSource ? child.value : wrapInlineCode(child.value);
+        return wrapInlineCode(child.value);
+      case 'templateInlineTag':
+        return child.value;
+      case 'templateInlineCondition':
+        return child.children.map(({ tag, children: content }) => tag + serializeInline(content)).join('') + child.end;
       case 'break':
         return '\n';
       case 'strong':
@@ -428,7 +505,6 @@ function serializeBlock(node: SerializableBlockContent, index = 0): string {
     case 'heading':
       return `${'#'.repeat(node.depth)} ${serializeInline(node.children)}`;
     case 'code': {
-      if (node.data?.daoyuanTemplateSource) return node.value;
       const fence = fenceFor(node.value);
       const info = [node.lang, node.meta].filter(Boolean).join(' ');
       return `${fence}${info}\n${node.value}\n${fence}`;
@@ -449,6 +525,15 @@ function serializeBlock(node: SerializableBlockContent, index = 0): string {
       return serializeListItem(node, `${index + 1}. `);
     case 'thematicBreak':
       return '---';
+    case 'templateCode':
+      return node.value;
+    case 'templateIncludes':
+      return node.children.map(({ value }) => value).join('\n');
+    case 'templateCondition':
+      return [
+        ...node.children.flatMap(({ tag, children }) => [tag, serializeBlocks(children)]),
+        node.end,
+      ].filter(Boolean).join('\n');
     default:
       return '';
   }
@@ -483,11 +568,11 @@ export function copyMarkdownSelectionToClipboard({
   const start = selectionPointCoordinate(state, root, {
     container: range.startContainer,
     offset: range.startOffset,
-  });
+  }, 'start');
   const end = selectionPointCoordinate(state, root, {
     container: range.endContainer,
     offset: range.endOffset,
-  });
+  }, 'end');
   if (start == null || end == null || start === end) return false;
 
   const markdownRoot = sliceRoot(state, { start: Math.min(start, end), end: Math.max(start, end) });

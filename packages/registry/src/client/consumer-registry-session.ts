@@ -128,6 +128,7 @@ implements WorkshopConsumerRegistrySessionPort {
     query: (query) => this.#queryConsumerRegistry(query),
     collection: (scope) => this.#readIndex('collection', (query) => query.getConsumerCollection(scope)),
     packageCover: (packageId) => this.#readIndex('package-cover', (query) => query.getPackageCover(packageId)),
+    packageName: (packageId) => this.#readIndex('package-name', (query) => query.getPackageName(packageId)),
   });
 
   readonly releaseContent: WorkshopConsumerReleaseContentClient = Object.freeze({

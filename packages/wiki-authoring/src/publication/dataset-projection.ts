@@ -45,7 +45,7 @@ const datasetProjectionSchema = z.object({
    * under. Projection format 9 writes it; a projection without it cannot be
    * carried into a catalog by a run that reads only other packages.
    */
-  presentation: workshopPresentation.optional(),
+  presentation: workshopPresentation.omit({ cover: true }).optional(),
   entries: z.array(projectedEntrySchema),
   editions: z.array(projectedEditionSchema),
 });

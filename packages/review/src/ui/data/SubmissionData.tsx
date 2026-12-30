@@ -460,6 +460,7 @@ export function SubmissionData({
           submissionId={submission.submissionId}
           target={modalTarget}
           title={modalTitle}
+          work={{ packageId: submission.packageId, name: submission.displayName, version: submission.version, cover: null }}
         />
       </div>
     </ReviewPage>

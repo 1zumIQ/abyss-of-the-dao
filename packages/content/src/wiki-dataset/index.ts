@@ -5,7 +5,7 @@ import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
 import * as z from 'zod';
 
 import { characterRecordSchema } from '@daoyuan/content/character/domain/contracts';
-import { managedImageSchema } from '@daoyuan/content/images';
+import { managedImageAssetSchema, managedImageSchema } from '@daoyuan/content/images';
 import { loreRecordSchema } from '@daoyuan/content/lore/domain/contracts';
 import {
   WORKSHOP_UUID_PATTERN,
@@ -357,15 +357,25 @@ const wikiWorkshopPackageShape = {
   title: z.string().min(1),
 };
 
+/** The cover of a package's highest available release. */
+const wikiPackageCoverSchema = z.object(managedImageAssetSchema.pick({ url: true, blurDataURL: true }).shape);
+export type WikiPackageCover = Readonly<z.infer<typeof wikiPackageCoverSchema>>;
+
 export const wikiDatasetPresentationSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('builtin'),
     /** Registered game version key; Wiki lists the Dataset only when it registers this key. */
     version: z.string().min(1),
   }),
-  z.object({ kind: z.literal('workshop'), ...wikiWorkshopPackageShape }),
+  z.object({
+    kind: z.literal('workshop'),
+    ...wikiWorkshopPackageShape,
+    /** Absent for a release without an image, and in manifests older than the field. */
+    cover: wikiPackageCoverSchema.optional(),
+  }),
 ]);
 export type WikiDatasetPresentation = z.infer<typeof wikiDatasetPresentationSchema>;
+export type WikiWorkshopPresentation = Readonly<Extract<WikiDatasetPresentation, { kind: 'workshop' }>>;
 
 /**
  * Reports every repeated identity of the list at `path`, at the index it

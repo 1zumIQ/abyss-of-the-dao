@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
@@ -25,7 +26,7 @@ describe('MarkdownSection rendering', () => {
     expect(screen.getByRole('code').textContent).toBe('甲\n\u200b\n乙\n');
   });
 
-  it('folds Tavern controls while preserving their source and linking terms only in prose', () => {
+  it('folds Tavern controls while preserving their source and linking terms only in prose', async () => {
     const directive = '@@if getvar("绯红府邸") === "**原文**标点　不变"';
     render(
       <MarkdownSection
@@ -37,10 +38,30 @@ describe('MarkdownSection rendering', () => {
 
     const disclosure = screen.getByRole('group');
     expect(disclosure).toHaveProperty('open', false);
-    expect(within(disclosure).getByText(directive, { normalizer: (text) => text.trim() }))
-      .toBeInTheDocument();
+    disclosure.toggleAttribute('open');
+    expect(await within(disclosure).findByRole('code')).toHaveTextContent(directive, { normalizeWhitespace: false });
     expect(screen.getByRole('heading', { name: '藏身阁' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '绯红府邸' })).toHaveAttribute('href', '/lore/manor');
+  });
+
+  describe('with a condition in a sentence', () => {
+    const sentence = '神色<% if (close) { %>温和，<%= mood %>地笑<% } %>了';
+
+    it.each([
+      ['search', { searchQuery: '色温' }, '色温'],
+      ['share', {
+        sharedFragment: '色温和，mood地',
+        SharedFragmentHighlightComponent: ({ children }: { children: ReactNode }) => <mark>{children}</mark>,
+      }, '色温和，mood地'],
+    ])('names the condition once under a %s highlight that enters it', (_kind, props, highlighted) => {
+      render(<MarkdownSection value={sentence} excludeNames={[]} {...props} />);
+
+      const mark = screen.getByRole('mark');
+      expect(screen.getAllByText('close')).toHaveLength(1);
+      expect(mark).toContainElement(screen.getByText('close'));
+      expect(mark.textContent.replace(/if close/, '')).toBe(highlighted);
+      expect(screen.getByRole('paragraph').textContent.replace(/if close/, '')).toBe('神色温和，mood地笑了');
+    });
   });
 
   it('keeps typography inside authored fenced and inline code exactly as written', () => {

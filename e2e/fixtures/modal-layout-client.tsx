@@ -52,6 +52,12 @@ const asset = workshopModalAssetCodecV4.encode({
         : [image(1000, 1500, 1), image(941, params.has('elongated') ? 3000 : 1672, 2)],
     worldbook: {
       ...document.worldbook,
+      // A sparse summary is a title and its badges; keywords are the metadata that makes it grow.
+      keys: params.has('metadata') ? [
+        '巡行山川、记录各地风土的访客',
+        '隐于云海深处的问道书院',
+        '行过北境雪山与南方海岸，仍在寻找归途',
+      ] : [],
       content: params.has('short') ? '这是可阅读的词条内容。' : '## 正文起点\n\n这是可阅读的词条内容。\n\n'
         + Array.from({ length: 35 }, (_, index) => `第 ${index + 1} 段：沿山路前行，记录山川和人物的故事。`).join('\n\n'),
     },
@@ -65,13 +71,7 @@ function Fixture() {
     asset={asset}
     detailHref={kind === 'plain-character' ? '/release' : undefined}
     onRequestClose={embedded ? postEmbedClose : () => setOpen(false)}
-    renderSummaryMeta={params.has('metadata') ? () => (
-      <dl aria-label="Character profile">
-        <div><dt>Identity</dt><dd>巡行山川、记录各地风土的访客</dd></div>
-        <div><dt>Sect</dt><dd>隐于云海深处的问道书院</dd></div>
-        <div><dt>History</dt><dd>行过北境雪山与南方海岸，仍在寻找归途</dd></div>
-      </dl>
-    ) : undefined}
+    work={{ packageId: workshopModalTestIds.packageId, version: workshopModalTestIds.version, name: 'Layout fixture', cover: null }}
   />
     : <p role="status">Entry closed</p>;
   if (embedded) return <EmbedModalBridge canonicalPath="/">{content}</EmbedModalBridge>;

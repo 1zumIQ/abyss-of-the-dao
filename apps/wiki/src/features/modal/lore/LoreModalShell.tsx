@@ -21,7 +21,6 @@ import { useSharingClient } from '@daoyuan/sharing/client';
 import { SharedFragmentHighlight, SharedMessage, ShareButton } from '@daoyuan/sharing/ui';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
-import { WorkshopSummaryFact } from '@/shared/workshop/WorkshopSummaryFact';
 import { showsNewestRelease, useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import { workshopEntryShare, type WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { LoreKeywordSet } from '@/features/lore/LoreKeywordSet';
@@ -38,6 +37,7 @@ import {
   type UseModalRouteSessionInput,
 } from '@/features/modal/navigation/useModalRouteSession';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
+import { ActionDrawer } from '../ActionDrawer';
 import { EmbedWikiLink } from '../EmbedWikiLink';
 import { messages as modalMessages } from '../messages';
 import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
@@ -104,6 +104,7 @@ function LoreModalShellContent({
   const excludeLoreTerms = useMemo(() => loreTerms(entry), [entry]);
   const [selection, setSelectedFragment] = useState<string | null>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
+  const [isActionDrawerOpen, setIsActionDrawerOpen] = useState(false);
   const shareLanding = useModalInteractionSelector(selectShareLanding);
   // The Wiki shares Workshop Lore only, from the release its address opens.
   const sharedEntry = source.kind === 'workshop' && showsNewestRelease(workshopRelease) ? source.workshop : null;
@@ -149,7 +150,40 @@ function LoreModalShellContent({
 
   if (isOpeningCancelled) return null;
 
-  const summary = source.kind === 'workshop' ? source.workshop.document.summary : '';
+  const furtherActions = [
+    ...(surfacePolicy.showWikiLink
+      ? [<EmbedWikiLink key="wiki" href={canonicalPath} className={MODAL_LORE_CONTROL_CLASS_NAME} />]
+      : []),
+    ...(sharedEntry ? [(
+      <ShareButton
+        key="share"
+        {...workshopEntryShare(sharedEntry, selectedFragment ?? undefined)}
+        triggerLabel={selectedFragment === null ? undefined : tModal('shareSelectedLore')}
+        dialogTitle={selectedFragment === null ? undefined : tModal('shareCharacterLore', { p0: entry.title })}
+        triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} ${MODAL_LORE_CONTROL_CLASS_NAME}${selectedFragment === null ? '' : ' is-share-fragment-active'}`}
+        preserveSelection={selectedFragment !== null}
+        onOpenChange={(open) => {
+          setIsShareOpen(open);
+          if (open) setIsActionDrawerOpen(false);
+        }}
+      />
+    )] : []),
+  ];
+  const infoAction = source.kind === 'workshop' ? (
+    <WorkshopInfoButton
+      entry={source.workshop}
+      openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}
+      className={`${MODAL_FRAME_ACTION_CLASS_NAME} ${MODAL_LORE_CONTROL_CLASS_NAME}`}
+    />
+  ) : null;
+  const phoneActions = (
+    <ActionDrawer
+      actions={furtherActions}
+      triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} ${MODAL_LORE_CONTROL_CLASS_NAME}`}
+      open={isActionDrawerOpen}
+      onOpenChange={setIsActionDrawerOpen}
+    />
+  );
   const artworkFallback = (
     <div className="c-lore__media-fallback" role="img" aria-label={t('entryArtwork', { title: entry.title })}>
       {entry.title}
@@ -185,27 +219,8 @@ function LoreModalShellContent({
           <ArrowLeft aria-hidden="true" className="size-5" />
         </button>
       ) : undefined}
-      actions={(
-        <>
-          {surfacePolicy.showWikiLink ? <EmbedWikiLink href={canonicalPath} className={MODAL_LORE_CONTROL_CLASS_NAME} /> : null}
-          {sharedEntry ? (
-            <ShareButton
-              {...workshopEntryShare(sharedEntry, selectedFragment ?? undefined)}
-              triggerLabel={selectedFragment === null ? undefined : tModal('shareSelectedLore')}
-              dialogTitle={selectedFragment === null ? undefined : tModal('shareCharacterLore', { p0: entry.title })}
-              triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} ${MODAL_LORE_CONTROL_CLASS_NAME}${selectedFragment === null ? '' : ' is-share-fragment-active'}`}
-              preserveSelection={selectedFragment !== null}
-              onOpenChange={setIsShareOpen}
-            />
-          ) : null}
-          {source.kind === 'workshop' ? (
-            <WorkshopInfoButton
-              entry={source.workshop}
-              openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}
-              className={`${MODAL_FRAME_ACTION_CLASS_NAME} ${MODAL_LORE_CONTROL_CLASS_NAME}`}
-            />
-          ) : null}
-        </>
+      actions={({ isMobileViewport }) => (
+        isMobileViewport ? <>{infoAction}{phoneActions}</> : <>{furtherActions}{infoAction}</>
       )}
       media={hasArtwork ? ({ isMobileViewport }) => (
         <ModalMedia
@@ -228,11 +243,6 @@ function LoreModalShellContent({
         />
       ) : undefined}
       keywords={entry.keys.length ? <LoreKeywordSet keys={entry.keys} title={entry.title} variant="modal" /> : undefined}
-      summary={summary ? (
-        <dl className="c-info-grid c-lore__summary">
-          <WorkshopSummaryFact summary={summary} />
-        </dl>
-      ) : undefined}
     >
       <SharedMessage share={activeShareLanding} />
       <MarkdownSection

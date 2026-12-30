@@ -1,9 +1,7 @@
-import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
-import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
+import { workshopEntryEdits, type WorkshopEntryEdits, type WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
+import { OPENING_PRESETS_PER_PACKAGE, type OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
 import { workshopEntryLabelSchema, workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
-import {
-  workshopModalAssetCodecV4,
-} from '@daoyuan/domain/modal-asset';
+import type { WorkshopModalAssetEnvelopeV4 } from '@daoyuan/domain/modal-asset';
 import * as z from 'zod';
 
 import { normalizedTextSchema, codeUnitCut, compareBinaryText } from '@daoyuan/schema/text';
@@ -15,13 +13,15 @@ import {
   workshopAddedEntries,
   workshopEntryLabel,
   workshopReplacementEntries,
+  type WorkshopAddedEntry,
+  type WorkshopResourceEntry,
 } from '@daoyuan/domain/entry-content/facts';
 import { packageIdSchemaV1, entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   boundedReleaseRelationsSchemaV1,
   projectBoundedReleaseRelations,
 } from './bounded-release-relations';
-import { projectWorkshopModalAsset, ReleaseImagesByUrl } from './modal-entry-presentation';
+import { projectWorkshopModalAsset, type ReleaseImagesByUrl } from './modal-entry-presentation';
 import {
   CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
@@ -39,6 +39,7 @@ import {
 import {
   releaseDocumentAssetEntries,
   type ReleaseDocument as ReleaseDocumentWire,
+  type ReleaseDocumentEntry,
 } from '@daoyuan/domain/registry/release-document';
 import { registryReleaseAvailabilitySchemaV1 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_ENTRIES } from '@daoyuan/domain/registry/snapshot-limits';
@@ -49,6 +50,7 @@ import type {
 
 import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 
+/** What one page of a README holds; no other text of a release is paged. */
 const CONSUMER_RELEASE_TEXT_PAGE_BYTES = 64 * 1024;
 
 /** Every string inside a preset value, at any depth; object keys are structure, not text. */
@@ -287,9 +289,8 @@ export const consumerReleaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
     kind: z.literal('entry-detail'),
     collection: z.literal('opening-presets').optional(),
     entryId: entryIdSchema,
-    offset: consumerPageOffsetSchemaV1,
   }),
-  z.object({ kind: z.literal('style-detail'), path: stylePathSchemaV1, offset: consumerPageOffsetSchemaV1 }),
+  z.object({ kind: z.literal('style-detail'), path: stylePathSchemaV1 }),
 ]);
 export type ConsumerReleaseContentViewV1 = Readonly<z.output<typeof consumerReleaseContentViewSchemaV1>>;
 
@@ -384,73 +385,30 @@ const consumerReleaseReadmePageSchemaV1 = z.object({
   page: consumerTextPageSchemaV1.nullable(),
 });
 
-const consumerReleaseEntryDetailCommonShapeV1 = {
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  entryId: entryIdSchema,
-} as const;
-
-const consumerReleaseEntryModalPageSchemaV1 = z.object({
-  ...consumerReleaseEntryDetailCommonShapeV1,
-  presentation: z.literal('modal'),
-  imagesByUrl: z.instanceof(ReleaseImagesByUrl),
-  asset: workshopModalAssetCodecV4.currentSchema,
-}).superRefine((detail, context) => {
-  const asset = detail.asset.data;
-  for (const [field, expected, actual] of [
-    ['packageId', detail.packageId, asset.packageId],
-    ['version', detail.version, asset.version],
-    ['entryId', detail.entryId, asset.entryId],
-  ] as const) {
-    if (expected === actual) continue;
-    context.addIssue({
-      code: 'custom',
-      path: ['asset', 'data', field],
-      message: 'Modal asset identity must match its consumer projection',
-    });
-  }
-});
-
-const consumerReleaseEntrySourcePageShapeV1 = {
-  ...consumerReleaseEntryDetailCommonShapeV1,
-  presentation: z.literal('source'),
-  kind: publicReleaseAddedEntrySchema.shape.kind,
-  page: consumerTextPageSchemaV1,
-} as const;
-
 /**
- * An entry shown as bounded source text: an addition's body, or a
- * replacement's target and signed edits. The target is
- * restated so a later page of a long patch still names it.
+ * One entry of a verified release, whole. It stays inside the browser session,
+ * so it holds the release's own values: `modal` is a character or worldbook as
+ * the shared ModalAsset, `resource` an entry of any other kind, and a `change`
+ * its target and its signed edits.
  */
-const consumerReleaseEntrySourcePageSchemaV1 = z.discriminatedUnion('operation', [
-  z.object({ ...consumerReleaseEntrySourcePageShapeV1, operation: z.literal('add') }),
-  z.object({
-    ...consumerReleaseEntrySourcePageShapeV1,
-    operation: z.literal('replace'),
-    target: publicReleaseReplacementEntrySchema.shape.target,
-  }),
-]);
-
-export const consumerReleaseEntryDetailPageSchemaV1 = z.discriminatedUnion(
-  'presentation',
-  [
-    consumerReleaseEntryModalPageSchemaV1,
-    consumerReleaseEntrySourcePageSchemaV1,
-    z.object({
-      ...consumerReleaseEntryDetailCommonShapeV1,
-      presentation: z.literal('opening-preset'),
-      preset: openingPresetContentSchema,
-    }),
-  ],
+export type ConsumerReleaseEntryDetail = Readonly<{ entryId: string }> & (
+  | Readonly<{
+    presentation: 'modal';
+    asset: WorkshopModalAssetEnvelopeV4;
+    imagesByUrl: ReleaseImagesByUrl;
+  }>
+  | Readonly<{ presentation: 'resource'; entry: WorkshopResourceEntry<WorkshopAddedEntry<ReleaseDocumentEntry>> }>
+  | Readonly<{
+    presentation: 'change';
+    kind: PublicReleaseEntry['kind'];
+    target: WorkshopEntryPatchTarget;
+    edits: WorkshopEntryEdits;
+  }>
+  | Readonly<{ presentation: 'opening-preset'; preset: OpeningPresetContent }>
 );
 
-const consumerReleaseStyleDetailPageSchemaV1 = z.object({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  path: stylePathSchemaV1,
-  page: consumerTextPageSchemaV1,
-});
+/** One style file of a verified release, whole. */
+export type ConsumerReleaseStyleDetail = Readonly<{ path: string; css: string }>;
 
 export type ConsumerReleaseContentV1 = z.infer<
   typeof consumerReleaseContentSchemaV1
@@ -467,12 +425,6 @@ export type ConsumerReleaseStylePageV1 = z.infer<
 >;
 export type ConsumerReleaseReadmePageV1 = z.infer<
   typeof consumerReleaseReadmePageSchemaV1
->;
-export type ConsumerReleaseEntryDetailPageV1 = z.infer<
-  typeof consumerReleaseEntryDetailPageSchemaV1
->;
-export type ConsumerReleaseStyleDetailPageV1 = z.infer<
-  typeof consumerReleaseStyleDetailPageSchemaV1
 >;
 
 export class ReleaseDocumentPresentationError extends Error {
@@ -587,37 +539,7 @@ function requirePageOffset(offset: number, totalCount: number): void {
   }
 }
 
-/** One complete text source that pages are cut from, with its exact UTF-8 length. */
-export type ConsumerReleaseTextSource = Readonly<{ source: string; byteLength: number }>;
-
-/**
- * Supplies the source of one selection of a release. `selection` names its
- * namespace and identifier; `format` produces the source when the reader holds
- * none for it. A session keeps the active selection's source while it pages.
- */
-export type ConsumerReleaseTextSourceReader = (
-  selection: string,
-  format: () => string,
-) => ConsumerReleaseTextSource;
-
-export function measureConsumerReleaseTextSource(source: string): ConsumerReleaseTextSource {
-  return Object.freeze({ source, byteLength: utf8Encoder.encode(source).byteLength });
-}
-
-const formatEverySource: ConsumerReleaseTextSourceReader = (_selection, format) => (
-  measureConsumerReleaseTextSource(format())
-);
-
-/** The inert source of an entry: an addition's content, or a replacement's target and ordered patch. */
-function formatReleaseEntrySource(entry: ReleaseDocumentWire['entries'][string]): string {
-  return JSON.stringify(
-    isWorkshopReplacementEntry(entry) ? workshopReplacementDocument(entry) : entry.content,
-    null,
-    2,
-  );
-}
-
-function projectTextPage({ source, byteLength: totalByteLength }: ConsumerReleaseTextSource, offset: number) {
+function projectTextPage(source: string, totalByteLength: number, offset: number) {
   requirePageOffset(offset, source.length);
   if (codeUnitCut(source, offset) !== offset) {
     throw new ReleaseDocumentPresentationError();
@@ -692,7 +614,7 @@ export function projectConsumerReleaseReadmePage(
   version: string,
   document: ReleaseDocumentWire,
   offset: number,
-  totalByteLength?: number,
+  totalByteLength: number,
 ): ConsumerReleaseReadmePageV1 {
   if (document.readme === null) {
     if (offset !== 0) throw new ReleaseDocumentPresentationError();
@@ -705,97 +627,49 @@ export function projectConsumerReleaseReadmePage(
   return consumerReleaseReadmePageSchemaV1.parse({
     packageId,
     version,
-    page: projectTextPage(totalByteLength === undefined
-      ? measureConsumerReleaseTextSource(document.readme)
-      : { source: document.readme, byteLength: totalByteLength }, offset),
+    page: projectTextPage(document.readme, totalByteLength, offset),
   });
 }
 
-/**
- * Projects one selected entry. A bounded character/worldbook is emitted once
- * as the shared ModalAsset; Regex, script and oversized entries retain bounded
- * source pages so no multi-megabyte React payload enters the document. Script
- * source is inert JSON text; nothing here or in its renderers executes it. A
- * replacement has no body: its source is its target and ordered patch.
- * `readSource` supplies the formatted source; by default each page formats it.
- */
-export function projectConsumerReleaseEntryDetailPage(
+/** Opens one selected entry. Script code stays text; nothing here or in its views runs it. */
+export function projectConsumerReleaseEntryDetail(
   imagesByUrl: ReleaseImagesByUrl,
   packageId: string,
   version: string,
   document: ReleaseDocumentWire,
   entryId: string,
-  offset: number,
   collection?: 'opening-presets',
-  readSource: ConsumerReleaseTextSourceReader = formatEverySource,
-): ConsumerReleaseEntryDetailPageV1 {
+): ConsumerReleaseEntryDetail {
   // Presets and runtime entries have separate ID namespaces in shipped documents.
   if (collection === 'opening-presets') {
     const preset = document.openingPresets[entryId];
-    if (!preset || offset !== 0) throw new ReleaseDocumentPresentationError();
-    return consumerReleaseEntryDetailPageSchemaV1.parse({
-      packageId, version, entryId, presentation: 'opening-preset', preset,
-    });
+    if (!preset) throw new ReleaseDocumentPresentationError();
+    return { entryId, presentation: 'opening-preset', preset };
   }
   const entry = document.entries[entryId];
   if (!entry) throw new ReleaseDocumentPresentationError();
-  const page = projectTextPage(readSource(`entry\u0000${entryId}`, () => formatReleaseEntrySource(entry)), offset);
   if (isWorkshopReplacementEntry(entry)) {
-    const { target } = entry;
-    return consumerReleaseEntryDetailPageSchemaV1.parse({
-      presentation: 'source',
-      operation: 'replace',
-      packageId,
-      version,
-      entryId,
-      kind: entry.type,
-      target,
-      page,
-    });
+    return { entryId, presentation: 'change', kind: entry.type, target: entry.target, edits: workshopEntryEdits(entry) };
   }
-  if (
-    isWorkshopEntityEntry(entry)
-    && page.totalByteLength <= CONSUMER_RELEASE_TEXT_PAGE_BYTES
-  ) {
-    if (offset !== 0) throw new ReleaseDocumentPresentationError();
-    return consumerReleaseEntryDetailPageSchemaV1.parse({
-      presentation: 'modal',
-      packageId,
-      version,
+  if (isWorkshopEntityEntry(entry)) {
+    return {
       entryId,
+      presentation: 'modal',
       imagesByUrl,
       asset: projectWorkshopModalAsset(imagesByUrl, packageId, version, entry, entryId),
-    });
+    };
   }
-  return consumerReleaseEntryDetailPageSchemaV1.parse({
-    presentation: 'source',
-    operation: 'add',
-    packageId,
-    version,
-    entryId,
-    kind: entry.type,
-    page,
-  });
+  return { entryId, presentation: 'resource', entry };
 }
 
-/** Projects only the selected normalized CSS source as a bounded text page. */
-export function projectConsumerReleaseStyleDetailPage(
-  packageId: string,
-  version: string,
+/** Opens one selected style file. */
+export function projectConsumerReleaseStyleDetail(
   document: ReleaseDocumentWire,
   path: string,
-  offset: number,
-  readSource: ConsumerReleaseTextSourceReader = formatEverySource,
-): ConsumerReleaseStyleDetailPageV1 {
-  const parsedPath = stylePathSchemaV1.parse(path);
-  const source = document.styles[parsedPath];
-  if (source === undefined) throw new ReleaseDocumentPresentationError();
-  return consumerReleaseStyleDetailPageSchemaV1.parse({
-    packageId,
-    version,
-    path: parsedPath,
-    page: projectTextPage(readSource(`style\u0000${parsedPath}`, () => source), offset),
-  });
+): ConsumerReleaseStyleDetail {
+  const css = document.styles[path];
+  if (css === undefined) throw new ReleaseDocumentPresentationError();
+  return { path, css };
 }
 
 /**

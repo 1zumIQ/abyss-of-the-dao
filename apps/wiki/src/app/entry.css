@@ -18,5 +18,6 @@
 @import "../features/modal/transitions.css";
 @import "../features/lore/lore-keywords.css";
 @import "@daoyuan/modal/lore.css";
+@import "@daoyuan/modal/entry-info.css";
 @import "../features/modal/lore/lore-modal.css";
 @import "@daoyuan/ui/image-lightbox.css";

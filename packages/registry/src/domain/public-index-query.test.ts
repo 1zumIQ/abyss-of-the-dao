@@ -232,6 +232,16 @@ describe('consumer Registry Index projections', () => {
     expect(query.getPackageCover(withdrawnPackageId)).toBeNull();
   });
 
+  it('names a package as the directory does, and none it does not list', async () => {
+    const query = createPublicIndexQuery(indexFixture(), contentBaseUrl);
+    const { items } = await query.getConsumerDirectoryPage(directoryQuery());
+
+    expect(items.length).toBeGreaterThan(0);
+    for (const { packageId, latestRelease } of items) expect(query.getPackageName(packageId)).toBe(latestRelease.displayName);
+    expect(query.getPackageName(allYankedPackageId)).toBeNull();
+    expect(query.getPackageName(withdrawnPackageId)).toBeNull();
+  });
+
   it('bounds directory pages and exposes only the latest three available exact versions', async () => {
     const query = createPublicIndexQuery(indexFixture(), contentBaseUrl);
     const first = await query.getConsumerDirectoryPage(directoryQuery());

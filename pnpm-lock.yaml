@@ -129,6 +129,9 @@ catalogs:
     '@types/ejs':
       specifier: ^3.1.5
       version: 3.1.5
+    '@types/js-beautify':
+      specifier: ^1.14.3
+      version: 1.14.3
     '@types/jsdom':
       specifier: 30.0.0
       version: 30.0.0
@@ -270,6 +273,9 @@ catalogs:
     jose:
       specifier: ^6.3.1
       version: 6.3.1
+    js-beautify:
+      specifier: ^2.0.3
+      version: 2.0.3
     jscpd:
       specifier: ^5.4.3
       version: 5.4.3
@@ -479,6 +485,11 @@ overrides:
   '@cloudflare/vite-plugin>miniflare': 5.20261208.1
   agents>@babel/plugin-proposal-decorators: '-'
   agents>@rolldown/plugin-babel: '-'
+  js-beautify>config-chain: '-'
+  js-beautify>editorconfig: '-'
+  js-beautify>glob: '-'
+  js-beautify>js-cookie: '-'
+  js-beautify>nopt: '-'
 
 patchedDependencies:
   '@base-ui/react@1.9.0': 9faa3a8e2dcdd79d1c887ad582fc92357bebc4e6596b319263afd0b9a96b5117
@@ -3770,12 +3781,18 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
+      '@daoyuan/effect-kit':
+        specifier: workspace:*
+        version: link:../effect-kit
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
       '@daoyuan/modal':
         specifier: workspace:*
         version: link:../modal
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../ui
@@ -3785,6 +3802,12 @@ importers:
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.34(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
+      js-beautify:
+        specifier: 'catalog:'
+        version: 2.0.3
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.3.1)
@@ -3807,6 +3830,9 @@ importers:
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/js-beautify':
+        specifier: 'catalog:'
+        version: 1.14.3
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5
@@ -3870,9 +3896,6 @@ importers:
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
-      '@daoyuan/modal':
-        specifier: workspace:*
-        version: link:../modal
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../monitoring
@@ -4705,6 +4728,9 @@ importers:
       tailwind-merge:
         specifier: 'catalog:'
         version: 3.7.3
+      unist-util-visit:
+        specifier: 'catalog:'
+        version: 5.2.0
       vaul:
         specifier: 'catalog:'
         version: 1.1.2(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4721,6 +4747,9 @@ importers:
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/mdast':
+        specifier: 'catalog:'
+        version: 4.0.4
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5
@@ -9505,6 +9534,9 @@ packages:
   '@types/hast@3.0.5':
     resolution: {integrity: sha512-rp/ezSWaD1m44dPKICGhiskI13nVr7qTloFwDa/IYkhhf5nzwP+zIQcIJh3WIFSBOy/H1PzB40jPjMDksN4F+g==}
 
+  '@types/js-beautify@1.14.3':
+    resolution: {integrity: sha512-FMbQHz+qd9DoGvgLHxeqqVPaNRffpIu5ZjozwV8hf9JAGpIOzuAf4wGbRSo8LNITHqGjmmVjaMggTT5P4v4IHg==}
+
   '@types/jsdom@30.0.0':
     resolution: {integrity: sha512-uAHGxujGE0cDaKGdK28zgDotFtNA7MKq5DXl8LrfdxdCI8VHcg15oJz+amHTChPNI5JpgEPQWc2xFdrw3em/nQ==}
 
@@ -11420,6 +11452,11 @@ packages:
 
   js-base64@3.9.5:
     resolution: {integrity: sha512-u0CFDUca8BbBRkMkF/fDcuoLCx9nTNbXdVtbjVnBqySA9E221u0uYKbACiYGOEk1heY69qM4caeX3OwjSyxevw==}
+
+  js-beautify@2.0.3:
+    resolution: {integrity: sha512-cyFbh3tkPhknnTD/0bLf0T0yy2ZIbqL05mttzbt4y1Zfr7NxqXQZ62dkBLKs3oHH/lpjmDRAnciJiSUyOy8XwQ==}
+    engines: {node: '>=14'}
+    hasBin: true
 
   js-tokens@10.0.0:
     resolution: {integrity: sha512-lM/UBzQmfJRo9ABXbPWemivdCW8V2G8FHaHdypQaIy523snUjog0W71ayWXTjiR+ixeMyVHN2XcpnTd/liPg/Q==}
@@ -16436,6 +16473,8 @@ snapshots:
     dependencies:
       '@types/unist': 3.0.3
 
+  '@types/js-beautify@1.14.3': {}
+
   '@types/jsdom@30.0.0':
     dependencies:
       '@types/node': 24.19.5
@@ -18496,6 +18535,8 @@ snapshots:
   jose@6.3.1: {}
 
   js-base64@3.9.5: {}
+
+  js-beautify@2.0.3: {}
 
   js-tokens@10.0.0: {}
 

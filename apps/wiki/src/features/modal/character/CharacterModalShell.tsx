@@ -5,10 +5,10 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { getRootFontSize } from '@daoyuan/ui/grid-geometry';
 import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
-import { ActionDrawer } from './ActionDrawer';
+import { ActionDrawer } from '../ActionDrawer';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import type { CharacterRecord, PortraitAsset } from '@daoyuan/content/character/domain/contracts';
@@ -725,17 +725,16 @@ function CharacterModalShellContent({
   ].filter(Boolean).join(' ');
   const mobileActionMenu = isMobileViewport ? (
     <div ref={mobileActionMenuRef} className="c-character-modal__mobile-action-menu">
-      {surfacePolicy.showWikiLink ? <EmbedWikiLink href={characterWikiPath} /> : null}
+      {entry.kind === 'workshop' ? (
+        <WorkshopInfoButton
+          entry={entry.workshop}
+          openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}
+          className={`${MODAL_FRAME_ACTION_CLASS_NAME} c-character-modal__control-btn`}
+        />
+      ) : null}
       <ActionDrawer
         key={characterFrameStateKey}
-        id="c-character-modal__action-drawer"
-        className="c-character-modal__mobile-action-drawer"
-        drawerClassName="c-character-modal__action-drawer"
-        triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn c-character-modal__action-drawer-trigger`}
-        triggerLabel={t('moreActions')}
-        closeLabel={t('closeActionMenu')}
-        triggerIcon={<EllipsisVertical className="size-5" />}
-        closeIcon={<X className="size-5" />}
+        triggerClassName={`${MODAL_FRAME_ACTION_CLASS_NAME} c-icon-button c-character-modal__control-btn`}
         open={isActionDrawerOpen}
         onOpenChange={(open) => {
           if (open) {
@@ -744,39 +743,29 @@ function CharacterModalShellContent({
           }
           setIsActionDrawerOpen(open);
         }}
-      >
-        {({ closeDrawer }) => (
-          <>
-            {shareButton && (
-              <ShareButton
-                {...shareButton}
-                triggerClassName={shareTriggerClassName}
-                onOpenChange={(open) => {
-                  setIsShareDialogOpen(open);
-                  if (open) {
-                    prepareShareOpen();
-                    closeDrawer();
-                  }
-                }}
-              />
-            )}
-            {entry.kind === 'workshop' ? (
-              <WorkshopInfoButton
-                entry={entry.workshop}
-                openLinksInNewTab={surfacePolicy.opensPageLinksInNewTab}
-                className="c-character-modal__control-btn"
-              />
-            ) : null}
-            <FavoriteButton
-              characterName={view.name}
-              favoriteId={favoriteId}
-              favorite={favorite}
-              onToggleFavorite={toggleFavorite}
-              className="c-character-modal__control-btn"
+        actions={[
+          ...(surfacePolicy.showWikiLink ? [<EmbedWikiLink key="wiki" href={characterWikiPath} />] : []),
+          ...(shareButton ? [(
+            <ShareButton
+              key="share"
+              {...shareButton}
+              triggerClassName={shareTriggerClassName}
+              onOpenChange={(open) => {
+                setIsShareDialogOpen(open);
+                if (open) prepareShareOpen();
+              }}
             />
-          </>
-        )}
-      </ActionDrawer>
+          )] : []),
+          <FavoriteButton
+            key="favorite"
+            characterName={view.name}
+            favoriteId={favoriteId}
+            favorite={favorite}
+            onToggleFavorite={toggleFavorite}
+            className="c-character-modal__control-btn"
+          />,
+        ]}
+      />
     </div>
   ) : null;
 

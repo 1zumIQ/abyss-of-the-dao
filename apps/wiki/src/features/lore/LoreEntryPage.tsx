@@ -85,7 +85,7 @@ export function LoreEntryPage({
           {source.kind === 'workshop' && showsNewestRelease(workshopRelease) ? (
             <ShareButton {...workshopEntryShare(source.workshop)} />
           ) : null}
-          {source.kind === 'workshop' ? <WorkshopInfoButton entry={source.workshop} /> : null}
+          {source.kind === 'workshop' ? <WorkshopInfoButton entry={source.workshop} showsDescription={false} /> : null}
         </div>
       </div>
 

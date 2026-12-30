@@ -13,10 +13,14 @@ import {
   wikiEntries,
   wikiEntryRevisions,
   workshopPackageEntryIdentities,
+  workshopPackageReleaseAssetLineage,
+  workshopPackageReleaseAssets,
   workshopPackageReleaseEntries,
   workshopPackageReleases,
   workshopPackages,
 } from '@daoyuan/database/workshop/schema';
+import type { WikiPackageCover } from '@daoyuan/content/wiki-dataset';
+import { releaseThumbnailAsset } from '@daoyuan/domain/dymod/release-root-policy';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
@@ -36,6 +40,39 @@ import {
   wikiEntryPublic,
   wikiReleaseEdition,
 } from './release-source';
+
+/** The image that represents each release, read whole only for the asset the shared policy picks. */
+const readReleaseCovers = Effect.fn('wiki-authoring.read-release-covers')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  releaseIds: readonly string[],
+) {
+  const assets = yield* portStep(() => transaction
+    .select({
+      releaseId: workshopPackageReleaseAssets.releaseId,
+      assetId: workshopPackageReleaseAssets.assetId,
+      objectId: workshopPackageReleaseAssets.objectId,
+      path: workshopPackageReleaseAssets.virtualPath,
+    })
+    .from(workshopPackageReleaseAssets)
+    .where(inArray(workshopPackageReleaseAssets.releaseId, [...releaseIds])));
+  const releaseAssets = new Map<string, Record<string, (typeof assets)[number]>>();
+  for (const asset of assets) {
+    const listed = releaseAssets.get(asset.releaseId) ?? {};
+    listed[asset.assetId] = asset;
+    releaseAssets.set(asset.releaseId, listed);
+  }
+  const chosen = [...releaseAssets.values()].flatMap((listed) => releaseThumbnailAsset(listed)?.[1].objectId ?? []);
+  if (chosen.length === 0) return new Map<string, WikiPackageCover>();
+  const covers = yield* portStep(() => transaction
+    .select({
+      releaseId: workshopPackageReleaseAssetLineage.releaseId,
+      url: workshopPackageReleaseAssetLineage.url,
+      blurDataURL: workshopPackageReleaseAssetLineage.blurDataUrl,
+    })
+    .from(workshopPackageReleaseAssetLineage)
+    .where(inArray(workshopPackageReleaseAssetLineage.objectId, chosen)));
+  return new Map(covers.map(({ releaseId, ...cover }): [string, WikiPackageCover] => [releaseId, cover]));
+});
 
 /**
  * The public editorial heads and their earlier editions, without document
@@ -130,7 +167,7 @@ const readSelectionMetadata = Effect.fn('wiki-authoring.read-selection-metadata'
       packageWithdrawn: head.packageDeletedAt !== null,
       member: wikiEntryMember(release, inLatest.has(head.entryId), yankedAgentSources.get(head.entryId) ?? []),
     });
-    return isPublic && release !== null ? [{ head, packageTitle: release.displayName }] : [];
+    return isPublic && release !== null ? [{ head, release }] : [];
   });
   if (admitted.length === 0) return { builtin, entries: [] };
 
@@ -168,12 +205,14 @@ const readSelectionMetadata = Effect.fn('wiki-authoring.read-selection-metadata'
   }
   for (const list of editions.values()) list.sort((left, right) => semver.rcompare(left.version, right.version));
 
-  const entries = admitted.map(({ head, packageTitle }) => ({
+  const covers = yield* readReleaseCovers(transaction, [...new Set(admitted.map(({ release }) => release.releaseId))]);
+  const entries = admitted.map(({ head, release }) => ({
     entryId: head.entryId,
     revisionId: head.revisionId,
     sourceReleaseId: head.sourceReleaseId,
     packageId: head.packageId,
-    packageTitle,
+    packageTitle: release.displayName,
+    ...(covers.has(release.releaseId) ? { packageCover: covers.get(release.releaseId)! } : {}),
     editions: (editions.get(head.entryId) ?? []).map(({ revisionId, sourceReleaseId }) => ({
       revisionId, sourceReleaseId,
     })),

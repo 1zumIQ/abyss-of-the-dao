@@ -133,6 +133,14 @@
   --gold-soft: rgba(200, 164, 90, 0.14);
   --gold-softer: rgba(200, 164, 90, 0.07);
 
+  /* Code colours: keywords, strings, literals, names, template and element tags, comments. */
+  --code-keyword: var(--chart-3);
+  --code-string: var(--jade);
+  --code-value: #d9a35f;
+  --code-name: #93a7c4;
+  --code-tag: var(--gold-bright);
+  --code-quiet: var(--text-faint);
+
   /* Status tones: each foreground has a soft surface for badges, notices and selected rows. */
   --success: var(--jade);
   --success-soft: rgba(133, 173, 149, 0.13);
@@ -202,6 +210,14 @@
   --text-faint: #706d61;
   --gold-soft: rgba(156, 123, 44, 0.14);
   --gold-softer: rgba(156, 123, 44, 0.07);
+
+  /* Deepened so small code text keeps 4.5:1 on --panel-soft. */
+  --code-keyword: #6a5b9a;
+  --code-string: #3f6b50;
+  --code-value: #8f5f1f;
+  --code-name: #44638b;
+  --code-tag: #826423;
+  --code-quiet: #6a675c;
 
   --success-soft: rgba(76, 122, 94, 0.12);
   --warning: #a8722a;

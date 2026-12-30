@@ -9,7 +9,6 @@ import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import {
   WorkshopConsumerReleaseContentCancelledError,
   WorkshopConsumerReleaseContentError,
-  type WorkshopConsumerReleaseContentClient,
 } from '@daoyuan/registry/client';
 import { CONSUMER_RELEASE_ASSET_PAGE_ITEMS } from '@daoyuan/registry/domain/release-content-pages';
 import type {
@@ -26,8 +25,8 @@ import {
 import { portStep } from '@daoyuan/effect-kit/ports';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
-import { releaseDialog } from '../release-dialog';
 import { releaseContentFailureDetails } from './release-content-failure';
+import { loadReleasePreview, type ReleasePreview } from './release-previews';
 
 type ReleaseDocumentLoadState =
   | Readonly<{ status: 'idle' | 'loading'; overview: null }>
@@ -35,14 +34,6 @@ type ReleaseDocumentLoadState =
   | Readonly<{ status: 'ready'; overview: ConsumerReleaseContentV1 }>;
 
 type ReleaseContentViewKind = ReleaseContentView['kind'];
-
-const entryDialog = releaseDialog('query_release_document', () => import('./EntryModal'));
-const styleDialog = releaseDialog('query_release_document', () => import('./StyleModal'));
-
-type ViewResult = Awaited<ReturnType<WorkshopConsumerReleaseContentClient['query']>>;
-type ReleasePreview =
-  | (Extract<ViewResult, { kind: 'entry-detail' }> & Effect.Success<typeof entryDialog>)
-  | (Extract<ViewResult, { kind: 'style-detail' }> & Effect.Success<typeof styleDialog>);
 
 /** What a view read reports back: whether its page was shown, and when it ended in any way. */
 type ViewReadHandlers = Readonly<{
@@ -116,11 +107,7 @@ export function useReleaseDocumentController(
   const [stylePage, setStylePage] = useState<ConsumerReleaseStylePageV1 | null>(null);
   const [readmePage, setReadmePage] = useState<ConsumerReleaseReadmePageV1 | null>(null);
   const [preview, setPreview] = useState<ReleasePreview | null>(null);
-  const entryDetail = preview?.kind === 'entry-detail' ? preview.projection : null;
-  const styleDetail = preview?.kind === 'style-detail' ? preview.projection : null;
   const [readmeOffsets, setReadmeOffsets] = useState<number[]>([]);
-  const [entryDetailOffsets, setEntryDetailOffsets] = useState<number[]>([]);
-  const [styleDetailOffsets, setStyleDetailOffsets] = useState<number[]>([]);
   const [pendingViews, setPendingViews] = useState<ReadonlySet<
     ReleaseContentViewKind
   >>(() => new Set());
@@ -167,8 +154,6 @@ export function useReleaseDocumentController(
       setReadmePage(null);
       setPreview(null);
       setReadmeOffsets([]);
-      setEntryDetailOffsets([]);
-      setStyleDetailOffsets([]);
     });
   };
 
@@ -195,10 +180,9 @@ export function useReleaseDocumentController(
       setPendingViews(new Set(active.keys()));
       onSettled?.();
     });
-    read.await(Effect.all([
-      portStep((signal) => releaseContent.query(packageId, version, view, { signal })),
-      expected === 'entry-detail' ? entryDialog : expected === 'style-detail' ? styleDialog : Effect.void,
-    ], { concurrency: 'unbounded' }), (outcome) => {
+    read.await(portStep((signal) => releaseContent.query(packageId, version, view, { signal })).pipe(
+      Effect.flatMap((result) => loadReleasePreview(result).pipe(Effect.map((opened) => ({ result, opened })))),
+    ), (outcome) => {
       if (read.closed) return;
       // Release the read and commit its page in the same turn, so a loading
       // backdrop can hand off to the dialog without an empty frame.
@@ -209,7 +193,7 @@ export function useReleaseDocumentController(
         }
         return;
       }
-      const [result, dialog] = outcome.value;
+      const { result, opened } = outcome.value;
 
       if (result.kind === 'entries') setEntryPage(result.projection);
       if (result.kind === 'assets') {
@@ -222,12 +206,7 @@ export function useReleaseDocumentController(
       }
       if (result.kind === 'readme') setReadmePage(result.projection);
       if (result.kind === 'styles') setStylePage(result.projection);
-      if (result.kind === 'entry-detail' && dialog && 'EntryModal' in dialog) {
-        setPreview({ ...result, EntryModal: dialog.EntryModal });
-      }
-      if (result.kind === 'style-detail' && dialog && 'StyleModal' in dialog) {
-        setPreview({ ...result, StyleModal: dialog.StyleModal });
-      }
+      if (opened) setPreview(() => opened);
       onAccepted?.();
     });
   };
@@ -259,90 +238,27 @@ export function useReleaseDocumentController(
     });
   };
 
+  const hidePreview = (): void => {
+    invalidateView('entry-detail');
+    invalidateView('style-detail');
+    setPreview(null);
+  };
   const showEntryPage = (offset: number): void => {
-    hideEntryDetail();
+    hidePreview();
     query({ kind: 'entries', offset });
   };
-  const showEntryDetail = (entryId: string, offset = 0, collection?: 'opening-presets'): void => {
-    hideStyleDetail();
-    if (entryDetail?.entryId !== entryId) setPreview(null);
-    if (entryDetail?.entryId !== entryId || offset === 0) {
-      setEntryDetailOffsets([0]);
-    }
-    query({ kind: 'entry-detail', entryId, offset, collection });
+  const showEntryDetail = (entryId: string, collection?: 'opening-presets'): void => {
+    hidePreview();
+    query({ kind: 'entry-detail', entryId, collection });
   };
-  const hideEntryDetail = (): void => {
-    invalidateView('entry-detail');
-    if (entryDetail) setPreview(null);
-    setEntryDetailOffsets([]);
-  };
-  const showPreviousEntryDetail = (): void => {
-    if (!entryDetail || entryDetail.presentation !== 'source') return;
-    const previous = entryDetailOffsets.at(-2);
-    if (previous === undefined) return;
-    query({
-      kind: 'entry-detail',
-      entryId: entryDetail.entryId,
-      offset: previous,
-    }, {
-      onAccepted: () => setEntryDetailOffsets((offsets) => offsets.slice(0, -1)),
-    });
-  };
-  const showNextEntryDetail = (): void => {
-    if (
-      !entryDetail
-      || entryDetail.presentation !== 'source'
-      || entryDetail.page.nextOffset === null
-    ) return;
-    const next = entryDetail.page.nextOffset;
-    query({
-      kind: 'entry-detail',
-      entryId: entryDetail.entryId,
-      offset: next,
-    }, {
-      onAccepted: () => setEntryDetailOffsets((offsets) => [...offsets, next]),
-    });
-  };
-
   const showStylePage = (offset: number): void => {
-    hideStyleDetail();
+    hidePreview();
     query({ kind: 'styles', offset });
   };
-  const showStyleDetail = (path: string, offset = 0): void => {
-    hideEntryDetail();
-    if (styleDetail?.path !== path) setPreview(null);
-    if (styleDetail?.path !== path || offset === 0) setStyleDetailOffsets([0]);
-    query({ kind: 'style-detail', path, offset });
+  const showStyleDetail = (path: string): void => {
+    hidePreview();
+    query({ kind: 'style-detail', path });
   };
-  const hideStyleDetail = (): void => {
-    invalidateView('style-detail');
-    if (styleDetail) setPreview(null);
-    setStyleDetailOffsets([]);
-  };
-  const showPreviousStyleDetail = (): void => {
-    if (!styleDetail) return;
-    const previous = styleDetailOffsets.at(-2);
-    if (previous === undefined) return;
-    query({
-      kind: 'style-detail',
-      path: styleDetail.path,
-      offset: previous,
-    }, {
-      onAccepted: () => setStyleDetailOffsets((offsets) => offsets.slice(0, -1)),
-    });
-  };
-  const showNextStyleDetail = (): void => {
-    if (!styleDetail || styleDetail.page.nextOffset === null) return;
-    const next = styleDetail.page.nextOffset;
-    query({
-      kind: 'style-detail',
-      path: styleDetail.path,
-      offset: next,
-    }, {
-      onAccepted: () => setStyleDetailOffsets((offsets) => [...offsets, next]),
-    });
-  };
-
   /**
  * Fill remaining asset pages from the first missing slot, deduplicating in-flight reads and respecting
  * cancellation.
@@ -380,8 +296,6 @@ export function useReleaseDocumentController(
     readmePage,
     preview,
     readmeOffsets,
-    entryDetailOffsets,
-    styleDetailOffsets,
     pendingViews,
     load,
     ensureAssetItems,
@@ -390,13 +304,8 @@ export function useReleaseDocumentController(
     showNextReadme,
     showEntryPage,
     showEntryDetail,
-    hideEntryDetail,
-    showPreviousEntryDetail,
-    showNextEntryDetail,
     showStylePage,
     showStyleDetail,
-    hideStyleDetail,
-    showPreviousStyleDetail,
-    showNextStyleDetail,
+    hidePreview,
   } as const;
 }

@@ -19,15 +19,12 @@ import {
   type ConsumerReleaseAssetItemV1,
   projectConsumerReleaseAssetPage,
   projectConsumerReleaseContent,
-  projectConsumerReleaseEntryDetailPage,
+  projectConsumerReleaseEntryDetail,
   projectConsumerReleaseEntryPage,
   projectConsumerReleaseReadmePage,
-  projectConsumerReleaseStyleDetailPage,
+  projectConsumerReleaseStyleDetail,
   projectConsumerReleaseStylePage,
-  measureConsumerReleaseTextSource,
   type ConsumerReleaseContentV1,
-  type ConsumerReleaseTextSource,
-  type ConsumerReleaseTextSourceReader,
 } from '@daoyuan/registry/domain/release-document-presentation';
 import { ReleaseImagesByUrl } from '@daoyuan/registry/domain/modal-entry-presentation';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
@@ -97,13 +94,6 @@ type VerifiedReleaseDocument = Readonly<{
   opened: Effect.Effect<CachedReleaseDocument, unknown>;
 }>;
 
-/** The selected entry or style source of one cached document, kept while it pages. */
-type ActiveTextSource = Readonly<{
-  document: CachedReleaseDocument;
-  selection: string;
-  text: ConsumerReleaseTextSource;
-}>;
-
 /**
  * One release document read shared by every consumer that asked for it. The
  * last consumer to leave abandons it, which interrupts the read.
@@ -163,8 +153,6 @@ implements WorkshopConsumerReleaseContentSessionPort {
   // Search survives document eviction, but yields its space first when another read needs it.
   readonly #searchTexts = new Map<string, { texts: readonly string[]; byteLength: number }>();
   readonly #inFlight = new Map<string, InFlightReleaseDocument>();
-  // At most one formatted source, counted in #cachedBytes beside the documents.
-  #activeSource: ActiveTextSource | null = null;
   #cachedBytes = 0;
   #pendingBytes = 0;
   #disposed = false;
@@ -499,28 +487,19 @@ implements WorkshopConsumerReleaseContentSessionPort {
       } else if (view.kind === 'entry-detail') {
         result = {
           kind: 'entry-detail',
-          projection: projectConsumerReleaseEntryDetailPage(
+          projection: projectConsumerReleaseEntryDetail(
             cached.imagesByUrl,
             packageId,
             version,
             cached.document,
             view.entryId,
-            view.offset,
             view.collection,
-            this.#textSourceReader(cached),
           ),
         };
       } else {
         result = {
           kind: 'style-detail',
-          projection: projectConsumerReleaseStyleDetailPage(
-            packageId,
-            version,
-            cached.document,
-            view.path,
-            view.offset,
-            this.#textSourceReader(cached),
-          ),
+          projection: projectConsumerReleaseStyleDetail(cached.document, view.path),
         };
       }
       if (options.signal?.aborted) {
@@ -539,7 +518,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
         cause: error, stage: 'query', reason: 'RELEASE_DOCUMENT_PROJECTION_FAILED',
       }, {
         packageId, version, documentBytes: cached.byteLength,
-        viewKind: parsed.data.kind, offset: parsed.data.offset,
+        viewKind: parsed.data.kind, ...('offset' in parsed.data && { offset: parsed.data.offset }),
       });
       reportWorkshopClientFailure(failure, {
         subsystem: 'registry', operation: 'query_release_document',
@@ -555,38 +534,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     this.#inFlight.clear();
     this.#cache.clear();
     this.#searchTexts.clear();
-    this.#activeSource = null;
     this.#cachedBytes = 0;
-  }
-
-  /**
-   * Keeps the source of the selection being paged, so each page cuts from one
-   * formatted source and its known length. Another selection or document
-   * replaces it; a source that does not fit the session budget is not kept.
-   */
-  #textSourceReader(cached: CachedReleaseDocument): ConsumerReleaseTextSourceReader {
-    return (selection, format) => {
-      const active = this.#activeSource;
-      if (active?.document === cached && active.selection === selection) return active.text;
-      this.#releaseActiveSource();
-      const text = measureConsumerReleaseTextSource(format());
-      if (
-        this.#cachedBytes + this.#pendingBytes + text.byteLength
-          <= REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
-      ) {
-        this.#activeSource = Object.freeze({ document: cached, selection, text });
-        this.#cachedBytes += text.byteLength;
-      }
-      return text;
-    };
-  }
-
-  /** Releases the active source, or only the one of `document` when given. */
-  #releaseActiveSource(document?: CachedReleaseDocument): void {
-    const active = this.#activeSource;
-    if (!active || (document !== undefined && active.document !== document)) return;
-    this.#activeSource = null;
-    this.#cachedBytes -= active.text.byteLength;
   }
 
   #assertActive(): void {
@@ -652,13 +600,11 @@ implements WorkshopConsumerReleaseContentSessionPort {
     pending.fiber.interruptUnsafe();
   }
 
-  /** Removes one cached document with the active source cut from it. */
   #evictCached(key: string): void {
     const evicted = this.#cache.get(key);
     if (!evicted) return;
     this.#cache.delete(key);
     this.#cachedBytes -= evicted.byteLength;
-    this.#releaseActiveSource(evicted);
   }
 
   #touch(key: string, cached: CachedReleaseDocument): void {
@@ -680,11 +626,6 @@ implements WorkshopConsumerReleaseContentSessionPort {
       this.#cachedBytes + this.#pendingBytes + byteLength
         > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
     ) {
-      // The active source gives way before any document does.
-      if (this.#activeSource) {
-        this.#releaseActiveSource();
-        continue;
-      }
       const oldestKey = this.#cache.keys().next().value;
       if (typeof oldestKey !== 'string') {
         throw profileLimitFailure(new RegistryClientProfileLimitExceededError(
@@ -705,10 +646,6 @@ implements WorkshopConsumerReleaseContentSessionPort {
       || this.#cachedBytes + this.#pendingBytes + cached.byteLength
         > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
     ) {
-      if (this.#cache.size < MAX_CACHED_RELEASE_DOCUMENTS && this.#activeSource) {
-        this.#releaseActiveSource();
-        continue;
-      }
       const oldestKey = this.#cache.keys().next().value;
       if (typeof oldestKey !== 'string') break;
       this.#evictCached(oldestKey);

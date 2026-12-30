@@ -102,6 +102,30 @@ describe('readWikiPublicationSelections', () => {
     ]);
   });
 
+  it('names the image that represents the highest release, and none for a release without images', async () => {
+    const [cover, page, older] = ['c', 'a', 'b'].map((digit) => digit.repeat(64)) as [string, string, string];
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      for (const slug of ['covered', 'plain']) {
+        const packageRecordId = await insertPackage(slug);
+        const entryId = await insertEntry(packageRecordId);
+        const source = await insertRelease(packageRecordId, '1.0.0', [entryId]);
+        await fixtures.insertReleaseImage(source, 'assets/cover.webp', older);
+        const highest = await insertRelease(packageRecordId, '2.0.0', [entryId]);
+        if (slug === 'covered') {
+          await fixtures.insertReleaseImage(highest, 'assets/page.webp', page, '00000000-0000-4000-8000-000000000001');
+          await fixtures.insertReleaseImage(highest, 'assets/cover.webp', cover);
+        }
+        await selectRevision(entryId, source);
+      }
+    });
+
+    const covers = new Map((await read()).entries.map((entry) => [entry.packageId, entry.packageCover]));
+    expect(covers).toEqual(new Map([
+      ['dlc:daoyuan.covered', { url: `https://blob.example/${cover}`, blurDataURL: 'data:image/webp;base64,AAAA' }],
+      ['dlc:daoyuan.plain', undefined],
+    ]));
+  });
+
   it('excludes hidden, removed, yanked-source and withdrawn entries', async () => {
     const kept = await withReplicaFixtureWrites(testDatabase.database, async () => {
       const packageRecordId = await insertPackage('pack');

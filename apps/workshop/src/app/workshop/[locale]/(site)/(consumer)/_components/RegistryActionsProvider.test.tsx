@@ -268,7 +268,7 @@ describe('consumer Registry pages bound to preview actions', () => {
     mockedRegistry.releaseContent.open.mockResolvedValue(emptyReleaseContent);
     mockedRegistry.releaseContent.query.mockReset();
     mockedRegistry.value = {
-      consumerRegistry: { query: mockedRegistry.query, collection: () => [], packageCover: () => null },
+      consumerRegistry: { query: mockedRegistry.query, collection: () => [], packageCover: () => null, packageName: () => null },
       failureReason: null,
       readOnly: false,
       releaseContent: mockedRegistry.releaseContent,

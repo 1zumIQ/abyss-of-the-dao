@@ -4,16 +4,9 @@ import type { CSSProperties, ReactNode } from 'react';
 
 import type { PublicThumbnailV1 } from '@daoyuan/registry/domain/contracts';
 import { useImageAdapter } from '@daoyuan/ui/image/client';
+import { packageCoverTone } from '@daoyuan/ui/package-cover-tone';
 
 import type { PackageCoverState } from './use-package-cover';
-
-/** Flat cover tones; the light ink sits on every one of them. */
-const PLACEHOLDER_PALETTES = Object.freeze([
-  { background: '#302719', text: '#f4e8cf' },
-  { background: '#1f2d32', text: '#e1f0ef' },
-  { background: '#31242d', text: '#f3e5ed' },
-  { background: '#252d21', text: '#e8f0e1' },
-] as const);
 
 /** The cover sets at most this many characters of the title; the body heading owns the complete name. */
 const COVER_TITLE_LENGTH = 5;
@@ -35,15 +28,6 @@ const PACKAGE_CARD_IMAGE_SIZES = [
   '17.75rem',
 ].join(', ');
 
-function paletteForPackage(packageId: string) {
-  let hash = 2_166_136_261;
-  for (const character of packageId) {
-    hash ^= character.codePointAt(0) ?? 0;
-    hash = Math.imul(hash, 16_777_619);
-  }
-  return PLACEHOLDER_PALETTES[(hash >>> 0) % PLACEHOLDER_PALETTES.length];
-}
-
 /** Optional marks set beside the vertical title: a seal glyph and the release version. */
 export type PackageCoverArtMarks = Readonly<{
   seal?: string;
@@ -64,7 +48,7 @@ function TitlePlaceholder({
   packageId: string;
   title: string;
 }> & PackageCoverArtMarks) {
-  const palette = paletteForPackage(packageId);
+  const tone = packageCoverTone(packageId);
   const coverTitle = Array.from(title.trim()).slice(0, COVER_TITLE_LENGTH).join('').trimEnd();
   const marks = seal !== undefined || version !== undefined;
 
@@ -72,8 +56,8 @@ function TitlePlaceholder({
     <div
       className="c-pub-card__media-placeholder"
       style={{
-        '--package-cover-tone': palette.background,
-        '--package-cover-ink': palette.text,
+        '--package-cover-tone': tone.background,
+        '--package-cover-ink': tone.ink,
       } as CSSProperties}
     >
       <div className="c-pub-card__art">

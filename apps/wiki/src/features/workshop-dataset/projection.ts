@@ -104,6 +104,7 @@ export function workshopEntryView<Kind extends WikiEntryKind>(
   return {
     packageId: workshopPackage.packageId,
     packageTitle: workshopPackage.title,
+    ...(workshopPackage.cover === undefined ? {} : { packageCover: workshopPackage.cover }),
     document,
     packageEntries: packageEntries.flatMap(({ id, kind, title, aliases, category }) => (
       id === document.id ? [] : [{ id, kind, title, aliases, category }]

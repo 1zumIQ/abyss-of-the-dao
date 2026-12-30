@@ -23,7 +23,7 @@ function summary(overrides: Partial<WikiDatasetEntrySummary>): WikiDatasetEntryS
 
 function view(citedEntries: readonly WorkshopCitedEntry[]) {
   const entry: WorkshopEntry<'lore'> = {
-    workshopPackage: { packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' },
+    workshopPackage: { kind: 'workshop', packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' },
     document: city,
     packageEntries: [],
     citedEntries,

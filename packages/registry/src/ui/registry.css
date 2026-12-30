@@ -805,11 +805,6 @@ a.c-pub-byline:hover strong {
   background: var(--jade);
 }
 
-.c-pub-style-modal__title {
-  font-family: var(--font-mono);
-  font-size: clamp(var(--text-sm), 2.4vw, var(--text-lg));
-}
-
 /* Aside panels share the showcase surface with a denser inset. */
 .c-pub-side-section {
   display: grid;

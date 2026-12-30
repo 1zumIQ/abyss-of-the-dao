@@ -9,12 +9,9 @@ import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/cli
 
 import { CONSUMER_RELEASE_ENTRY_PAGE_ITEMS } from '@daoyuan/registry/domain/release-content-pages';
 import type { ConsumerReleaseEntryPageV1 } from '@daoyuan/registry/domain/release-document-presentation';
-import {
-  entryKindLabelForLocale,
-  replacementTargetOwnerLabel,
-} from '@daoyuan/registry/domain/presentation';
+import { replacementTargetOwnerLabel } from '@daoyuan/registry/domain/presentation';
+import { ENTRY_KIND_ORDER, entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';
-import { REGISTRY_ENTRY_GROUP_ORDER } from './kinds/order';
 
 type ConsumerReleaseEntryItem = ConsumerReleaseEntryPageV1['items'][number];
 type ConsumerReleaseAddedEntryItem = Extract<ConsumerReleaseEntryItem, Readonly<{ operation: 'add' }>>;
@@ -91,7 +88,7 @@ export function EntriesSection({
   const { locale } = useLocale();
   const additions = page.items.filter(isAddedEntry);
   const replacements = page.items.filter(isReplacementEntry);
-  const groups = REGISTRY_ENTRY_GROUP_ORDER
+  const groups = ENTRY_KIND_ORDER
     .map((kind) => ({
       kind,
       items: additions.filter((entry) => entry.kind === kind),
@@ -114,7 +111,7 @@ export function EntriesSection({
             key={group.kind}
             items={group.items}
             pendingDetail={pendingDetail}
-            title={entryKindLabelForLocale(group.kind, locale)}
+            title={entryKindLabel(group.kind, locale)}
             titleId={`${regionId}-entries-${group.kind}-title`}
             onDetailShow={onDetailShow}
             renderState={(entry) => (
@@ -138,7 +135,7 @@ export function EntriesSection({
             renderState={(entry) => (
               <span className="c-pub-entry__state" title={entry.target.packageId}>
                 {t("replacement_target_kind_in_owner", {
-                  value1: entryKindLabelForLocale(entry.kind, locale),
+                  value1: entryKindLabel(entry.kind, locale),
                   value2: replacementTargetOwnerLabel(entry.target.packageId),
                 })}
               </span>

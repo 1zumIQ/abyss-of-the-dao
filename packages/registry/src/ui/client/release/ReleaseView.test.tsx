@@ -15,6 +15,7 @@ import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
 } from '@daoyuan/registry/domain/public-index-query';
+import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
 import { registryMessages } from '@daoyuan/registry/messages';
 import {
@@ -195,7 +196,7 @@ describe('ReleaseView preset-only releases', () => {
     await settleShowcase();
 
     const usage = screen.getByRole('link', { name: t('view_usage') });
-    expect(targetOf(usage)).toBe(screen.getByRole('region', { name: t('opening_presets') }));
+    expect(targetOf(usage)).toBe(screen.getByRole('region', { name: entryKindLabel('openingPreset', 'en') }));
     expect(screen.queryByRole('button', { name: '安装 v1.0.0' })).not.toBeInTheDocument();
   });
 
@@ -203,7 +204,7 @@ describe('ReleaseView preset-only releases', () => {
     renderReleaseView(presetOnlyDocument, presetOnly);
     await settleShowcase();
 
-    const presets = screen.getByRole('region', { name: t('opening_presets') });
+    const presets = screen.getByRole('region', { name: entryKindLabel('openingPreset', 'en') });
     expect(within(presets).getByRole('status'))
       .toHaveTextContent(t('contains_only_presets_and_no_installable_content_selected_presets_are_'));
     expect(within(presets).getAllByRole('button')).toHaveLength(2);
@@ -244,8 +245,8 @@ describe('ReleaseView releases that only change existing entries', () => {
 describe('ReleaseView content index', () => {
   const chipSections = [
     { count: 1, label: t('image_assets'), section: t('image_assets') },
-    { count: 1, label: t('worldbook'), section: t('entries') },
-    { count: 1, label: t('styles'), section: t('styles') },
+    { count: 1, label: entryKindLabel('worldbook', 'en'), section: t('entries') },
+    { count: 1, label: entryKindLabel('style', 'en'), section: entryKindLabel('style', 'en') },
   ];
 
   it('lists the release themes', () => {
@@ -281,7 +282,7 @@ describe('ReleaseView content index', () => {
     renderReleaseView(overview);
     await settleShowcase();
     const chip = within(screen.getByRole('navigation', { name: t('content_breakdown') }))
-      .getByRole('link', { name: new RegExp(t('worldbook'), 'u') });
+      .getByRole('link', { name: new RegExp(entryKindLabel('worldbook', 'en'), 'u') });
     const target = targetOf(chip)!;
     target.scrollIntoView = vi.fn();
     const historyLength = window.history.length;
@@ -298,7 +299,7 @@ describe('ReleaseView content index', () => {
     renderReleaseView(overview);
     await settleShowcase();
 
-    const sections = [t('image_assets'), t('release_notes'), t('entries'), t('styles')];
+    const sections = [t('image_assets'), t('release_notes'), t('entries'), entryKindLabel('style', 'en')];
     const shown = screen.getAllByRole('region')
       .map((region) => sections.find((name) => region === screen.getByRole('region', { name })))
       .filter((name) => name !== undefined);

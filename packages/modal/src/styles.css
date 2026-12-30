@@ -734,14 +734,41 @@
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  --modal-column-end: var(--modal-content-padding, 1.5rem);
+  /* The dialog's controls float over the reading column's top edge; sticky offsets count from its padding. */
+  --code-viewer-start: calc(
+    2 * var(--modal-header-controls-offset, 1rem) + var(--modal-header-track-height, 2.125rem) - 0.5rem - var(--modal-column-end)
+  );
+  --code-viewer-end: var(--modal-column-end);
   padding: var(--modal-content-padding, 1.5rem);
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
+  scroll-padding-block-start: var(--modal-column-end);
   min-width: 0;
   min-height: 0;
   scrollbar-gutter: auto;
   background: var(--modal-canvas);
+}
+
+/* Code scrolls away under the controls, never between them and its viewer's head. */
+@media (min-width: 45.001rem) {
+  .c-modal-portrait__content:has([data-slot="code-viewer"])::before {
+    position: sticky;
+    inset-block-start: calc(-1 * var(--modal-column-end));
+    z-index: 1;
+    flex: none;
+    block-size: calc(var(--code-viewer-start) + var(--modal-column-end));
+    margin-block: calc(-1 * var(--modal-column-end)) calc(-1 * var(--code-viewer-start) - 1rem);
+    background: inherit;
+    content: "";
+  }
+
+  /* The title row beside the controls stays above the strip that hides everything else. */
+  .c-modal-portrait__content:has([data-slot="code-viewer"]) > .c-modal-portrait__summary > :first-child {
+    position: relative;
+    z-index: 2;
+  }
 }
 
 .c-modal-portrait .c-modal-portrait__body {
@@ -830,6 +857,9 @@
   }
 
   .c-modal-portrait .c-modal-portrait__content {
+    /* The portrait strip above the column carries the controls. */
+    --modal-column-end: var(--modal-mobile-content-padding-block);
+    --code-viewer-start: calc(-1 * var(--modal-column-end));
     padding: var(--modal-mobile-content-padding-block) var(--modal-mobile-content-padding-inline);
     gap: var(--modal-mobile-content-gap);
   }

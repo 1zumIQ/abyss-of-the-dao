@@ -243,7 +243,7 @@ beforeEach(() => {
     status: 'ready',
     failureReason: null,
     registrySnapshotSource: 'current',
-    consumerRegistry: { query: registryQuery, collection: registryCollection, packageCover: () => null },
+    consumerRegistry: { query: registryQuery, collection: registryCollection, packageCover: () => null, packageName: () => null },
     releaseContent: {
       matchesEntries: vi.fn(),
       open: vi.fn().mockResolvedValue(emptyReleaseContent),

@@ -10,8 +10,9 @@ import {
 } from '@daoyuan/config/testing/browser-geometry';
 import { translate } from '@daoyuan/i18n/core';
 import { registryMessages } from '@daoyuan/registry/messages';
+import { entryFieldLabel } from '@daoyuan/release-presentation/domain/entry-fields';
 import { workshopModalTestIds } from '../testing/modal-asset-fixture';
-import { coreDependencies, coverUrl, fixtureInstallLabel, summaries } from './fixtures/package-layout/values';
+import { coreDependencies, coverUrl, fixtureInstallLabel, summaries, textAfterImage } from './fixtures/package-layout/values';
 
 let fixture: StaticReactSpa;
 test.beforeAll(async () => {
@@ -33,7 +34,7 @@ test('mobile worldbook preview gives the title and status badges their own rows'
   const title = dialog.getByRole('heading', { name });
   await expect(title).toBeVisible();
   const enabled = (await dialog.getByText(translate(registryMessages, 'zh', 'enable'), { exact: true }).boundingBox())!;
-  const selective = (await dialog.getByText(translate(registryMessages, 'zh', 'selective'), { exact: true }).boundingBox())!;
+  const selective = (await dialog.getByText(entryFieldLabel('/worldbook/selective', 'zh'), { exact: true }).boundingBox())!;
   const titleBounds = (await title.boundingBox())!;
   const clippedTitle = await title.evaluate((heading) =>
     Math.max(heading.scrollWidth - heading.clientWidth, heading.scrollHeight - heading.clientHeight),
@@ -55,16 +56,16 @@ for (const width of [390, 1280]) {
     await page.getByRole('button', { name }).click();
     const dialog = page.getByRole('dialog', { name });
     const image = dialog.getByRole('img', { name: '附图' });
-    const settings = dialog.getByText(translate(registryMessages, 'zh', 'detailed_settings'));
+    const following = dialog.getByText(textAfterImage);
     const route = await request;
     const before = await bounds(dialog);
-    const belowImage = await bounds(settings);
+    const belowImage = await bounds(following);
 
     await route.fulfill({ contentType: 'image/webp', body: Buffer.from(coverUrl.split(',')[1]!, 'base64') });
     await image.evaluate((element: HTMLImageElement) => element.decode());
 
     await expectSameBounds(dialog, before);
-    await expectSameBounds(settings, belowImage);
+    await expectSameBounds(following, belowImage);
   });
 }
 

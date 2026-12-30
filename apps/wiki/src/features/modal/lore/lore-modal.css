@@ -1,5 +1,5 @@
 /* The Wiki's parts of the Lore entry Modal, over the shared ModalLoreLayout (`@daoyuan/modal/lore.css`):
-   its keyword set, a Workshop entry's summary, its Markdown section and its loading skeleton. */
+   its keyword set, its Markdown section and its loading skeleton. */
 
 /* Keywords: the Lore page's set (lore-keywords.css), which rises with the Modal's entrance. */
 .c-modal-frame__backdrop[data-entering] .c-lore-keys--modal {
@@ -10,11 +10,6 @@
 .c-lore-keys--modal .c-lore-keys__empty {
   color: inherit;
   font-size: inherit;
-}
-
-/* A Workshop entry's summary follows its keywords. */
-.c-lore__summary {
-  margin-block-start: 0.75rem;
 }
 
 .c-lore__body .c-character-modal__markdown-section {

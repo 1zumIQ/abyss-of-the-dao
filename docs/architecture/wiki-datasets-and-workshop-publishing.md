@@ -187,8 +187,10 @@ keep the bytes and schemas of their existing formats; the manifest lists them as
 `kind` `orama` or `documents`. A name identifies its format to readers. Builtin
 manifests name `dataset-index`, `gallery`, `lore-index`, `fortune-index`, `term-summaries`,
 `changelog` and `search-manifest`; the cross-version changelog is one resource
-that every builtin manifest references. A Workshop manifest names no resources
-and no search: Workshop search is a catalog-level manifest, described under
+that every builtin manifest references. A Workshop
+manifest's presentation is its package ID and the title and cover of the
+package's highest available release. It names no resources and no search:
+Workshop search is a catalog-level manifest, described under
 [Workshop gallery resources](#workshop-gallery-resources). A catalog that lists a Workshop Dataset also names one
 `wiki:resource:<revision>` Envelope, the Workshop entry index, which gives every
 published Workshop entry ID its Dataset ID: a Workshop detail route carries no
@@ -354,11 +356,11 @@ entry preview, rendered from the Workshop modal asset, is only the remainder:
   Modal shell, fed by the common entry view. What differs is data, not a
   component: applause and share links appear only for an entry that has
   that identity. A Workshop character's facts grid holds what a builtin
-  character's does and nothing else, and a Workshop Lore entry keeps its
-  summary as a fact because a Lore page shows it nowhere else. The entry's
-  package, source release and cited entries are behind an info action among
-  the entry's other actions (the mobile action menu of a character Modal),
-  not beside its facts. Where a builtin character has its version select, a
+  character's does and nothing else. The entry's summary, package, source
+  release and cited entries are in the card of an info action among the
+  entry's other actions, not in its body. A page keeps the summary in its
+  own flow and leaves it out of that card. On a phone the info action stays
+  in the bar while the Wiki link, share and favorite fold into one menu. Where a builtin character has its version select, a
   Workshop entry has a release switch: the package releases the Wiki has a
   document of the entry from, or a plain tag naming the one release while
   there is nothing to choose. A game version is no choice there, since a
@@ -425,7 +427,8 @@ run did not read, and this sole writer performs one `step.do()` callback that:
    package. Runs without packages, such as scheduled, operator, takedown and
    older queued runs, read every package.
 2. Computes each Workshop Dataset's selection hash, over the projection format,
-   the Dataset's ID and title and each entry's revision and edition revisions,
+   the Dataset's ID, title and cover and each entry's revision and edition
+   revisions,
    and the selection fingerprint: the canonical hash of the builtin references
    and every Workshop Dataset's `{ datasetId, selection }`, read or carried, so
    a run that reads every package and one that reads some agree. If the current
@@ -618,14 +621,14 @@ them and the Gallery as before. Freshness comes from the pointer:
 | A transition changes | Its refresh purges |
 | --- | --- |
 | A builtin Dataset (added, removed or a new manifest), or a catalog that is no longer stored | Every stored response, through the root layout's implicit tag, builtin Markdown directories and documents included. A rebuild that differs only in provenance (source commit and generation times) never reaches this row: `wiki publish` keeps the selected manifest ([runbook](../operations/wiki-datasets.md#publication)) |
-| A Workshop Dataset (added, removed or a new manifest) | Every entry page it had or has, since an entry page shows its Dataset's other entries and title, with their embed and Modal transport pages and edition API responses; the Workshop home and both lists; the discovery documents |
+| A Workshop Dataset (added, removed or a new manifest) | Every entry page it had or has, since an entry page shows its Dataset's other entries, title and cover, with their embed and Modal transport pages and edition API responses; the Workshop home and both lists; the discovery documents |
 | The Workshop Lore index or Workshop search manifest | The Lore directory route (`/api/v1/workshop-lore/directory`), which every Workshop Lore entry page loads in the browser for its directory and search session; each Workshop Lore entry page whose neighbours in its category changed (their ID, package, category, title or aliases), but not its embed or Modal transport; the Workshop home; both Workshop lists, which also pin the search; the discovery documents. A search-only change refreshes no entry page. A new search format or reprojection without a Dataset change takes this row |
 | The Workshop character index | Each Workshop character page whose neighbours changed, but not its embed or Modal transport; the Workshop home and both lists; the discovery documents |
 | An entry's title or kind, or its presence | The entry pages and historical edition responses of unchanged Workshop Datasets that cite it, found in the new catalog's citation index; a catalog without one is a full refresh |
 | The catalog revision advances without a builtin or Workshop change | Nothing. No page carries the catalog revision: builtin character Modal and embed responses reference their character asset by digest, which only a builtin change alters ([runtime](./wiki-cloudflare-runtime.md)), and Workshop pages render from the Datasets, indexes and search the rows above compare |
 
 A Workshop Lore entry page renders only what its entry, its Dataset and its
-neighbours say: the document, its package's title and other entries (which
+neighbours say: the document, its package's title, cover and other entries (which
 its body links), its citations, its release list and the previous and next
 entries of its category in the Lore index. Its directory, package choice and
 search share one browser cache entry for a minute. The Workshop Lore list

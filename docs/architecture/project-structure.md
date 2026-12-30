@@ -308,7 +308,7 @@ The shared Workshop entry-index protocol contains only current controlled/enable
 | `packages/agent-runtime` | Script Review and Wiki summaries share conversation correction, turn restarts, model retries, settings, Agent SDK publication and sandbox contracts. Workshop binds Cloudflare |
 | `packages/publication` | Release models, repositories, fenced artifact and asset execution, retries, recovery, cleanup and Workflow steps. Workshop binds signing keys, Blob and image verification |
 | `packages/registry` | Workshop Registry contracts and presentation, verified consumer client, materialized reads, private downloads, rankings, snapshot publication and browsing/release views. Workshop binds the configured origin and keys, Queue, CDN purge and HTTP adapters |
-| `packages/release-presentation` | Registry and Review share Markdown, README views, galleries, badges, themes, script details, inventory, source pagers, labels and styles. Editor reuses opening fields and tags. Script Review reuses safe Markdown |
+| `packages/release-presentation` | Registry and Review share Markdown, README views, galleries, badges, themes, entry, style and opening-preset previews, inventory, source pagers, labels and styles. Editor reuses opening fields and tags. Script Review reuses safe Markdown |
 | `packages/assets`<br>`packages/blob` | Workshop upload/attachment/normalization/maintenance operations, and the object-storage layout, ports and R2 configuration. Workshop binds the R2 buckets |
 
 </details>

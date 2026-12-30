@@ -262,6 +262,9 @@ export function worldbookRecursionDisabled(extensions: Readonly<{
 
 export type WorkshopEntityEntry<Entry> = Extract<Entry, Readonly<{ type: WorkshopEntityEntryKind }>>;
 
+/** An entry whose content is the resource itself, with no Worldbook entry around it. */
+export type WorkshopResourceEntry<Entry> = Exclude<Entry, WorkshopEntityEntry<Entry>>;
+
 export function isWorkshopEntityEntry<Entry extends Readonly<{ type: WorkshopEntryKind }>>(
   entry: Entry,
 ): entry is WorkshopEntityEntry<Entry> {

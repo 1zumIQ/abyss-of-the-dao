@@ -154,18 +154,73 @@ describe('MarkdownSection source copy', () => {
     expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe('```ts\nconst a = 1;\n```');
   });
 
-  it('copies template syntax verbatim while keeping authored code fences', () => {
+  it('copies template syntax verbatim while keeping authored code fences', async () => {
     const directive = '@@if getvar("地点")';
     const example = '<%= example %>';
     const source = [directive, '', '地点 <%= name %>', '', '```ejs-template', example, '```'].join('\n');
     render(<MarkdownSection value={source} excludeNames={[]} />);
-    for (const disclosure of screen.getAllByRole<HTMLDetailsElement>('group')) disclosure.open = true;
+    screen.getByRole('group').toggleAttribute('open');
+    await screen.findAllByRole('code');
 
     selectRange({
-      startText: directive, startOffset: 0,
+      startText: '@@if', startOffset: 0,
       endText: example, endOffset: example.length,
     });
     expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe(source);
+  });
+
+  const branches = '之前\n\n<% if (close) { %>\n### 态度\n\n以**师兄** 相称\n<% } else { %>\n- 客气\n<% } %>\n\n之后';
+
+  it('copies text inside a condition without the condition', () => {
+    render(<MarkdownSection value={branches} excludeNames={[]} />);
+
+    selectRange({ startText: '态度', startOffset: 0, endText: '相称', endOffset: 1 });
+    expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe('### 态度\n\n以**师兄** 相');
+  });
+
+  it('copies a condition with its tags when the selection reaches past it', () => {
+    render(<MarkdownSection value={branches} excludeNames={[]} />);
+
+    selectRange({ startText: '之前', startOffset: 0, endText: '之后', endOffset: 1 });
+    expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe(branches.slice(0, -1));
+  });
+
+  it('counts only the author’s text around a condition and a value in a sentence', () => {
+    render(<MarkdownSection value="主形态: <%= form %><% if (dual) { %>（交织：<%= second %>）<% } %>，随后消散。" excludeNames={[]} />);
+
+    selectRange({ startText: '，随后消散', startOffset: 1, endOffset: 3 });
+    expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe('随后');
+    selectRange({ startText: '主形态', startOffset: 1, endText: 'second', endOffset: 3 });
+    expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe('形态: <%= form %>（交织：<%= second %>');
+    selectRange({ startText: '主形态', startOffset: 1, endText: '，随后', endOffset: 1 });
+    expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe('形态: <%= form %><% if (dual) { %>（交织：<%= second %>）<% } %>，');
+  });
+
+  it('copies the tags of the entries a selection reaches', () => {
+    const includes = ['甲', '乙', '丙'].map((name) => `<%- await getwi(null, '${name}') -%>`);
+    render(<MarkdownSection value={includes.join('\n')} excludeNames={[]} />);
+
+    selectRange({ startText: '甲', startOffset: 0, endText: '乙', endOffset: 1 });
+    expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe(includes.slice(0, 2).join('\n'));
+  });
+
+  it.each([
+    ['ends', 'first\n\n<% const secret = 1; %>', 'first'],
+    ['ends', 'first\n\n<%- await getwi(null, "secret") %>', 'first'],
+    ['ends', 'first <%= secret %>', 'first'],
+    ['starts', '<%= secret %> last', 'last'],
+    ['starts', '<%- await getwi(null, "secret") %>\n\nlast', 'last'],
+  ])('leaves out template code the selection only touches where it %s: %s', (edge, source, expected) => {
+    render(<MarkdownSection value={source} excludeNames={[]} />);
+    const touched = screen.queryByRole('group')?.querySelector('li') ?? screen.queryByRole('group') ?? screen.getByTitle(/secret/);
+    const text = findTextNode(document.body, expected).node;
+    const range = document.createRange();
+    if (edge === 'ends') { range.setStart(text, 0); range.setEnd(touched, 0); }
+    else { range.setStart(touched, touched.childNodes.length); range.setEnd(text, text.length); }
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+
+    expect(copyFromMarkdownSection().clipboard.get('text/plain')?.trim()).toBe(expected);
   });
 
   it('does not copy generated term links as explicit markdown links', () => {

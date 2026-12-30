@@ -15,7 +15,8 @@ import {
   type WikiCatalog,
   type WikiCatalogDataset,
   type WikiDatasetEntrySummary,
-  type WikiDatasetPresentation,
+  type WikiPackageCover,
+  type WikiWorkshopPresentation,
   type WikiEntryDocument,
   type WikiEntryOwnSource,
   type WikiResourceRevision,
@@ -73,6 +74,8 @@ export type WikiSelectedEntry = WikiSelectedRevision & Readonly<{
   packageId: string;
   /** Display name of the package's highest available release. */
   packageTitle: string;
+  /** Cover of that release; left out when it has no image. */
+  packageCover?: WikiPackageCover;
   /**
    * The entry's editions of earlier releases, newest release first: the last
    * revision written from each available release older than the selected
@@ -86,7 +89,7 @@ export type WikiSelectedEntryMetadata =
   Omit<WikiSelectedEntry, 'document' | 'editions'> &
   Readonly<{ editions: readonly Omit<WikiSelectedRevision, 'document'>[] }>;
 
-type WikiFingerprintEntry = Pick<WikiSelectedEntry, 'entryId' | 'packageId' | 'packageTitle' | 'revisionId'> & Readonly<{
+type WikiFingerprintEntry = Pick<WikiSelectedEntry, 'entryId' | 'packageId' | 'packageTitle' | 'packageCover' | 'revisionId'> & Readonly<{
   editions: readonly Pick<WikiSelectedRevision, 'revisionId'>[];
 }>;
 
@@ -100,10 +103,11 @@ type WikiPlannedWorkshopDataset<Entry extends WikiFingerprintEntry = WikiSelecte
   datasetId: WikiDatasetId;
   packageId: string;
   title: string;
+  cover?: WikiPackageCover;
   entries: readonly Entry[];
   /**
    * Hash of everything this Dataset's projection reads: the Workshop
-   * projection format, its ID and title, and each entry's selected revision
+   * projection format, its ID, title and cover, and each entry's selected revision
    * and edition revisions in plan order.
    */
   selection: WikiResourceRevision;
@@ -148,11 +152,12 @@ export class WikiPublicationSourceError extends Error {
 
 /** What the selection fingerprint hashes of one planned Workshop Dataset. */
 function datasetSelection(
-  dataset: Pick<WikiPlannedWorkshopDataset<WikiFingerprintEntry>, 'datasetId' | 'title' | 'entries'>,
+  dataset: Pick<WikiPlannedWorkshopDataset<WikiFingerprintEntry>, 'datasetId' | 'title' | 'cover' | 'entries'>,
 ) {
   return {
     datasetId: dataset.datasetId,
     title: dataset.title,
+    ...(dataset.cover === undefined ? {} : { cover: dataset.cover }),
     entries: dataset.entries.map((entry) => ({
       id: workshopWikiEntryId(entry.entryId),
       revision: entry.revisionId,
@@ -232,6 +237,7 @@ export function planWikiPublication<Entry extends WikiFingerprintEntry>(
       datasetId: workshopWikiDatasetId(packageId),
       packageId,
       title: first.packageTitle,
+      ...(first.packageCover === undefined ? {} : { cover: first.packageCover }),
       entries: [...entries].sort((left, right) => compareText(left.entryId, right.entryId)),
     };
     return {
@@ -374,7 +380,7 @@ function projectEntry(entry: WikiSelectedEntry) {
 /** Only the fields needed by the catalog indexes outlive a document batch. */
 export type WikiProjectedWorkshopDataset = Readonly<{
   datasetId: WikiDatasetId;
-  presentation: Extract<WikiDatasetPresentation, { kind: 'workshop' }>;
+  presentation: Omit<WikiWorkshopPresentation, 'cover'>;
   entries: readonly WikiProjectedEntry[];
   editions: readonly CitationDocument[];
 }>;
@@ -406,10 +412,14 @@ export const projectWorkshopDataset = Effect.fn('wiki-authoring.project-workshop
     }
     yield* writeDocuments(documents);
   }
-  const { datasetId, packageId, title } = dataset;
+  const { datasetId, packageId, title, cover } = dataset;
   const presentation = { kind: 'workshop', packageId, title } as const;
   const manifest = resource(wikiDatasetKeys.dataset, wikiDatasetManifestCodec.encode({
-    datasetId, presentation, entries: summaries, resources: [], search: [],
+    datasetId,
+    presentation: { ...presentation, ...(cover === undefined ? {} : { cover }) },
+    entries: summaries,
+    resources: [],
+    search: [],
   }));
   // Entries in manifest order and editions in produced order, so a reused
   // projection equals a fresh one byte for byte.

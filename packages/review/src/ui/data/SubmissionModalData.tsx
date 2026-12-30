@@ -9,6 +9,7 @@ import type {
   ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
 import { useToast } from '@daoyuan/ui/toast';
+import type { ReviewSubmissionModalProps } from '@daoyuan/review/ui/client/ReviewSubmissionModal';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
@@ -50,6 +51,7 @@ export function SubmissionModalData({
   submissionId,
   target,
   title,
+  work,
 }: Readonly<{
   /** Whether the submission has assets whose dimensions the entry source can use. */
   hasAssets: boolean;
@@ -57,6 +59,7 @@ export function SubmissionModalData({
   submissionId: string;
   target: SubmissionModalTarget | null;
   title: string;
+  work: ReviewSubmissionModalProps['work'];
 }>) {
   const translateCopy = useTranslations(messages);
   const { showToast } = useToast();
@@ -103,11 +106,7 @@ export function SubmissionModalData({
     if (target.kind === 'entry') {
       const raw = entryState.data;
       return raw
-        ? {
-          kind: 'entry' as const,
-          entryId: target.entryId,
-          raw,
-        }
+        ? { kind: 'entry' as const, raw }
         : null;
     }
     if (target.kind === 'opening-preset') {
@@ -145,6 +144,7 @@ export function SubmissionModalData({
       onRetry={retry}
       submissionId={submissionId}
       title={title}
+      work={work}
     />
   );
 }

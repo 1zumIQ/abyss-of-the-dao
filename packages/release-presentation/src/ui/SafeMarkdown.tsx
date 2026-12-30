@@ -102,7 +102,7 @@ type MutableMarkdownNode = {
 };
 
 function readMarkdownHeadingText(node: MutableMarkdownNode): string {
-  if (node.type === 'text' || node.type === 'inlineCode') {
+  if (node.type === 'text' || node.type === 'inlineCode' || node.type === 'templateInlineTag') {
     return node.value ?? '';
   }
   if (node.type === 'image') return node.alt ?? '';
@@ -225,14 +225,17 @@ interface SafeMarkdownProps {
   className?: string;
   /** Generate prefixed heading anchors and rewrite local fragments when specified. */
   fragmentIdPrefix?: string;
+  /** The caller bounds the source by its length, so all of it shows; otherwise a node cap cuts it. */
+  bounded?: boolean;
 }
 
 /**
  * Render untrusted Markdown with GFM, downgraded headings, external links in new windows, an immutable HTTPS
- * image allowlist, and an AST node cap. Skip raw HTML.
+ * image allowlist, and an AST node cap unless the caller bounds the source. Skip raw HTML.
  */
 export const SafeMarkdown = memo(function SafeMarkdown({
   allowedImageUrls,
+  bounded = false,
   className,
   fragmentIdPrefix,
   source,
@@ -243,8 +246,8 @@ export const SafeMarkdown = memo(function SafeMarkdown({
   }), [allowedImageUrls]);
   const remarkPlugins = useMemo<PluggableList>(() => [
     ...(fragmentIdPrefix === undefined ? [] : [createRemarkFragmentIds(fragmentIdPrefix)]),
-    remarkLimitMarkdownNodes,
-  ], [fragmentIdPrefix]);
+    ...(bounded ? [] : [remarkLimitMarkdownNodes]),
+  ], [bounded, fragmentIdPrefix]);
 
   return (
     <TemplateMarkdown

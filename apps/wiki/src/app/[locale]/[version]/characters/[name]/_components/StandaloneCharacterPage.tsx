@@ -301,7 +301,7 @@ function StandaloneCharacterPageContent({
               {entry.kind === 'workshop' ? (
                 <div className="c-character-detail__hero-actions">
                   {shareButton}
-                  <WorkshopInfoButton entry={entry.workshop} className="c-character-detail__share-trigger" />
+                  <WorkshopInfoButton entry={entry.workshop} showsDescription={false} className="c-character-detail__share-trigger" />
                 </div>
               ) : null}
             </div>
