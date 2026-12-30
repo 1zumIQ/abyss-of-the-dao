@@ -3,7 +3,8 @@
   gap: 0.625rem;
 }
 
-.outline li > * + :not(ul, ol) {
+/* No `* +` here: a universal sibling makes every insertion into <body> restyle the whole page. */
+.outline li > :not(ul, ol) {
   margin-block-start: 0.45rem;
 }
 

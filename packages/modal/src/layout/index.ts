@@ -52,6 +52,21 @@ export function getModalMediaStyle(size: ModalImageSize | undefined): ModalMedia
   };
 }
 
+/**
+ * Calls `measure` before the next paint and after every resize of the element.
+ * The first call comes from the observer, once the browser has laid the commit
+ * out, so a mounting modal never forces that layout itself.
+ */
+export function observeModalLayout(element: HTMLElement, measure: () => void): () => void {
+  if (typeof ResizeObserver === 'undefined') {
+    measure();
+    return () => {};
+  }
+  const observer = new ResizeObserver(measure);
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
 /** Publish intrinsic summary height; CSS owns the padding and viewport budget. */
 export function syncModalSummaryHeight(dialog: HTMLElement, summary: HTMLElement): number {
   const height = summary.offsetHeight;

@@ -12,7 +12,7 @@ import * as Effect from 'effect/Effect';
 
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { fork } from '@daoyuan/effect-kit/run';
-import { getMobileModalMediaQueryList, isMobileModalViewport, syncModalSummaryHeight } from '@daoyuan/modal/layout';
+import { getMobileModalMediaQueryList, isMobileModalViewport, observeModalLayout, syncModalSummaryHeight } from '@daoyuan/modal/layout';
 import { isModalMediaTouchGestureClaimed } from '@daoyuan/modal/media';
 import { prefersReducedMotion } from '@daoyuan/ui/reduced-motion';
 import { animateCoverMotion, captureCoverLayout, ignoreCancelledMotion, type CoverLayout } from './cover-motion';
@@ -409,14 +409,10 @@ export function useModalVerticalCover({
     if (!summary) return undefined;
 
     const measure = () => syncCurrentLayout(false);
-    measure();
-    const observer = typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(measure);
-    observer?.observe(summary);
+    const stopObserving = observeModalLayout(summary, measure);
     window.addEventListener('resize', measure);
     return () => {
-      observer?.disconnect();
+      stopObserving();
       window.removeEventListener('resize', measure);
     };
   }, [isCoverViewport, resetKey, syncCurrentLayout]);

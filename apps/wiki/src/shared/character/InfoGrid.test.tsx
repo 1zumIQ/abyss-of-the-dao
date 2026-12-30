@@ -160,6 +160,27 @@ describe('InfoGrid', () => {
     expect(shownAliases(aliases)).toEqual(aliasNames(9));
   });
 
+  it('waits for the browser to report the laid-out width before it folds', () => {
+    let report: ResizeObserverCallback | undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { report = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      const aliases = aliasNames(13);
+      const layoutRead = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get');
+      render(<InfoGrid character={{ ...yaoxi, aliases }} />);
+      expect(layoutRead).not.toHaveBeenCalled();
+      layoutRead.mockRestore();
+
+      act(() => report!([{ contentRect: { width: 320 } } as ResizeObserverEntry], {} as ResizeObserver));
+      expect(shownAliases(aliases)).toEqual(aliasNames(9));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('says there is no information for a character without aliases', () => {
     render(<InfoGrid character={{ ...yaoxi, aliases: [] }} />);
 

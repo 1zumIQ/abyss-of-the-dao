@@ -7,7 +7,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { useLayoutEffect, useRef } from 'react';
 import { ChevronUp, X } from 'lucide-react';
 import { useRouteModalOpeningState, type ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
-import { getModalMediaStyle, syncModalSummaryHeight } from '@daoyuan/modal/layout';
+import { getModalMediaStyle, observeModalLayout, syncModalSummaryHeight } from '@daoyuan/modal/layout';
 import { ModalFrameEnvelope, useModalPageScrollLock } from '@daoyuan/modal/frame';
 import { hasImageDimensions } from '@daoyuan/ui/image';
 import { useImageComponents } from '@daoyuan/ui/image/components';
@@ -52,11 +52,7 @@ export function CharacterModalLoadingState({
     const dialog = dialogRef.current;
     const summary = summaryRef.current;
     if (!dialog || !summary) return;
-    const sync = () => syncModalSummaryHeight(dialog, summary);
-    sync();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
-    observer?.observe(summary);
-    return () => observer?.disconnect();
+    return observeModalLayout(summary, () => { syncModalSummaryHeight(dialog, summary); });
   }, []);
 
   useModalPageScrollLock();
