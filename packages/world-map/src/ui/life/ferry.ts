@@ -18,6 +18,8 @@ const ARRIVAL = [
   [0, -24.4, 5.9, -.21, .74, 1], [1.3, -21.2, 4.2, -.17, .82, .35],
   [2.7, -14.6, -.24, -.037, .95, 0], [DOCK, -9.36, -3.43, .106, 1, 0], [4.78, ...BERTH],
 ];
+/** Seconds after it casts off. */
+export const CLEARED = 10.4;
 const CROSSING = [
   [0, ...BERTH], [1.56, -11.4, -5.65, .22, 1, 0], [3.28, -17.1, -9.7, .275, .96, .14],
   [5.25, -25.6, -13.84, .19, .86, .74], [6.9, -31.8, -16.1, .12, .79, 1],
@@ -36,7 +38,9 @@ function skiff(time: number, since: number) {
   const swing = Math.sin(time * 2.31 - .8) * .12 + .26 * Math.sin(load * 5) * Math.exp(-load);
   const lamp = on(-7.46 + swing, 4.25 + swing * swing * .5);
   const moored = since < 0 && time >= DOCK;
-  return { on, x, y, size, pitch, lamp, mist, away, load, moored };
+  /** The fog that has taken it lifts again from the bank. */
+  const gone = away > CLEARED;
+  return { on, x, y, size, pitch, lamp, mist, away, load, moored, gone };
 }
 
 /** Three places in line on the water, one step over the stern, three places in the boat.

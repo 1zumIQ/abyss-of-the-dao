@@ -7,10 +7,9 @@ import type { Drag } from '../life/interaction';
 import { PAINTED, type Piece, type Sheet } from '../life/movement';
 import { createPeak, visiblePeak, type Peak } from '../life/peak';
 import { smooth } from '../math';
-import type { Cutouts } from './cutouts';
 import type { Drawing } from './encounter';
 import type { Frame } from './look';
-import type { Pictures } from './pictures';
+import type { Palette } from './painter';
 
 const { clearing, hips, pixels, leg: [left, top, w, h], root: [cx, cy] } = PEAK;
 const by = (x: number, y: number): Point => [x / pixels, -y / pixels];
@@ -62,8 +61,8 @@ function place({ x, y, tilt, stand, stride, cloud, feet, amount }: Peak) {
   };
 }
 
-export function createMountain(cutouts: Cutouts, show: Pictures['show']) {
-  const peak = createPeak();
+export function createMountain({ cutouts, show, discover }: Palette) {
+  const peak = createPeak(discover);
   let near = false;
   let visible = false;
   let pose: Peak | undefined;
@@ -74,7 +73,7 @@ export function createMountain(cutouts: Cutouts, show: Pictures['show']) {
     },
     lay(frame: Frame) {
       const ink = near ? show(PEAK_PICTURE, frame.now) : undefined;
-      pose = peak.at(frame.clock, frame.held);
+      pose = peak.at(frame.clock, frame.held, !!ink);
       visible = !!ink && (!pose || pose.cloud < .68);
       if (!ink || !pose) return undefined;
       return cutouts.lay({ sheet, texture: ink.texture, age: 0, settled: 1, opacity: pose.amount, fringe: 16 }, frame, place(pose));

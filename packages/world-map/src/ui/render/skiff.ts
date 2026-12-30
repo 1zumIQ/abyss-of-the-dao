@@ -2,9 +2,9 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { PASS, skiffAt } from '../life/skiff';
 import { arch, chance, mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
-import type { Device } from './device';
 import type { Drawing } from './encounter';
-import type { Draw, DrawCall } from './recorder';
+import type { Palette } from './painter';
+import type { Draw } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
 type Crossing = ReturnType<typeof skiffAt>;
@@ -181,7 +181,7 @@ function spray(mark: Stroke, { time, sand, oar, speed, drive, sink }: Crossing) 
   }
 }
 
-export function createSkiff(device: Pick<Device, 'mesh' | 'ready'>, textures: DrawCall<'skiff'>['textures']) {
+export function createSkiff({ device, surroundings: textures, discover }: Palette) {
   const [east, north] = PASS;
   const valley: Extent = [east - 129, north - 15, east + 120, north + 38];
   const watch = watchPath(PASS, valley, .18, () => device.ready('skiff'), { width: 37 });
@@ -206,7 +206,7 @@ export function createSkiff(device: Pick<Device, 'mesh' | 'ready'>, textures: Dr
         return;
       }
       const pose = skiffAt(seen.time, noticed);
-      const { x, y, slope, sink, stow } = pose;
+      const { x, y, slope, sink, stow, close } = pose;
       last = seen.amount > .5 ? pose : undefined;
       const ink = brush ??= createBrush(device, 160);
       const origin = frame.look.on(PASS);
@@ -216,7 +216,10 @@ export function createSkiff(device: Pick<Device, 'mesh' | 'ready'>, textures: Dr
       const mark = ink.scaled(1);
       tracks(mark, pose);
       lay(0);
-      if (sink === 1) return;
+      if (sink === 1) {
+        if (close === 1) discover();
+        return;
+      }
       boat(mark, pose);
       boatman(mark, pose);
       lay(1);

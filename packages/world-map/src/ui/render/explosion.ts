@@ -11,12 +11,13 @@ import { layBeds } from './beds';
 import { contentsOf, FADE_FROM, finestIn, fitted, picturesIn } from './contents';
 import type { Device, Loading, Pixels, Texture } from './device';
 import { createEased, EASE } from './eased';
-import type { Drawing, Encounter } from './encounter';
+import type { Drawing } from './encounter';
 import { relief } from './explosion-relief';
 import { createRidge } from './explosion-ridge';
 import { createValley } from './explosion-valley';
 import { hills } from './hills';
 import { areaOf, latest, lookAt, rectangleOf, type Frame, type Look } from './look';
+import type { Palette } from './painter';
 import { paintOpacity } from './pictures';
 
 /** CSS pixels to an 亿里 from which she can be made out, and from which somebody looks at the meadow so closely that the old burns there may show, and pixels from which the ridge is painted finer than the map has it, and from which the burns around her feet are seen. */
@@ -35,7 +36,7 @@ function* textured(device: Device, make: Generator<undefined, Pixels>): Loading 
 }
 
 /** 苏灿灿 casts Explosion over the river bend, and the lotus of her mother catches her. */
-export function createExplosion(palette: Parameters<Encounter['mount']>[0]): Drawing & Readonly<{ /** How the land lies around the blast, once somebody has woken that. */ readonly relief?: Texture }> {
+export function createExplosion(palette: Palette): Drawing & Readonly<{ /** How the land lies around the blast, once somebody has woken that. */ readonly relief?: Texture }> {
   const { device, rectangle, surroundings: { grainMap }, blank, show } = palette;
   const [valley, ridge, attention] = [createValley(palette), createRidge(palette), createEased()];
   let [forms, lies]: (Texture | undefined)[] = [];

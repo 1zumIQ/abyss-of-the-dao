@@ -67,7 +67,7 @@ function flutter(mark: Stroke, { at: [x, y], turn, wide, size }: Shed) {
 }
 
 /** The flat stone by the forest pool, and who lives under it. */
-export function createGinseng({ mesh, quad, show, surroundings: { grainMap } }: Palette, still: boolean, story: () => Story): Drawing {
+export function createGinseng({ mesh, quad, show, surroundings: { grainMap }, still }: Palette, story: () => Story): Drawing {
   const visible = latest((look: Look) => {
     const shore = smooth((look.scale - SHORE) / SHORE);
     if (!shore || !overlap(look.ground, bank)) return undefined;

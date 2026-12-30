@@ -32,10 +32,10 @@ describe('runMap', () => {
   function begin(still = false): Orders {
     const page: Reports = {
       onReady() {}, onStill() {}, onBare() {}, onSight() {},
-      onSpots: (all) => { spots = all; }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); }, onStay() {},
+      onSpots: (all) => { spots = all; }, onOpen: (open) => { heard.opened.push(open); }, onPress: (...press) => { heard.pressed.push(press); }, onStay() {}, onFind() {}, onShowing() {},
     };
     const map = runMap({ canvas: {} as OffscreenCanvas, still }, page, life.current);
-    map.arrange({ size, ratio: 1, overlays: { mini: false, tools: [], tale: null }, labels, course: null });
+    map.arrange({ size, ratio: 1, overlays: { mini: false, tools: [], tale: null, chart: false }, labels, course: null });
     map.heed({ people: new Map([['shushan', 3], [WANDERER, 1]]), chosen: new Set() });
     play(10);
     return map;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AT_REST } from '../../../testing/frame';
+import { createPalette, texture } from '../../../testing/palette';
 import { SCENES } from '../art/deer';
 import type { Playing } from '../art/films';
 import type { Land } from '../art/ground';
@@ -7,15 +8,12 @@ import { changedBy } from '../art/lands';
 import { DEER_PICTURES } from '../art/pictures';
 import { actOf, DARKENS, STANDS, wakesFor } from '../life/deer';
 import { createDeer } from './deer';
-import type { Mesh } from './device';
 import type { Drawing } from './encounter';
 import { lookAt, type Frame } from './look';
 import type { Numbers, Pipeline } from './pipelines';
 import type { Draw } from './recorder';
 
 
-const texture = { release() {} };
-const mesh: Mesh = { kind: 'mesh' };
 const keysOf = (pictures: readonly Readonly<{ key: string }>[] = []) => new Set(pictures.map(({ key }) => key));
 const largest = (pictures: readonly Readonly<{ width?: number }>[] = []) => Math.max(...pictures.map(({ width = 0 }) => width));
 /** The seconds from which on and up to which the beast moves in each film. Before and after that it is at rest there. */
@@ -25,11 +23,9 @@ const canvas = { width: 1600, height: 1200, ratio: 1 };
 /** The painter with all its pictures there, and moments at which it paints. */
 function begin() {
   let played: Playing[] = [];
-  const deer = createDeer({
-    mesh: () => mesh, quad: mesh, rectangle: mesh, blank: texture, show: () => ({ texture, since: 0, clock: 0 }),
-    surroundings: { grainMap: texture, scene: texture, motion: texture, air: texture, things: texture, front: texture, haze: texture, heaves: texture },
+  const deer = createDeer(createPalette({
     films: { show: (playing) => { played.push(playing); return { picture: texture, next: texture, share: 0 }; } },
-  });
+  }));
   const at = (clock: number, { near = false, land = 'untouched', since, scale = 0.4, on = canvas }: { near?: boolean; land?: Land; since?: number; scale?: number; on?: typeof canvas } = {}): Frame => (
     { stage: on, look: lookAt({ east: 4640, north: 1800, scale }, on), now: clock * 1000, clock, pointed: near ? 'deer' : null, pointer: null, pressed: {}, changed: changedBy(land === 'changed' ? ['deer'] : []), ...AT_REST, awake: since === undefined ? {} : { deer: since } }
   );

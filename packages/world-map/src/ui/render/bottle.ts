@@ -86,7 +86,7 @@ function atWindow(stroke: Stroke, age: number, shadow: number) {
   }
 }
 
-export function createBottle({ mesh, quad, show, surroundings: { grainMap } }: Palette, still: boolean): Drawing {
+export function createBottle({ mesh, quad, show, surroundings: { grainMap }, still }: Palette): Drawing {
   let folds: Mesh | undefined;
   let brush: ReturnType<typeof createBrush> | undefined;
   const attention = createEased();

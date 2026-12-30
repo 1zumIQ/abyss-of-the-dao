@@ -44,6 +44,7 @@ describe('something on the map that can be held', () => {
   let frames: FrameRequestCallback[] = [];
   let now = 0;
   const pressed = vi.fn<Reports['onPress']>();
+  let found: string[] = [];
   const pass = (seconds: number) => {
     for (let left = Math.round(seconds * 60); left > 0; left -= 1) {
       now += 1000 / 60;
@@ -61,8 +62,8 @@ describe('something on the map that can be held', () => {
 
   /** Opens a map with the stone in its middle. */
   function begin(stay?: Beginning['stay']): Orders {
-    const map = runMap({ canvas: {} as OffscreenCanvas, still: false, stay }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress: pressed, onStay() {} }, life);
-    map.arrange({ size: SIZE, ratio: 1, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+    const map = runMap({ canvas: {} as OffscreenCanvas, still: false, stay }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress: pressed, onStay() {}, onFind: (id) => { found.push(id); }, onShowing() {} }, life);
+    map.arrange({ size: SIZE, ratio: 1, overlays: { mini: false, tools: [], tale: null, chart: false }, labels: new Map(), course: null });
     map.heed({ people: new Map(), chosen: new Set() });
     pass(.1);
     for (let step = 0; step < 6; step += 1) {
@@ -88,10 +89,22 @@ describe('something on the map that can be held', () => {
     pass(.02);
   }
 
+  it('is still found if the map shrinks before all is quiet again', () => {
+    const map = begin();
+    rest(map, 1);
+    lift(map);
+    expect(isUp()).toBe(false);
+    map.arrange({ size: { width: 384, height: 304 }, ratio: 1, overlays: { mini: true, tools: [], tale: null, chart: false }, labels: new Map(), course: null });
+    pass(1);
+    expect(found).toEqual([]);
+    pass(30);
+    expect(found).toEqual(['ginseng']);
+  });
+
   beforeEach(() => {
     life = createLifetime(liveRunner);
     surroundings = createSurroundings();
-    [frames, now, view, moment] = [[], 0, undefined, undefined];
+    [frames, now, view, moment, found] = [[], 0, undefined, undefined, []];
     pressed.mockClear();
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
     vi.stubGlobal('cancelAnimationFrame', () => {});

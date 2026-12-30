@@ -14,7 +14,7 @@ function setup({ living = [], chosen = [], closer = 1 }: { living?: string[]; ch
   camera.resize(size);
   camera.flyTo(WORLD, 0);
   const names = createNames(camera);
-  names.arrange({ overlays: { mini: false, tools: [], tale: null }, labels });
+  names.arrange({ overlays: { mini: false, tools: [], tale: null, chart: false }, labels });
   names.heed({ people: new Map(living.map((id) => [id, 1])), chosen: new Set(chosen) });
   if (closer !== 1) camera.zoom(closer, undefined, undefined, false);
   let now = 1000;

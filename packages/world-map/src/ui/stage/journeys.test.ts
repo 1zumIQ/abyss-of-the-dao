@@ -62,9 +62,9 @@ describe('a map as a whole', () => {
       await new Promise((done) => { setImmediate(done); });
     }
   };
-  async function begin(onPress: Reports['onPress'] = () => {}, still = false, { stay, onStay = () => {} }: { stay?: Stay; onStay?: Reports['onStay'] } = {}) {
-    const map = runMap({ canvas: {} as OffscreenCanvas, still, stay }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress, onStay }, life.current);
-    map.arrange({ size: STAGE, ratio: 1, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null });
+  async function begin(onPress: Reports['onPress'] = () => {}, still = false, { stay, onStay = () => {}, onFind = () => {} }: { stay?: Stay } & Partial<Pick<Reports, 'onStay' | 'onFind'>> = {}) {
+    const map = runMap({ canvas: {} as OffscreenCanvas, still, stay }, { onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress, onStay, onFind, onShowing() {} }, life.current);
+    map.arrange({ size: STAGE, ratio: 1, overlays: { mini: false, tools: [], tale: null, chart: false }, labels: new Map(), course: null });
     map.heed({ people: new Map([['kunlun', 1]]), chosen: new Set() });
     await pass(1);
     return map;
@@ -101,6 +101,20 @@ describe('a map as a whole', () => {
     life.current.close();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('lets no scene begin under the chart, and starts it once the reader is back', async () => {
+    const found: string[] = [];
+    const map = await begin(undefined, false, { onFind: (id) => { found.push(id); } });
+    const arrange = (chart: boolean) => { map.arrange({ size: STAGE, ratio: 1, overlays: { mini: false, tools: [], tale: null, chart }, labels: new Map(), course: null }); };
+    map.seek('isle');
+    arrange(true);
+    await pass(14);
+    expect(found).toEqual([]);
+    arrange(false);
+    map.seek('isle');
+    await pass(14);
+    expect(found).toEqual(['isle']);
   });
 
   describe('where the driver refuses a shader', () => {

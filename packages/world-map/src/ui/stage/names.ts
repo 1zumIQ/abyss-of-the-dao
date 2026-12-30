@@ -62,7 +62,7 @@ export function createNames(camera: Camera): Names {
   /** The only mark that moves while the view rests. */
   const drifting = places.find(({ id }) => id === WANDERER);
 
-  let { mini, tools, tale }: Overlays = { mini: false, tools: [], tale: null };
+  let { mini, tools, tale }: Overlays = { mini: false, tools: [], tale: null, chart: false };
   let labels: Layout['labels'] = new Map();
   let slots = new Map<string, number | null>();
   let placedAt = 0;

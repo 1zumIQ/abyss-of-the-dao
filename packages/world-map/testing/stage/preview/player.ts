@@ -33,7 +33,7 @@ function reel(scene: Scene, device: Device, life: Lifetime, state: Frame, legend
   const { stage, from } = scene;
   const sequence = createSequence(stage, true);
   if (legend) sequence.cast.link.inscribe(legend);
-  const painting = createPainting(device, life, false, sequence.cast);
+  const painting = createPainting(device, life, false, sequence.cast, sequence.discover);
   painting.resize(pixelsOf(stage, stage.ratio), { moving: 1, resting: 1 });
   let now = 0;
   let warm = 0;
@@ -67,14 +67,14 @@ function explore(canvas: HTMLCanvasElement, scene: Scene, life: Lifetime, state:
     onReady() { if (state.phase === 'loading') state.phase = 'ready'; },
     onBare() { state.phase = 'failed'; },
     onStill(still) { if (still) state.phase = 'still'; },
-    onSight() {}, onSpots() {}, onStay() {}, onPress(place) { map.point(place); },
+    onSight() {}, onSpots() {}, onStay() {}, onFind() {}, onShowing() {}, onPress(place) { map.point(place); },
     onOpen(open) { canvas.style.cursor = open ? 'pointer' : 'grab'; },
   }, life, webgl ? openWebgl : openGraphics);
   let current = scene;
   const resize = (next: Scene) => {
     current = next;
     const { width, height, ratio } = current.stage;
-    map.arrange({ size: { width, height }, ratio, labels: new Map(), overlays: { mini: false, tools: [], tale: null }, course: null });
+    map.arrange({ size: { width, height }, ratio, labels: new Map(), overlays: { mini: false, tools: [], tale: null, chart: false }, course: null });
   };
   const locate = () => {
     const { home } = current;

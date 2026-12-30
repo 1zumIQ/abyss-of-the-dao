@@ -17,7 +17,7 @@ const { cub, action } = FOX_PICTURES;
 const { hue, second = hue, shape } = PLACE_MOTES[FOX.place];
 
 /** A reader sees the little fox from the lake. */
-export function createFox({ quad, mesh, show }: Palette, still: boolean): Drawing {
+export function createFox({ quad, mesh, show, still }: Palette): Drawing {
   const visible = latest((look: Look) => {
     const strength = foxIn(look.ground, look.view.scale);
     if (!strength) return undefined;

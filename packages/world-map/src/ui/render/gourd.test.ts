@@ -1,24 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { AT_REST } from '../../../testing/frame';
+import { createPalette, texture } from '../../../testing/palette';
 import { GOURD } from '../art/gourd';
 import { changedBy } from '../art/lands';
 import { GOURD_PICTURES } from '../art/pictures';
-import type { Mesh } from './device';
 import { createGourd } from './gourd';
 import { lookAt } from './look';
 import type { Draw } from './recorder';
 
-const texture = { release() {} };
-const mesh: Mesh = { kind: 'mesh' };
 const stage = { width: 1440, height: 900 };
 
 /** Everything the scene draws at a moment, with only those of its pictures there that have come so far. */
 function drawnWith(come: (key: string) => boolean) {
-  const gourd = createGourd({
-    mesh: () => mesh, quad: mesh, rectangle: mesh, blank: texture, show: ({ key }) => come(key) ? { texture, since: -1000, clock: 0 } : undefined,
-    surroundings: { grainMap: texture, scene: texture, motion: texture, air: texture, things: texture, front: texture, haze: texture, heaves: texture },
-    films: { show: () => undefined },
-  }, false);
+  const gourd = createGourd(createPalette({ show: ({ key }) => come(key) ? { texture, since: -1000, clock: 0 } : undefined }));
   return (clock: number, since?: number) => {
     const drawn: string[] = [];
     const [east, north] = GOURD.spot;

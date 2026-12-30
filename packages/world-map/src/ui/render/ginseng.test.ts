@@ -1,17 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AT_REST } from '../../../testing/frame';
+import { createPalette, texture } from '../../../testing/palette';
 import { changedBy } from '../art/lands';
 import { GINSENG } from '../art/ginseng';
 import { GINSENG_PICTURES } from '../art/pictures';
 import { createStone } from '../life/ginseng';
-import type { Mesh } from './device';
 import { createGinseng } from './ginseng';
 import { lookAt, type Frame } from './look';
-import type { Palette } from './painter';
 import type { Draw } from './recorder';
 
-const texture = { release() {} };
-const mesh: Mesh = { kind: 'mesh' };
 type Name = keyof typeof GINSENG_PICTURES;
 const untouched = changedBy([]);
 /** The names of pictures, in alphabetical order. */
@@ -24,8 +21,7 @@ function begin(ratio = 2) {
   const canvas = { width: 1440 * ratio, height: 900 * ratio, ratio };
   let came: Partial<Record<Name, number>> = {};
   const stone = createStone();
-  const palette: Partial<Palette> = { mesh: () => mesh, quad: mesh, show: ({ key }) => ({ texture, since: came[NAMES.get(key)!] ?? 0, clock: 0 }), surroundings: { grainMap: texture } as Palette['surroundings'] };
-  const ginseng = createGinseng(palette as Palette, false, stone.story);
+  const ginseng = createGinseng(createPalette({ show: ({ key }) => ({ texture, since: came[NAMES.get(key)!] ?? 0, clock: 0 }) }), stone.story);
   /** A view with so many pixels of the canvas to a map unit. */
   const at = (scale: number, since?: number): Frame => ({
     stage: canvas, look: lookAt({ east: 3036, north: -284, scale: scale / canvas.ratio }, canvas), now: 0, clock: 0, pointed: 'ginseng', pointer: null, pressed: {}, changed: untouched, ...AT_REST,

@@ -14,7 +14,7 @@ vi.mock('./stage/scene', () => ({
     map.tell = onStay;
     const quiet = () => {};
     return {
-      heed: quiet, visit: quiet, release: quiet, ascend: quiet, zoom: quiet, approach: quiet, hover: quiet, point: quiet, press: quiet, arrange: quiet, say: quiet, close: quiet,
+      heed: quiet, visit: quiet, seek: quiet, release: quiet, ascend: quiet, zoom: quiet, approach: quiet, hover: quiet, point: quiet, press: quiet, arrange: quiet, say: quiet, close: quiet,
       touch: () => { map.touched += 1; }, beckon: () => { map.beckoned += 1; },
     } satisfies Scene;
   }) satisfies typeof createScene,
@@ -69,7 +69,7 @@ describe('the ways out of the map', () => {
       enter(...until(stay));
       fireEvent.click(screen.getByRole('button', { name: sealed('fold'), hidden: true }));
       expect(map.beckoned).toBe(stay === 'held' ? 1 : 0);
-      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
     });
   });
 
@@ -98,7 +98,7 @@ describe('the ways out of the map', () => {
     expect(onPageKey).toHaveBeenCalledWith('Tab');
   });
 
-  it('give a login that was begun on the minimap the whole screen', () => {
+  it('give a login the whole screen that begins just as the map shrinks', () => {
     const { enter, onSizeChange } = setup({ size: 'mini' });
     enter('entering');
     expect(onSizeChange.mock.calls).toEqual([['full']]);

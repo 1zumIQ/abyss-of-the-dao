@@ -79,7 +79,7 @@ export type Moment = Readonly<{
   awake: Readonly<CourseTimes>;
   pressed: PressSpots;
   changed: Changed;
-  /** Whether what the reader watches has made it too dark for names and marks. */
+  /** Whether what the reader watches has made it too dark for names and marks, or the star chart lies over them. */
   unnamed: boolean;
   /** The chosen places, which keep their marks where all others are lights. */
   chosen: ReadonlySet<string>;
@@ -88,7 +88,9 @@ export type Moment = Readonly<{
   signage: Signage;
   /** Whether the camera moves, or did just now. */
   moving: boolean;
-  /** Whether the camera is on a flight, and what it shows is only passed by. */
+  /** Whether the camera is on a flight, whose views are gone before their details have come in. */
+  flying: boolean;
+  /** Whether what shows is only passed by, as on a flight or while nobody attends to the map. No encounter begins then. */
   passing: boolean;
 }>;
 export type Frame = Moment & Readonly<{ look: Look }>;

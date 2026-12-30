@@ -96,7 +96,7 @@ function scrapIn(look: Look, since: number) {
   return { pose, wisp };
 }
 
-export function createShed({ mesh, quad, show, surroundings }: Palette, still: boolean): Drawing {
+export function createShed({ mesh, quad, show, surroundings, still }: Palette): Drawing {
   let silk: Mesh | undefined;
   const attention = createEased();
   const resting = latest((look: Look) => scrapIn(look, -1));

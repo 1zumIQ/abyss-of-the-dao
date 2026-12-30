@@ -12,12 +12,13 @@ import { changesLand } from '../../../src/ui/art/lands';
 import { REFLECTIONS } from '../../../src/ui/art/moons';
 import { SCROLL } from '../../../src/ui/art/scroll';
 import { VEIN_RIDGES } from '../../../src/ui/art/veins';
+import { descriptions } from '../../../src/ui/chart/messages';
 import type { View } from '../../../src/ui/render/look';
 import { sizeOf } from '../../../src/ui/stage/overlays';
 import { watchScreen } from '../../../src/ui/stage/screen';
 import { STEP } from '../sequence';
 import { download, record } from './capture';
-import { descriptions, messages } from './messages';
+import { messages } from './messages';
 import { initialFrame, mount, type Frame } from './player';
 import { sceneAt, sizes, type Scene, type Size } from './scenes';
 

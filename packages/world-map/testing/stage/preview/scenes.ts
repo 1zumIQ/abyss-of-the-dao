@@ -17,9 +17,9 @@ import { LEDGE } from '../../../src/ui/life/practice';
 import { VEIN_TIME } from '../../../src/ui/life/veins';
 import { FORD } from '../../../src/ui/life/woodcutter';
 import type { View } from '../../../src/ui/render/look';
-import { finestRatio } from '../../../src/ui/stage/camera';
+import { closestTo, finestRatio } from '../../../src/ui/stage/camera';
 import views from '../../../tooling/studies/views.toml?raw';
-import { closestTo, createSequence } from '../sequence';
+import { createSequence } from '../sequence';
 import { SCENES, type Setting } from '../setting';
 
 const untouched = changedBy([]);

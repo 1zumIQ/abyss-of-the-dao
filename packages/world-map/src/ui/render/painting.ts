@@ -84,7 +84,7 @@ export type Painting = Readonly<{
  * The painting on a device: the tiles and what was cut out of them, the maps of what may move in them, the mist,
  * the scene that brings all of it to life, and what lives over it. For a reader who wants it `still` nothing moves by itself.
  */
-export function createPainting(device: Device, life: Lifetime, still: boolean, cast: Encounters): Painting {
+export function createPainting(device: Device, life: Lifetime, still: boolean, cast: Encounters, discover: (id: EncounterId) => void): Painting {
   const quad = device.mesh({ row: 'corner', data: QUAD });
   const rectangle = device.mesh({ row: 'corner', data: QUAD }, { row: 'area' });
   // A second set of frame buffers is only needed if this device switches resolution during motion.
@@ -101,8 +101,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
   const cutouts = createCutouts(device, { grainMap, blank });
   const spotlight = createSpotlight(device, quad, surroundings, still);
   const living = createLivingLayers(device, surroundings, LAYERS, still);
-  const palette = { quad, rectangle, surroundings, blank, show: pictures.show };
-  const encounters = mountEncounters(cast, device, life, palette, pictures, cutouts, still);
+  const encounters = mountEncounters(cast, { device, quad, rectangle, surroundings, blank, show: pictures.show, cutouts, still }, life, pictures, discover);
   const signs = createSigns(device, quad, still);
   const preparations = (function* prepare() {
     yield* living.prepare();
@@ -262,7 +261,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       wanted.push(...ALWAYS, ...tiles);
       encounters.needs(frame, wanted);
       // What moves in a view that a flight only passes would be gone before it has come in.
-      if (!moment.passing) wanted.push(...encounters.asleep(look, changed), ...windows, ...fronts, ...contents.sheets);
+      if (!moment.flying) wanted.push(...encounters.asleep(look, changed), ...windows, ...fronts, ...contents.sheets);
       if (wanderer) wanted.push(wanderer.picture);
       if (prepared.length) wanted.push(...prepared);
       pictures.want(wanted, now);

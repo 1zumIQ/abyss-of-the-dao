@@ -232,6 +232,8 @@ export function createStone() {
         return blows.reduce((sum, [at, hard]) => sum + trembles(since - lift.let! - at, hard), 0);
       },
       visible: stoneIn,
+      /** A stone that hardly moved wakes nobody. */
+      discovered: () => lifts.length > 0,
       end() { [lifts, held] = [[], false]; },
     },
   };

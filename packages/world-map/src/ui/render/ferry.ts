@@ -1,12 +1,12 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { depthIn } from '../art/sites';
-import { ferryAt, LANDING, TRAVELLERS } from '../life/ferry';
+import { CLEARED, ferryAt, LANDING, TRAVELLERS } from '../life/ferry';
 import { chance, mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
-import type { Device, Mesh } from './device';
 import type { Drawing } from './encounter';
 import type { Frame } from './look';
-import type { Draw, DrawCall } from './recorder';
+import type { Palette } from './painter';
+import type { Draw } from './recorder';
 import { watchPath } from './walkers';
 
 type Crossing = ReturnType<typeof ferryAt>;
@@ -303,7 +303,7 @@ function water(mark: Stroke, { boat, time }: Crossing, flame: number) {
 const [east, north] = LANDING;
 const BAY: Extent = [east - 45, north - 24, east + 11, north + 11];
 
-export function createFerry(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh, textures: DrawCall<'ferry'>['textures']) {
+export function createFerry({ device, quad, surroundings: textures, discover }: Palette) {
   const watch = watchPath(LANDING, BAY, .14, () => device.ready('ferry', 'riverMist'));
   let brush: Brush | undefined;
   let seen: Boat | undefined;
@@ -329,6 +329,7 @@ export function createFerry(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh, 
       const crossing = ferryAt(time, clock - called);
       const { boat, shadows } = crossing;
       const { size, x, y, mist, pitch, away } = boat;
+      if (boat.gone) discover();
       const ink = brush ??= createBrush(device, 384);
       const origin = look.on(LANDING);
       const amount = visit.amount * smooth(time / .48);
@@ -363,7 +364,7 @@ export function createFerry(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh, 
         traveller(ink, i, time);
       }
       show();
-      const fog = away ? .79 * smooth(away / 4.1) * smooth((10.4 - away) / 3.71) : .62 * smooth((3.8 - time) / 3.6);
+      const fog = away ? .79 * smooth(away / 4.1) * smooth((CLEARED - away) / 3.71) : .62 * smooth((3.8 - time) / 3.6);
       if (fog > 0) {
         const [cx, cy] = look.on([east - (away ? 28 : 25), north + (away ? -13.4 : 5.7)]);
         const [w, h] = [23 * look.scale, 12 * look.scale];

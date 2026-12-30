@@ -2,10 +2,10 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { atPass, PASS } from '../../src/ui/art/caravan';
 import { atSpan } from '../../src/ui/art/cranes';
 import { DRAGON } from '../../src/ui/art/dragon';
-import { isTarget, TARGETS, type Target, type TargetId } from '../../src/ui/art/encounters';
+import { isTarget, TARGETS, type EncounterId, type Target, type TargetId } from '../../src/ui/art/encounters';
 import { middleOf, type Outline } from '../../src/ui/art/ground';
 import { closestAt } from '../../src/ui/art/index';
-import { CHANGING, landAfter, type Changed } from '../../src/ui/art/lands';
+import { CHANGING, landAfter } from '../../src/ui/art/lands';
 import { GINSENG } from '../../src/ui/art/ginseng';
 import { HOLLOW, MARKET } from '../../src/ui/art/market';
 import { REFLECTIONS } from '../../src/ui/art/moons';
@@ -27,7 +27,7 @@ import { along, smooth } from '../../src/ui/math';
 import type { Encounter } from '../../src/ui/render/encounter';
 import { groundOf, type Moment, type View } from '../../src/ui/render/look';
 import type { Painting } from '../../src/ui/render/painting';
-import { createCamera, finestRatio, WORLD } from '../../src/ui/stage/camera';
+import { closestTo, createCamera, finestRatio, WORLD } from '../../src/ui/stage/camera';
 import { createEncounterRuntime } from '../../src/ui/stage/runtime';
 import type { Hand, Setting } from './setting';
 
@@ -60,11 +60,8 @@ export function handAt(wonder: TargetId, { hand, way, changed }: Hand & Pick<Set
   return at < way[0][0] ? null : [along(way.map(([then, to]) => [then, to]), at), along(way.map(([then, , to]) => [then, to]), at)];
 }
 
-/** How close a reader can come to a spot, or the camera to a painting of its own that has so many pixels to an 亿里. */
-export const closestTo = (land: Changed, at: Point, ratio: number, paint?: number) => closestAt(land, at, paint) / finestRatio(ratio);
-
 /** One scripted visit, on which [the map's own runtime](../../src/ui/stage/runtime.ts) plays what a hand does. The CLI frames individual shots. The preview can also fly into and out of them. */
-export function createSequence(setting: Setting, fly = false) {
+export function createSequence(setting: Setting, fly = false, onFind: (id: EncounterId) => void = () => {}) {
   const { wonder, width, height, ratio } = setting;
   const own = CHANGING.find((id) => id === wonder);
   // The way into the rift begins wherever the reader stands.
@@ -72,7 +69,7 @@ export function createSequence(setting: Setting, fly = false) {
   const camera = createCamera(() => ratio, () => runtime.changed);
   camera.resize(setting);
   // What a login leaves behind is a reader who is held to the rift.
-  const runtime = createEncounterRuntime(camera, setting.changed ? (own ? [own] : CHANGING) : [], setting.changed ? 'held' : undefined);
+  const runtime = createEncounterRuntime(camera, onFind, setting.changed ? (own ? [own] : CHANGING) : [], setting.changed ? 'held' : undefined);
   const { encounters: cast } = runtime;
   /** The wonder that is played, if it is one, with what it does and what the hand does to it. */
   const played = wonder !== 'map' && isTarget(wonder) ? { id: wonder, encounter: cast[wonder] as Encounter, stage: setting as Hand & Setting } : undefined;
@@ -176,7 +173,7 @@ export function createSequence(setting: Setting, fly = false) {
     const { shot } = (cast[wonder] as Encounter).course ?? {};
     const { [wonder]: at = -1 } = runtime.awake;
     const { bounds } = TARGETS[wonder];
-    const most = closestTo(landAfter(runtime.changed, wonder), middleOf(bounds), ratio, flies ? undefined : shot?.paint);
+    const most = closestAt(landAfter(runtime.changed, wonder), middleOf(bounds), flies ? undefined : shot?.paint) / finestRatio(ratio);
     return shot && runtime.watching && at >= shot.times[0] && at < shot.times[3] ? fit(shot.view(at, width / height).bounds, most) : fit(bounds, most);
   }
 
@@ -267,7 +264,7 @@ export function createSequence(setting: Setting, fly = false) {
     const trembling = runtime.shaken(view);
     return painting.draw(trembling, {
       now, seconds, clock, pan, held: false, pointed, pointer, awake, pressed, changed, unnamed, chosen: new Set(),
-      stage: { width, height }, moving: moving || trembling.east !== view.east || trembling.north !== view.north, passing: false,
+      stage: { width, height }, moving: moving || trembling.east !== view.east || trembling.north !== view.north, flying: false, passing: false,
       signage: { signs: [], grown: -1, mini: false, small: false, told: null },
     } satisfies Moment);
   }
@@ -276,7 +273,7 @@ export function createSequence(setting: Setting, fly = false) {
   let current = home;
   standAt(home);
   return {
-    cast, draw, home,
+    cast, draw, home, discover: runtime.discover,
     /** The wonder that is awake. */
     get active() { return played && runtime.awake[played.id] !== undefined ? played.id : undefined; },
     get view() { return current; },

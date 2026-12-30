@@ -16,9 +16,12 @@ const easeIn = (seconds: number) => {
 };
 
 /** The bottom corner folds back a little farther after the first tug, then slips from the fingers. */
+const [DROPS, FALLS_IN] = [1.1, .52];
 export function curtainAt(since: number) {
-  return (.74 * smooth(since / .39) + .26 * smooth((since - .47) / .32)) * (1 - smooth((since - 1.1) / .52));
+  return (.74 * smooth(since / .39) + .26 * smooth((since - .47) / .32)) * (1 - smooth((since - DROPS) / FALLS_IN));
 }
+/** Whether it was lifted and hangs still again. */
+export const curtainFell = (since: number) => Number.isFinite(since) && since > DROPS + FALLS_IN;
 
 export function weddingAt(age: number) {
   // Both ends of the loop fall behind the pavilion and the wall.
