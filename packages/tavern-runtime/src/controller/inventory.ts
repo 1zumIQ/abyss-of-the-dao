@@ -588,6 +588,11 @@ const readRuntimeContent = Effect.fn('tavern.runtime-content.read')(function* (
   return projectRuntimeContent(scan, primary, managed, worldbook, inventory);
 }, thrownAsFailure);
 
+/** Whether a capture passes the ownership and installation checks, so a refusal of the runtime content no longer holds. */
+export function passesInstallationChecks({ blocked, snapshot }: Pick<CaptureRecord, 'blocked' | 'snapshot'>): boolean {
+  return !blocked && !snapshot.diagnostics.some(({ code }) => code === 'installation-recovery-required');
+}
+
 /** Projects verified captured bytes without opening another host read scope. */
 export function projectWorkshopTavernRuntimeContent(
   { state, managedWorldbook: managed, inventory }: Pick<CaptureRecord, 'state' | 'managedWorldbook' | 'inventory'>,

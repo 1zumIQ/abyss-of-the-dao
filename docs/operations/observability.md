@@ -702,6 +702,10 @@ explains which environment values were not read; an empty list or `null` must no
 be treated as proof that the host has no extensions or runtime. Both events keep
 the same `workshop.action_id` and their own exception stacks.
 
+A chat content read that times out or loses its transfer also gets one more read.
+When that read succeeds, the first failure is reported with
+`recovery: read-recovered`; when it fails the same way, both are one report.
+
 A write refusal keeps its public reason (`conflict-target-changed` and the other
 `conflict-*` reasons) and grouping, and a host v13 adds the guard that produced
 it as evidence: `origin`, what the guard found different (for example
