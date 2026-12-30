@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startBrowserResourceProbe, writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
 import { catalogAssetOrigin } from './fixtures/catalog-asset-origin-address';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
+import { serveEmptyWeeklyRankings } from './fixtures/weekly-rankings';
 import { messages as applauseMessages } from '@daoyuan/applause/ui/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { translate } from '@daoyuan/i18n/core';
@@ -416,6 +417,8 @@ test('a long portrait set stops before the like button', async ({ page }) => {
 });
 
 test('a long portrait set leaves the like button tappable on a short collapsed cover', async ({ page }) => {
+  // Without applause data the button is disabled and receives no press.
+  await serveEmptyWeeklyRankings(page);
   const dialog = await openTargetModal(page, { width: 375, height: 667 }, TARGET_NAME, 'v57');
   const expand = page.getByRole('button', { name: wikiModal('expandDetails') });
   await expand.click();
