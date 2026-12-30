@@ -3,7 +3,7 @@ import type { MarkdownRemarkPlugins } from '@daoyuan/ui/markdown';
 import { prepareTemplateMarkdown } from '@daoyuan/content/template-markdown';
 import { prepareCatalogMarkdown } from '@daoyuan/content/terms/markdown-text';
 import type { ResolvedTermMatcher } from '@daoyuan/content/terms/domain';
-import { remarkCopyNodeIds } from './markdown-selection-copy';
+import { remarkCopyAttributes } from './markdown-copy-attributes';
 import type { MarkdownBodySource, MarkdownTermCandidate } from './terms';
 import {
   normalizeShareHighlightCandidates,
@@ -23,7 +23,7 @@ export const bodyFormats = {
   workshop: { prepareSource: prepareTemplateMarkdown, remarkPlugins: [] },
 } satisfies Record<MarkdownBodySource['sourceKind'], object>;
 
-/** The plugins that draw a body with its marks; the copy of a selection parses with the same ones. */
+/** The plugins that draw a body with its marks. */
 export function markdownBodyPlugins(
   sourceKind: MarkdownBodySource['sourceKind'],
   matcher: ResolvedTermMatcher<MarkdownTermCandidate>,
@@ -35,6 +35,6 @@ export function markdownBodyPlugins(
     ...(shared.length > 0 ? [remarkShareHighlight(shared)] : []),
     remarkResolvedTermLinks(matcher),
     ...(searchQuery.trim() ? [remarkSearchHighlights(searchQuery)] : []),
-    remarkCopyNodeIds,
+    remarkCopyAttributes,
   ];
 }

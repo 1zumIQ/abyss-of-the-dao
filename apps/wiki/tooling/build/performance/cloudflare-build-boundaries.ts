@@ -124,7 +124,7 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
       for (const route of ['app/[locale]/(route-modal)/[version]/(gallery)/page.tsx', ...nonGalleryRoutes, ...modalRoutes]) {
         const deferred = findStaticClosureModule(routeEntries(route), resolveChunk, id => (
           isBundledPackage(id, 'vaul')
-          // A stored page carries its rendered body; the parser loads for a search, a copy or another release.
+          // A stored page carries its rendered body; the parser loads for a search or another release.
           || isBundledPackage(id, 'react-markdown')
           || id.split('?', 1)[0] === searchContractsModule
         ));

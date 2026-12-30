@@ -1,7 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RenderedSection } from './__fixtures__/RenderedSection';
-import { preloadMarkdownRenderer } from './renderer-loader';
 
 function findTextNode(root: ParentNode, text: string): { node: Text; matchOffset: number } {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -58,9 +57,6 @@ function copyFromMarkdownSection() {
 }
 
 describe('MarkdownSection source copy', () => {
-  // A selection loads the parser; these tests select and copy in one step.
-  beforeAll(() => preloadMarkdownRenderer());
-
   afterEach(() => {
     window.getSelection()?.removeAllRanges();
   });
@@ -246,6 +242,38 @@ describe('MarkdownSection source copy', () => {
     selectRange({ startText: '境界', startOffset: 0, endOffset: 2 });
 
     expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe('境界');
+  });
+
+  it('copies every kind of block the page shows', () => {
+    const source = [
+      '# 卷一', '###### 小注', '> 引言\n>\n> - 甲\n>   - 乙', '3. 三\n4. 四', '第一行\n第二行', '---',
+      '| 名 | 境界 |\n| --- | --- |\n| 林 | **元婴** |', '![山门](https://example.com/a.png)', '[宗门](https://example.com "山门")', '尾',
+    ].join('\n\n');
+    render(<RenderedSection value={source} excludeNames={[]} />);
+
+    selectRange({ startText: '卷一', startOffset: 0, endText: '尾', endOffset: 1 });
+    expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe(source);
+  });
+
+  it('copies tags the page shows as text', () => {
+    render(<RenderedSection value={'<rank>元婴</rank>\n<loyal>信任</loyal>'} excludeNames={[]} />);
+
+    selectRange({ startText: '<loyal>', startOffset: 0, endText: '信任', endOffset: 2 });
+    expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe('<loyal>信任');
+  });
+
+  it('leaves the words of one table cell to the browser', () => {
+    render(<RenderedSection value={'| 名 |\n| --- |\n| 林若悠 |'} excludeNames={[]} />);
+
+    selectRange({ startText: '林若悠', startOffset: 0, endOffset: 1 });
+    expect(copyFromMarkdownSection().event.defaultPrevented).toBe(false);
+  });
+
+  it('copies a shared passage without its mark', () => {
+    render(<RenderedSection value="她是**林若悠**，剑修。" sharedFragment="林若悠，剑" excludeNames={[]} />);
+
+    selectRange({ startText: '她是', startOffset: 0, endText: '修。', endOffset: 2 });
+    expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe('她是**林若悠**，剑修。');
   });
 
   it('falls back to default copy when the selection leaves the markdown section', () => {

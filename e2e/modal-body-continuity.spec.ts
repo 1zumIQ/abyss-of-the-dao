@@ -1,37 +1,38 @@
 import { expect, test, type Page } from '@playwright/test';
-import { serveEmptyWeeklyRankings } from './fixtures/weekly-rankings';
 
 const NAME = '林若悠';
 const SEARCHED_GALLERY = `/v55?q=${encodeURIComponent(NAME)}`;
 
-/** What each painted frame of the open character Modal showed. */
+/** A toast is a dialog too, but not a modal one. */
+const MODAL = '[role=dialog][aria-modal=true]';
+
+/** What each painted frame showed of the character Modal; a frame without one has no name and no body. */
 type ModalFrameSample = Readonly<{ name: string | null; isLoading: boolean; hasBody: boolean; hasMark: boolean }>;
 
 declare global {
   interface Window {
     modalFrames?: ModalFrameSample[];
+    copies?: string[];
   }
 }
 
 async function sampleModalFrames(page: Page) {
-  await page.evaluate(() => {
+  await page.evaluate((modal) => {
     const frames: ModalFrameSample[] = [];
     window.modalFrames = frames;
     const sample = () => {
-      const dialog = document.querySelector('[role=dialog]');
-      if (dialog) {
-        const body = dialog.querySelector('.c-character-modal__markdown-section > .c-markdown');
-        frames.push({
-          name: dialog.getAttribute('aria-label'),
-          isLoading: dialog.hasAttribute('aria-busy'),
-          hasBody: Boolean(body?.textContent?.trim()),
-          hasMark: Boolean(body?.querySelector('mark')),
-        });
-      }
+      const dialog = document.querySelector(modal);
+      const body = dialog?.querySelector('.c-character-modal__markdown-section > .c-markdown');
+      frames.push({
+        name: dialog?.getAttribute('aria-label') ?? null,
+        isLoading: dialog?.hasAttribute('aria-busy') ?? false,
+        hasBody: Boolean(body?.textContent?.trim()),
+        hasMark: Boolean(body?.querySelector('mark')),
+      });
       requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
-  });
+  }, MODAL);
 }
 
 const openCharacter = (page: Page, name: string) => (
@@ -39,11 +40,9 @@ const openCharacter = (page: Page, name: string) => (
 );
 
 test('stepping between characters replaces one complete Modal with the next', async ({ page }) => {
-  // A ranking outage opens a separate notice dialog before the first character.
-  await serveEmptyWeeklyRankings(page);
   await page.goto('/v55?sort=legacy');
   await page.getByRole('main').getByRole('link').filter({ has: page.locator('img') }).first().click();
-  const dialog = page.getByRole('dialog').and(page.locator(':not([aria-busy])'));
+  const dialog = page.locator(`${MODAL}:not([aria-busy])`);
   await expect(dialog).toBeVisible();
   await sampleModalFrames(page);
 
@@ -72,19 +71,19 @@ test('a Modal opened from a search shows its marks with its body', async ({ page
   expect(complete.filter(({ hasMark }) => !hasMark)).toEqual([]);
 });
 
-test('a passage selected in a stored body copies as Markdown', async ({ page }) => {
+test('the first copy from a stored body is Markdown, without the parser', async ({ page }) => {
+  // A parser that is asked for never arrives.
+  await page.route('**/body/renderer*', () => undefined);
   await page.goto(`/v55/characters/${encodeURIComponent(NAME)}`);
-  const copied = await page.evaluate(async () => {
-    const strong = document.querySelector('.c-character-modal__markdown-section strong')!;
-    window.getSelection()!.selectAllChildren(strong);
-    // The parser loads with the selection; a copy before it arrives keeps the browser's plain text.
-    for (;;) {
-      const data = new DataTransfer();
-      strong.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
-      const markdown = data.getData('text/markdown');
-      if (markdown) return { markdown, text: strong.textContent };
-      await new Promise(requestAnimationFrame);
-    }
+  // Until the page hydrates, a copy is the browser's own.
+  await expect(page.getByRole('button', { name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true })).toBeEnabled();
+  const strong = page.locator('.c-character-modal__markdown-section strong').first();
+  await strong.evaluate((element) => {
+    window.getSelection()!.selectAllChildren(element);
+    document.addEventListener('copy', (event) => {
+      (window.copies ??= []).push(event.clipboardData!.getData('text/plain'));
+    });
   });
-  expect(copied.markdown).toBe(`**${copied.text}**`);
+  await page.keyboard.press('ControlOrMeta+c');
+  expect(await page.evaluate(() => window.copies)).toEqual([`**${await strong.textContent()}**`]);
 });

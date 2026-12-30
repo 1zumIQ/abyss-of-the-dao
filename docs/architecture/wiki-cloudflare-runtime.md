@@ -47,9 +47,12 @@ and detail pages render their bodies through the same
 [`renderMarkdownBody`](../../apps/wiki/src/shared/terms/render-markdown-body.tsx).
 
 The browser loads the Markdown parser only for what a stored body cannot show: a
-search's marks, an earlier Workshop release, and copying a selection as
-Markdown. A searched list and the release switch load it ahead, so those bodies
-never pass through an unmarked or empty state; a selection loads it as it begins.
+search's marks and an earlier Workshop release. A searched list and the release
+switch load it ahead, so those bodies never pass through an unmarked or empty
+state. Copying a selection as Markdown reads the page itself: the clipboard takes
+its contents during the event, too soon for a parser that still has to load. The
+rendered elements carry the Markdown they do not show, such as a link's target
+or a template's tags, as [`COPY_ATTRIBUTES`](../../packages/term-popover/src/body/copy-attributes.ts).
 A share's response marks its own passage. The [build boundary check](../../apps/wiki/tooling/build/performance/cloudflare-build-boundaries.ts)
 keeps the parser out of every page's initial JavaScript. An embed takes its web
 fonts once it hydrates, so they never delay the readiness its host waits for.

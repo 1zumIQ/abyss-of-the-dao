@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./body": "./src/body/index.ts",
+    "./body/copy-attributes": "./src/body/copy-attributes.ts",
     "./body/renderer": "./src/body/renderer.tsx",
     "./body/terms": "./src/body/terms.ts",
     "./links": "./src/links/index.tsx",

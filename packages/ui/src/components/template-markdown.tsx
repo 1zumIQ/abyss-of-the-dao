@@ -1,6 +1,5 @@
 import { useMemo, type ComponentType, type ReactNode } from 'react';
-import type { Root } from 'mdast';
-import { Markdown, parseMarkdown, type MarkdownProps, type MarkdownRemarkPlugins } from '@daoyuan/ui/markdown';
+import { Markdown, type MarkdownProps, type MarkdownRemarkPlugins } from '@daoyuan/ui/markdown';
 import {
   TemplateBranch,
   TemplateCode,
@@ -60,14 +59,4 @@ export function TemplateMarkdown({
       remarkPlugins={[...prepared.remarkPlugins, ...remarkPlugins]}
     />
   );
-}
-
-/** The syntax tree `TemplateMarkdown` draws from the same source and plugins. */
-export function parseTemplateMarkdown({ prepareSource, source, remarkPlugins }: Readonly<{
-  prepareSource: PrepareTemplateSource;
-  source: string;
-  remarkPlugins: MarkdownRemarkPlugins;
-}>): Root {
-  const prepared = prepareSource(source);
-  return parseMarkdown(prepared.source, [...prepared.remarkPlugins, ...remarkPlugins]);
 }
