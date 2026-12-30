@@ -1,3 +1,7 @@
+import { translate } from '@daoyuan/i18n/core';
+import { messages as modalCopy } from '@/features/modal/navigation/messages';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
+import { TestImageAdapterProvider } from '@/shared/testing/catalog-image-adapter';
 import { messages as rankingsCopy } from '@/features/rankings/messages';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -59,6 +63,52 @@ function entryOf(
     ...partial,
   };
 }
+
+describe('opening character details from the rankings', () => {
+  const portrait = { url: '/weekly.image.abc0123456.webp', width: 720, height: 1080 };
+  const thumbnail = '/weekly-small.webp';
+
+  function openFromBoard(rank: number, detailPortrait?: RankingsBoardPresentationEntry['detailPortrait']) {
+    const Board = rank === 1 ? RankingsPodium : RankingsBoardList;
+    const entry = entryOf({ rank, name: '林若悠', portrait, detailPortrait });
+    render(
+      <TestImageAdapterProvider>
+        <ModalInteractionProvider>
+          <RouteModalCoordinatorStateProvider>
+            <Board entries={[entry]} />
+            <RouteModalOpeningView />
+          </RouteModalCoordinatorStateProvider>
+        </ModalInteractionProvider>
+      </TestImageAdapterProvider>,
+    );
+    const link = screen.getByRole('link', { name: /林若悠/ });
+    // Both the badge and the portrait are already loaded when the reader clicks.
+    for (const image of within(link).getAllByAltText(/.*/)) {
+      Object.defineProperties(image, {
+        complete: { value: true },
+        naturalWidth: { value: 128 },
+        currentSrc: { value: image.getAttribute('src')?.includes('weekly') ? thumbnail : '/badge.webp' },
+      });
+    }
+    fireEvent.click(link);
+    const dialog = screen.getByRole('dialog', {
+      name: translate(modalCopy, 'en', 'openingCharacterDetails', { name: entry.name }),
+    });
+    return within(dialog).getAllByAltText('').map((image) => image.getAttribute('src'));
+  }
+
+  it.each([1, 4, 8])('keeps the exact portrait thumbnail visible at rank %i', (rank) => {
+    expect(openFromBoard(rank)).toContain(thumbnail);
+  });
+
+  it('opens the default artwork without loading the weekly artwork into the dialog', () => {
+    const detail = { ...portrait, url: '/default.image.1234567890.webp' };
+    const images = openFromBoard(1, detail);
+    expect(images).toContain(detail.url);
+    expect(images).not.toContain(thumbnail);
+    expect(images).not.toContain(portrait.url);
+  });
+});
 
 describe('RankingsPodium', () => {
   const renderPodium = () => render(

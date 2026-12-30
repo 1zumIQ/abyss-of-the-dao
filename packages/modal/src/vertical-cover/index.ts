@@ -190,8 +190,11 @@ export function useModalVerticalCover({
       clearTransition();
       updatePhase(modeRef.current);
     }
-    expandedIntentRef.current = 0;
-    syncCurrentLayout(true);
+    // Writing scrollTop forces layout. An expanded cover already at its
+    // origin only needs the scheduled sync after the new geometry commits.
+    if (modeRef.current === 'compact' || expandedIntentRef.current !== 0) {
+      syncCurrentLayout(true);
+    }
     scheduleLayoutSync(true);
   }, [clearTransition, scheduleLayoutSync, syncCurrentLayout, updatePhase]);
 

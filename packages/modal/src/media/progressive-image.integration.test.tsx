@@ -104,6 +104,18 @@ describe('Modal media with progressive images', () => {
     expect(screen.queryByRole('img', { name: '第二张' })).not.toBeInTheDocument();
   });
 
+  it('keeps the latest decoded thumbnail when switching again during its reveal', async () => {
+    renderPortraitMedia();
+    const next = screen.getByRole('button', { name: 'Next image' });
+    fireEvent.click(next);
+    const backing = screen.getByRole('img', { name: second.label });
+    await act(async () => { fireEvent.load(backing); });
+
+    fireEvent.click(next);
+    expect(backing).toBeVisible();
+    expect(screen.getByRole('img')).toHaveAccessibleName(third.label);
+  });
+
   it('mounts the selected original immediately when motion is reduced', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
     renderPortraitMedia();

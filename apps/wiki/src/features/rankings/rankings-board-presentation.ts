@@ -61,6 +61,9 @@ export function createBoardPresentation(catalog: Pick<CatalogReader, 'getGallery
         formattedCount: countFormatter.format(entry.count),
         href: characterPath(DEFAULT_VERSION_KEY, entry.name),
         ...(portrait ? { portrait: index < PODIUM_SIZE ? portrait : toWikiAvatarSource(portrait) } : {}),
+        ...(character?.portrait && character.portrait.url !== portrait?.url
+          ? { detailPortrait: toWikiAvatarSource(character.portrait) }
+          : {}),
         ...(character?.affiliation ? { affiliation: character.affiliation } : {}),
       };
     });

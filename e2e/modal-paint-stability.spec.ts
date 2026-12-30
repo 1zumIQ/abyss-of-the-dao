@@ -21,6 +21,7 @@ import {
 } from '@playwright/test';
 import { startBrowserResourceProbe, writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
 import { serveEmptyWeeklyRankings } from './fixtures/weekly-rankings';
+import { catalogAssetOrigin } from './fixtures/catalog-asset-origin-address';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { translate } from '@daoyuan/i18n/core';
@@ -61,6 +62,12 @@ const STABLE_PORTRAIT_TARGET_FEATURE_RATIO = 0.75;
 const MAX_CONNECTED_PAINT_ANOMALY_BLOCKS = 5;
 const MAX_GALLERY_PAINT_MATCH_RATIO = 0.08;
 const MIN_GALLERY_REFERENCE_DISTANCE = 32;
+
+function responseGate() {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  return { pending, release };
+}
 
 async function configureGalleryDocument(
   page: Page,
@@ -406,6 +413,13 @@ async function expectPulsingPlaceholder(placeholder: Locator, dialog: Locator) {
   expect(box.y + box.height).toBeGreaterThanOrEqual(stage.y + stage.height - 1);
 }
 
+async function waitForImageLayers(surface: Locator) {
+  await surface.evaluate((element) => Promise.all(
+    Array.from(element.querySelectorAll('img'), (image) => image.decode()),
+  ));
+  await nextFrames(surface.page(), 2);
+}
+
 async function measureImagePaintContribution(
   surface: Locator,
   testInfo: TestInfo,
@@ -712,6 +726,7 @@ async function measurePresentedPortraitSwitch(
   return {
     firstTargetMs,
     stableMs,
+    frameGaps,
     maxFrameGapMs: Math.max(0, ...frameGaps),
     discriminatingPixelRatio: discriminatingPixels.length / portraitInterior.length,
     targetFeatureRatios,
@@ -745,7 +760,7 @@ test('desktop route modal presents interactive media and restores preview focus'
   await expect(trigger).toBeFocused();
 });
 
-test('initial route media handoff has no selection animation', async ({ page }) => {
+test('initial route media handoff does not replay the image reveal', async ({ page }) => {
   await configureGalleryDocument(page);
   await navigateToGallery(page);
   const { link, name } = await openingGalleryCharacterLink(page);
@@ -757,13 +772,10 @@ test('initial route media handoff has no selection animation', async ({ page }) 
     const dialog = page.getByRole('dialog', { name, exact: true });
     const trigger = dialog.getByRole('button', { name: translate(modalMessages, 'en', 'previewLarge', { name }) });
     await expect(trigger).toBeVisible();
+    await waitForImageLayers(trigger);
     expect(await trigger.evaluate((element) => (
       element.getAnimations({ subtree: true }).filter((animation) => (
-        (animation.playState === 'running' || animation.pending)
-        // An original that decodes after its thumbnail fades in over it; that
-        // decode fade is not a selection animation.
-        && !(animation instanceof CSSTransition && animation.transitionProperty === 'opacity'
-          && (animation.effect as KeyframeEffect | null)?.target?.getAttribute('data-image-layer') === 'original')
+        animation.playState === 'running' || animation.pending
       )).map((animation) => ({
         name: animation instanceof CSSAnimation ? animation.animationName
           : animation instanceof CSSTransition ? animation.transitionProperty : animation.id,
@@ -784,14 +796,8 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
   // Keep an unrelated rankings failure toast out of the measured backdrop.
   await serveEmptyWeeklyRankings(page);
   await configureGalleryDocument(page);
-  let releaseRouteResponse!: () => void;
-  const routeResponseGate = new Promise<void>((resolve) => {
-    releaseRouteResponse = resolve;
-  });
-  let releaseCharacterAssetResponse!: () => void;
-  const characterAssetResponseGate = new Promise<void>((resolve) => {
-    releaseCharacterAssetResponse = resolve;
-  });
+  const routeResponse = responseGate();
+  const characterAssetResponse = responseGate();
   let routeRequestStarted = false;
   let characterAssetRequestsStarted = 0;
   let linksAssetRequestsStarted = 0;
@@ -805,7 +811,7 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
       return;
     }
     routeRequestStarted = true;
-    await routeResponseGate;
+    await routeResponse.pending;
     await route.continue();
   });
   // A character asset is named by its digest; the links asset pins the Dataset manifest it comes from.
@@ -815,7 +821,7 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
     const pathname = new URL(route.request().url()).pathname;
     if (v53CharacterAsset.test(pathname)) {
       characterAssetRequestsStarted += 1;
-      await characterAssetResponseGate;
+      await characterAssetResponse.pending;
     } else if (v53LinksAsset.test(pathname)) {
       linksAssetRequestsStarted += 1;
     }
@@ -848,6 +854,8 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
       'route-loading-handoff',
     )).toBeGreaterThan(0.02);
     await expect.poll(() => routeRequestStarted).toBe(true);
+    const cancelOpening = loadingDialog.getByRole('button');
+    await cancelOpening.focus();
     await waitForSettledPage(page);
 
     const optimisticBounds = await loadingDialog.boundingBox();
@@ -857,12 +865,13 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
     const optimisticNoiseReference = await captureCurrentFrame(session);
 
     const assetHandoffFrames = await capturePaintSequence(page, session, async () => {
-      releaseRouteResponse();
+      routeResponse.release();
       await expect.poll(() => characterAssetRequestsStarted).toBeGreaterThan(0);
       await expect.poll(() => linksAssetRequestsStarted).toBeGreaterThan(0);
       await linksAssetResponseFinished;
       await expect(loadingDialog).toBeVisible();
       await waitForSettledPage(page);
+      await expect(cancelOpening).toBeFocused();
     });
 
     const assetPendingBounds = await loadingDialog.boundingBox();
@@ -874,7 +883,7 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
       .isVisible();
     const resolvedDialog = page.getByRole('dialog', { name, exact: true });
     const finalHandoffFrames = await capturePaintSequence(page, session, async () => {
-      releaseCharacterAssetResponse();
+      characterAssetResponse.release();
       await expect(resolvedDialog).toBeVisible();
       await expect(resolvedDialog.getByRole('img', { name })).toBeVisible();
       await expect(loadingDialog).toHaveCount(0);
@@ -993,8 +1002,8 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
     expect(finalHandoffSequence.length).toBeGreaterThan(2);
     expect(Math.max(...finalHandoffUnstableRatios)).toBeLessThan(0.08);
   } finally {
-    releaseRouteResponse();
-    releaseCharacterAssetResponse();
+    routeResponse.release();
+    characterAssetResponse.release();
     if (galleryVisibilitySamples.length === 0) {
       await stopGalleryVisibilityProbe(page).catch(() => undefined);
     }
@@ -1007,14 +1016,9 @@ test('route modal fills the portrait surface while an opening image has no hando
   page,
 }, testInfo) => {
   await configureGalleryDocument(page);
-  let releaseRouteResponse!: () => void;
-  const routeResponseGate = new Promise<void>((resolve) => {
-    releaseRouteResponse = resolve;
-  });
-  let releaseTargetImages!: () => void;
-  const targetImageGate = new Promise<void>((resolve) => {
-    releaseTargetImages = resolve;
-  });
+  const routeResponse = responseGate();
+  const thumbnail = responseGate();
+  const original = responseGate();
   let routeRequestStarted = false;
   let targetImageRequests = 0;
   await page.route('**/*', async (route) => {
@@ -1024,7 +1028,7 @@ test('route modal fills the portrait surface while an opening image has no hando
       return;
     }
     targetImageRequests += 1;
-    await targetImageGate;
+    await (new URL(request.url()).origin === catalogAssetOrigin ? original : thumbnail).pending;
     await route.continue();
   });
   await page.route('**/v53/characters/**', async (route) => {
@@ -1037,7 +1041,7 @@ test('route modal fills the portrait surface while an opening image has no hando
       return;
     }
     routeRequestStarted = true;
-    await routeResponseGate;
+    await routeResponse.pending;
     await route.continue();
   });
 
@@ -1061,14 +1065,36 @@ test('route modal fills the portrait surface while an opening image has no hando
       .toBeGreaterThan(0);
     await expectPulsingPlaceholder(pendingSkeleton, loadingDialog);
 
-    releaseTargetImages();
+    thumbnail.release();
     expect(await measureImagePaintContribution(
       loadingPortrait,
       testInfo,
       'route-loading-no-handoff-image',
     )).toBeGreaterThan(0.02);
 
-    releaseRouteResponse();
+    // The fixture's checkerboard stays visible as the original replaces the thumbnail.
+    // Freeze the start of any fade so even a single exposed frame is observable.
+    const session = await page.context().newCDPSession(page);
+    const contrast = async () => {
+      const { channels } = await sharp(await loadingPortrait.screenshot()).stats();
+      return channels[0]!.stdev;
+    };
+    const thumbnailContrast = await contrast();
+    try {
+      await session.send('Animation.setPlaybackRate', { playbackRate: 0 });
+      const loaded = page.waitForResponse((response) => (
+        new URL(response.url()).origin === catalogAssetOrigin && requestTargetsOpeningPortrait(response.url())
+      ));
+      original.release();
+      await loaded;
+      await waitForImageLayers(loadingPortrait);
+      expect(await contrast()).toBeGreaterThan(thumbnailContrast * 0.8);
+    } finally {
+      await session.send('Animation.setPlaybackRate', { playbackRate: 1 });
+      await session.detach();
+    }
+
+    routeResponse.release();
     const resolvedDialog = page.getByRole('dialog', { name, exact: true });
     await expect(loadingDialog).toHaveCount(0);
     await expectResolvedPortraitPaint(
@@ -1079,8 +1105,9 @@ test('route modal fills the portrait surface while an opening image has no hando
       'route-resolved-no-handoff',
     );
   } finally {
-    releaseTargetImages();
-    releaseRouteResponse();
+    original.release();
+    thumbnail.release();
+    routeResponse.release();
   }
 });
 
@@ -1095,10 +1122,7 @@ test('route modal keeps a portrait skeleton for a cross-version target without o
     // Frozen persisted route-path v1 exercises the shipped reader independently.
     value: JSON.stringify({ schemaVersion: 1, data: NO_METADATA_TARGET_PATH }),
   });
-  let releaseRouteResponse!: () => void;
-  const routeResponseGate = new Promise<void>((resolve) => {
-    releaseRouteResponse = resolve;
-  });
+  const routeResponse = responseGate();
   let routeRequestStarted = false;
   await page.route('**/characters/**', async (route) => {
     const url = new URL(route.request().url());
@@ -1107,7 +1131,7 @@ test('route modal keeps a portrait skeleton for a cross-version target without o
       return;
     }
     routeRequestStarted = true;
-    await routeResponseGate;
+    await routeResponse.pending;
     await route.continue();
   });
 
@@ -1125,7 +1149,7 @@ test('route modal keeps a portrait skeleton for a cross-version target without o
       .toBeGreaterThan(0);
     await expectPulsingPlaceholder(skeleton, loadingDialog);
 
-    releaseRouteResponse();
+    routeResponse.release();
     const resolvedDialog = page.getByRole('dialog', {
       name: NO_METADATA_TARGET_NAME,
       exact: true,
@@ -1139,7 +1163,7 @@ test('route modal keeps a portrait skeleton for a cross-version target without o
       'route-resolved-no-metadata',
     );
   } finally {
-    releaseRouteResponse();
+    routeResponse.release();
   }
 });
 
@@ -1147,10 +1171,7 @@ test('route modal keeps the portrait fallback visible when opening images fail',
   page,
 }, testInfo) => {
   await configureGalleryDocument(page);
-  let releaseRouteResponse!: () => void;
-  const routeResponseGate = new Promise<void>((resolve) => {
-    releaseRouteResponse = resolve;
-  });
+  const routeResponse = responseGate();
   let failedImageRequests = 0;
   let loadingFailureFloor = Number.POSITIVE_INFINITY;
   let resolveLoadingImageFailure!: () => void;
@@ -1179,7 +1200,7 @@ test('route modal keeps the portrait fallback visible when opening images fail',
       return;
     }
     routeRequestStarted = true;
-    await routeResponseGate;
+    await routeResponse.pending;
     await route.continue();
   });
 
@@ -1206,7 +1227,7 @@ test('route modal keeps the portrait fallback visible when opening images fail',
     await expectPulsingPlaceholder(failedSkeleton, loadingDialog);
 
     await page.unroute('**/*', failOpeningImages);
-    releaseRouteResponse();
+    routeResponse.release();
     const resolvedDialog = page.getByRole('dialog', { name, exact: true });
     await expect(loadingDialog).toHaveCount(0);
     await expectResolvedPortraitPaint(
@@ -1217,7 +1238,7 @@ test('route modal keeps the portrait fallback visible when opening images fail',
       'route-resolved-after-loading-failure',
     );
   } finally {
-    releaseRouteResponse();
+    routeResponse.release();
   }
 });
 

@@ -50,6 +50,7 @@ describe('rankings board presentation', () => {
             ? images.find(({ tags }) => tags.includes(`WIKI-${periodId}`))
             : undefined;
           expect(entry.portrait?.url).toBe((weekly ?? images[0])?.url);
+          expect((entry.detailPortrait ?? entry.portrait)?.url).toBe(images[0]?.url);
         }
       }),
       { numRuns: 150, seed: 20261234 },

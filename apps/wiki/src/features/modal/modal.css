@@ -31,8 +31,13 @@
 
 .c-character-modal__media [data-image-layer='original'] {
   z-index: var(--z-local-fg);
-  /* Incoming portrait fades in over its thumbnail once decoded. */
-  transition: opacity var(--modal-media-fade-motion);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Fade over a retained thumbnail only. A lone original must paint immediately. */
+  .c-character-modal__media [data-image-layer='thumbnail'] ~ [data-image-layer='original'] {
+    transition: opacity var(--modal-media-fade-motion);
+  }
 }
 
 .c-character-modal__media .c-text-avatar--large {
@@ -63,10 +68,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .c-character-modal__media {
-    transition: none;
-  }
-
-  .c-character-modal__media [data-image-layer='original'] {
     transition: none;
   }
 }

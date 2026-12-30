@@ -21,7 +21,6 @@ import {
 type ImageRequestBuilder = (options: ImageRequestOptions) => ImageRequest;
 
 const pendingThumbnails = new Map<string, HTMLImageElement>();
-const prefetchedThumbnails = new Set<string>();
 
 type WikiModalMediaImageProps<ImageSource extends ManagedImageAsset> = {
   request: ModalMediaRenderRequest<ImageSource>;
@@ -68,14 +67,12 @@ export function resolveWikiModalPreviewImage(
   };
 }
 
-function isSameBrowserResource(
-  resourceUrl: string | undefined,
-  expectedResourceUrl: string,
-) {
-  if (!resourceUrl) return false;
+function hasDecodedPreview(preview: NonNullable<ReturnType<typeof resolveWikiModalPreviewImage>>) {
+  const decoded = decodedImageHandoffFor(preview.sourceUrl);
+  if (!decoded) return false;
 
-  return new URL(resourceUrl, window.location.href).href
-    === new URL(expectedResourceUrl, window.location.href).href;
+  return new URL(decoded, window.location.href).href
+    === new URL(preview.resourceUrl, window.location.href).href;
 }
 
 function uniqueManagedImages<ImageSource extends ManagedImageAsset>(
@@ -109,14 +106,7 @@ export function prefetchWikiModalImageThumbnails<ImageSource extends ManagedImag
       const candidate = queue.shift()!;
       const previewImage = resolveWikiModalPreviewImage(candidate, getImageRequest);
       if (!previewImage) continue;
-      if (
-        !isSameBrowserResource(
-          decodedImageHandoffFor(previewImage.sourceUrl),
-          previewImage.resourceUrl,
-        )
-        && !prefetchedThumbnails.has(previewImage.resourceUrl)
-        && !pendingThumbnails.has(previewImage.resourceUrl)
-      ) {
+      if (!hasDecodedPreview(previewImage) && !pendingThumbnails.has(previewImage.resourceUrl)) {
         next = previewImage;
       }
     }
@@ -124,11 +114,10 @@ export function prefetchWikiModalImageThumbnails<ImageSource extends ManagedImag
 
     const { sourceUrl, resourceUrl } = next;
     const image = new window.Image();
-    const settle = (loaded: boolean) => {
+    const settle = () => {
       if (pendingThumbnails.get(resourceUrl) !== image) return;
       pendingThumbnails.delete(resourceUrl);
       current = undefined;
-      if (loaded) prefetchedThumbnails.add(resourceUrl);
       queueMicrotask(startNextThumbnailPrefetch);
     };
 
@@ -142,10 +131,10 @@ export function prefetchWikiModalImageThumbnails<ImageSource extends ManagedImag
         }
         if (pendingThumbnails.get(resourceUrl) !== image) return;
         recordDecodedImageHandoff(sourceUrl, image.currentSrc || image.src);
-        settle(true);
+        settle();
       }));
     };
-    image.onerror = () => settle(false);
+    image.onerror = settle;
     current = { resourceUrl, image };
     pendingThumbnails.set(resourceUrl, image);
     image.src = resourceUrl;
@@ -176,6 +165,18 @@ export function WikiModalPortraitPreviewImage<ImageSource extends ManagedImageAs
   const previewImage = resolveWikiModalPreviewImage(request.image, getImageRequest);
   if (!previewImage) return null;
 
+  // Lazy images in a clipped rail are still near the viewport. Keep cold
+  // previews on their inline placeholders during the main portrait reveal.
+  if (request.defer && !hasDecodedPreview(previewImage)) {
+    return (
+      <span
+        aria-hidden="true"
+        className={request.className}
+        style={{ background: `center / cover url("${request.image.blurDataURL}")` }}
+      />
+    );
+  }
+
   return (
     <Image
       width={previewImage.width}
@@ -187,6 +188,7 @@ export function WikiModalPortraitPreviewImage<ImageSource extends ManagedImageAs
       blurDataURL={request.image.blurDataURL}
       unoptimized
       loading={request.loading}
+      fetchPriority="low"
       decoding="async"
       onLoad={(event) => {
         recordDecodedImageHandoff(

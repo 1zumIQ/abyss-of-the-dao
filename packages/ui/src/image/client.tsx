@@ -261,11 +261,11 @@ export function createImageAdapter(
         ) return;
 
         settledLoadRef.current = nextPendingLoad;
-        recordDecodedImageHandoff(src, loadedResource);
+        if (!unoptimized) recordDecodedImageHandoff(src, loadedResource);
         setLoadedSource(src);
         onLoadRef.current?.(createSyntheticLoadEvent(image));
       }));
-    }, [src]);
+    }, [src, unoptimized]);
     const handleLoad: NonNullable<ImageProps['onLoad']> = (event) => {
       settleImageLoad(event.currentTarget);
     };

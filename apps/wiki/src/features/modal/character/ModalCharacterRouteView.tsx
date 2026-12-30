@@ -27,6 +27,7 @@ import {
 import { useWikiCatalogAssetData } from '@/shared/catalog/use-wiki-catalog-data';
 import { type WikiCatalogDataError } from '@/shared/catalog/http';
 import { CharacterModalLoadingState } from '@/features/modal/loading/ModalLoadingStates';
+import { useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
 import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
 import {
   CharacterModalShell,
@@ -145,6 +146,7 @@ function FoundModalCharacterRouteView({
 }) {
   const router = useRouter();
   const t = useTranslations(messages);
+  const opening = useRouteModalOpeningState('visible');
   const characterResource = useWikiCatalogAssetData(
     data.characterAsset.pathname,
     modalCharacterAssetCodec,
@@ -186,6 +188,9 @@ function FoundModalCharacterRouteView({
   }
 
   if (!entry || !characterResource.data) {
+    // The layout already shows this portrait. Keep it mounted while the
+    // route loads its character instead of starting the same images again.
+    if (!characterResource.error && opening?.image) return null;
     return (
       <ModalCharacterAssetPendingState
         failure={characterResource.error}

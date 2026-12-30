@@ -145,7 +145,7 @@
   overflow: hidden;
 }
 
-.c-modal-media__outgoing {
+.c-modal-media__layer {
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -155,16 +155,12 @@
   justify-content: center;
   inline-size: 100%;
   block-size: 100%;
-  pointer-events: none;
 }
 
 .c-modal-media__preview-trigger {
   z-index: 1;
   position: relative;
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  align-items: center;
-  justify-content: center;
+  display: block;
   inline-size: 100%;
   block-size: 100%;
   padding: 0;
@@ -175,11 +171,11 @@
   cursor: zoom-in;
 }
 
-.c-modal-media__preview-trigger.is-transition-pending {
+.c-modal-media__layer.is-transition-pending {
   opacity: 0.58;
 }
 
-.c-modal-media__preview-trigger.is-transitioning {
+.c-modal-media__layer.is-transitioning {
   animation: modal-media-reveal 0.22s ease both;
 }
 
@@ -636,7 +632,7 @@
 @media (prefers-reduced-motion: reduce) {
   .c-modal-frame__dialog,
   .c-modal-frame__action,
-  .c-modal-media__preview-trigger,
+  .c-modal-media__layer,
   .c-modal-media__preview,
   .c-modal-media__preview-image,
   .c-modal-entry--media-top.c-modal-entry--cover-active .c-modal-entry__media,

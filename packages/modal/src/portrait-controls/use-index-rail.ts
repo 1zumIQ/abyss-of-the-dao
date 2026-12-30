@@ -170,14 +170,16 @@ export function usePortraitIndexRail({
       return;
     }
     const overflows = measureOverflow();
-    if (overflows === null) return;
-    if (overflows !== scrollable) {
-      setScrollable(overflows);
-      return;
-    }
+    if (overflows !== null && overflows !== scrollable) setScrollable(overflows);
+  }, [count, measureOverflow, scrollable, vertical]);
+
+  // Selection doesn't change the rail's fit. Let its observer handle any
+  // change in available space after the new portrait has sized the cover.
+  useLayoutEffect(() => {
+    if (!scrollable) return;
     revealActive();
     syncEdges();
-  }, [activeIndex, count, measureOverflow, revealActive, scrollable, syncEdges, vertical]);
+  }, [activeIndex, count, revealActive, scrollable, syncEdges, vertical]);
 
   useEffect(() => {
     const container = rootRef.current?.parentElement;

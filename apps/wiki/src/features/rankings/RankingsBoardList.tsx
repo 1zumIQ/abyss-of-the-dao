@@ -2,7 +2,6 @@
 
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
-import type { Route } from 'next';
 import { RankingsCharacterLink } from './RankingsCharacterLink';
 import { ChevronRight } from 'lucide-react';
 import type { CSSProperties } from 'react';
@@ -46,8 +45,7 @@ export function RankingsBoardList({
           } as CSSProperties}
         >
           <RankingsCharacterLink
-            href={entry.href as Route}
-            prefetch={false}
+            entry={entry}
             className="c-rankings-board__row-link"
           >
             <span className="c-rankings-board__rank" data-rank={entry.rank}>

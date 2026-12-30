@@ -1,9 +1,26 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 import { getPublishedChangelog } from "./changelog-projection";
 
 describe('changelog server projection', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('uses the same asset origin as character details for new, changed and previous portraits', async () => {
+    const origin = 'https://assets.example';
+    vi.stubEnv('DAOYUAN_ASSET_ORIGIN', origin);
+    const changelog = await getPublishedChangelog();
+    const origins = new Set<string>();
+    for (const { added, updated } of changelog) {
+      for (const { portrait } of added) origins.add(new URL(portrait.url).origin);
+      for (const { portrait, previousPortrait } of updated) {
+        origins.add(new URL(portrait.url).origin);
+        if (previousPortrait) origins.add(new URL(previousPortrait.url).origin);
+      }
+    }
+    expect(origins).toEqual(new Set([origin]));
+  });
+
   it('projects only published changelog entries', async () => {
     const changelog = await getPublishedChangelog();
 
@@ -26,6 +43,7 @@ describe('changelog server projection', () => {
   });
 
   it('names the artwork each version replaced', async () => {
+    vi.stubEnv('DAOYUAN_ASSET_ORIGIN', undefined);
     const [entries, changelog] = await Promise.all([generatedCatalogSource.loadCatalogChangelog(), getPublishedChangelog()]);
     const replaced = entries.flatMap((entry) => entry.updated.flatMap(({ name, image }) => (
       image ? [[entry.version, name, image.oldPortrait.url, image.newPortrait.url]] : []

@@ -179,6 +179,7 @@ function OpeningHandoffProbe({
           const href = currentLinPath() as import('next').Route;
           openRouteModal({
             targetRoute: { href, displayPath: href },
+            portrait: undefined,
             backgroundPath,
             context: {},
           });

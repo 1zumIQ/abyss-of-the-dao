@@ -30,5 +30,7 @@ export type RankingsBoardPresentationEntry = ApplauseRankingsBoardData['entries'
   formattedCount: string;
   href: string;
   portrait?: ImageSource;
+  /** Only present when the board artwork differs from the character's default. */
+  detailPortrait?: ImageSource;
   affiliation?: string;
 };
