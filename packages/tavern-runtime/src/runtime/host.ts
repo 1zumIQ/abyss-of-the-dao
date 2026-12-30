@@ -47,7 +47,7 @@ import {
 import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { getHostLocale } from '@daoyuan/i18n/browser';
-import { projectWorkshopTavernRuntimeContent } from '../controller/inventory';
+import { passesInstallationChecks, projectWorkshopTavernRuntimeContent, type CaptureRecord } from '../controller/inventory';
 import {
   WorkshopTavernController,
   WorkshopTavernRuntimeEntitiesInvalidError,
@@ -124,6 +124,7 @@ import {
   type WorkshopTavernFailurePresentation,
   type WorkshopTavernFailureOperation,
 } from './console-diagnostics';
+import { isTransientHostReadFailure } from '../host-operations/errors';
 import { readHostFailureReason } from '../host-operations/report';
 import { createHostOperationScope, createRandomHexToken, type HostOperationScope } from '../host-operations/scope';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
@@ -213,8 +214,7 @@ type ContentRuntimeAttemptResult =
       status: 'available';
       snapshot: WorkshopContentSnapshot;
       primary: string | null;
-      directories?: WorkshopTavernRuntimeContent['directories'];
-    }>
+    }> & Pick<WorkshopTavernRuntimeContent, 'directories' | 'worldbookNames'>
   | Readonly<{ status: 'invalid' | 'read-failed'; error: unknown }>
   | Readonly<{ status: 'superseded' | 'api-stale' }>;
 
@@ -225,7 +225,8 @@ type ContentRuntimeAttempt = Readonly<{
   operation: HostOperationScope;
   /** An attempt that reads content; an invalidation placeholder does not. */
   reads: boolean;
-  readonly settled: boolean;
+  /** Null until the attempt settles. */
+  readonly result: ContentRuntimeAttemptResult | null;
   settle(result: ContentRuntimeAttemptResult): void;
 }>;
 
@@ -1023,7 +1024,7 @@ function enterSessionRecovery(
 
 function createContentRuntimeAttempt(reads = false): ContentRuntimeAttempt {
   const completion = Deferred.makeUnsafe<ContentRuntimeAttemptResult>();
-  let settled = false;
+  let settled: ContentRuntimeAttemptResult | null = null;
   return Object.freeze({
     completion: Deferred.await(completion),
     operation: createHostOperationScope({
@@ -1031,11 +1032,11 @@ function createContentRuntimeAttempt(reads = false): ContentRuntimeAttempt {
       reporter: workshopTavernFailureReporter,
     }),
     reads,
-    get settled() { return settled; },
+    get result() { return settled; },
     settle: (result: ContentRuntimeAttemptResult) => {
-      settled = true;
       // The first result stands.
-      Deferred.doneUnsafe(completion, Effect.succeed(result));
+      settled ??= result;
+      Deferred.doneUnsafe(completion, Effect.succeed(settled));
     },
   });
 }
@@ -1081,7 +1082,7 @@ function beginContentRuntimeAttempt(state: HostState, reads = false): ContentRun
 /** The attempt whose read is still running, which a refresh for the same target joins. */
 function runningContentRead(state: HostState): ContentRuntimeAttempt | null {
   const attempt = state.contentRuntimeAttempt;
-  return attempt.reads && !attempt.settled && !attempt.operation.ended ? attempt : null;
+  return attempt.reads && attempt.result === null && !attempt.operation.ended ? attempt : null;
 }
 
 function stopContentRuntimeRefresh(state: HostState): void {
@@ -1109,6 +1110,39 @@ function bindingKey(binding: WorkshopTavernRuntimeContent['binding'] | null | un
   return binding && JSON.stringify([binding.characterId, binding.primary, binding.additional]);
 }
 
+/** Starts a refresh, or leaves it to the release of a running mutation. */
+function requestContentRefresh(state: HostState, target: ContentRefreshTarget): void {
+  const mutation = state.mutation;
+  if (mutation === null) {
+    refreshContentRuntimeInBackground(state, target);
+    return;
+  }
+  if (state.contentRefreshPending) return;
+  state.contentRefreshPending = true;
+  if ((mutation.terminal !== null || mutation.contentSeeded) && state.deferredBridge === null) {
+    invalidateContentRuntimeSnapshot(state);
+  }
+}
+
+/**
+ * Whether chat goes without content that this capture shows it can have. No
+ * host event follows a host that merely recovers, so the content keeps the
+ * outcome of its own read until something asks again.
+ */
+function lacksCapturedContent(
+  { result }: ContentRuntimeAttempt,
+  capture: Pick<CaptureRecord, 'state' | 'blocked' | 'snapshot'>,
+): boolean {
+  switch (result?.status) {
+    case 'read-failed': return true;
+    case 'invalid': return passesInstallationChecks(capture);
+    // The Worldbook list did not name every book yet, such as the bound primary one.
+    case 'available': return capture.state.worldbooks.some(({ name }) => !result.worldbookNames.includes(name));
+    // A running read settles with what the host holds now.
+    default: return false;
+  }
+}
+
 function activateBridge(state: HostState, bridge: unknown): void {
   stopContentRuntimeRefresh(state);
   state.contentRefreshPending = false;
@@ -1116,22 +1150,6 @@ function activateBridge(state: HostState, bridge: unknown): void {
   state.bridge = bridge;
   state.generation += 1;
   try {
-    const requestRefresh = (target: ContentRefreshTarget) => {
-      const mutation = state.mutation;
-      if (mutation !== null) {
-        if (!state.contentRefreshPending) {
-          state.contentRefreshPending = true;
-          if (
-            (mutation.terminal !== null || mutation.contentSeeded)
-            && state.deferredBridge === null
-          ) {
-            invalidateContentRuntimeSnapshot(state);
-          }
-        }
-        return;
-      }
-      refreshContentRuntimeInBackground(state, target);
-    };
     const lifecycle = lifecycleBridge(bridge);
     const bindingIdentity = () => {
       try {
@@ -1145,7 +1163,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
     const subscriptions = [lifecycle.onChatChanged(() => {
       state.bindingKey = bindingIdentity();
       state.contentWorldbookNames = null;
-      requestRefresh('changed');
+      requestContentRefresh(state, 'changed');
     })];
     state.stopCharacterRefresh = () => subscriptions.forEach((subscription) => subscription.stop());
     if (lifecycle.onBindingCandidatesChanged && lifecycle.readCurrentBindingIdentity) {
@@ -1154,7 +1172,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
         if (next !== undefined && next === state.bindingKey) return;
         state.bindingKey = next;
         state.contentWorldbookNames = null;
-        requestRefresh('changed');
+        requestContentRefresh(state, 'changed');
       }));
     }
     if (lifecycle.onWorldInfoEntriesLoaded) {
@@ -1175,7 +1193,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
       subscriptions.push(lifecycle.onWorldbookChanged((name) => {
         if (typeof name !== 'string') return;
         if (state.contentWorldbookNames?.has(name) === false) return;
-        requestRefresh('same');
+        requestContentRefresh(state, 'same');
       }));
     }
   } catch (error) {
@@ -1236,13 +1254,22 @@ const refreshContentRuntime = Effect.fn('tavern.runtime.refresh-content')(functi
   const attempt = beginContentRuntimeAttempt(state, true);
   const { operation } = attempt;
   const { bridge } = state;
+  // Each run opens its own read scope: a failed request stays failed for its scope.
   // Ending the operation, as a newer attempt does, stops the read.
-  const read = yield* Effect.result(thrownAsFailure(Effect.suspend(() => untilAborted(
-    readWorkshopTavernRuntimeContent(createSillyTavernWorkshopAdapter(bridge)),
+  const readContent = Effect.result(thrownAsFailure(Effect.suspend(() => untilAborted(
+    readWorkshopTavernRuntimeContent(createSillyTavernWorkshopAdapter(bridge, { timers: state.timers })),
     operation.signal,
   ))));
+  const first = yield* readContent;
+  // Without an event after the host recovers, a passing stall would keep chat on this outcome.
+  const stall = Result.isFailure(first) && isTransientHostReadFailure(first.failure) ? first.failure : null;
+  const read = stall === null ? first : yield* readContent;
   // A superseded attempt ended its operation; its interrupted reads are expected.
   if (attempt !== state.contentRuntimeAttempt) return;
+  if (stall !== null) {
+    // The attempt's operation reports one failure class once, so a second stall adds no report.
+    operation.child(operation.operation).fail(stall, Result.isSuccess(read) ? { recovery: 'read-recovered' } : undefined);
+  }
   if (Result.isFailure(read)) {
     const error = read.failure;
     state.contentRuntime.clear();
@@ -1353,7 +1380,13 @@ function publishContentRuntime(
     settleContentRuntimeAttempt(
       state,
       attempt,
-      Object.freeze({ status: 'available', snapshot, primary: content.binding.primary, directories: content.directories }),
+      Object.freeze({
+        status: 'available',
+        snapshot,
+        primary: content.binding.primary,
+        directories: content.directories,
+        worldbookNames: content.worldbookNames,
+      }),
     );
     operation.end();
     return true;
@@ -1984,6 +2017,13 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
   const sessionNonce = randomToken('session');
   const portChannel = new MessageChannel();
   let controller: WorkshopTavernController;
+  /** Whether this controller still speaks for the content the runtime publishes. */
+  const ownsContent = () => (
+    !state.disposed && state.active === session
+    && session.generation === state.generation
+    && session.attempt?.controller === controller
+    && state.deferredBridge === null
+  );
   try {
     controller = new WorkshopTavernController({
       adapter: createSillyTavernWorkshopAdapter(state.bridge, { timers: state.timers }),
@@ -1997,13 +2037,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       timers: state.timers,
       onApplyReadbackStarted: () => {
         const mutation = state.mutation;
-        if (
-          state.disposed || state.active !== session
-          || session.generation !== state.generation
-          || session.attempt?.controller !== controller
-          || mutation?.session !== session || mutation.terminal !== null
-          || state.deferredBridge !== null
-        ) return;
+        if (!ownsContent() || mutation?.session !== session || mutation.terminal !== null) return;
         // The new durable scope covers saves that happened before it began.
         state.contentRefreshPending = false;
         // Readback may discover a newly created/bound book. Until publication,
@@ -2014,11 +2048,8 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       onApplySucceeded: (capture) => Effect.sync(() => {
         const mutation = state.mutation;
         if (
-          state.disposed || state.active !== session
-          || session.generation !== state.generation
-          || session.attempt?.controller !== controller
-          || mutation?.session !== session || mutation.terminal !== null
-          || state.deferredBridge !== null || state.contentRefreshPending
+          !ownsContent() || mutation?.session !== session || mutation.terminal !== null
+          || state.contentRefreshPending
         ) return;
         // Keep projection/publication synchronous: result delivery uses this flag.
         const content = projectWorkshopTavernRuntimeContent(capture);
@@ -2032,6 +2063,10 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
           }
         }
       }),
+      onSnapshotCaptured: (capture) => {
+        if (!ownsContent() || !lacksCapturedContent(state.contentRuntimeAttempt, capture)) return;
+        requestContentRefresh(state, 'same');
+      },
     });
   } catch (error) {
     portChannel.port1.close();

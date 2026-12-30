@@ -282,6 +282,8 @@ type ControllerOptions = Readonly<{
   onApplySucceeded?: (
     capture: Pick<CaptureRecord, 'state' | 'managedWorldbook' | 'inventory'>,
   ) => Effect.Effect<void, unknown>;
+  /** The page has the snapshot it asked for; the host can be read again. */
+  onSnapshotCaptured?: (capture: Pick<CaptureRecord, 'state' | 'blocked' | 'snapshot'>) => void;
   /** Receives each failed operation once; tests observe reports through it. */
   reporter?: HostFailureReporter;
   /** Runs the controller's Effects; tests pass one with a virtual clock. */
@@ -395,6 +397,7 @@ export class WorkshopTavernController {
   readonly #now: () => number;
   readonly #onApplyReadbackStarted: () => void;
   readonly #onApplySucceeded: NonNullable<ControllerOptions['onApplySucceeded']>;
+  readonly #onSnapshotCaptured: NonNullable<ControllerOptions['onSnapshotCaptured']>;
   readonly #reporter: HostFailureReporter;
   readonly #notices = createDegradationNotices();
   readonly #timers: TimerPort | undefined;
@@ -453,6 +456,7 @@ export class WorkshopTavernController {
     this.#now = options.now ?? Date.now;
     this.#onApplyReadbackStarted = options.onApplyReadbackStarted ?? (() => undefined);
     this.#onApplySucceeded = options.onApplySucceeded ?? (() => Effect.void);
+    this.#onSnapshotCaptured = options.onSnapshotCaptured ?? (() => undefined);
     this.#reporter = options.reporter ?? workshopTavernFailureReporter;
     this.#runner = options.runner ?? (options.timers === undefined ? liveRunner : runnerOnTimers(options.timers));
     this.#timers = options.timers ?? (options.runner === undefined ? undefined : runnerTimers(options.runner));
@@ -1173,6 +1177,7 @@ export class WorkshopTavernController {
         snapshotId: capture.snapshot.snapshotId,
         snapshotBytes,
       });
+      this.#onSnapshotCaptured(capture);
       return capture;
     }));
     if (Result.isSuccess(captured)) {

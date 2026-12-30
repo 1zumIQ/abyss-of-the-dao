@@ -205,6 +205,17 @@ export function readStatedFailureReason(error: unknown): string | null {
   return null;
 }
 
+/** The host did not answer in time, or the transfer broke: the same read may succeed when sent again. */
+const TRANSIENT_READ_REASONS: ReadonlySet<string | null> = new Set<HostFailureReason>([
+  'host-operation-timeout',
+  'host-request-failed',
+]);
+
+/** Whether a failed host read says nothing about the state it asked for, so one more read is worth its cost. */
+export function isTransientHostReadFailure(error: unknown): boolean {
+  return TRANSIENT_READ_REASONS.has(readStatedFailureReason(error));
+}
+
 /**
  * Why a signal aborted. Another realm's errors fail `instanceof`, so any
  * object counts; a runtime that drops the reason, or a foreign non-object
