@@ -185,6 +185,9 @@
   .c-world-map .c-star-chart__go { min-height: 2.75rem; margin-top: 0.375rem; }
 }
 @media (min-width: 75.01rem) { .c-star-chart__scroll { display: contents; } }
+/* On a phone the switch and the way out leave no room for a long title, which then stands below them. */
+@media (max-width: 34rem) { .c-star-chart__top:lang(en) { align-items: flex-end; height: 8.25rem; padding-bottom: 0.5rem; } }
+@media (max-width: 22rem) { .c-star-chart__top { align-items: flex-end; height: 8.25rem; padding-bottom: 0.5rem; } }
 @media (max-width: 45rem) {
   .c-encounter-slip, .c-encounter-slip:lang(en) { top: 5.5rem; bottom: auto; left: calc(50% - 10.25rem); width: 20.5rem; height: 5rem; }
   .c-encounter-slip__sky { width: 5rem; height: 5rem; }

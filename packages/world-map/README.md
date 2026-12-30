@@ -279,8 +279,8 @@ The [runtime](src/ui/stage/runtime.ts) counts each encounter once for one open m
 map (`onShowing`) none comes up, and one that is there makes way. So nothing ever lies over what is being shown.
 
 **The minimap has no encounters.** It is to find the way by: nothing on it answers the pointer, no scene begins, nothing is
-found and it has no way to the chart. What a hand has set going on the full screen plays to its end and counts,
-and its slip waits until the map is back there. The same goes for the map under the open chart. [The map](src/ui/stage/map.ts) alone decides that
+found and it has no way to the chart. A course that has begun on the full screen plays to its end and counts,
+and its slip waits until the map is back there. A scene without a course is out of sight then, and starts afresh. The same goes for the map under the open chart. [The map](src/ui/stage/map.ts) alone decides that
 (`isAttended`): a hand then reaches no painting, and every frame is `passing`, as on a flight. A drawing only has to heed that, which `inSight` and `watchPath` do.
 
 **The star chart** draws every encounter as a star of a [real constellation](src/ui/chart/sky.ts). A new encounter needs a star there and a name,

@@ -113,7 +113,7 @@ export function runMap({ canvas, still: asked, fallbackWoken, stay }: Beginning,
     camera.zoom(factor, about?.[0], about?.[1], eased && !still);
   };
   let layout: Layout | undefined;
-  /** Whether the reader has the map before them. A minimap is only to find the way by, and the star chart covers all of the map. No encounter answers a hand or begins there. What a hand has set going before still comes to its end and counts. */
+  /** Whether the reader has the map before them. A minimap is only to find the way by, and the star chart covers all of the map. No encounter answers a hand or begins there. A course that has begun before still comes to its end and counts. */
   const isAttended = () => layout !== undefined && !layout.overlays.mini && !layout.overlays.chart;
   /** The painting for a hand that wakes what lies in it. */
   const inReach = () => (isAttended() ? painting : null);

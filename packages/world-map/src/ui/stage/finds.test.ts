@@ -5,7 +5,9 @@ import { createSurroundings } from '../../../testing/map';
 import { createSequence } from '../../../testing/stage/sequence';
 import { SCENES, type Setting } from '../../../testing/stage/setting';
 import { ENCOUNTER_IDS, isTarget, MEANT_FROM, TARGET_IDS, TARGETS, type EncounterId, type Target, type TargetId } from '../art/encounters';
+import { tileAt } from '../art/index';
 import { changedBy } from '../art/lands';
+import { FINEST_LEVEL } from '../art/scroll';
 import type { View } from '../render/look';
 import { createPainting } from '../render/painting';
 import { createCamera } from './camera';
@@ -32,8 +34,9 @@ describe('a find', () => {
   });
 
   /** Plays a scene with all that its script has the reader do, until a while after it was found or a given second, and gives everything that was and when. Now and then it may only be passed by. */
-  async function play(id: EncounterId, stage: typeof PHONE, { view, passes = () => false, until = 98 }: Readonly<{ view?: View; passes?: (seconds: number) => boolean; until?: number }> = {}) {
+  async function play(id: EncounterId, stage: typeof PHONE, { view, passes = () => false, stalls = () => false, until = 98 }: Readonly<{ view?: View; passes?: (seconds: number) => boolean; stalls?: (url: string) => boolean; until?: number }> = {}) {
     const surroundings = createSurroundings();
+    surroundings.network.picture = (url) => (stalls(url) ? 'stalls' : 'comes');
     const wonder = SCENES.find((name) => name === id);
     const settings = { ...stage, webgl: false, changed: false };
     // Some scenes play by themselves for whoever comes there and waits.
@@ -68,9 +71,21 @@ describe('a find', () => {
     expect(finds[0].at).toBeGreaterThan(over);
   });
 
-  // The hand has done its part by then. Nobody sees what comes of that.
-  it.each([['caravan', 5.3], ['wedding', 5.3], ['fishing', 3], ['tails', 6.3]] as const)('of %s is not made by who leaves at %s seconds and comes back later', async (id, leaves) => {
-    expect(found(await play(id, DESKTOP, { passes: (seconds) => seconds > leaves && seconds < leaves + 20, until: leaves + 21 }))).toEqual([]);
+  // To see how it ends they have to stay for all of it.
+  const leaving = (over: number) => (seconds: number) => seconds > over - .3 && seconds < over + 20;
+  it.each(Object.entries(OVER) as [EncounterId, number][])('of %s is not made by who leaves just before %s seconds and comes back later', async (id, over) => {
+    expect(found(await play(id, DESKTOP, { passes: leaving(over), until: over + 21 }))).toEqual([]);
+  });
+
+  // The script does that only once.
+  it.each(['dunes', 'caravan', 'wedding', 'peak', 'cranes', 'skiff', 'tails', 'ferry', 'market'] as const)('of %s needs the hand again after that, however long the reader waits', async (id) => {
+    expect(found(await play(id, DESKTOP, { passes: leaving(OVER[id]), until: OVER[id] + 60 }))).toEqual([]);
+  });
+
+  it('of dunes is not made while the picture of the stars is missing', async () => {
+    const stars = tileAt(changedBy([]), FINEST_LEVEL, -1520.95, -183.3)?.url;
+    expect(stars).toBeDefined();
+    expect(found(await play('dunes', DESKTOP, { stalls: (url) => url === stars, until: 20 }))).toEqual([]);
   });
 
   // These need no hand to begin.

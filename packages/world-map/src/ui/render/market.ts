@@ -34,6 +34,8 @@ export function createMarket({ device, show, still, discover }: Palette) {
     needs({ look, moving, passing, clock }: Frame) {
       ({ scale } = look);
       const seen = passing ? undefined : inView(look);
+      // Who comes back later has not put them out.
+      if (!seen) startled = -Infinity;
       // A hand may follow them once they are on their way.
       if (!seen?.steps || (moving && quiet < FIRST_STEP)) rested = undefined;
       else rested ??= clock;

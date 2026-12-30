@@ -73,7 +73,7 @@ export function createMountain({ cutouts, show, discover }: Palette) {
     },
     lay(frame: Frame) {
       const ink = near ? show(PEAK_PICTURE, frame.now) : undefined;
-      pose = peak.at(frame.clock, frame.held);
+      pose = peak.at(frame.clock, frame.held, !!ink);
       visible = !!ink && (!pose || pose.cloud < .68);
       if (!ink || !pose) return undefined;
       return cutouts.lay({ sheet, texture: ink.texture, age: 0, settled: 1, opacity: pose.amount, fringe: 16 }, frame, place(pose));
