@@ -27,15 +27,15 @@ export function generateMetadata({ params }: {
 }
 
 export default function DraftOpeningPresetsPage({ params, searchParams }: {
-  params: Promise<{ draftId: string }>;
+  params: Promise<{ draftId: string; locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return runPromise(Effect.gen(function* () {
-    const { draftId } = yield* portStep(() => params);
+    const route = yield* portStep(() => params);
     const { preset, ...navigationParams } = yield* portStep(() => searchParams);
     const selectedPreset = entryIdSchema.safeParse(preset);
     const navigation = decodeEditorNavigationSearchParams(navigationParams);
-    const bundle = yield* portStep(() => loadEditorPageBundle(draftId, 'opening-presets'));
+    const bundle = yield* portStep(() => loadEditorPageBundle(route, 'opening-presets'));
     if (!bundle) notFound();
     const basic = bundle.basic;
     const props = assertWorkshopBrowserJsonSize({

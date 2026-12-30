@@ -85,7 +85,7 @@ function renderChrome({ editable = false, locale = 'en' }: { editable?: boolean;
         {editable ? <EditableSectionProbe /> : null}
       </MobileShell>
     </DraftEditorProvider>,
-    { wrapper: ({ children }) => <LocaleProvider initialLocale={locale} localeAddress="/workshop">{children}</LocaleProvider> },
+    { wrapper: ({ children }) => <LocaleProvider initialLocale={locale} localizesLinks>{children}</LocaleProvider> },
   );
 }
 

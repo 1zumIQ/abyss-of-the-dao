@@ -46,7 +46,7 @@ describe('useReviewSectionSelection', () => {
     const pathname = `/workshop/zh/review/submissions/${submissionId}`;
     window.history.replaceState({ tab: 'assets' }, '', pathname);
     const { result } = renderHook(() => useReviewSectionSelection(submissionId, null), {
-      wrapper: ({ children }) => createElement(LocaleProvider, { initialLocale: 'zh', localeAddress: '/workshop', children }),
+      wrapper: ({ children }) => createElement(LocaleProvider, { initialLocale: 'zh', localizesLinks: true, children }),
     });
 
     act(() => result.current[1]({ kind: 'readme' }));

@@ -260,9 +260,12 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   response cache identities retain the locale.
 - **Interaction:** V11 retains resolved-language response identity. V13 retains
   existing semantic layout/segment preservation checks during optimistic loading.
+  A navigation between languages also keeps the mounted `[locale]` layout and its
+  props, so the client reads the rendered locale from the route params
+  (`RouteLocaleProvider` in `packages/i18n/src/address.tsx`).
 - **Regression evidence:** [Locale tests][locale-tests] verify first-response
   language without JavaScript, retained Settings/input state, and language through
-  back/forward/reload. [Locale/cache tests][locale-cache-tests] verify storage isolation.
+  back/forward/reload and a navigation that changes it. [Locale/cache tests][locale-cache-tests] verify storage isolation.
 
 ### V13 — `optimistic-loading-route-identity`
 

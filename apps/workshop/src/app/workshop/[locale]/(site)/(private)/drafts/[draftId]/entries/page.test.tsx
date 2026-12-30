@@ -32,7 +32,7 @@ afterEach(() => {
 describe('Draft entries page', () => {
   it('keeps a validation entry link in the character editor', async () => {
     await expect(DraftEntriesPage({
-      params: Promise.resolve({ draftId }),
+      params: Promise.resolve({ draftId, locale: 'en' }),
       searchParams: Promise.resolve({ entry: entryId, focus: '/content/worldbook/content', line: '2', column: '1' }),
     })).rejects.toMatchObject({
       digest: `NEXT_REDIRECT;replace;/workshop/drafts/${draftId}/basic?entry=${entryId}&focus=%2Fcontent%2Fworldbook%2Fcontent&line=2&column=1;307;`,

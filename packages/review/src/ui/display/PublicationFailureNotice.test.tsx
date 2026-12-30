@@ -31,7 +31,7 @@ describe('PublicationFailureNotice', () => {
       zh: '发布中途停止',
     },
   ] as const)('localizes $failure.code without rendering its diagnostic message', ({ failure, en, zh }) => {
-    render(<LocaleProvider initialLocale="en"><PublicationFailureNotice failure={failure} /></LocaleProvider>);
+    render(<LocaleProvider><PublicationFailureNotice failure={failure} /></LocaleProvider>);
     expect(screen.getByRole('alert')).toHaveTextContent(en);
     expect(screen.getByRole('alert')).not.toHaveTextContent(failure.safeMessage);
     act(() => { setClientLocale('zh'); });

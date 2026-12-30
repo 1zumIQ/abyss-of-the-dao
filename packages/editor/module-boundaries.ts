@@ -151,6 +151,7 @@ export default {
       'ui.mobile-shell',
       'ui.native-select',
       'ui.notice',
+      'ui.page-link',
       'ui.plain-primary-click',
       'ui.popover',
       'ui.reduced-motion',

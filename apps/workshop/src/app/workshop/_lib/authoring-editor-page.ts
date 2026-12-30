@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { redirect, unstable_rethrow } from 'next/navigation';
+import { redirectInLocale } from '@daoyuan/i18n/redirect';
+import { unstable_rethrow } from 'next/navigation';
 import { cache } from 'react';
 
 import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
@@ -95,7 +96,7 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
  * redirect.
  */
 export function loadEditorPageBundle<Section extends WorkshopAuthoringEditorPageSection>(
-  draftId: string,
+  { draftId, locale }: Readonly<{ draftId: string; locale: string }>,
   section: Section,
   selection?: string,
   redirectSearchParams?: Readonly<Record<string, string | string[] | undefined>>,
@@ -109,7 +110,7 @@ export function loadEditorPageBundle<Section extends WorkshopAuthoringEditorPage
         if (typeof value === 'string') search.set(key, value);
       }
       const query = search.size > 0 ? `?${search.toString()}` : '';
-      redirect(publicPageRoute(`${workshopDraftEditorPath(draftId, bundle.redirectSection)}${query}`));
+      redirectInLocale(locale, publicPageRoute(`${workshopDraftEditorPath(draftId, bundle.redirectSection)}${query}`));
     }
     // The query returns exactly the selected page; this keeps that relation after React.cache.
     return bundle as WorkshopAuthoringEditorPageBundle<Section> | null;

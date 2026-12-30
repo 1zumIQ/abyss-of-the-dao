@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { RouteLocaleProvider } from '@daoyuan/i18n/address';
 import { parseLocale, translate, type Locale } from '@daoyuan/i18n/core';
 import { AppEntranceBootstrap, AppEntranceOverlay, AppEntranceStyles, AppEntranceStylesBootstrap } from '@daoyuan/ui/app-entrance';
 import { ThemeProvider } from '@daoyuan/ui/theme';
@@ -10,7 +11,6 @@ import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesP
 import { WIKI_SITE_NAME, wikiOpenGraphSite } from '@/platform/publishing/metadata';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 import { CatalogClientComposition } from './CatalogClientComposition';
-import { WikiLocaleProvider } from './WikiLocaleProvider';
 import { WikiScrollbarCompatibility } from './WikiScrollbarCompatibility';
 import { messages } from './route-messages';
 import '../document.css';
@@ -72,7 +72,7 @@ export function WikiDocument({ locale, children }: { locale: Locale; children: R
             content: translate(messages, locale, 'loadingStageContent'),
           }}
         />
-        <WikiLocaleProvider initialLocale={locale}>
+        <RouteLocaleProvider initialLocale={locale}>
           <ThemeProvider>
             <ToastProvider>
               <UserPreferencesProvider initialVersion={DEFAULT_VERSION_KEY}>
@@ -80,7 +80,7 @@ export function WikiDocument({ locale, children }: { locale: Locale; children: R
               </UserPreferencesProvider>
             </ToastProvider>
           </ThemeProvider>
-        </WikiLocaleProvider>
+        </RouteLocaleProvider>
         <WikiPlatformAnalytics />
         <WikiScrollbarCompatibility />
       </body>

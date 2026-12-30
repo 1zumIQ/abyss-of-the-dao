@@ -201,7 +201,7 @@ const committedApproval = t('reviewdecisionform.approvalSavedPublicationStartsAu
 describe('ReviewDecisionForm preparation', () => {
   it('localizes an incomplete text position by its code and follows a locale change', () => {
     render(
-      <LocaleProvider initialLocale="en">
+      <LocaleProvider>
         <ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
           submissionId={submissionId} targetLabel={targetLabel} />
       </LocaleProvider>,

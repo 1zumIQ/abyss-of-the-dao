@@ -7,7 +7,7 @@ import { ListSearchField, useSearchDraft } from '@daoyuan/ui/list-controls';
 import type { MobileShellSearchRegistration } from '@daoyuan/ui/mobile-shell';
 import { ChevronRight, Search } from 'lucide-react';
 import type { Route } from 'next';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { useId, useMemo, type ReactNode } from 'react';
 
 import {
@@ -79,7 +79,7 @@ export function useAdministrationSearch({
   /** The search the URL holds. */
   value: string;
 }>): MobileShellSearchRegistration {
-  const router = useRouter();
+  const router = usePageRouter();
   const [draft, setDraft] = useSearchDraft({
     normalize: (text) => {
       const parsed = workshopAdminSearchSchemaV1.safeParse(text);

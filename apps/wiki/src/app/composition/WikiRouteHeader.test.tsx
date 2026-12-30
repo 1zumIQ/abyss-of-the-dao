@@ -108,7 +108,7 @@ describe('WikiRouteHeader leading slot and rankings view', () => {
     mockUsePathname.mockReturnValue(board);
     const go = stubNavigationHistory(['/zh/v51?sort=ranked&q=lan', '/zh/v52?sort=legacy', board]);
     render(
-      <LocaleProvider initialLocale="zh" localeAddress="">
+      <LocaleProvider initialLocale="zh" localizesLinks>
         <UserPreferencesProvider initialVersion="v51">
           {control === 'mobile Back' ? (
             <WikiMobileShell>
@@ -121,6 +121,15 @@ describe('WikiRouteHeader leading slot and rankings view', () => {
 
     fireEvent.click(await screen.findByRole('link', { name }));
     expect(go).toHaveBeenCalledWith(-2);
+  });
+
+  it('searches the gallery at the address of the language being read', () => {
+    render(
+      <LocaleProvider initialLocale="zh" localizesLinks>
+        <WikiRouteHeader section="changelog" version="v52" />
+      </LocaleProvider>,
+    );
+    expect(within(topbar()).getByRole('search')).toHaveAttribute('action', '/zh/v52');
   });
 
   it('submits the search mode chosen in the rankings view', () => {

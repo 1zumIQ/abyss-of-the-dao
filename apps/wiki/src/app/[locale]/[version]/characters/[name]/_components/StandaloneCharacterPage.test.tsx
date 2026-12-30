@@ -179,7 +179,7 @@ describe('StandaloneCharacterPage', () => {
     push.mockReset();
     window.history.replaceState(null, '', `${prefix}/v52/characters/%E9%9F%A9%E7%AB%8B`);
     render(
-      <LocaleProvider initialLocale={prefix ? 'zh' : 'en'} localeAddress="">
+      <LocaleProvider initialLocale={prefix ? 'zh' : 'en'} localizesLinks>
         <UserPreferencesProvider initialVersion="v52">
           <RenderedCharacterPage
             entry={{ kind: 'builtin', version: 'v52', character: han }}

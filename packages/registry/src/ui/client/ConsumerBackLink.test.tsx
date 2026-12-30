@@ -23,7 +23,7 @@ vi.mock('next/link', () => ({
 function renderLink(locale: Locale = 'en') {
   const label = translate(registryMessages, locale, 'back_to_directory');
   render(
-    <LocaleProvider initialLocale={locale} localeAddress="/workshop">
+    <LocaleProvider initialLocale={locale} localizesLinks>
       <ConsumerBackLink fallbackHref={'/workshop' as Route}>{label}</ConsumerBackLink>
     </LocaleProvider>,
   );

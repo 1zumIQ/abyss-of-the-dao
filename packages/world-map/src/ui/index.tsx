@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { ArrowRight, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 import { characterLocations, isPlace, LANDS, LOCATIONS, PLACES, type Land, type MapCharacter, type Place } from '@daoyuan/world-map/atlas';
 import { isPlaying, type Stay } from './life/stay';
@@ -75,11 +76,11 @@ function Tale({ location, resultCount, residents, sealed, onDone, onDeselect }: 
           <ul className="c-world-map__residents">
             {residents.map(({ name, href, onOpen, onIntent }, index) => (
               <li key={href} style={residentDelay(index)}>
-                <a className="c-world-map__resident" href={href} aria-label={name} onPointerEnter={onIntent} onFocus={onIntent} onClick={(event) => {
+                <DocumentLink className="c-world-map__resident" href={href} aria-label={name} onPointerEnter={onIntent} onFocus={onIntent} onClick={(event) => {
                   if (!isPlainPrimaryClick(event)) return;
                   event.preventDefault();
                   onOpen();
-                }}>{name.split('·')[0]}</a>
+                }}>{name.split('·')[0]}</DocumentLink>
               </li>
             ))}
           </ul>

@@ -35,13 +35,13 @@ export function generateMetadata({ params }: {
 }
 
 export default function DraftBasicPage({ params, searchParams }: {
-  params: Promise<{ draftId: string }>;
+  params: Promise<{ draftId: string; locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return runPromise(Effect.gen(function* () {
-    const { draftId } = yield* portStep(() => params);
+    const route = yield* portStep(() => params);
     const navigation = decodeEditorNavigationSearchParams((yield* portStep(() => searchParams)));
-    const bundle = yield* portStep(() => loadEditorPageBundle(draftId, 'basic'));
+    const bundle = yield* portStep(() => loadEditorPageBundle(route, 'basic'));
     if (!bundle) notFound();
     if (bundle.authoringMode === 'single_character') {
       const entry = bundle.entry;

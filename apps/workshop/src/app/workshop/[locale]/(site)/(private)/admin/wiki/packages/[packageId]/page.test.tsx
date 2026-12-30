@@ -28,7 +28,7 @@ const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39c01';
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
 
 function open(segment = encodeURIComponent(packageId)) {
-  return LegacyWikiPackageEntriesPage({ params: Promise.resolve({ packageId: segment }) });
+  return LegacyWikiPackageEntriesPage({ params: Promise.resolve({ locale: 'en', packageId: segment }) });
 }
 
 function redirectTo(location: string) {

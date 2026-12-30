@@ -20,7 +20,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Button } from '@daoyuan/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@daoyuan/ui/tooltip';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { Fragment, useLayoutEffect, useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
@@ -290,7 +290,7 @@ export function VersionSubmissionWorkspace({
 }: VersionSubmissionWorkspaceProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const router = useRouter();
+  const router = usePageRouter();
   const { mutate } = useSWRConfig();
   const { openReplayableCreatedDraft } = useOpenCreatedDraft();
   const {

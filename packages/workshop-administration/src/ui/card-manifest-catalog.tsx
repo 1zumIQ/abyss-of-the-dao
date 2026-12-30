@@ -6,7 +6,7 @@ import { messages } from './card-manifest-messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { ChevronRight } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { Fragment, useId, useMemo, useState } from 'react';
 
 import type { CardManifestAdministrationView } from '@daoyuan/workshop-administration/domain';
@@ -28,7 +28,7 @@ export function CardManifestVersionPicker({
   view,
 }: Readonly<{ view: Pick<CardManifestAdministrationView, 'items' | 'selected'> }>) {
   const translateCopy = useTranslations(messages);
-  const router = useRouter();
+  const router = usePageRouter();
   const id = useId();
   return (
     <div className="c-admin-version-picker">
