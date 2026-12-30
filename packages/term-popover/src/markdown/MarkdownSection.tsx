@@ -12,7 +12,7 @@ import {
   type TermPopoverOwner,
 } from '@daoyuan/term-popover/element';
 import { useOptionalModalFrameOverlayRegistrar } from '@daoyuan/modal/frame/overlay';
-import { isMobileModalViewport } from '@daoyuan/modal/layout';
+import { isMobileModalViewport, observeModalLayout } from '@daoyuan/modal/layout';
 import type { MarkdownBodyMarks, MarkdownBodySource } from '@daoyuan/term-popover/body';
 import { buildMarkdownTermCandidates, type MarkdownTermCandidate } from '@daoyuan/term-popover/body/terms';
 import { resolveTermCandidates, type CatalogTermLink } from '@daoyuan/content/terms/domain';
@@ -250,19 +250,20 @@ export function MarkdownSection({
   }, [isFragmentShareOpen, onFragmentSelectionChange, value]);
 
   useEffect(() => {
-    if (!value) return;
-    if (!onFragmentSelectionChange) return;
-    if (isFragmentShareOpen) return;
+    const section = sectionRef.current;
+    if (!section || !onFragmentSelectionChange || isFragmentShareOpen) return;
 
     const handleSelectionChange = () => {
       selectionRead.arm(0, updateFragmentSelection);
     };
 
     // A visitor can finish selecting a passage before the sharing probe answers.
-    updateFragmentSelection();
+    // Reading selection.isCollapsed can force layout during the entrance animation.
+    const stop = observeModalLayout(section, updateFragmentSelection, { once: true });
     document.addEventListener('selectionchange', handleSelectionChange);
 
     return () => {
+      stop();
       document.removeEventListener('selectionchange', handleSelectionChange);
     };
   }, [isFragmentShareOpen, onFragmentSelectionChange, selectionRead, updateFragmentSelection, value]);

@@ -175,7 +175,7 @@ export function EntityEntryModal({
       }}
       summary={({ canRevealContent, isMobileViewport, revealContent }) => (
         <>
-          <header className={styles.head}>
+          <header className={`${styles.head} c-modal-portrait__heading`}>
             <h1 className="c-lore__title">{name}</h1>
             <div className="c-lore__badges">
               <KindBadge kind={kind} />

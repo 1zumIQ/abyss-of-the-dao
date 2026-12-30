@@ -20,7 +20,7 @@ export default {
     'modal.embed.ui.theme-bootstrap': ['embed.protocol'],
     'modal.entry': ['modal.layout', 'modal.frame', 'modal.media', 'modal.vertical-cover', 'modal.messages'],
     'modal.entry-info': ['modal.frame', 'modal.messages', 'ui.button', 'ui.image-client', 'ui.package-cover-tone', 'ui.popover'],
-    'modal.frame': ['modal.escape', 'modal.messages'],
+    'modal.frame': ['modal.escape', 'modal.layout', 'modal.messages'],
     'modal.lore': ['modal.frame', 'modal.messages', 'modal.cover-motion', 'effect-kit.run', 'ui.reduced-motion', 'ui.use-media-query'],
     'modal.media': ['effect-kit.react', 'modal.frame', 'modal.layout', 'modal.messages', 'ui.reduced-motion'],
     'modal.portrait-controls': ['effect-kit.react', 'modal.frame', 'modal.media', 'modal.messages', 'effect-kit.ports', 'effect-kit.run'],

@@ -1,9 +1,31 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ModalFrame } from './index';
+import { ModalFrame, ModalFrameSlot } from './index';
 
 describe('ModalFrame', () => {
+  it('does not take focus back from a reader who moved it before the first layout', () => {
+    let reportLayout: (() => void) | undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private report: () => void) {}
+      observe() { reportLayout = this.report; }
+      disconnect() { reportLayout = undefined; }
+    });
+    try {
+      render(
+        <ModalFrame ariaLabel="云海访客" onRequestClose={() => {}}>
+          <button type="button">阅读</button>
+        </ModalFrame>,
+      );
+      const action = screen.getByRole('button', { name: '阅读' });
+      action.focus();
+      reportLayout!();
+      expect(action).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('focuses its close control, contains Tab, closes with Escape, and restores focus', async () => {
     const onRequestClose = vi.fn();
     const opener = document.createElement('button');
@@ -39,6 +61,27 @@ describe('ModalFrame', () => {
     await Promise.resolve();
     expect(opener).toHaveFocus();
     opener.remove();
+  });
+
+  it('lets the ready dialog finish a backdrop press that started while loading', () => {
+    const cancel = vi.fn();
+    const close = vi.fn();
+    const view = render(
+      <ModalFrameSlot onDismiss={cancel}>
+        <section role="dialog" aria-busy="true" />
+      </ModalFrameSlot>,
+    );
+    const backdrop = screen.getByRole('presentation');
+    fireEvent.pointerDown(backdrop);
+    view.rerender(
+      <ModalFrameSlot>
+        <ModalFrame ariaLabel="云海访客" onRequestClose={close}>正文</ModalFrame>
+      </ModalFrameSlot>,
+    );
+    fireEvent.pointerUp(backdrop);
+    fireEvent.click(backdrop);
+    expect(close).toHaveBeenCalledOnce();
+    expect(cancel).not.toHaveBeenCalled();
   });
 
   it('dismisses only a complete backdrop press and keeps dialog presses open', () => {

@@ -53,16 +53,19 @@ export function getModalMediaStyle(size: ModalImageSize | undefined): ModalMedia
 }
 
 /**
- * Calls `measure` before the next paint and after every resize of the element.
+ * Calls `measure` before the next paint and, unless `once`, on each resize.
  * The first call comes from the observer, once the browser has laid the commit
  * out, so a mounting modal never forces that layout itself.
  */
-export function observeModalLayout(element: HTMLElement, measure: () => void): () => void {
+export function observeModalLayout(element: HTMLElement, measure: () => void, { once = false } = {}): () => void {
   if (typeof ResizeObserver === 'undefined') {
     measure();
     return () => {};
   }
-  const observer = new ResizeObserver(measure);
+  const observer = new ResizeObserver(() => {
+    if (once) observer.disconnect();
+    measure();
+  });
   observer.observe(element);
   return () => observer.disconnect();
 }

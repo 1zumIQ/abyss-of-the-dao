@@ -27,10 +27,11 @@ export type ModalInteractionState = {
   suppressDisplayPathSync?: boolean;
 };
 
+export type ModalInteractionPatch = Partial<ModalInteractionState>
+  | ((previous: ModalInteractionState) => Partial<ModalInteractionState>);
+
 type ModalInteractionActions = {
-  patchModalInteractionState: (
-    patch: Partial<ModalInteractionState> | ((previous: ModalInteractionState) => Partial<ModalInteractionState>)
-  ) => void;
+  patchModalInteractionState: (patch: ModalInteractionPatch) => void;
 };
 
 type ModalInteractionContextValue = Readonly<{

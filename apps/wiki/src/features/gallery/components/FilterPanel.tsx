@@ -99,7 +99,7 @@ function ResetAllIcon() {
   );
 }
 
-export function FilterPanel(props: FilterPanelProps) {
+export const FilterPanel = memo(function FilterPanel(props: FilterPanelProps) {
   const t = useTranslations(messages);
   const { activeFilters, isCollapsed, sortable = true } = props;
   const filtered = activeFilters.length > 0;
@@ -166,7 +166,7 @@ export function FilterPanel(props: FilterPanelProps) {
       />
     </>
   );
-}
+});
 
 type CharacterFilterSheetProps = Pick<ComponentProps<typeof FilterSheet>, 'open' | 'onOpenChange' | 'onCloseAutoFocus'> & {
   resultCount: number;

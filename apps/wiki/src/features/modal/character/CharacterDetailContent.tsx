@@ -255,7 +255,7 @@ export function CharacterDetailContent({
           .join(' ')}
       >
         <div ref={summaryRef} className="c-character-modal__summary c-modal-portrait__summary">
-          <div className="c-character-modal__header">
+          <div className="c-character-modal__header c-modal-portrait__heading">
             <div className="c-character-modal__title-stack">
               <div className="c-character-modal__title-row">
                 <h2><SearchHighlightedText text={view.name} /></h2>

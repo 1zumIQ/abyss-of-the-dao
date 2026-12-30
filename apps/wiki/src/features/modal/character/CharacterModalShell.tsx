@@ -6,7 +6,6 @@ import { Button } from '@daoyuan/ui/button';
 import { getRootFontSize } from '@daoyuan/ui/grid-geometry';
 import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, X } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { ActionDrawer } from '../ActionDrawer';
 import type { VersionKey } from '@daoyuan/content/versioning';
@@ -36,9 +35,7 @@ import { EmbedWikiLink } from '../EmbedWikiLink';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { requestedModalSearch } from '@/features/modal/navigation/modal-history';
-import { useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
 import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
-import { prefetchFullModalRoute } from '@/features/modal/navigation/prefetch';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { showsNewestRelease, useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
@@ -214,12 +211,8 @@ function CharacterModalShellContent({
   const character = entry.kind === 'builtin' ? entry.character : undefined;
   const version = entry.kind === 'builtin' ? entry.version : null;
   useApplauseCharacterConsumer(character?.id ?? 0, character !== undefined);
-  const router = useRouter();
   const shareLanding = useModalInteractionSelector(selectShareLanding);
   const characterSequenceEntries = useModalInteractionSelector(selectCharacterSequenceEntries);
-  const openingState = useRouteModalOpeningState();
-  const [openingImage] = useState(() => openingState?.image);
-  const routerRef = useRef(router);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const mobileActionMenuRef = useRef<HTMLDivElement>(null);
   const statsTriggerRef = useRef<HTMLButtonElement>(null);
@@ -303,10 +296,6 @@ function CharacterModalShellContent({
   });
 
   useEffect(() => {
-    routerRef.current = router;
-  }, [router]);
-
-  useEffect(() => {
     if (!character) return undefined;
     let cancelled = false;
     const nextState = resolvePortraitState();
@@ -315,7 +304,12 @@ function CharacterModalShellContent({
     }
     queueMicrotask(() => {
       if (!cancelled) {
-        setPortraitState(nextState);
+        // Only the rendered variant and the share URL survive normalization.
+        setPortraitState((current) => (
+          current.activeVariant === nextState.activeVariant && current.explicitVariant === nextState.explicitVariant
+            ? current
+            : nextState
+        ));
       }
     });
     return () => {
@@ -356,8 +350,8 @@ function CharacterModalShellContent({
   }, [clearRouteNavigationTimeout]);
 
   const {
-    resolveModalPath,
     modalNavigationDepth,
+    openingImage,
     isOpeningCancelled,
     prefetchLinkedModalRoute,
     pushLinkedModalRoute,
@@ -452,9 +446,8 @@ function CharacterModalShellContent({
     const targetPath = modalCharacterSequencePath(target, sharePortraitVariant);
     if (targetPath === characterRoutePath) return;
 
-    const targetHref = resolveModalPath(targetPath).href;
-    prefetchFullModalRoute(routerRef.current, targetHref);
-  }, [canNavigateCharacters, characterRoutePath, resolveModalPath, sharePortraitVariant]);
+    prefetchLinkedModalRoute(targetPath);
+  }, [canNavigateCharacters, characterRoutePath, prefetchLinkedModalRoute, sharePortraitVariant]);
 
   const prefetchPreviousCharacter = useCallback(() => {
     prefetchAdjacentCharacter(previousCharacter);
@@ -527,24 +520,25 @@ function CharacterModalShellContent({
       // Menu is in-flow inside the header; stack when title track + actions no longer fit one row.
       const shouldStackHeader =
         menuWidth + headerGap + minimumTitleWidth > header.getBoundingClientRect().width;
-      dialog.dataset.mobileActionFallback = shouldStackHeader ? 'true' : 'false';
-
-      window.requestAnimationFrame(() => {
-        requestLayoutSync();
-      });
+      if (shouldStackHeader === (dialog.dataset.mobileActionFallback === 'true')) return;
+      dialog.dataset.mobileActionFallback = String(shouldStackHeader);
+      // The cover observes summary height and updates its own scroll anchor.
     };
 
-    measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(menu);
-    observer?.observe(summary);
-    window.addEventListener('resize', measure);
+    if (observer) {
+      observer.observe(menu);
+      observer.observe(summary);
+    } else {
+      measure();
+      window.addEventListener('resize', measure);
+    }
     return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
+      if (observer) observer.disconnect();
+      else window.removeEventListener('resize', measure);
       delete dialog.dataset.mobileActionFallback;
     };
-  }, [characterFrameStateKey, dialogRef, isMobileViewport, requestLayoutSync, summaryRef]);
+  }, [characterFrameStateKey, dialogRef, isMobileViewport, summaryRef]);
 
   const handleMobileTouchStart = useCallback((event: TouchEvent) => {
     if (!isMobileViewport) return;

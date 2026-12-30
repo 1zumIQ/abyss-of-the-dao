@@ -55,7 +55,7 @@ import type { GalleryData, GalleryOrderMode, GalleryPackage, GallerySource } fro
 import { galleryCharacterPath, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
-import { useRouteModalStatus, type RouteModalStatus } from '@/features/modal/navigation/RouteModalCoordinator';
+import { useHasRouteModal } from '@/features/modal/navigation/RouteModalCoordinator';
 import { isRootModalSlotPath } from '@/features/modal/navigation/canonical-modal-route';
 import { useGallerySearchModes } from "./gallery-search-modes";
 import { useGalleryFilters } from "./use-gallery-filters";
@@ -100,7 +100,6 @@ const NAMED_RESIDENTS = 6;
 // these values re-renders nothing here.
 const selectModalVariant = (state: ModalInteractionState) => state.variant;
 const selectModalBackgroundSearch = (state: ModalInteractionState) => state.backgroundSearch;
-const selectHasRouteModal = (status: RouteModalStatus) => status.isRouteModalOpening || status.hasActiveRouteModal;
 
 /**
  * Owns the reveal phase, so clearing the reveal class when its window ends re-renders only this root; the page
@@ -171,7 +170,7 @@ function GalleryClientContent({
   const { patchModalInteractionState } = useModalInteractionActions();
   const modalVariant = useModalInteractionSelector(selectModalVariant);
   const modalBackgroundSearch = useModalInteractionSelector(selectModalBackgroundSearch);
-  const hasRouteModal = useRouteModalStatus(selectHasRouteModal);
+  const hasRouteModal = useHasRouteModal();
   const {
     favoriteIds,
     toggleFavorite,
@@ -305,7 +304,10 @@ function GalleryClientContent({
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [mapSize, setMapSize] = useState<MapSize>('folded');
   const mapCoversPage = map !== undefined && mapSize === 'full';
-  const placeNames = [...locationIds].map((id) => map?.placeName(id) ?? componentText('unrecordedPlace'));
+  const placeNames = useMemo(
+    () => [...locationIds].map((id) => map?.placeName(id) ?? componentText('unrecordedPlace')),
+    [componentText, locationIds, map],
+  );
   const filterReturnFocusRef = useRef<(() => void) | null>(null);
   /** Where focus goes after a map that the phone's filter sheet opened: that sheet is gone by then, and a phone draws no folded map. */
   const mapReturnFocusRef = useRef<(() => void) | null>(null);

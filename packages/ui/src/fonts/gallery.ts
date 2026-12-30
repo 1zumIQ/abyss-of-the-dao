@@ -17,5 +17,8 @@ import font14 from './noto-serif-sc-marks-21.woff2?url&no-inline';
 import font15 from './noto-serif-sc-latin-1.woff2?url&no-inline';
 import font16 from './noto-serif-sc-gallery-1.woff2?url&no-inline';
 
+/** One glyph per frequent body slice for the first character intent. */
+export const CHARACTER_BODY_FONT_SAMPLE = '亡丈乃丧';
+
 /** The files a character gallery's first screen needs. */
 export const GALLERY_FONTS: readonly string[] = [font0, font1, font2, font3, font4, font5, font6, font7, font8, font9, font10, font11, font12, font13, font14, font15, font16];

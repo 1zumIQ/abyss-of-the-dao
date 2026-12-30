@@ -14,6 +14,12 @@
   background: var(--modal-backdrop);
 }
 
+/* Presence follows the route for a paint during navigation. An empty slot
+   must stop dimming and intercepting the background immediately. */
+.c-modal-frame__backdrop--slot:has(> .c-modal-frame__wrapper:empty) {
+  display: none;
+}
+
 .c-modal-frame__backdrop-surface {
   display: none;
   pointer-events: none;
@@ -760,8 +766,9 @@
     content: "";
   }
 
-  /* The title row beside the controls stays above the strip that hides everything else. */
-  .c-modal-portrait__content:has([data-slot="code-viewer"]) > .c-modal-portrait__summary > :first-child {
+  /* Keep the title above the strip. A bare :first-child here makes unrelated
+     :has() changes invalidate every descendant of the document root. */
+  .c-modal-portrait__content:has([data-slot="code-viewer"]) > .c-modal-portrait__summary > .c-modal-portrait__heading {
     position: relative;
     z-index: 2;
   }

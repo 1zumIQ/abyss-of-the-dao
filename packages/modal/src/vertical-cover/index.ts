@@ -428,8 +428,13 @@ export function useModalVerticalCover({
     scheduleLayoutSync(true);
   }, [clearTransition, resetKey, resetWheelGesture, scheduleLayoutSync, snapToExpandedAnchor, updatePhase]);
 
+  const previousCoverViewport = useRef(isCoverViewport);
   useEffect(() => {
-    if (isCoverViewport) return;
+    const wasCoverViewport = previousCoverViewport.current;
+    previousCoverViewport.current = isCoverViewport;
+    // Only leaving cover mode needs a scroll reset. Writing scrollTop on
+    // a newly mounted desktop dialog would force the whole page to lay out.
+    if (!wasCoverViewport || isCoverViewport) return;
     clearTransition();
     resetWheelGesture();
     modeRef.current = 'expanded';

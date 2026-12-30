@@ -27,11 +27,10 @@ import {
   MODAL_ROUTE_NAVIGATION_OPTIONS,
   resolveModalRoute,
 } from '@/features/modal/navigation/route-path';
-import type { ScopedModalRouteTarget } from '@/features/modal/navigation/route-types';
 import { prefetchFullModalRoute } from "./prefetch";
 import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route-types';
 import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from "./ModalInteractionProvider";
-import { useRouteModalActions, useRouteModalStatus, type RouteModalStatus } from "./RouteModalCoordinator";
+import { useRouteModalActions, useRouteModalHandoff } from "./RouteModalCoordinator";
 
 const selectCloseToPath = (state: ModalInteractionState) => state.closeToPath;
 const selectCloseStrategy = (state: ModalInteractionState) => state.closeStrategy;
@@ -40,7 +39,6 @@ const selectResolveRoute = (state: ModalInteractionState) => state.resolveRoute;
 const selectSuppressDisplayPathSync = (state: ModalInteractionState) => state.suppressDisplayPathSync;
 const selectShareLanding = (state: ModalInteractionState) => state.shareLanding;
 const selectInterceptLinkedNavigation = (state: ModalInteractionState) => state.interceptLinkedNavigation;
-const selectIsRouteModalOpening = (status: RouteModalStatus) => status.isRouteModalOpening;
 
 export type UseModalRouteSessionInput = {
   /** The builtin version whose Gallery a modal closes to when it has no history to go back to. */
@@ -53,11 +51,8 @@ export type UseModalRouteSessionInput = {
   onBeforeReplace?: () => void;
 };
 
-export type UseModalRouteSessionResult = {
-  modalRouteTarget: ScopedModalRouteTarget;
-  resolveModalPath: (path: string) => ScopedModalRouteTarget;
+export type UseModalRouteSessionResult = ReturnType<typeof useRouteModalHandoff> & {
   modalNavigationDepth: number;
-  isOpeningCancelled: boolean;
   prefetchLinkedModalRoute: (path: string) => void;
   pushLinkedModalRoute: (path: string) => void;
   replaceModalRoute: (
@@ -98,41 +93,23 @@ export function useModalRouteSession({
   const suppressDisplayPathSync = useModalInteractionSelector(selectSuppressDisplayPathSync);
   const shareLanding = useModalInteractionSelector(selectShareLanding);
   const interceptLinkedNavigation = useModalInteractionSelector(selectInterceptLinkedNavigation);
-  const {
-    cancelRouteModalOpen,
-    completeRouteModalOpen,
-    isRouteModalOpeningCancelled,
-    redirectCancelledRouteModal,
-    trackMountedRouteModal,
-  } = useRouteModalActions();
-  // The cancellation read below is a ref; an opening that starts or ends
-  // (a cancel clears it) renders the session again to read it.
-  useRouteModalStatus(selectIsRouteModalOpening);
+  const { cancelRouteModalOpen } = useRouteModalActions();
   const modalNavigationDepthRef = useRef(0);
   const [modalNavigationDepth, setModalNavigationDepth] = useState(0);
   const characterSequenceVersion = sourceSequenceVersion ?? version;
-  const resolveSourceRoute = sourceResolveRoute ?? resolveModalRoute;
+  const resolveNavigationTarget = routeAdapter?.resolveRoute ?? sourceResolveRoute ?? resolveModalRoute;
   const backgroundPath = closeFallbackPath
     ?? (characterSequenceVersion ? versionPath(characterSequenceVersion) : '/' as import('next').Route);
   const backgroundPathRef = useRef(backgroundPath);
-  const modalRouteTarget = useMemo(() => (
-    routeAdapter?.resolveRoute(canonicalPath) ?? resolveSourceRoute(canonicalPath)
-  ), [canonicalPath, resolveSourceRoute, routeAdapter]);
-  const modalRouterPath = modalRouteTarget.href;
-  const isOpeningCancelled = isRouteModalOpeningCancelled(
-    modalRouteTarget.href,
-    modalRouteTarget.displayPath,
-  );
+  const modalRouteTarget = useMemo(() => resolveNavigationTarget(canonicalPath), [canonicalPath, resolveNavigationTarget]);
+  const { href: modalRouterPath, displayPath } = modalRouteTarget;
+  const { isOpeningCancelled, openingImage } = useRouteModalHandoff(modalRouteTarget);
   const callBeforeClose = useLatestCallback(onBeforeClose);
   const callBeforeReplace = useLatestCallback(onBeforeReplace);
   // One-shot per session: a close stays in progress until the modal unmounts,
   // so a rapid second close (double click, click plus Escape) cannot navigate
   // twice while the first close transition still keeps the modal mounted.
   const closeRequestedRef = useRef(false);
-  const resolveNavigationTarget = useCallback((path: string): ScopedModalRouteTarget => {
-    if (routeAdapter) return routeAdapter.resolveRoute(path);
-    return resolveSourceRoute(path);
-  }, [resolveSourceRoute, routeAdapter]);
 
   useEffect(() => {
     routerRef.current = router;
@@ -140,37 +117,18 @@ export function useModalRouteSession({
   }, [backgroundPath, router]);
 
   useLayoutEffect(() => {
-    if (isOpeningCancelled) {
-      redirectCancelledRouteModal(modalRouteTarget.href, modalRouteTarget.displayPath);
-      return;
-    }
-
     closeRequestedRef.current = false;
-    const releaseMountedRouteModal = trackMountedRouteModal(
-      modalRouteTarget.href,
-      modalRouteTarget.displayPath,
-    );
-    completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
-
-    return releaseMountedRouteModal;
-  }, [
-    completeRouteModalOpen,
-    isOpeningCancelled,
-    modalRouteTarget.displayPath,
-    modalRouteTarget.href,
-    redirectCancelledRouteModal,
-    trackMountedRouteModal,
-  ]);
+  }, [displayPath, modalRouterPath]);
 
   useEffect(() => {
     if (isOpeningCancelled) return;
     if (suppressDisplayPathSync) return;
     return scheduleModalDisplayPath(
-      modalRouteTarget.displayPath ?? canonicalPath,
-      modalRouteTarget.href,
+      displayPath ?? canonicalPath,
+      modalRouterPath,
       { runner },
     );
-  }, [canonicalPath, isOpeningCancelled, runner, suppressDisplayPathSync, modalRouteTarget]);
+  }, [canonicalPath, displayPath, isOpeningCancelled, modalRouterPath, runner, suppressDisplayPathSync]);
 
   useEffect(() => {
     if (isOpeningCancelled) return;
@@ -185,9 +143,9 @@ export function useModalRouteSession({
 
   const getActiveRoutePaths = useCallback(() => buildActiveModalRoutePathSet(
     getCurrentModalRoutePath(),
-    modalRouteTarget.href,
-    modalRouteTarget.displayPath,
-  ), [modalRouteTarget.displayPath, modalRouteTarget.href]);
+    modalRouterPath,
+    displayPath,
+  ), [displayPath, modalRouterPath]);
 
   const reconcilePendingNavigation = useCallback(() => {
     if (!readModalNavigationPendingPath()) return false;
@@ -205,7 +163,6 @@ export function useModalRouteSession({
     if (!shareLanding) return;
     patchModalInteractionState({ shareLanding: undefined });
   }, [shareLanding, patchModalInteractionState]);
-
 
   const replaceCurrentModalNavigationEntry = useCallback((nextPath: string) => {
     const currentPath = getCurrentModalRoutePath();
@@ -359,10 +316,9 @@ export function useModalRouteSession({
   }, [getActiveRoutePaths]);
 
   return {
-    modalRouteTarget,
-    resolveModalPath: resolveNavigationTarget,
     modalNavigationDepth,
     isOpeningCancelled,
+    openingImage,
     prefetchLinkedModalRoute,
     pushLinkedModalRoute,
     replaceModalRoute,

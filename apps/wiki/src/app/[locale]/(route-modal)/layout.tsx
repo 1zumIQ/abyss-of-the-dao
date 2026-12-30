@@ -18,8 +18,7 @@ export default function RouteModalSurfaceLayout({
   return (
     <>
       {children}
-      {modal}
-      <RouteModalOpeningView />
+      <RouteModalOpeningView>{modal}</RouteModalOpeningView>
     </>
   );
 }
