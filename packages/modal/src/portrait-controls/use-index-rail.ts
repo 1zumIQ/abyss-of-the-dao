@@ -70,7 +70,7 @@ function measureRailFit(
     : pixels(style.paddingLeft) + pixels(style.paddingRight);
   let available: number;
   if (vertical) {
-    // The vertical rail keeps its block-axis limit while it scrolls inside a shorter band.
+    // The media's height bounds the vertical switch, whatever its own content measures.
     const limit = Number.parseFloat(style.maxHeight);
     if (!Number.isFinite(limit)) return { overflows: false, naturalPitch: pitch };
     const border = pixels(style.borderTopWidth) + pixels(style.borderBottomWidth);

@@ -415,6 +415,22 @@ test('a long portrait set stops before the like button', async ({ page }) => {
   expect(controls.x + controls.width).toBeLessThanOrEqual(like.x);
 });
 
+test('a long portrait set leaves the like button tappable on a short collapsed cover', async ({ page }) => {
+  const dialog = await openTargetModal(page, { width: 375, height: 667 }, TARGET_NAME, 'v57');
+  const expand = page.getByRole('button', { name: wikiModal('expandDetails') });
+  await expand.click();
+  await expect(expand).toBeHidden();
+  await waitForSettledPage(page);
+
+  // A trial click only checks that the control's centre receives the press.
+  await dialog.getByRole('button', {
+    name: translate(applauseMessages, 'en', 'applaudCharacter', { p0: TARGET_NAME }),
+  }).click({ trial: true });
+  await dialog.getByRole('group', { name: 'Switch portrait' }).getByRole('button', {
+    name: translate(modalMessages, 'en', 'showLaterNumbers'),
+  }).click({ trial: true });
+});
+
 test('vertical portrait controls stay usable after collapse and touch drag', async ({ page }) => {
   const dialog = await openTargetModal(page);
   const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });

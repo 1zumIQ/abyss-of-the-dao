@@ -171,15 +171,18 @@
   z-index: var(--z-modal-absolute, 2);
   container-type: size;
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  /* The second row is the space below the controls: padding would shorten 100cqh. */
+  grid-template: auto var(--modal-header-controls-offset, 1.125rem) / auto auto minmax(0, 1fr) auto;
   align-content: end;
   align-items: end;
-  padding-block-end: var(--modal-header-controls-offset, 1.125rem);
   padding-inline: var(--portrait-control-edge-inset);
   pointer-events: none;
 }
 
 .c-modal-media__action {
+  /* A landscape phone's cover is too short for both: the action stays above a vertical switch. */
+  position: relative;
+  z-index: var(--z-modal-absolute, 2);
   grid-column: 4;
   margin-inline-start: var(--portrait-control-gap);
 }

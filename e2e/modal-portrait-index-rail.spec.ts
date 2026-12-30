@@ -232,6 +232,20 @@ test('paging a horizontal rail never cuts a number at its ends', async ({ page }
   await expect.poll(readCutNumbers).toEqual([]);
 });
 
+test('a browser without CSS round() still pages a horizontal rail to its last control', async ({ page }) => {
+  await page.route('**/*.css*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replaceAll('round(', 'unsupported-round(') });
+  });
+  const portraits = 18;
+  const group = await openPortraitSet(page, layouts[1].viewport, portraits);
+  const last = numbered(group, portraits);
+
+  await expect(last).not.toBeInViewport();
+  await stepUntilShown('mouse', group, last);
+  await expectShownInSwitch(last, group);
+});
+
 test('a mouse wheel over a horizontal rail scrolls it to the last control', async ({ page }) => {
   const group = await openPortraitSet(page, layouts[1].viewport, LARGE_SET);
   const last = numbered(group, LARGE_SET);
