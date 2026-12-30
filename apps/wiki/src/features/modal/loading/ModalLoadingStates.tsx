@@ -104,6 +104,7 @@ export function CharacterModalLoadingState({
               <ProgressiveImage
                 source={portrait}
                 handoff={image.handoff}
+                preserveThumbnail
                 alt=""
                 className="c-character-modal__media-image--opening"
                 fallback={portraitLoadingSkeleton}

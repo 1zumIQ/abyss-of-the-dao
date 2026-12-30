@@ -15,9 +15,9 @@ import {
 import { defaultRangeExtractor, type VirtualItem } from '@tanstack/react-virtual';
 import { flushSync } from 'react-dom';
 
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ComponentProps } from 'react';
 import { Flame } from 'lucide-react';
-import { CharacterCard, type CardApplause, type CharacterCardRouteTarget } from "./CharacterCard";
+import { CharacterCard, type CardApplause } from "./CharacterCard";
 import { INITIAL_STATIC_CARD_COUNT } from "./grid-window";
 import { revealDelayMs } from '@daoyuan/ui/reveal';
 import { GALLERY_REVEAL_TIMING, galleryRevealDelay } from './gallery-reveal';
@@ -30,20 +30,18 @@ import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
 import type { GalleryCharacter, GallerySource } from '@/features/gallery/gallery';
 import { gallerySourceKey } from '@/features/gallery/gallery-source';
-import type { DecodedImageHandoff } from '@/shared/character/portrait';
 
-interface VirtualizedCharacterGridProps {
+interface VirtualizedCharacterGridProps extends Pick<
+  ComponentProps<typeof CharacterCard>, 'onOpen' | 'onRouteIntent' | 'getRouteTarget'
+> {
   CardApplause?: CardApplause;
   characters: GalleryCharacter[];
   source: GallerySource;
   favoriteIds: Set<WikiEntryId>;
   onToggleFavorite: (id: WikiEntryId) => void;
-  onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
-  onRouteIntent?: (target: CharacterCardRouteTarget) => void;
   freezeMeasurements?: boolean;
   layoutKey?: string;
   portraitPreferences?: PortraitPreferences;
-  getRouteTarget?: (character: GalleryCharacter) => CharacterCardRouteTarget;
   /** Leading characters framed as the previous week's Top; they fit the first row. */
   featuredCount?: number;
   /** Cards of an order that is about to be replaced load no portraits. */

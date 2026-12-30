@@ -6,7 +6,6 @@ import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoor
 import type { ImageSource } from '@daoyuan/ui/image';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
-import { decodedImageHandoffFrom } from '@/shared/character/portrait';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 
 type ChangelogCharacterLinkProps = Omit<
@@ -56,13 +55,8 @@ export function ChangelogCharacterLink({
             shareLanding: undefined,
             resolveRoute: resolveRootSlotModalRoute,
           },
-          openingImage: portrait ? {
-            portrait,
-            handoff: decodedImageHandoffFrom(
-              portrait.url,
-              event.currentTarget.querySelector<HTMLImageElement>('img'),
-            ),
-          } : undefined,
+          portrait,
+          trigger: event.currentTarget,
           targetName,
         });
       }}

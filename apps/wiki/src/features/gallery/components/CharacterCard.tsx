@@ -13,10 +13,7 @@ import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol'
 import { TextAvatar } from '@/shared/character/TextAvatar';
 import type { CharacterCardApplausePill } from '@daoyuan/applause/ui';
 import { useImageComponents } from '@daoyuan/ui/image/components';
-import {
-  decodedImageHandoffFrom,
-  type DecodedImageHandoff,
-} from '@/shared/character/portrait';
+import type { ScopedModalRouteTarget } from '@/features/modal/navigation/route-types';
 import {
   galleryHasFemalePortrait,
   galleryPreferredPortraitVariant,
@@ -29,11 +26,6 @@ import { galleryCharacterPath } from '@/features/gallery/gallery-source';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
-
-export type CharacterCardRouteTarget = {
-  href: import('next').Route;
-  displayPath?: import('next').Route;
-};
 
 export type CardApplause = typeof CharacterCardApplausePill;
 
@@ -48,10 +40,10 @@ interface CharacterCardProps {
   source: GallerySource;
   favorite: boolean;
   onToggleFavorite: (id: WikiEntryId) => void;
-  onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
-  onRouteIntent?: (target: CharacterCardRouteTarget) => void;
-  routeTarget?: CharacterCardRouteTarget;
-  getRouteTarget?: (character: GalleryCharacter) => CharacterCardRouteTarget;
+  onOpen: (character: GalleryCharacter, trigger: HTMLAnchorElement) => void;
+  onRouteIntent?: (target: ScopedModalRouteTarget) => void;
+  routeTarget?: ScopedModalRouteTarget;
+  getRouteTarget?: (character: GalleryCharacter) => ScopedModalRouteTarget;
   portraitPreferences?: PortraitPreferences;
   deferImage?: boolean;
   imageLoading?: 'eager' | 'lazy';
@@ -132,13 +124,7 @@ function CharacterCardComponent({
           if (!isPlainPrimaryClick(event)) return;
 
           event.preventDefault();
-          onOpen(
-            character,
-            decodedImageHandoffFrom(
-              portrait?.url,
-              event.currentTarget.querySelector<HTMLImageElement>('img'),
-            ),
-          );
+          onOpen(character, event.currentTarget);
         }}
       >
         <ThumbnailImage

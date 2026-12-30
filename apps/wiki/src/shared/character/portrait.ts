@@ -1,15 +1,13 @@
 import type { PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import type { DecodedImageHandoff, ImageSource } from '@daoyuan/ui/image';
 
-export type { DecodedImageHandoff };
-
 /**
  * A portrait shown at avatar size, or only to readers who opted in, without
  * its placeholder: the base64 hardly compresses and outweighs all else such
  * an entry carries.
  */
-export function toWikiAvatarSource({ url, width, height }: ImageSource): ImageSource {
-  return { url, width, height };
+export function toWikiAvatarSource(portrait: ImageSource, url = portrait.url): ImageSource {
+  return { url, width: portrait.width, height: portrait.height };
 }
 
 export function toWikiPortraitSource(
@@ -20,10 +18,12 @@ export function toWikiPortraitSource(
 }
 
 export function decodedImageHandoffFrom(
-  sourceUrl: string | undefined,
-  image: HTMLImageElement | null,
+  sourceUrl: string,
+  trigger: HTMLAnchorElement | undefined,
 ): DecodedImageHandoff | undefined {
-  const normalizedSourceUrl = sourceUrl?.trim();
+  // A character link may also contain a rank badge before its portrait.
+  const image = trigger?.querySelector<HTMLImageElement>('img[data-image-layer="thumbnail"]');
+  const normalizedSourceUrl = sourceUrl.trim();
   if (!normalizedSourceUrl || !image?.complete || image.naturalWidth <= 0) return undefined;
 
   const resourceUrl = (image.currentSrc || image.src).trim();

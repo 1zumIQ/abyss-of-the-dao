@@ -18,8 +18,8 @@ import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { ScopedModalRouteTarget } from '@/features/modal/navigation/route-types';
 import { primeModalPageScrollLock } from '@daoyuan/modal/frame/page-scroll-lock';
 import { afterNextPaint } from '@daoyuan/modal/frame/after-next-paint';
-import type { ImageSource } from '@daoyuan/ui/image';
-import type { DecodedImageHandoff } from '@/shared/character/portrait';
+import type { DecodedImageHandoff, ImageSource } from '@daoyuan/ui/image';
+import { decodedImageHandoffFrom } from '@/shared/character/portrait';
 import type { InfoGridCharacter } from '@/shared/character/InfoGrid';
 import { prefetchFullModalRoute } from "./prefetch";
 import { clearModalCloseToPath } from './modal-history';
@@ -29,10 +29,8 @@ export type ModalOpeningImage = Readonly<{
   handoff?: DecodedImageHandoff;
 }>;
 
-type OpeningRouteModal = {
+type OpeningRouteModal = ScopedModalRouteTarget & {
   targetKind: WikiEntryKind;
-  href: import('next').Route;
-  displayPath?: import('next').Route;
   backgroundPath: import('next').Route;
   image?: ModalOpeningImage;
   facts?: InfoGridCharacter;
@@ -52,14 +50,13 @@ type CancelledRouteModal = Pick<
 };
 type RouteModalIdentity = Pick<OpeningRouteModal, 'href' | 'displayPath'>;
 
-type OpenRouteModalInput = {
+type OpenRouteModalInput = Pick<OpeningRouteModal, 'backgroundPath' | 'facts' | 'targetName'> & {
   targetRoute: ScopedModalRouteTarget;
-  backgroundPath: import('next').Route;
   context: Partial<ModalInteractionState> | ((previous: ModalInteractionState) => Partial<ModalInteractionState>);
   targetKind?: WikiEntryKind;
-  openingImage?: ModalOpeningImage;
-  facts?: InfoGridCharacter;
-  targetName?: string;
+  portrait: ImageSource | undefined;
+  /** Read synchronously on click. Only the image URLs survive navigation. */
+  trigger?: HTMLAnchorElement;
 };
 
 type RouteModalCoordinatorActions = {
@@ -187,7 +184,10 @@ export function RouteModalCoordinatorStateProvider({
       href: input.targetRoute.href,
       displayPath: input.targetRoute.displayPath,
       backgroundPath: input.backgroundPath,
-      image: input.openingImage,
+      image: input.portrait ? {
+        portrait: input.portrait,
+        handoff: decodedImageHandoffFrom(input.portrait.url, input.trigger),
+      } : undefined,
       facts: input.facts,
       targetName: input.targetName,
     };
@@ -331,11 +331,14 @@ export function useRouteModalStatus<S>(selector: (status: RouteModalStatus) => S
 }
 
 const selectOpening = (snapshot: CoordinatorSnapshot) => snapshot.opening;
+const selectVisibleOpening = (snapshot: CoordinatorSnapshot) => (
+  snapshot.activeRouteModalKeys.size === 0 ? snapshot.opening : null
+);
 
-/** The opening route modal's loading view, or null; re-renders only with the opening. */
-export function useRouteModalOpeningState(): RouteModalOpeningState | null {
+/** Opening data survives the handoff to a mounted route, but its layout view does not. */
+export function useRouteModalOpeningState(scope: 'current' | 'visible' = 'current'): RouteModalOpeningState | null {
   const { actions, store } = useContext(RouteModalCoordinatorContext);
-  const opening = useExternalStoreSelector(store, selectOpening);
+  const opening = useExternalStoreSelector(store, scope === 'visible' ? selectVisibleOpening : selectOpening);
   const { locale } = useLocale();
   const { cancelRouteModalOpen } = actions;
   return useMemo<RouteModalOpeningState | null>(() => (

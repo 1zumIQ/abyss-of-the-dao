@@ -1,29 +1,35 @@
 'use client';
 
-import type { ComponentProps, MouseEvent } from 'react';
+import type { ComponentProps } from 'react';
+import type { Route } from 'next';
+import type { RankingsBoardPresentationEntry } from './rankings-presentation';
 import { PageLink } from '@daoyuan/ui/page-link';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 
 export function RankingsCharacterLink({
-  href,
+  entry,
   onClick,
   ...props
-}: ComponentProps<typeof PageLink> & { href: import('next').Route }) {
+}: Omit<ComponentProps<typeof PageLink>, 'href' | 'prefetch'> & { entry: RankingsBoardPresentationEntry }) {
   const { openRouteModal } = useRouteModalActions();
 
   return (
     <PageLink
       {...props}
-      href={href}
-      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+      href={entry.href as Route}
+      prefetch={false}
+      onClick={(event) => {
         onClick?.(event);
         if (!isPlainPrimaryClick(event)) return;
         event.preventDefault();
-        const backgroundPath = `${window.location.pathname}${window.location.search}` as import('next').Route;
+        const backgroundPath = `${window.location.pathname}${window.location.search}` as Route;
         openRouteModal({
-          targetRoute: resolveRootSlotModalRoute(href),
+          targetRoute: resolveRootSlotModalRoute(entry.href),
+          targetName: entry.name,
+          portrait: entry.portrait,
+          trigger: event.currentTarget,
           backgroundPath,
           context: {
             variant: 'rankings',

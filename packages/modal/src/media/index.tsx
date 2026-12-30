@@ -61,6 +61,7 @@ export type ModalMediaControls<Image extends ModalMediaImage> = {
   groups: readonly ModalMediaGroup<Image>[];
   activeGroupId: string;
   activeIndex: number;
+  deferPreviews: boolean;
   select(groupId: string, index: number): void;
   selectIndex(index: number): void;
   selectPrevious(): void;
@@ -72,6 +73,8 @@ export type ModalMediaProps<Image extends ModalMediaImage> = {
   groups: readonly ModalMediaGroup<Image>[];
   renderImage(request: ModalMediaRenderRequest<Image>): ReactNode;
   fallback: ReactNode;
+  /** Already displayed by the opener. Never changes the selected image. */
+  openingImageUrl?: string;
   activeGroupId?: string;
   activeIndex?: number;
   defaultGroupId?: string;
@@ -86,6 +89,8 @@ export type ModalMediaProps<Image extends ModalMediaImage> = {
   previewCloseLabel?: string;
   warmImages?(images: readonly Image[]): void | (() => void);
 };
+
+type MediaLayer<Image extends ModalMediaImage> = Pick<ModalMediaRenderRequest<Image>, 'image' | 'deferOriginal'>;
 
 type TouchStart = {
   x: number;
@@ -116,6 +121,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
   groups,
   renderImage,
   fallback,
+  openingImageUrl,
   activeGroupId,
   activeIndex,
   defaultGroupId,
@@ -157,18 +163,35 @@ export function ModalMedia<Image extends ModalMediaImage>({
   const [previewDragging, setPreviewDragging] = useState(false);
   const [transition, setTransition] = useState<{
     current?: Image;
-    outgoing?: Image;
+    outgoing?: MediaLayer<Image>;
     presentationReady: boolean;
     originalDeferred: boolean;
-  }>(() => ({
-    current: selectedImage,
-    presentationReady: false,
-    originalDeferred: false,
-  }));
+  }>(() => {
+    // Only carry artwork that is still available in this view.
+    let outgoing: MediaLayer<Image> | undefined;
+    if (selectedImage && openingImageUrl && openingImageUrl !== selectedImage.url) {
+      for (const group of availableGroups) {
+        const image = group.images.find(({ url }) => url === openingImageUrl);
+        if (image) {
+          outgoing = { image, deferOriginal: true };
+          break;
+        }
+      }
+    }
+    return { current: selectedImage, outgoing, presentationReady: false, originalDeferred: false };
+  });
   if (transition.current?.url !== selectedImage?.url) {
-    const outgoing = transition.outgoing ?? transition.current;
+    // An interrupted reveal already has pixels. Keep that layer, including
+    // its loading policy, until the next selection has pixels of its own.
+    const outgoing = transition.outgoing && !transition.presentationReady
+      ? transition.outgoing
+      : transition.current && { image: transition.current, deferOriginal: transition.originalDeferred };
     const shouldTransition = Boolean(
-      selectedImage && outgoing && !prefersReducedMotion(),
+      selectedImage
+      && outgoing
+      && selectedImage.url !== outgoing.image.url
+      && !failedUrls.has(outgoing.image.url)
+      && !prefersReducedMotion(),
     );
     setTransition({
       current: selectedImage,
@@ -382,6 +405,10 @@ export function ModalMedia<Image extends ModalMediaImage>({
 
   useEffect(() => {
     if (!transition.outgoing || !transition.presentationReady) return undefined;
+    if (prefersReducedMotion()) {
+      clearOutgoing();
+      return undefined;
+    }
     transitionFallback.arm(MEDIA_TRANSITION_FALLBACK_MS, clearOutgoing);
     return () => { transitionFallback.clear(); };
   }, [clearOutgoing, transition.outgoing, transition.presentationReady, transitionFallback]);
@@ -499,12 +526,49 @@ export function ModalMedia<Image extends ModalMediaImage>({
         groups: availableGroups,
         activeGroupId: activeGroup.id,
         activeIndex: selectedIndex,
+        deferPreviews: transition.originalDeferred,
         select,
         selectIndex,
         selectPrevious,
         selectNext,
       })
     : null;
+
+  // Keep the painted image mounted as it moves behind the incoming one.
+  const renderLayer = ({ image, deferOriginal }: MediaLayer<Image>, outgoing = false) => (
+    <span
+      key={image.url}
+      aria-hidden={outgoing || undefined}
+      className={joinClassNames(
+        'c-modal-media__layer',
+        !outgoing && transition.outgoing ? 'is-transition-pending' : undefined,
+        !outgoing && transition.presentationReady ? 'is-transitioning' : undefined,
+      )}
+      onAnimationEnd={(event) => {
+        if (
+          event.target === event.currentTarget
+          && event.animationName === 'modal-media-reveal'
+        ) {
+          clearOutgoing();
+        }
+      }}
+    >
+      {renderImage({
+        image,
+        alt: outgoing ? '' : selectedAlt,
+        presentation: 'main',
+        deferOriginal,
+        className: joinClassNames('c-modal-media__image', imageClassName),
+        draggable: false,
+        onPresentationReady: () => markPresentationReady(image.url),
+        onLoad: () => markPresented(image.url),
+        onError: () => {
+          clearOutgoing();
+          if (!outgoing) markFailed(image.url);
+        },
+      })}
+    </span>
+  );
 
   return (
     <div className={joinClassNames('c-modal-media', className)}>
@@ -516,55 +580,16 @@ export function ModalMedia<Image extends ModalMediaImage>({
         onTouchEndCapture={handleTouchEndCapture}
         onTouchEnd={handleTouchEnd}
       >
-        {transition.outgoing && !currentFailed ? (
-          <span className="c-modal-media__outgoing" aria-hidden="true">
-            {renderImage({
-              image: transition.outgoing,
-              alt: '',
-              presentation: 'main',
-              deferOriginal: false,
-              className: joinClassNames('c-modal-media__image', imageClassName),
-              draggable: false,
-              onPresentationReady: () => undefined,
-              onLoad: () => undefined,
-              onError: clearOutgoing,
-            })}
-          </span>
-        ) : null}
         {selectedImage && !currentFailed ? (
           <button
             ref={triggerRef}
             type="button"
-            className={joinClassNames(
-              'c-modal-media__preview-trigger',
-              transition.outgoing ? 'is-transition-pending' : undefined,
-              transition.presentationReady ? 'is-transitioning' : undefined,
-            )}
+            className="c-modal-media__preview-trigger"
             aria-label={t('previewLarge', { name: selectedAlt })}
             onClick={openPreview}
-            onAnimationEnd={(event) => {
-              if (
-                event.target === event.currentTarget
-                && event.animationName === 'modal-media-reveal'
-              ) {
-                clearOutgoing();
-              }
-            }}
           >
-            {renderImage({
-              image: selectedImage,
-              alt: selectedAlt,
-              presentation: 'main',
-              deferOriginal: transition.originalDeferred,
-              className: joinClassNames('c-modal-media__image', imageClassName),
-              draggable: false,
-              onPresentationReady: () => markPresentationReady(selectedImage.url),
-              onLoad: () => markPresented(selectedImage.url),
-              onError: () => {
-                clearOutgoing();
-                markFailed(selectedImage.url);
-              },
-            })}
+            {transition.outgoing && renderLayer(transition.outgoing, true)}
+            {renderLayer({ image: selectedImage, deferOriginal: transition.originalDeferred })}
           </button>
         ) : (
           <div className="c-modal-media__fallback">{fallback}</div>

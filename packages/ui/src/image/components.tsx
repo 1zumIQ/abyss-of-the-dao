@@ -2,8 +2,7 @@
 
 import {
   forwardRef,
-  useCallback,
-  useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -203,6 +202,7 @@ export function createImageComponents(
           {...placeholderFor(source)}
           ref={ref}
           src={sourceUrl}
+          data-image-layer="thumbnail"
           sizes={coverAdjustedSizes(sizes, source, coverAspectRatio, beganLazy)}
           onError={(event) => {
             setFailedSource(sourceUrl);
@@ -240,37 +240,40 @@ export function createImageComponents(
       const matchingHandoffResource = handoff && handoff.sourceUrl.trim() === sourceUrl
         ? handoff.resourceUrl.trim()
         : undefined;
-      const candidateHandoffResource = matchingHandoffResource
-        || (sourceUrl ? decodedImageHandoffFor(sourceUrl) : undefined);
+      // The registry seeds a new view. Its own decode (or a different size
+      // decoded elsewhere) must not replace the backing already on screen.
+      const candidateHandoffResource = useMemo(() => (
+        matchingHandoffResource || (sourceUrl ? decodedImageHandoffFor(sourceUrl) : undefined)
+      ), [matchingHandoffResource, sourceUrl]);
       const handoffResource = candidateHandoffResource
         && candidateHandoffResource !== failedHandoffResource
         ? candidateHandoffResource
         : undefined;
-      const reportPresentationReady = useCallback(() => {
+      const explicitHandoff = Boolean(matchingHandoffResource && handoffResource);
+      // The same handoff can be reused on a return visit after eviction.
+      // Only this view's decoded layers can retire the previous portrait.
+      const reportPresentationReady = () => {
         if (!sourceUrl || presentedSourceRef.current === sourceUrl) return;
         presentedSourceRef.current = sourceUrl;
         onPresentationReady?.();
-      }, [onPresentationReady, sourceUrl]);
-      useEffect(() => {
-        if (handoffResource) reportPresentationReady();
-      }, [handoffResource, reportPresentationReady]);
+      };
 
       if (!source || !sourceUrl || failedOriginalSource === sourceUrl) return fallback;
 
       const thumbnailDimensions = progressiveImageThumbnailDimensions(source);
       const originalLoaded = loadedOriginalSource === sourceUrl;
-      const deterministicThumbnailResource = thumbnailDimensions
+      const deterministicThumbnailResource = !handoffResource && thumbnailDimensions
         ? getImageRequest({ src: sourceUrl, ...thumbnailDimensions }).src.trim()
         : undefined;
-      const thumbnailLoaded = loadedThumbnailSource === sourceUrl || Boolean(handoffResource);
+      const thumbnailLoaded = loadedThumbnailSource === sourceUrl;
       const thumbnailFailed = failedThumbnailSource === sourceUrl;
-      // An explicit handoff comes from a view that may still be painting this
-      // decoded resource underneath the modal. Callers that animate image swaps
-      // can opt into the same stable backing layer so mobile compositors do not
-      // expose an empty frame when the outgoing layer is removed. Registry
-      // handoffs have no background view and keep the default lifecycle.
-      const preserveThumbnailLayer = preserveThumbnail || Boolean(matchingHandoffResource);
-      const originalStyle: CSSProperties | undefined = originalLoaded
+      const placeholder = explicitHandoff ? undefined : placeholderFor(source);
+      const hasBacking = thumbnailLoaded || explicitHandoff || (handoffResource && placeholder?.blurDataURL);
+      // When the original wins the race, there is no thumbnail to fade over.
+      const preserveThumbnailLayer = explicitHandoff || (preserveThumbnail && thumbnailLoaded);
+      // On a handoff the browser may already be painting the full image.
+      // Hiding it until the next decode would briefly downgrade it to a thumbnail.
+      const originalStyle: CSSProperties | undefined = originalLoaded || handoffResource
         ? style
         : { ...style, opacity: 0 };
 
@@ -279,7 +282,7 @@ export function createImageComponents(
           {(!originalLoaded || preserveThumbnailLayer) && !thumbnailFailed ? (
             <Image
               {...(thumbnailDimensions ?? { fill: true as const })}
-              {...(handoffResource ? {} : placeholderFor(source))}
+              {...placeholder}
               key={`thumbnail:${sourceUrl}:${handoffResource ?? deterministicThumbnailResource ?? 'optimized'}`}
               src={handoffResource ?? deterministicThumbnailResource ?? sourceUrl}
               alt={deferOriginal ? alt : ''}
@@ -297,7 +300,7 @@ export function createImageComponents(
                   sourceUrl,
                   event.currentTarget.currentSrc || event.currentTarget.src,
                 );
-                if (!handoffResource) setLoadedThumbnailSource(sourceUrl);
+                setLoadedThumbnailSource(sourceUrl);
                 reportPresentationReady();
               }}
               onError={() => {
@@ -306,7 +309,7 @@ export function createImageComponents(
               }}
             />
           ) : null}
-          {!originalLoaded && !thumbnailLoaded ? loadingFallback : null}
+          {!originalLoaded && !hasBacking ? loadingFallback : null}
           {!deferOriginal || thumbnailFailed ? (
             <Image
               {...imageProps}

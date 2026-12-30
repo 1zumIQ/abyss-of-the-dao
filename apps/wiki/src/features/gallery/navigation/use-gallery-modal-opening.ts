@@ -18,7 +18,6 @@ import {
 } from '@/features/gallery/gallery';
 import { galleryCharacterPath, gallerySequenceEntry, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
 import type { PortraitPreferences } from '@/features/preferences/preferences';
-import type { DecodedImageHandoff } from '@/shared/character/portrait';
 
 /** The background and interaction state every Modal opened from one gallery shares. */
 export type GalleryModalOrigin = Readonly<{
@@ -56,13 +55,6 @@ export function portraitVariantFromPath(path: string): PortraitVariant | undefin
   const hashIndex = path.indexOf('#', queryIndex);
   const search = path.slice(queryIndex + 1, hashIndex === -1 ? undefined : hashIndex);
   return normalizePortraitVariant(new URLSearchParams(search).get('portrait'));
-}
-
-export function modalOpeningPortraitAsset(
-  character: GalleryCharacter | undefined,
-  portraitVariant?: PortraitVariant,
-) {
-  return character ? galleryPortraitFor(character, portraitVariant) : undefined;
 }
 
 export function useGalleryModalOpening({
@@ -143,7 +135,7 @@ export function useGalleryModalOpening({
 
   const selectCharacter = useCallback((
     character: GalleryCharacter,
-    imageHandoff?: DecodedImageHandoff,
+    trigger?: HTMLAnchorElement,
   ) => {
     const { portraitPreferences, source } = latestOpeningInput.current;
     const portraitVariant = galleryPortraitVariantForCharacter(character, portraitPreferences);
@@ -153,7 +145,8 @@ export function useGalleryModalOpening({
     openRouteModal({
       targetRoute,
       ...galleryModalOrigin(),
-      openingImage: portrait ? { portrait, handoff: imageHandoff } : undefined,
+      portrait,
+      trigger,
       facts: source.kind === 'builtin' ? character : undefined,
       targetName: character.name,
     });

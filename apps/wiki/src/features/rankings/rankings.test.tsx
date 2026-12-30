@@ -1,3 +1,7 @@
+import { translate } from '@daoyuan/i18n/core';
+import { messages as modalCopy } from '@/features/modal/navigation/messages';
+import { RouteModalOpeningView } from '@/features/modal/RouteModalOpeningView';
+import { TestImageAdapterProvider } from '@/shared/testing/catalog-image-adapter';
 import { messages as rankingsCopy } from '@/features/rankings/messages';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -7,6 +11,7 @@ import type { RankingsBoardPresentationEntry } from '@/features/rankings/ranking
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
 
+import { createBoardPresentation } from './rankings-board-presentation';
 import { RankingsBoard } from "./RankingsBoard";
 import { RankingsBoardChrome } from "./RankingsBoardChrome";
 import { RankingsBoardList } from "./RankingsBoardList";
@@ -59,6 +64,55 @@ function entryOf(
     ...partial,
   };
 }
+
+describe('opening character details from the rankings', () => {
+  const portrait = { url: '/weekly.image.abc0123456.webp', width: 720, height: 1080 };
+  const thumbnail = '/weekly-small.webp';
+
+  it.each([1, 4, 8])('keeps the weekly portrait and its loaded thumbnail at rank %i', async (rank) => {
+    const name = '公孙清';
+    const { tryResolveBoardPresentation } = createBoardPresentation({
+      getGalleryCharacters: vi.fn().mockResolvedValue([{
+        id: rank,
+        portrait: { ...portrait, url: '/default.image.1234567890.webp' },
+        weeklyPortraits: { 'WIKI-2026-W33': portrait },
+      }]),
+    });
+    const entries = await tryResolveBoardPresentation({
+      period: 'weekly',
+      periodId: '2026-W33',
+      entries: Array.from({ length: rank }, (_, i) => ({
+        characterId: i + 1, name: i + 1 === rank ? name : `c${i}`, count: rank - i,
+      })),
+    });
+    render(
+      <TestImageAdapterProvider>
+        <ModalInteractionProvider>
+          <RouteModalCoordinatorStateProvider>
+            <RankingsBoard entries={entries} />
+            <RouteModalOpeningView />
+          </RouteModalCoordinatorStateProvider>
+        </ModalInteractionProvider>
+      </TestImageAdapterProvider>,
+    );
+    const link = screen.getByRole('link', { name: new RegExp(name) });
+    // Both the badge and the portrait are already loaded when the reader clicks.
+    for (const image of within(link).getAllByAltText(/.*/)) {
+      Object.defineProperties(image, {
+        complete: { value: true },
+        naturalWidth: { value: 128 },
+        currentSrc: { value: image.getAttribute('src')?.includes('weekly') ? thumbnail : '/badge.webp' },
+      });
+    }
+    fireEvent.click(link);
+    const dialog = screen.getByRole('dialog', {
+      name: translate(modalCopy, 'en', 'openingCharacterDetails', { name }),
+    });
+    const images = within(dialog).getAllByAltText('').map((image) => image.getAttribute('src'));
+    expect(images).toContain(thumbnail);
+    expect(images).toContain(portrait.url);
+  });
+});
 
 describe('RankingsPodium', () => {
   const renderPodium = () => render(

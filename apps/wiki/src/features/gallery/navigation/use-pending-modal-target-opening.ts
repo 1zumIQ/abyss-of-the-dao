@@ -5,13 +5,12 @@ import { findCharacterByNameOrAlias } from '@daoyuan/content/character/domain';
 import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
 import { parseLoreEntrySlug } from '@daoyuan/content/lore/routes';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import type { GalleryCharacter, GallerySource } from '@/features/gallery/gallery';
+import { galleryPortraitFor, type GalleryCharacter, type GallerySource } from '@/features/gallery/gallery';
 import { gallerySourceVersion } from '@/features/gallery/gallery-source';
 import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import { parseCanonicalModalRoute } from '@/features/modal/navigation/canonical-modal-route';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import {
-  modalOpeningPortraitAsset,
   portraitVariantFromPath,
   type GalleryModalOrigin,
 } from "./use-gallery-modal-opening";
@@ -55,15 +54,13 @@ export function useGalleryPendingModalTargetOpening({
     const targetCharacter = characterName
       ? findCharacterByNameOrAlias(characters, characterName)
       : undefined;
-    const pendingTargetPortrait = portraitVariantFromPath(pendingTarget);
-    const pendingTargetAsset = modalOpeningPortraitAsset(targetCharacter, pendingTargetPortrait);
 
     openRouteModal({
       ...galleryModalOrigin(),
       targetRoute: resolveRootSlotModalRoute(pendingTarget),
       targetKind,
-      openingImage: targetKind === 'character' && pendingTargetAsset
-        ? { portrait: pendingTargetAsset }
+      portrait: targetCharacter
+        ? galleryPortraitFor(targetCharacter, portraitVariantFromPath(pendingTarget))
         : undefined,
       targetName: targetKind === 'lore' ? loreTitle : characterName,
       facts: targetCharacter,

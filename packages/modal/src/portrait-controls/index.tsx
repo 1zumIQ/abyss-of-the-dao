@@ -269,6 +269,7 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
             previewRef={outgoing ? leavingRef : undefined}
             images={group.images}
             previewIndex={target.index}
+            deferPreviews={controls.deferPreviews}
             visible={!outgoing && target.visible && (target.kind === 'variant' || active)}
             selectedIndex={active ? controls.activeIndex : null}
             renderImage={renderPreviewImage}

@@ -61,6 +61,7 @@ function open() {
   act(() => {
     probe.coordinator!.openRouteModal({
       targetRoute: resolveRootSlotModalRoute(TARGET),
+      portrait: undefined,
       backgroundPath: '/changelog',
       context: { variant: 'changelog' },
     });
