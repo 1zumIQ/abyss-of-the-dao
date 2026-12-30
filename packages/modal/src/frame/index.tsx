@@ -18,6 +18,7 @@ import {
 
 import { useBackdropDismiss } from './backdrop-dismiss';
 import { shouldDeferModalEscapeToOverlay } from '@daoyuan/modal/escape';
+import { observeModalLayout } from '@daoyuan/modal/layout';
 import {
   ModalFrameOverlayContext,
   type ModalFrameOverlayContextValue,
@@ -363,7 +364,14 @@ function useModalFrameFocusContainment({
       ? document.activeElement
       : null;
     const releaseScrollLock = lockModalPageScrollWithReplayGuard(cleanupRef);
-    focusWithoutPageScroll(closeButtonRef.current);
+    // Focusing a newly inserted button forces layout. Let the browser size
+    // the dialog first, and leave any intervening focus choice alone.
+    const dialog = dialogRef.current;
+    const stopFocus = dialog && observeModalLayout(dialog, () => {
+      if (document.activeElement === priorFocus || document.activeElement === document.body) {
+        focusWithoutPageScroll(closeButtonRef.current);
+      }
+    }, { once: true });
 
     function activeScope(): HTMLElement | null {
       return getOverlay()?.getElement() ?? scopeRef.current;
@@ -411,6 +419,7 @@ function useModalFrameFocusContainment({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => {
+      stopFocus?.();
       document.removeEventListener('keydown', handleKeyDown);
       deferModalCleanup(
         cleanupRef,

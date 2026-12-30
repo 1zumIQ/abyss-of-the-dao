@@ -4,6 +4,28 @@ import { describe, expect, it, vi } from 'vitest';
 import { ModalFrame } from './index';
 
 describe('ModalFrame', () => {
+  it('does not take focus back from a reader who moved it before the first layout', () => {
+    let reportLayout: (() => void) | undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private report: () => void) {}
+      observe() { reportLayout = this.report; }
+      disconnect() { reportLayout = undefined; }
+    });
+    try {
+      render(
+        <ModalFrame ariaLabel="云海访客" onRequestClose={() => {}}>
+          <button type="button">阅读</button>
+        </ModalFrame>,
+      );
+      const action = screen.getByRole('button', { name: '阅读' });
+      action.focus();
+      reportLayout!();
+      expect(action).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('focuses its close control, contains Tab, closes with Escape, and restores focus', async () => {
     const onRequestClose = vi.fn();
     const opener = document.createElement('button');

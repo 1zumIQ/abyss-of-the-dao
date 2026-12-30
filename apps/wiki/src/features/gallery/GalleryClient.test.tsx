@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import userEvent from '@testing-library/user-event';
@@ -11,6 +11,7 @@ import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessi
 import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
 import { portraitStorageCodec } from '@/features/preferences/preference-storage-codecs';
 import { GalleryClient } from './GalleryClient';
+import { useGalleryFilters } from './use-gallery-filters';
 import { VersionGalleryClient } from './VersionGalleryClient';
 import { WORLD_MAP_VISIBILITY_PATH } from './world-map-visibility-path';
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
@@ -676,6 +677,22 @@ describe('GalleryClient', () => {
       'true',
     );
     expect(screen.getByRole('searchbox', { name: galleryClient('searchCharacters') })).toHaveValue('林');
+  });
+
+  it('reuses the filtered gallery on modal handoff but applies a new selection from a character fact', () => {
+    window.history.replaceState({}, '', '/v51?gender=男');
+    const input = { ...data, packages: [], favoriteIds: new Set<string>() };
+    const { result, rerender } = renderHook(
+      (search: string) => useGalleryFilters({ ...input, preservedBackgroundSearch: search }),
+      { initialProps: '', wrapper: NuqsAdapter },
+    );
+    const gallery = result.current;
+    rerender('?gender=男');
+    expect(result.current.filterGroups).toBe(gallery.filterGroups);
+    expect(result.current.candidates).toBe(gallery.candidates);
+
+    rerender('?gender=女');
+    expect(result.current.candidates.map(({ name }) => name)).toEqual([lin.name]);
   });
 
   it('keeps filtering from preserved modal background search on canonical detail URLs', async () => {

@@ -1,8 +1,17 @@
 'use client';
 
 import { preload } from 'react-dom';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { fork } from '@daoyuan/effect-kit/run';
+import { CHARACTER_BODY_FONT_SAMPLE, GALLERY_FONTS } from '../fonts/gallery';
 
-import { GALLERY_FONTS } from '../fonts/gallery';
+/** Activate the common text faces before opening, leaving rarer slices to the body itself. */
+export function preloadCharacterBodyFonts() {
+  if (!document.fonts?.load) return;
+  // A failed speculative load still leaves the normal CSS fallback available.
+  fork(portStep(() => document.fonts.load('1em "Noto Sans SC"', CHARACTER_BODY_FONT_SAMPLE)).pipe(Effect.ignore));
+}
 
 /**
  * Starts the character galleries' fonts with the document. Their cards render after hydration, so the browser would

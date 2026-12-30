@@ -114,7 +114,7 @@ export default {
     'ui.image-client': ['effect-kit.ports', 'effect-kit.run'],
     'ui.filter-sheet': ['ui.filter-sheet-surface', 'ui.lazy-part'],
     'ui.filter-sheet-surface': ['ui.cn', 'ui.drawer'],
-    'ui.font-preload': ['ui.fonts'],
+    'ui.font-preload': ['effect-kit.ports', 'effect-kit.run', 'ui.fonts'],
     'ui.tabs': ['ui.cn'],
     'ui.format-bytes': ['i18n.core'],
     'ui.template-elements': ['i18n.react', 'ui.code-viewer', 'ui.lazy-with-fallback', 'ui.messages', 'ui.template-markdown-styles'],

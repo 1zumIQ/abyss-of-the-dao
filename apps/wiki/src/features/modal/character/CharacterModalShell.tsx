@@ -315,7 +315,12 @@ function CharacterModalShellContent({
     }
     queueMicrotask(() => {
       if (!cancelled) {
-        setPortraitState(nextState);
+        // Only the rendered variant and the share URL survive normalization.
+        setPortraitState((current) => (
+          current.activeVariant === nextState.activeVariant && current.explicitVariant === nextState.explicitVariant
+            ? current
+            : nextState
+        ));
       }
     });
     return () => {

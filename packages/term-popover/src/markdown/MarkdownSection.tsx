@@ -12,7 +12,7 @@ import {
   type TermPopoverOwner,
 } from '@daoyuan/term-popover/element';
 import { useOptionalModalFrameOverlayRegistrar } from '@daoyuan/modal/frame/overlay';
-import { isMobileModalViewport } from '@daoyuan/modal/layout';
+import { isMobileModalViewport, observeModalLayout } from '@daoyuan/modal/layout';
 import type { MarkdownBodyMarks, MarkdownBodySource } from '@daoyuan/term-popover/body';
 import { buildMarkdownTermCandidates, type MarkdownTermCandidate } from '@daoyuan/term-popover/body/terms';
 import { resolveTermCandidates, type CatalogTermLink } from '@daoyuan/content/terms/domain';
@@ -241,33 +241,29 @@ export function MarkdownSection({
     onFragmentSelectionChange(text);
   }, [isFragmentShareOpen, onFragmentSelectionChange, value]);
 
-  // Copying is synchronous, so the parser loads when a selection begins here.
   useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+    const trackShare = onFragmentSelectionChange && !isFragmentShareOpen;
+    // Copying is synchronous, so load the parser as soon as selection begins.
     const preloadForSelection = () => {
-      const section = sectionRef.current;
       const selection = window.getSelection();
-      if (section && selection && !selection.isCollapsed && selectionWithinElement(selection, section)) void preloadMarkdownRenderer();
+      if (selection && !selection.isCollapsed && selectionWithinElement(selection, section)) void preloadMarkdownRenderer();
     };
-    // A visitor can select a passage before the page hydrates.
-    preloadForSelection();
-    document.addEventListener('selectionchange', preloadForSelection);
-    return () => document.removeEventListener('selectionchange', preloadForSelection);
-  }, []);
-
-  useEffect(() => {
-    if (!value) return;
-    if (!onFragmentSelectionChange) return;
-    if (isFragmentShareOpen) return;
-
     const handleSelectionChange = () => {
-      selectionRead.arm(0, updateFragmentSelection);
+      preloadForSelection();
+      if (trackShare) selectionRead.arm(0, updateFragmentSelection);
     };
 
-    // A visitor can finish selecting a passage before the sharing probe answers.
-    updateFragmentSelection();
+    // A selection may predate hydration or sharing becoming available.
+    // Even checking isCollapsed forces layout, so wait for the first report.
+    const stop = observeModalLayout(section, () => {
+      preloadForSelection();
+      if (trackShare) updateFragmentSelection();
+    }, { once: true });
     document.addEventListener('selectionchange', handleSelectionChange);
-
     return () => {
+      stop();
       document.removeEventListener('selectionchange', handleSelectionChange);
     };
   }, [isFragmentShareOpen, onFragmentSelectionChange, selectionRead, updateFragmentSelection, value]);

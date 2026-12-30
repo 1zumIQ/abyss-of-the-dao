@@ -1,7 +1,7 @@
 'use client';
 
 import { wikiEntrySearchKey } from '@daoyuan/content/search/keys';
-import { useCallback, useDeferredValue, useMemo } from 'react';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import {
@@ -52,6 +52,15 @@ const NO_LOCATIONS: ReadonlySet<string> = new Set();
 /** What narrows the gallery now, in the order the panel names it. */
 export type ActiveGalleryFilter = 'search' | GalleryFilter;
 type GallerySearchMode = GalleryFilterValues['searchMode'];
+
+// The modal's return URL and the gallery URL can spell the same selection
+// differently. Keep the inputs to filtering stable across that handoff.
+function useFilterSelection(values: readonly string[] | null) {
+  const [selection, setSelection] = useState(values);
+  if (selection === values || (selection && values && hasSameMembers(selection, values))) return selection;
+  setSelection(values);
+  return values;
+}
 
 /**
  * The options a facet's URL parameter selects: every option while it is the
@@ -122,7 +131,10 @@ export function useGalleryFilters({
   const effectiveQuery = effectiveFilters.q;
   const effectiveSearchMode = effectiveFilters.searchMode;
   const filterOptions = useMemo(() => galleryFilterOptions(source, characters), [characters, source]);
-  const { gender, world, realm, affiliation } = effectiveFilters;
+  const gender = useFilterSelection(effectiveFilters.gender);
+  const world = useFilterSelection(effectiveFilters.world);
+  const realm = useFilterSelection(effectiveFilters.realm);
+  const affiliation = useFilterSelection(effectiveFilters.affiliation);
   const facets = useMemo(
     () => facetFilters(filterOptions, (facet, options) => urlSelection(facet, options, { gender, world, realm, affiliation }[facet])),
     [affiliation, filterOptions, gender, realm, world],
@@ -137,12 +149,12 @@ export function useGalleryFilters({
       return [[key, everyOptionSelected({ options, selected: selection }) ? null : options.filter((option) => selection.has(option))]];
     })));
   }, [facets, filterOptions, setFilters]);
-  const packageSelection = effectiveFilters[WORKSHOP_LIST_PACKAGE_PARAM];
+  const packageSelection = useFilterSelection(effectiveFilters[WORKSHOP_LIST_PACKAGE_PARAM]);
   const effectivePackageIds = useMemo(
     () => selectedPackageIds(packageSelection, packageIds),
     [packageIds, packageSelection],
   );
-  const placeSelection = effectiveFilters.place;
+  const placeSelection = useFilterSelection(effectiveFilters.place);
   const locationIds = useMemo(
     () => map && placeSelection ? map.selectedPlaces(placeSelection) : NO_LOCATIONS,
     [map, placeSelection],

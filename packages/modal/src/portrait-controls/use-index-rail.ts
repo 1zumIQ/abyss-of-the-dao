@@ -169,6 +169,7 @@ export function usePortraitIndexRail({
       setScrollable(false);
       return;
     }
+    if (typeof ResizeObserver !== 'undefined') return;
     const overflows = measureOverflow();
     if (overflows !== null && overflows !== scrollable) setScrollable(overflows);
   }, [count, measureOverflow, scrollable, vertical]);
@@ -181,20 +182,25 @@ export function usePortraitIndexRail({
     syncEdges();
   }, [activeIndex, count, revealActive, scrollable, syncEdges, vertical]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = rootRef.current?.parentElement;
     if (!container || typeof ResizeObserver === 'undefined') return;
+    // The first report runs after layout and before paint. Reobserve when the
+    // segments change even if the space their parent offers stays the same.
     const observer = new ResizeObserver(() => {
       const overflows = measureOverflow();
       if (overflows === null) return;
       // Commit before paint so a resize never shows the segments spilling for a frame.
-      if (overflows !== latestRef.current.scrollable) flushSync(() => setScrollable(overflows));
+      if (overflows !== latestRef.current.scrollable) {
+        flushSync(() => setScrollable(overflows));
+        return;
+      }
       revealActive();
       syncEdges();
     });
     observer.observe(container);
     return () => observer.disconnect();
-  }, [measureOverflow, revealActive, rootRef, syncEdges]);
+  }, [count, measureOverflow, revealActive, rootRef, syncEdges, vertical]);
 
   useEffect(() => {
     const rail = railRef.current;

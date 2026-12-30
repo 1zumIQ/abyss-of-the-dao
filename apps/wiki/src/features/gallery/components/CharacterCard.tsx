@@ -25,6 +25,7 @@ import {
 import { galleryCharacterPath } from '@/features/gallery/gallery-source';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
+import { preloadCharacterBodyFonts } from '@daoyuan/ui/font-preload';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 
 export type CardApplause = typeof CharacterCardApplausePill;
@@ -117,7 +118,10 @@ function CharacterCardComponent({
       <IntentLink
         href={displayHref}
         prefetch={false}
-        onIntent={() => onRouteIntent?.(resolvedRouteTarget)}
+        onIntent={() => {
+          onRouteIntent?.(resolvedRouteTarget);
+          if (onRouteIntent && source.kind === 'builtin') preloadCharacterBodyFonts();
+        }}
         className="c-character-card__open-btn"
         aria-label={t('viewCharacterDetails', { p0: character.name })}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => {
