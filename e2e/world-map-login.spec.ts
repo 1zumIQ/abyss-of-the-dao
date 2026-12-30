@@ -71,7 +71,6 @@ test('keeps a reader who has logged in at the rift until they have found it agai
   await expect(map.getByRole('button', { name: worldMap('zoomIn') })).toBeVisible({ timeout: 20_000 });
   // It says that it is disabled, but a reader can press it all the same.
   await sealed.click({ force: true });
-  await expect(map.getByRole('status')).toHaveText(worldMap('wayOut'));
   await page.keyboard.press('Escape');
   await expect(sealed).toBeVisible();
   await expect(page).toHaveURL(/[?&]place=shushan(?:&|$)/u);
@@ -79,7 +78,6 @@ test('keeps a reader who has logged in at the rift until they have found it agai
   await findRift(page);
   await map.getByRole('button', { name: worldMap('rift') }).press('Enter');
   await expect(fold).toBeVisible({ timeout: 20_000 });
-  await expect(map.getByRole('status')).toBeEmpty();
   await page.keyboard.press('Escape');
   await expect(map.getByRole('button', { name: worldMap('expand') })).toBeVisible();
   await expect(page).toHaveURL(/[?&]place=shushan(?:&|$)/u);

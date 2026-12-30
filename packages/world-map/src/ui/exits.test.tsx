@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
@@ -36,7 +36,7 @@ function setup({ locale = 'en', size = 'full' }: { locale?: Locale; size?: World
   const enter = (...stays: readonly Stay[]) => { for (const stay of stays) act(() => { map.tell(stay); }); };
   const sealed = (key: 'fold' | 'shrink') => t('sealed', { p0: t(key) });
   const stage = () => screen.getByRole('group', { name: t('mapHelp') });
-  return { t, enter, sealed, stage, onSizeChange, onPageKey, onSelect, hint: () => screen.getByRole('status') };
+  return { t, enter, sealed, stage, onSizeChange, onPageKey, onSelect };
 }
 /** What a reader goes through until they stand so. */
 const until = (stay: Stay): readonly Stay[] => (['entering', 'held', 'leaving'] as const).slice(0, LOCKED.indexOf(stay) + 1);
@@ -64,22 +64,12 @@ describe('the ways out of the map', () => {
       expect(onPageKey).not.toHaveBeenCalled();
     });
 
-    it('tell where the way out is once the reader has tried one, and only while they can go there', () => {
-      const { t, enter, sealed, hint } = setup({ locale });
-      const leave = () => { fireEvent.click(screen.getByRole('button', { name: sealed('fold'), hidden: true })); };
-      enter('entering');
-      leave();
-      expect(hint()).toBeEmptyDOMElement();
-      expect(map.beckoned).toBe(0);
-      enter('held');
-      expect(hint()).toBeEmptyDOMElement();
-      leave();
-      expect(within(hint()).getByText(t('wayOut'))).toBeInTheDocument();
-      expect(map.beckoned).toBe(1);
-      enter('leaving');
-      expect(hint()).toBeEmptyDOMElement();
-      enter('free');
-      expect(hint()).toBeEmptyDOMElement();
+    it.each(LOCKED)('send a spark only while the rift is reachable, without giving directions in text (%s)', (stay) => {
+      const { enter, sealed } = setup({ locale });
+      enter(...until(stay));
+      fireEvent.click(screen.getByRole('button', { name: sealed('fold'), hidden: true }));
+      expect(map.beckoned).toBe(stay === 'held' ? 1 : 0);
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
   });
 

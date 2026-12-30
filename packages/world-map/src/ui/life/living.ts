@@ -1,6 +1,5 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { middleOf, under } from '../art/ground';
-import type { Picture } from '../art/index';
 import { chance, clamp, mix, smooth, TURN } from '../math';
 import type { CourseTimes } from './course';
 
@@ -181,9 +180,6 @@ export type Procession = Readonly<{
   strength: number;
 }>;
 
-/** The walkers at the water's edge, with their poses on one sheet. */
-export type Ghosts = Pick<Procession, 'way'> & Readonly<{ kind: 'ghosts'; height: number; picture: Picture }>;
-
 /** A way through the air: its points, each with how near to the reader it passes there, from 0 behind all that stands to 1 in front of it. */
 export type Way = readonly (readonly [east: number, north: number, near: number])[];
 
@@ -238,7 +234,7 @@ export type Birds = Readonly<{
   size: number;
 }>;
 
-export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Ghosts | Flight | Swarm | Birds;
+export type Living = Halo | Dial | Trail | Vein | Fire | Storm | Patch | Procession | Flight | Swarm | Birds;
 
 /** A layer comes in between these widths, in pixels of the device. */
 const [UNREAD, READ] = [28, 52];
@@ -405,7 +401,6 @@ export function gaugeOf(layer: Living): number {
     // A swarm is mostly air, and what passes close to the reader belongs to a place that is close as well.
     case 'motes': return (layer.radius * 0.62) / (1 + 2 * (layer.depth ?? 0));
     case 'birds': return layer.size * 4;
-    case 'ghosts': return layer.height;
     case 'trail': return layer.stars * 5.5;
     case 'flight': return CLOSE;
     case 'patch': return layer.look === 'twinkle' ? CLOSE : reachOf(layer).radius * 2;
@@ -438,10 +433,6 @@ export function reachOf(layer: Living): Circle {
       return { at: [layer.at[0], layer.at[1] + (lies(layer) ? 0 : layer.size[1] / 2)], radius: Math.hypot(...layer.size) * 0.6 };
     }
     case 'procession': return circle(layer.way);
-    case 'ghosts': {
-      const { at, radius } = circle(layer.way);
-      return { at, radius: radius + layer.height };
-    }
     case 'flight': return circle(layer.turns.flat(2).map(([x, y]) => [x, y]));
     case 'motes': return { at: layer.at, radius: layer.radius * 1.25 };
     case 'birds': return { at: layer.at, radius: layer.radius * 1.2 + layer.size * 2 };

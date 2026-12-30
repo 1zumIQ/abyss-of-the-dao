@@ -1,10 +1,10 @@
 import { defineMessages, type LocalizedMessages } from '@daoyuan/i18n/core';
-import type { SceneId } from './scenes';
+import type { EncounterId } from '../../../src/ui/art/encounters';
 
 export const messages = defineMessages({
   en: {
     title: 'Map scenes', library: 'Scene library', search: 'Search scenes or places', clear: 'Clear search',
-    all: 'All', wonders: 'Wonders', encounters: 'Encounters', details: 'Details', empty: 'No matching scenes',
+    all: 'All', wonders: 'Wonders', encounters: 'Encounters', empty: 'No matching scenes',
     preview: 'Playback', live: 'Interact', previous: 'Previous scene', next: 'Next scene', language: '中文',
     shot: 'Screenshot', record: 'Record', stop: 'Stop & save', captureError: 'Could not save this capture.',
     screen: 'Viewport', desktop: 'Desktop', phone: 'Phone', wide: 'Full HD', retina: 'Retina', fit: 'Fit window',
@@ -23,7 +23,7 @@ export const messages = defineMessages({
   },
   zh: {
     title: '舆图彩蛋', library: '场景目录', search: '搜索彩蛋、地点或 ID', clear: '清空搜索',
-    all: '全部', wonders: '奇观', encounters: '邂逅', details: '细节', empty: '没有找到匹配的场景',
+    all: '全部', wonders: '奇观', encounters: '邂逅', empty: '没有找到匹配的场景',
     preview: '动画预览', live: '真实交互', previous: '上一个场景', next: '下一个场景', language: 'EN',
     shot: '截图', record: '录制', stop: '停止并保存', captureError: '无法保存，请重试。',
     screen: '画面尺寸', desktop: '桌面', phone: '手机', wide: '全高清', retina: '高清桌面', fit: '适应窗口',
@@ -92,4 +92,4 @@ export const descriptions = {
   dunes: scene(['Stars in the Sand', 'Endless Sands', 'Swipe quickly across the sunlit ridge between the pavilion and the rocks.'], ['沙下星河', '无垠沙海镜像', '快速划过亭子与黑岩之间向阳的沙脊。']),
   ghosts: scene(['Against the Tide', 'Nether River', 'Watch the red scarf on the western bank below the white lilies.'], ['逆行的亡魂', '黄泉冥河引', '留意西岸白花下，队伍中系着红围巾的亡魂。']),
   footprints: scene(['Footprints in the Sky', 'Northern Snowfield', 'Wait for tracks in the snow, then pan west past the cliff.'], ['踏雪无痕', '北冥雪原', '等雪地上出现脚印，再向西平移，跟着脚印越过悬崖。']),
-} satisfies Record<SceneId, LocalizedMessages<'name' | 'place' | 'hint'>>;
+} satisfies Record<EncounterId, LocalizedMessages<'name' | 'place' | 'hint'>>;

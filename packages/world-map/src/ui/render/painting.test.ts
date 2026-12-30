@@ -39,6 +39,31 @@ describe('createPainting', () => {
     return { paint, asked: surroundings.asked };
   }
 
+  it('resumes the trail after a graphics restart only on the same open map', () => {
+    const surroundings = createSurroundings();
+    const cast = createEncounters();
+    // Here level 4 runs out at just over one CSS pixel per 亿里 on a 2x screen.
+    const view = { east: -1629, north: 2625, scale: 1.08 };
+    const stage = { width: 390, height: 844 };
+    let clock = 0;
+    function mount(encounters: typeof cast, still = false) {
+      const painting = createPainting(surroundings.device, life.current, still, encounters);
+      painting.resize({ width: 780, height: 1688, ratio: 2 }, { resting: 1, moving: 1 });
+      return (seconds: number, moving = false) => {
+        clock += seconds;
+        painting.draw(view, {
+          ...AT_REST, stage, seconds, moving, clock, now: clock * 1000, pointed: null, pointer: null, pressed: {}, awake: {}, changed: changedBy([]),
+        });
+        return surroundings.painted?.passes.flatMap(({ moves }) => moves).filter(({ pipeline }) => pipeline === 'footprints').length;
+      };
+    }
+    const tracks = mount(cast);
+    expect([tracks(3, true), tracks(1), tracks(1)]).toEqual([0, 0, 1]);
+    expect(mount(cast)(.1, true)).toBe(1);
+    expect(mount(createEncounters())(.1, true)).toBe(0);
+    expect(mount(cast, true)(3)).toBe(0);
+  });
+
   it('paints only what hides the map, and all of the map in the first frame after that', async () => {
     let hides = false;
     const { paint } = begin({ hides: () => hides });

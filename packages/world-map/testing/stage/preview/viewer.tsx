@@ -7,7 +7,7 @@ import {
   Scan, Settings2, Smartphone, Square, StepBack, StepForward, X,
 } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { isTarget, TARGETS, type Target, type TargetId } from '../../../src/ui/art/encounters';
+import { isTarget, TARGETS, type EncounterId, type Target, type TargetId } from '../../../src/ui/art/encounters';
 import { changesLand } from '../../../src/ui/art/lands';
 import { REFLECTIONS } from '../../../src/ui/art/moons';
 import { SCROLL } from '../../../src/ui/art/scroll';
@@ -19,7 +19,7 @@ import { STEP } from '../sequence';
 import { download, record } from './capture';
 import { descriptions, messages } from './messages';
 import { initialFrame, mount, type Frame } from './player';
-import { sceneAt, sizes, type Scene, type SceneId, type Size } from './scenes';
+import { sceneAt, sizes, type Scene, type Size } from './scenes';
 
 const presets = ['fit', 'desktop', 'phone', 'wide', 'retina'] as const;
 const speeds = [.25, .5, 1, 1.5, 2];
@@ -82,7 +82,7 @@ function Timeline({ scene, frame, locale, disabled, seek }: {
   </div>;
 }
 
-export type Selection = { id: SceneId; changed?: boolean; fixed?: View };
+export type Selection = { id: EncounterId; changed?: boolean; fixed?: View };
 type Props = {
   selection: Selection; setSelection(selection: Selection): void;
   locale: Locale; live: boolean; setLive(live: boolean): void; browse(by: number): void;
@@ -225,7 +225,7 @@ export function Viewer({ selection, setSelection, locale, live, setLive, browse,
   const selectMode = (value: boolean) => { if (value !== live) { setFixed(); setLive(value); } };
   const fullLabel = full ? t.exit : t.full;
   // On the land that they leave, these two are woken in another way.
-  const again: Readonly<Partial<Record<SceneId, string>>> = { army: t.iceHint, deer: t.deerHint };
+  const again: Readonly<Partial<Record<EncounterId, string>>> = { army: t.iceHint, deer: t.deerHint };
   const liveHint = ((live ? frame.changed : changed) && again[id]) || hint;
   return (
     <main ref={main}>

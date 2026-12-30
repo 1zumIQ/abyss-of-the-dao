@@ -1,7 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import { GHOST_SHEET } from '../art/ghosts';
+import { GHOST_SHEET, type GHOSTS } from '../art/ghosts';
 import { mix, smooth, TURN } from '../math';
-import { alongCurve, lengthOf, samplesOf, type Ghosts } from './living';
+import { alongCurve, lengthOf, samplesOf } from './living';
 
 type Pose = typeof GHOST_SHEET.rows[number];
 type Ghost = Readonly<{ at: Point; size: number; pose: Pose; step: number; shown: number }>;
@@ -26,7 +26,7 @@ function scarfAt(time: number, beat: number, turn: number, stride: number, settl
 
 /** A procession passes every PERIOD seconds. The last of one is the first of the next: the scarf gives
  * back exactly one procession's worth of ground, so it stays in sight even as the others come and go. */
-export function ghostsOf({ way, height }: Pick<Ghosts, 'way' | 'height'>) {
+export function ghostsOf({ way, height }: typeof GHOSTS) {
   const bank = samplesOf({ form: 'curve', points: way });
   const length = lengthOf(bank);
   const from = (length + SPACING - PACE * (STOP - CHECK)) / 2;

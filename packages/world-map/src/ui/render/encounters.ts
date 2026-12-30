@@ -13,6 +13,7 @@ import { DUEL_COURSE } from '../life/duel';
 import { EXPLOSION_COURSE } from '../life/explosion';
 import { FALLS_COURSE } from '../life/falls';
 import { FEATHER_COURSE } from '../life/feather';
+import { createWalk } from '../life/footprints';
 import { createAttempts } from '../life/fox';
 import { createStone } from '../life/ginseng';
 import { GOURD_COURSE } from '../life/gourd';
@@ -50,7 +51,9 @@ import { createFalls } from './falls';
 import { createFeather } from './feather';
 import { createFerry } from './ferry';
 import { createFishing } from './fishing';
+import { createFootprints } from './footprints';
 import { createFox } from './fox';
+import { createGhosts } from './ghosts';
 import { createGinseng } from './ginseng';
 import { createGourd } from './gourd';
 import { createHundred } from './hundred';
@@ -76,6 +79,7 @@ import { createWoodcutter } from './woodcutter';
 
 /** One map, in paint order. A mount only runs when its device has something to show, including at rest. */
 export function createEncounters(stay?: Stay) {
+  const walk = createWalk();
   const ridges = createRidges();
   const lake = createLake();
   const rabbit = createTeasing();
@@ -83,6 +87,7 @@ export function createEncounters(stay?: Stay) {
   const stone = createStone();
   const pilgrimage = createPilgrimage();
   return {
+    ghosts: { mount: createGhosts },
     dunes: { mount: ({ device, quad, surroundings, show }) => createSandbank(device, quad, surroundings, show) },
     practice: { mount: ({ device, surroundings }) => createPractice(device, surroundings) },
     woodcutter: { mount: ({ device, surroundings }) => createWoodcutter(device, surroundings) },
@@ -97,6 +102,7 @@ export function createEncounters(stay?: Stay) {
     skiff: { mount: ({ device, surroundings }) => createSkiff(device, surroundings) },
     tails: { mount: ({ device, surroundings }) => createTails(device, surroundings) },
     ferry: { mount: ({ device, quad, surroundings }) => createFerry(device, quad, surroundings) },
+    footprints: { mount: ({ device, surroundings }) => createFootprints(device, surroundings, walk) },
     veins: { ...ridges, mount: (palette) => createVeins(palette, ridges.lights) },
     city: { course: CITY_COURSE, still: true, mount: createCity },
     monk: { ...createKnocks(), still: true, mount: createMonk },

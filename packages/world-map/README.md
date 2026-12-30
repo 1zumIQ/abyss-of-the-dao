@@ -179,8 +179,7 @@ and uses the same graphics devices and local artwork as the map. No app imports 
 Follow any of the **45 scenes** below for directions and timing.
 
 The first 29 are [wonders](#wonders). Hover for the clue, then tap to see the action in the last column.
-The next 14 are [other encounters](#other-encounters) that play out up close or respond to a moving hand.
-The last two are [hidden details](#hidden-details) in the landscape.
+The remaining 16 [encounters](#other-encounters) play out up close or respond to a moving hand.
 
 | Scene | Where to look | Clue or gesture | What happens |
 | --- | --- | --- | --- |
@@ -242,7 +241,8 @@ Each instance supplies only the [callbacks](src/ui/render/encounter.ts) it needs
   to obtain the [drawings](src/ui/render/drawings.ts) and their device resources. Set `still` on an encounter
   whose resting picture should also appear with reduced motion.
 - A drawing can ask for pictures (`needs`), place cutouts (`lay`) and draw below, within or above the scene
-  (`ground`, `paint`, `over`). Use [inSight and watchPath](src/ui/render/walkers.ts) for a scene that begins
+  (`ground`, `paint`, `over`). The `weather` callback draws in front of the scenery, just before the land's snow, leaves or sand.
+  Use [inSight and watchPath](src/ui/render/walkers.ts) for a scene that begins
   when the reader comes close or holds the view still.
 - A moving figure answers through `under` using its last painted pose. A fixed target can refine its outline with
   `part`. The same input path handles both. A drawing can also respond to `approach`, `brush`, `lift` or `drag`.
@@ -906,7 +906,7 @@ is woven again: sea and sky first, then bare land that takes its ink, then the n
 - [`life/stay.ts`](src/ui/life/stay.ts) says how the reader stands with the login: free, entering, held or leaving. The encounter
   owns that for as long as the map is open and tells the page every change. The page then shuts every way out: the close button,
   Escape, the minimap and the button that shows the characters. It leaves the browser's own navigation alone. A try to leave
-  lights the hairline in the seal, sends a spark towards the rift and says where to look.
+  lights the hairline in the seal and sends a spark towards the rift.
 - A course that `covers` the map takes no input until it is over, not even the rest of the tap that began it. On a minimap it waits
   until the page has given it the whole screen. Unseen, the camera goes to the view with which the map opens. While the white hides the
   map (`hides` in [`render/link.ts`](src/ui/render/link.ts)) none of it is painted. That begins again a moment before the login folds, so that
@@ -1067,23 +1067,19 @@ and the black rocks. A finger can do it in a single drag. `life/dunes.ts` traces
 so the map can still pan and glide. The sand parts along the stroke and runs back over the same patch of sky, last
 over the star at (-1555, -237). The [drawing and replay](tooling/README.md#running-them) use the mirror's own tiles.
 
-## Hidden details
-
-Two scenes are part of the map's [living layers](src/ui/render/living-layers.ts). Zoom in and watch the riverbank or the snow.
-
 ### The wrong way
 
 Close to 黄泉冥河引, below the white lilies on the west bank, one ghost runs back through the
 procession. In `life/ghosts.ts` the distance to that ghost tells each walker when to turn aside. The last walker
 of one group leads the next, so the red scarf never has to jump back to the start. The [sheet of poses](tooling/map/maps/README.md)
-loads only where the walkers can be seen. One draw paints the whole line and its reflections.
+loads only where the walkers can be seen. [One draw](src/ui/render/ghosts.ts) paints the whole line and its reflections.
 
 ### Footprints
 
 Follow the west coast of 北冥雪原 to the snow shelf above a lone shard of ice. Hold a close view on the
 snow until the first print appears, then pan left across the lip. The prints continue in the air. Once seen they remain
-visible as the reader pans back, until a gust of snow fills them in. `life/footprints.ts` places each step and
-`render/living-layers.ts` draws them together in the weather pass.
+visible as the reader pans back, until a gust of snow fills them in. [The walk](src/ui/life/footprints.ts) belongs
+to the open map. [Its drawing](src/ui/render/footprints.ts) uses the same snow as the surrounding weather.
 
 ## How it is drawn
 

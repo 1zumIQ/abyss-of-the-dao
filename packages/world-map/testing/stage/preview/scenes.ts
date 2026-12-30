@@ -22,15 +22,12 @@ import views from '../../../tooling/studies/views.toml?raw';
 import { closestTo, createSequence } from '../sequence';
 import { SCENES, type Setting } from '../setting';
 
-const details = ['ghosts', 'footprints'] as const;
 const untouched = changedBy([]);
-export type SceneId = EncounterId | typeof details[number];
 export const groups = {
   wonders: TARGET_IDS,
   encounters: ENCOUNTER_IDS.filter((id) => !isTarget(id)),
-  details,
 };
-export const scenes = [...groups.wonders, ...groups.encounters, ...details];
+export const scenes = [...groups.wonders, ...groups.encounters];
 export const sizes = {
   desktop: { width: 1280, height: 800, ratio: 1 },
   phone: { width: 390, height: 844, ratio: 2 },
@@ -47,8 +44,8 @@ const studies = z.record(z.string(), z.object({
   near: z.tuple([number, number, number, number]),
   stage: z.literal('map').optional(),
 })).parse(parse(views));
-const studyFor = (id: SceneId) => studies[id === 'isle' ? 'falling-isle' : id];
-const moments: Partial<Record<SceneId, readonly number[]>> = {
+const studyFor = (id: EncounterId) => studies[id === 'isle' ? 'falling-isle' : id];
+const moments: Partial<Record<EncounterId, readonly number[]>> = {
   veins: [VEIN_TIME.dark, 5.8, VEIN_TIME.beat, VEIN_TIME.lit, VEIN_TIME.clear],
   city: [CITY_TIME.gate, CITY_TIME.crowd, CITY_TIME.sunset, CITY_TIME.wind, CITY_TIME.buried],
   dragon: [...WAKING.runs, ...WAKING.sinks, WAKING.dims],
@@ -58,11 +55,11 @@ const moments: Partial<Record<SceneId, readonly number[]>> = {
 };
 
 // A trigger can be much smaller than the action that follows it.
-const paths: Partial<Record<SceneId, Extent>> = {
+const paths: Partial<Record<EncounterId, Extent>> = {
   bottle: under([BOTTLE.sea, BOTTLE.sill]), bargain: BARGAIN.way,
 };
 
-function framing(id: SceneId, { width, height, ratio }: Size): View | undefined {
+function framing(id: EncounterId, { width, height, ratio }: Size): View | undefined {
   const path = paths[id];
   if (path) {
     const [east, north] = middleOf(path);
@@ -79,7 +76,7 @@ function framing(id: SceneId, { width, height, ratio }: Size): View | undefined 
   return { east: start ? fit(x, start[0], width) : x, north: start ? fit(y, start[1], height) : y, scale: zoom };
 }
 
-export function sceneAt(id: SceneId, size: Size, webgl: boolean, changed: boolean) {
+export function sceneAt(id: EncounterId, size: Size, webgl: boolean, changed: boolean) {
   const study = studyFor(id);
   const frames = changed && changesLand(id) ? [] : study?.frames ?? moments[id] ?? [];
   const settings = { ...size, webgl, changed: changed && changesLand(id) };
@@ -101,7 +98,7 @@ export function sceneAt(id: SceneId, size: Size, webgl: boolean, changed: boolea
 export type Scene = ReturnType<typeof sceneAt>;
 
 /** Crop the tile at the target, with enough of the surrounding landscape to recognise the location. */
-export function thumbnail(id: SceneId) {
+export function thumbnail(id: EncounterId) {
   const study = studyFor(id);
   const bounds = isTarget(id) ? TARGETS[id].bounds : undefined;
   const [x, y] = bounds ? middleOf(bounds) : study.at ?? study.near;

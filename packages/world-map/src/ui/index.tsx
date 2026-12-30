@@ -271,7 +271,6 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
         )}
         <button ref={seal} type="button" className="c-world-map__fold" {...exit(t('fold'))} onClick={() => leave('folded')}><X aria-hidden="true" />{sealed || broken ? <Seal stay={stay} tries={tries} /> : null}</button>
       </div>
-      <div className="c-world-map__hint" role="status">{stay === 'held' && tries > 0 ? <p key={tries}>{t('wayOut')}</p> : null}</div>
       <div className="c-world-map__tools c-world-map__tools--view" data-overlay="tools">
         <button type="button" className="c-world-map__ascend" aria-label={t('ascend')} title={t('ascend')} onClick={() => scene.current?.ascend()}><ChevronsUp aria-hidden="true" /></button>
         <button type="button" className="c-world-map__descend" aria-label={t('descend')} title={t('descend')} onClick={() => scene.current?.visit(null)}><ChevronsDown aria-hidden="true" /></button>
