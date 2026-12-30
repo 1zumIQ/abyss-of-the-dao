@@ -56,7 +56,7 @@ function Slip({ id, found, yields, onOpen, onGone }: Readonly<{
             </svg>
             {own ? <span className="c-encounter-slip__star" style={{ left: `${100 * own.x / WINDOW}%`, top: `${100 * own.y / WINDOW}%` }}><span className="c-encounter-slip__wave" /><span className="c-encounter-slip__light" /></span> : null}
           </span>
-          <span className="c-encounter-slip__text">
+          <span className="c-encounter-slip__text" style={{ '--letters': name.length } as CSSProperties}>
             <strong>{name}</strong>
             <em>{place} · {t('nth', { p0: numeral(locale, found.indexOf(id) + 1), p1: ENCOUNTER_IDS.length })}</em>
           </span>

@@ -38,7 +38,7 @@ kbd { display: inline-block; padding: 1px 6px; font: 12px/1.45 var(--mono); bord
 aside, main, .stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 aside { background: #161a1a; border-right: 1px solid var(--edge); }
 header, footer, .toolbar, .hint, .cluster, .pair, .actions, .identity, .modes, .interact { display: flex; align-items: center; }
-.brand, .top { height: 80px; flex: none; }
+.brand, .top { min-height: 80px; flex: none; }
 .brand { gap: 12px; padding: 0 21px; }
 .brand h1 { margin-top: -1px; }
 .count { font: 12px var(--mono); border-radius: 5px; background: #282f2d; color: #adb6ad; padding: 3px 6px; }
@@ -55,7 +55,7 @@ header, footer, .toolbar, .hint, .cluster, .pair, .actions, .identity, .modes, .
 .filters button[aria-pressed=true] { color: var(--brass); background: #352f26; }
 .library { overflow: auto; padding: 0 10px 12px; flex: 1; scrollbar-width: thin; scrollbar-color: #39403d transparent; }
 .library button {
-  width: 100%; height: 64px; gap: 13px; justify-content: flex-start; padding: 8px 11px;
+  width: 100%; min-height: 64px; height: auto; gap: 13px; justify-content: flex-start; padding: 8px 11px;
   text-align: left; margin-top: 3px; border-radius: 8px;
 }
 .library button[aria-current=true] { border-color: #725c3a; background: linear-gradient(105deg, #3b3224, #292720); color: var(--brass); }
@@ -64,19 +64,19 @@ header, footer, .toolbar, .hint, .cluster, .pair, .actions, .identity, .modes, .
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.65); }
 .thumb::after { position: absolute; inset: 0; content: ''; box-shadow: inset 0 0 0 1px #ffe4b41c, inset 0 -3px 10px #0e110f26; border-radius: inherit; }
 .caption { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
-.caption strong, .caption small { overflow: hidden; text-overflow: ellipsis; }
-.caption strong { font-weight: 500; color: #e0e2d8; font-size: 14px; }
-.caption small { font-size: 12px; color: var(--muted); }
+.caption strong { font-weight: 500; color: #e0e2d8; font-size: 14px; white-space: normal; line-height: 1.3; text-wrap: balance; }
+.caption small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .caption + svg { width: 16px; }
 .library p { text-align: center; margin-top: 32px; color: var(--muted); }
 footer { flex: none; border-top: 1px solid var(--edge); min-height: 42px; padding: 0 16px; gap: 20px; color: var(--muted); }
 aside footer { justify-content: space-between; padding: 0 13px; }
 main { padding: 0 25px; background: var(--ink); }
-.top { justify-content: space-between; gap: 16px; }
+.top { justify-content: space-between; gap: 16px; padding-block: 10px; }
 .identity { gap: 12px; min-width: 0; }
 .scene-name { display: flex; gap: 6px 16px; align-items: baseline; flex-wrap: wrap; min-width: 0; }
-.scene-name h2 { font-size: 23px; }
+.scene-name h2 { font-size: 23px; text-wrap: balance; }
 .scene-name span { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.scene-name p { width: 100%; font-size: 13px; text-wrap: pretty; }
 .scene-name svg { width: 14px; height: 14px; }
 .pair { gap: 0; }
 .pair button { min-width: 27px; padding: 0 4px; height: 29px; color: var(--muted); }
@@ -190,7 +190,7 @@ main:fullscreen .stage { border-radius: 0; }
 }
 @media (max-width: 690px) {
   main { padding: 0 10px; }
-  .top { height: auto; flex-wrap: wrap; padding: 10px 0; gap: 8px; }
+  .top { flex-wrap: wrap; gap: 8px; }
   .identity { flex: 1; }
   .modes { order: 3; flex: none; width: 100%; }
   .modes button { flex: 1; height: 30px; }
@@ -218,9 +218,9 @@ main:fullscreen .stage { border-radius: 0; }
   .interact .cluster button { font-size: 12px; gap: 4px; }
 }
 @media (max-height: 540px) {
-  .top, .brand { height: 54px; padding-block: 4px; }
+  .top, .brand { min-height: 54px; padding-block: 4px; }
   .deck { padding-block: 2px 5px; }
-  .hint, footer.status, .scene-name span { display: none; }
+  .hint, footer.status, .scene-name span, .scene-name p { display: none; }
   .toolbar { min-height: 35px; padding-block: 1px; }
   .transport { padding: 0; }
   .play .primary { width: 35px; height: 35px; }

@@ -140,7 +140,7 @@ export function StarChart({ first, onClose }: Readonly<{
         </ul>
       </div>
       <div className="c-star-chart__told" aria-live="polite">
-        <article key={chosen} className="c-star-chart__tale" data-length={Array.from(title).length} data-index={chosen === null || undefined}>
+        <article key={chosen} className="c-star-chart__tale" style={{ '--letters': title.length } as CSSProperties} data-index={chosen === null || undefined}>
           {chosen === null ? null : <p className="c-star-chart__seat">{isMet ? told?.place : t(seatOf(chosen))}</p>}
           <h2>{title}</h2>
           {chosen === null ? null : <p className="c-star-chart__hint" data-met={isMet}>{isMet ? told?.hint : t('unmet')}</p>}
