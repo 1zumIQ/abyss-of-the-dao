@@ -968,6 +968,23 @@ describe('publishWikiCatalog', () => {
     expect(lore.data.packages).toContainEqual({ packageId: 'dlc:daoyuan.pack', title: 'Renamed' });
   });
 
+  it('writes a new package cover into the manifest alone and keeps the served indexes', async () => {
+    const store = createMemoryWikiDatasetStore();
+    await publishWikiCatalog({ store, pointer: store.pointer, ...selections([...unchanged, changing]) });
+    const served = (await runPromise(readCurrentWikiCatalog({ store, pointer: store.pointer })))!.catalog;
+    const packageCover = { url: 'https://images.example/cover.webp', blurDataURL: 'data:image/webp;base64,AAAA' };
+
+    await expect(publishWikiCatalog({
+      store, pointer: store.pointer, ...selections([...unchanged.map((entry) => ({ ...entry, packageCover })), changing]),
+    })).resolves.toMatchObject({ status: 'published', projectedDatasets: 1 });
+
+    const { catalog } = (await runPromise(readCurrentWikiCatalog({ store, pointer: store.pointer })))!;
+    const { manifest } = await listed(store, 'workshop:dlc:daoyuan.pack');
+    expect(wikiDatasetManifestCodec.decodeJson((await store.get(wikiDatasetKeys.dataset(manifest)))!).data.presentation)
+      .toMatchObject({ cover: packageCover });
+    expect(catalog).toMatchObject({ workshopCharacters: served.workshopCharacters, workshopLore: served.workshopLore });
+  });
+
   it('stores a Dataset\'s projection and manifest in the shape of the current projection format', async () => {
     // Unchanged Datasets reuse these bytes across deployments. A change here
     // needs a new `WIKI_WORKSHOP_PROJECTION_FORMAT` (`projection.ts`), or

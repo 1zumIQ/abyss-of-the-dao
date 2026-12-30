@@ -30,6 +30,7 @@ export default {
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.card-manifest',
+      'domain.dymod',
       'effect-kit.ports',
       'effect-kit.run',
       'domain.entry-content.facts',
