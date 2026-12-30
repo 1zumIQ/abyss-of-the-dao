@@ -4,10 +4,10 @@ import { depthIn } from '../art/sites';
 import { cranesAt, type Crane } from '../life/cranes';
 import { smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
-import type { Device } from './device';
 import type { Drawing } from './encounter';
 import type { Frame } from './look';
-import type { Draw, DrawCall } from './recorder';
+import type { Palette } from './painter';
+import type { Draw } from './recorder';
 import { inSight } from './walkers';
 
 type Scene = ReturnType<typeof cranesAt>;
@@ -236,7 +236,7 @@ function pen(brush: ReturnType<typeof createBrush>, size: number, opacity: numbe
 }
 
 /** Keep only the last visible silhouettes. The empty air between wings still belongs to the valley. */
-export function createCranes(device: Pick<Device, 'mesh' | 'ready'>, textures: DrawCall<'cranes'>['textures']) {
+export function createCranes({ device, surroundings: textures, discover }: Palette) {
   let begun: number | undefined;
   let brush: ReturnType<typeof createBrush> | undefined;
   let startled = -Infinity;
@@ -260,6 +260,7 @@ export function createCranes(device: Pick<Device, 'mesh' | 'ready'>, textures: D
       begun ??= clock;
       const ink = brush ??= createBrush(device, 288);
       const { lead, chase, walker, herb, since, t } = cranesAt(clock - begun, clock - startled);
+      if (herb.loose && herb.landed > 1) discover();
       const show = (behind: number, mist: number, foot: readonly number[] = [0, 0, 0]) => {
         draw({ pipeline: 'cranes', ...ink.take(), textures, numbers: { origin: look.on(origin), amount, behind, mist, foot } });
       };

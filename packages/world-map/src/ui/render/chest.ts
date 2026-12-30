@@ -27,7 +27,7 @@ const SHEETS = {
 } as const;
 
 /** The glutton coffer under the ribs of 陨圣乱墟, whoever hangs in it, and her sister. */
-export function createChest({ mesh, quad, rectangle, show }: Palette, still: boolean): Drawing {
+export function createChest({ mesh, quad, rectangle, show, still }: Palette): Drawing {
   const visible = latest((look: Look) => {
     const strength = smooth((look.view.scale - FIGURES) / 2.4);
     if (!strength || !overlap(look.ground, bed)) return undefined;

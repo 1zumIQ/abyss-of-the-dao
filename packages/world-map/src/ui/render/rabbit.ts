@@ -14,7 +14,7 @@ const GALLERY = under([...RABBIT.line, ...SPRIGS]);
 const FROM = 1.9;
 
 /** The ice flowers and the rabbit share a sheet. The last snow falls in front of both. */
-export function createRabbit({ show, quad }: Palette, still: boolean, reaction: () => Teasing): Drawing {
+export function createRabbit({ show, quad, still }: Palette, reaction: () => Teasing): Drawing {
   const pounding = createPounding();
   const visible = latest((look: Look) => look.view.scale > FROM && overlap(look.ground, GALLERY)
     ? [fitted(RABBIT_PICTURE, look.scale, 2)] : []);

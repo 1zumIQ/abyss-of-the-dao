@@ -1,10 +1,10 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
-import { FORD, STRIKE, WAIT, woodcutterAt } from '../life/woodcutter';
+import { FORD, LEAVES, STRIKE, WAIT, woodcutterAt } from '../life/woodcutter';
 import { chance, mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
-import type { Device } from './device';
 import type { Drawing } from './encounter';
-import type { Draw, DrawCall } from './recorder';
+import type { Palette } from './painter';
+import type { Draw } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
 type Walk = ReturnType<typeof woodcutterAt>;
@@ -259,7 +259,7 @@ function blade(brush: Brush, { t, sword: { grip, tilt, length, light, size }, tr
 }
 
 /** The sword stays beside the ford until the reader leaves. A passing view never starts the walk. */
-export function createWoodcutter(device: Pick<Device, 'mesh' | 'ready'>, textures: DrawCall<'woodcutter'>['textures']) {
+export function createWoodcutter({ device, surroundings: textures, discover }: Palette) {
   const [east, north] = FORD;
   const slope: Extent = [east - 42, north - 2, east + 34, north + 43];
   const watch = watchPath(FORD, slope, WAIT, () => device.ready('woodcutter'));
@@ -269,6 +269,7 @@ export function createWoodcutter(device: Pick<Device, 'mesh' | 'ready'>, texture
       const seen = watch(frame);
       if (!seen) return;
       const { time: t, amount } = seen;
+      if (t > LEAVES) discover();
       const { look } = frame;
       const pose = woodcutterAt(t);
       brush ??= createBrush(device, 288);

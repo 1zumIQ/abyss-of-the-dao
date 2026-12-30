@@ -39,6 +39,7 @@ Writer and reader rules, down-level emission and the index of every workspace's 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
 | Pointer input and the other `Orders` and `Reports` of the stage | Same build | `stage/scene.ts` loads its dedicated worker by a bundler-generated URL or calls the map on the same thread. The worker decodes the canvas and orders. The page decodes reports, including the ids of started encounters handed back if the worker loses graphics and how the reader stands with the login, which goes to the map that takes over. What the login says comes from the page, with a sheet on which it is written. No call survives the map instance. |
+| Encounters found | independent browser Envelope v1 (`daoyuan_world_map_encounters`) | The ids in the order in which they were found, how many of those the reader has seen on the chart, and whether it shows every name. An id of another release is kept. Writes re-read storage first, so another tab's finds survive. Malformed or future bytes are preserved, and the page then goes on in its own memory. `ui/chart/finds.ts` |
 | Picture requests, cancellations and bitmap replies | Same build | `render/decoding.ts` loads its dedicated decoder by a bundler-generated URL. Each receiver checks its messages with `render/bitmap.ts`. No message survives the session. |
 
 ## Where positions come from
@@ -253,10 +254,43 @@ Each instance supplies only the [callbacks](src/ui/render/encounter.ts) it needs
   before pans as always, and a quick tap arrives as an ordinary press. Only the page knows how a touch has ended, so
   [the gestures](src/ui/stage/gestures.ts) tell the map of it with `grasp` and `loosen`. A course that `covers` the map sets
   down what is held, and a finger that is on it at any time does nothing more until it has lifted off.
+- Say what it takes to find it, as [below](#finding-an-encounter), and without an outline also its `sight`: the ground from which it can begin.
 - For a timed action, attach a [Course](src/ui/life/course.ts). A press starts it by default. A custom `press`
   can wait for more gestures or react during playback. The [stage](src/ui/stage/runtime.ts) advances the clock
   when resources are ready, lends the camera for a shot and updates the land when the action ends. Each encounter owns its
   own timing decisions and handles cancellation or completion through `end` when needed.
+
+### Finding an encounter
+
+The first time an encounter plays to its end, a slip on the full screen tells its name, and its star lights up on the
+[star chart](src/ui/chart/chart.tsx). The encounter decides what counts as finding it:
+
+| It has | Found |
+| --- | --- |
+| a `course` | once a playback has run to its end. Most wonders are found like this |
+| a `course` with `discovered` | once a playback has for which that holds. Only the ninth moon counts on 青音湖 and only the third quick tap on the rabbit, and a stone that was hardly lifted does not |
+| no `course` | when its drawing calls `discover`, which comes with its [palette](src/ui/render/painter.ts). It may do so in every frame. One with a course can as well, if `discovered` never holds |
+
+A drawing that tells of itself waits until all it has to show is over as well: the fruit has landed in the basket, the sand has closed, the first guest is at the counter of the market,
+the woodcutter has shouldered his load and turns to go. What a hand has done there is forgotten once the scene is out of sight, so that nobody is told of an end that they have not seen.
+
+The [runtime](src/ui/stage/runtime.ts) counts each encounter once for one open map and tells the page with `onFind`, which
+[keeps it in the browser](src/ui/chart/finds.ts) at once. The page shows one slip at a time. While a shot has the camera or a scene covers the
+map (`onShowing`) none comes up, and one that is there makes way. So nothing ever lies over what is being shown.
+
+**The minimap has no encounters.** It is to find the way by: nothing on it answers the pointer, no scene begins, nothing is
+found and it has no way to the chart. What a hand has set going on the full screen plays to its end and counts,
+and its slip waits until the map is back there. The same goes for the map under the open chart. [The map](src/ui/stage/map.ts) alone decides that
+(`isAttended`): a hand then reaches no painting, and every frame is `passing`, as on a flight. A drawing only has to heed that, which `inSight` and `watchPath` do.
+
+**The star chart** draws every encounter as a star of a [real constellation](src/ui/chart/sky.ts). A new encounter needs a star there and a name,
+a place and a hint in [the catalog](src/ui/chart/messages.ts), which the local preview reads as well. *Go there* has [the camera](src/ui/stage/camera.ts) `meet`
+the `sight` of the encounter or its outline, near enough for it to answer or to begin, even on a phone.
+[A test](src/ui/stage/finds.test.ts) plays all of them by script and expects each to be found once, at its end. It also has those without an outline begin where
+*Go there* leads, and measures the others from there.
+
+Only transforms and opacities move on the chart and the slip, so the compositor plays them without the page. The [slips](src/ui/chart/slip.tsx) keep their state to themselves,
+so that React has nothing to do for the rest of the map as a scene sets out. Measure both over the running map after a change.
 
 ## Wonders
 
@@ -907,8 +941,8 @@ is woven again: sea and sky first, then bare land that takes its ink, then the n
   owns that for as long as the map is open and tells the page every change. The page then shuts every way out: the close button,
   Escape, the minimap and the button that shows the characters. It leaves the browser's own navigation alone. A try to leave
   lights the hairline in the seal and sends a spark towards the rift.
-- A course that `covers` the map takes no input until it is over, not even the rest of the tap that began it. On a minimap it waits
-  until the page has given it the whole screen. Unseen, the camera goes to the view with which the map opens. While the white hides the
+- A course that `covers` the map takes no input until it is over, not even the rest of the tap that began it. If the map
+  shrinks just as it begins, it waits until the page has given it the whole screen again. Unseen, the camera goes to the view with which the map opens. While the white hides the
   map (`hides` in [`render/link.ts`](src/ui/render/link.ts)) none of it is painted. That begins again a moment before the login folds, so that
   the whole map is there to be woven from.
 - No reader on a phone hovers over the rift, and nothing may hold up the rings. So the driver finishes the shaders of the login, and the page's sheet
@@ -929,7 +963,7 @@ up close. Passing the pointer over the hollow or holding a finger there puts the
 one at a time, starting at the back. Hold the view still and a field mouse brings an acorn down the steps. A fox, a rabbit
 and a raccoon dog come along the ledge from the falls and turn in between the stalls.
 
-The market has no mark, selection, camera move or saved state. It follows the map's clock. `stage/map.ts` tells how long
+The market has no mark, selection or camera move, and keeps nothing itself. It follows the map's clock. `stage/map.ts` tells how long
 the hollow has been left alone, `life/market.ts` sets the pace and `render/market.ts` asks for the [two sheets](tooling/market/README.md)
 separately. A still map shows just the burning lamps.
 
@@ -963,8 +997,8 @@ stone feet. It dives into the cloud and one pine peeps out before the rest follo
 
 The camera takes the full drag. Only the [peak](src/ui/life/peak.ts) counts single-pointer drags, and it
 misses one in three. The [cutouts](tooling/peak/README.md) share the ground and mist passes with the
-painting. The [painter](src/ui/render/peak.ts) checks taps against the last pose. Nothing is marked, chosen
-or saved. At rest and on a still map the ordinary tiles show through.
+painting. The [painter](src/ui/render/peak.ts) checks taps against the last pose. Nothing is marked or chosen,
+and it keeps nothing itself. At rest and on a still map the ordinary tiles show through.
 
 ### The falling island at 五行碎层
 
@@ -998,7 +1032,7 @@ the man at the other end is fishing too.
 
 The scene clock drives the [dips and poses](src/ui/life/fishing.ts). The stage tests the float in the last
 painted frame. Only a successful strike draws from the shuffled catch. A tap on the float leaves the camera
-and the gallery selection alone. Like the wedding, this scene has no mark or saved state and stays off a still map.
+and the gallery selection alone. Like the wedding, this scene has no mark, keeps nothing itself and stays off a still map.
 The [brush strokes](src/ui/render/fishing.ts) are the original drawings. The [waterline and willow](src/ui/render/shaders/fishing.ts)
 hide the submerged parts and the back of the cloak. [Replay all seven catches](tooling/README.md#running-them) on the map.
 

@@ -9,9 +9,8 @@ import { swellsOf } from '../life/deer';
 import { blastAt } from '../life/explosion';
 import type { Drag, Hand } from '../life/interaction';
 import type { Strike } from '../life/storm';
-import type { Cutouts, Laid } from './cutouts';
+import type { Laid } from './cutouts';
 import type { Moves } from './deer';
-import type { Device } from './device';
 import type { Drawing, Encounter } from './encounter';
 import { entriesOf, type Encounters } from './encounters';
 import { createFilms, type Wanted } from './films';
@@ -39,13 +38,14 @@ type Mounted = Pick<Encounter, 'course'> & {
 };
 
 /** One device session. All passes and gestures visit the same mounted instances in the order of the map. */
-export function mountEncounters(encounters: Encounters, device: Device, life: Lifetime, palette: Omit<Palette, 'films' | 'mesh'>, pictures: Pick<Pictures, 'pace'>, cutouts: Cutouts, still: boolean) {
+export function mountEncounters(encounters: Encounters, palette: Omit<Palette, 'films' | 'mesh' | 'discover'>, life: Lifetime, pictures: Pick<Pictures, 'pace'>, discover: (id: EncounterId) => void) {
+  const { device, still } = palette;
   const films = createFilms(device, life);
   const warmUp = createWarmUp(device, palette.surroundings, palette.blank);
-  const kit = { ...palette, mesh: device.mesh, films, device, cutouts, still };
+  const kit = { ...palette, mesh: device.mesh, films };
   const there: Mounted[] = [];
   for (const [id, encounter] of entriesOf(encounters)) {
-    if (!still || encounter.still) there.push({ id, painter: encounter.mount(kit), course: encounter.course, begun: false });
+    if (!still || encounter.still) there.push({ id, painter: encounter.mount({ ...kit, discover: () => { discover(id); } }), course: encounter.course, begun: false });
   }
   const mounted: { [Id in EncounterId]?: Mounted & { painter: ReturnType<Encounters[Id]['mount']> } } =
     Object.fromEntries(there.map((entry) => [entry.id, entry]));

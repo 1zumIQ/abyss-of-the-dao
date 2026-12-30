@@ -2,18 +2,19 @@ import type { Point } from '@daoyuan/world-map/atlas';
 import { overlap } from '../art/ground';
 import { LAMPS, LIGHT_SPAN, MARKET } from '../art/market';
 import { MARKET_PICTURES } from '../art/pictures';
-import { FIRST_STEP, lampAt, marketLight, nearMarket, portersAt } from '../life/market';
+import { FIRST_GUEST, FIRST_STEP, lampAt, marketLight, nearMarket, portersAt } from '../life/market';
 import { smooth } from '../math';
 import { fitted } from './contents';
-import type { Device, Mesh } from './device';
+import type { Mesh } from './device';
 import type { Drawing } from './encounter';
 import { latest, type Frame, type Look } from './look';
 import { QUAD } from './meshes';
-import { paintOpacity, type Pictures } from './pictures';
+import type { Palette } from './painter';
+import { paintOpacity } from './pictures';
 import type { Draw } from './recorder';
 
 /** The market answers a hand without a press. It borrows neither the camera nor the map's choice of a place. */
-export function createMarket(device: Pick<Device, 'mesh'>, show: Pictures['show'], still = false) {
+export function createMarket({ device, show, still, discover }: Palette) {
   let mesh: Mesh | undefined;
   const inView = latest(({ scale, ground }: Look) => {
     const light = marketLight(scale);
@@ -65,6 +66,8 @@ export function createMarket(device: Pick<Device, 'mesh'>, show: Pictures['show'
       const walking = show(seen.porters, now);
       if (!walking) return;
       const visible = seen.steps * paintOpacity(now - walking.since);
+      // The lamps went out before, and those who come now are close enough to be seen.
+      if (Number.isFinite(startled) && visible > .5 && quiet > FIRST_GUEST) discover();
       const feet = portersAt(quiet).flatMap(({ foot, size, shown, column, row, right, warmth }) => {
         const [x, y] = look.on(foot);
         const tall = size * look.scale;

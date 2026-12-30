@@ -1,14 +1,15 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { WEDDING_PICTURE } from '../art/pictures';
 import { atBridge, BRIDGE, BRIDGE_SCALE, chairSide, WEDDING_SHEET } from '../art/wedding';
-import { curtainAt, weddingAt } from '../life/wedding';
+import { curtainAt, curtainFell, weddingAt } from '../life/wedding';
 import { smooth } from '../math';
 import { fitted } from './contents';
-import type { Device, Mesh } from './device';
+import type { Mesh } from './device';
 import type { Drawing } from './encounter';
 import { latest, type Frame, type Look } from './look';
 import { QUAD } from './meshes';
-import { paintOpacity, type Pictures } from './pictures';
+import type { Palette } from './painter';
+import { paintOpacity } from './pictures';
 import type { Draw } from './recorder';
 import { inSight } from './walkers';
 
@@ -57,7 +58,7 @@ function crossing({ front, rear, guide, bow, elder, chair: [x, y] }: ReturnType<
   return Float32Array.from(all);
 }
 
-export function createWedding(device: Pick<Device, 'mesh' | 'ready'>, show: Pictures['show']) {
+export function createWedding({ device, show, discover }: Palette) {
   const sheetFor = latest(({ scale }: Look) => fitted(WEDDING_PICTURE, scale));
   let mesh: Mesh | undefined;
   let begun: number | undefined;
@@ -67,7 +68,7 @@ export function createWedding(device: Pick<Device, 'mesh' | 'ready'>, show: Pict
   return {
     needs(frame: Frame) {
       amount = inSight(frame, BRIDGE, 6);
-      if (!amount) begun = undefined;
+      if (!amount) [begun, lifted] = [undefined, -Infinity];
       return { pictures: amount ? [sheetFor(frame.look)] : [] };
     },
     /** Only the visible box intercepts a press. */
@@ -84,6 +85,7 @@ export function createWedding(device: Pick<Device, 'mesh' | 'ready'>, show: Pict
       if (!sheet || !device.ready('wedding')) return;
       mesh ??= device.mesh({ row: 'corner', data: QUAD }, { row: 'wedding' });
       begun ??= clock;
+      if (curtainFell(clock - lifted)) discover();
       const action = weddingAt(clock - begun);
       const opacity = amount * paintOpacity(now - sheet.since);
       const [x, y] = action.chair;

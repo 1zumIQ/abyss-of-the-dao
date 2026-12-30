@@ -3,11 +3,11 @@ import { overlap } from '../art/ground';
 import { SEA_PICTURE } from '../art/index';
 import { aheadAt, BECKONS, lineAt, LINK_TIME, opensAt, weavingAt, type Login } from '../life/link';
 import { mix, smooth } from '../math';
-import type { Device } from './device';
-import type { Encounter, Drawing } from './encounter';
+import type { Drawing } from './encounter';
 import { createLoginPicture, LOGIN_FIRST, LOGIN_PIPELINES } from './login';
 import { areaOf, type Look } from './look';
 import { gridOf, WHOLE } from './meshes';
+import type { Palette } from './painter';
 import type { Draw } from './recorder';
 
 /** What the way in is drawn with, and then all of it, for which the title can stand a little longer. */
@@ -17,7 +17,6 @@ const PIPELINES = [...FIRST, ...LOGIN_PIPELINES, 'woven'] as const;
 /** Whether the rift is in sight and will soon be near enough to be told from the wall. */
 const isNear = (look: Look) => isRiftNear(look.view.scale / .7) && overlap(look.ground, LINK.body);
 
-type Palette = Pick<Parameters<Encounter['mount']>[0], 'mesh' | 'quad' | 'surroundings' | 'show' | 'blank'> & Readonly<{ device: Pick<Device, 'ready' | 'texture'> }>;
 
 export function createLink({ mesh, quad, surroundings, show, blank, device }: Palette, login: Pick<Login, 'stay' | 'beckoning' | 'legend'>): Drawing {
   const whole = mesh({ row: 'corner', data: WHOLE });

@@ -4,6 +4,8 @@ import { sample, smooth, TURN } from '../math';
 /** The sunlit lip west of the old pine, on the floating peak below the great falls of 蜀山. */
 export const LEDGE: Point = [-690.98, -378.25];
 const ROUND = 28;
+/** Back on the ledge from his flight across the valley. */
+export const LANDED = 27.16;
 const DEGREE = TURN / 360;
 /** When and where the sword falters on the second attempt. */
 const SLIP = [5.44, -.31, 3.37] as const;
@@ -30,7 +32,7 @@ const SWORD: readonly Flight[] = [
   [18.62, -3.4, 3.54, 14, .85], [19.73, -17, 7.25, 6, .95], [21.1, -41, 8.4, -2, 1],
   [22.3, -61, 3, -13, .75], [22.76, -64, 1, 0, .5], [23.52, -54, -.1, 4, .9],
   [24.92, -24, 3.65, 8, 1], [25.96, -6.1, 4.6, 0, .85], [26.58, -.85, 2.6, -6, .6],
-  [27.16, 0, .14, 0, .27], [ROUND, 0, .14, 0, .08],
+  [LANDED, 0, .14, 0, .27], [ROUND, 0, .14, 0, .08],
 ];
 
 /** His feet part from the blade only twice. The jump begins with the last push of the sword. */

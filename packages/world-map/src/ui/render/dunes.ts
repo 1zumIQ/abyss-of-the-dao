@@ -3,19 +3,18 @@ import { FINEST_LEVEL } from '../art/scroll';
 import { createDunes, RIDGE, RIDGE_READS } from '../life/dunes';
 import type { Hand } from '../life/interaction';
 import { presence } from '../life/living';
-import type { Device, Mesh } from './device';
 import type { Drawing } from './encounter';
 import { areaOf, type Frame } from './look';
-import type { Pictures } from './pictures';
-import type { Draw, DrawCall } from './recorder';
+import type { Palette } from './painter';
+import type { Draw } from './recorder';
 import { inSight } from './walkers';
 
 /** The white star in the galaxy of 无垠沙海镜像. The same tile goes on under the near bank even when the pit is out of view. */
 const GALAXY = [-1520.95, -183.3] as const;
 
 /** The southern lip of the mirror, whose sand a hand brushes aside from the sky under it. */
-export function createSandbank(device: Pick<Device, 'ready'>, quad: Mesh, surroundings: Omit<DrawCall<'dunes'>['textures'], 'picture'>, show: Pictures['show']) {
-  const dunes = createDunes();
+export function createSandbank({ device, quad, surroundings, show, discover }: Palette) {
+  const dunes = createDunes(discover);
   let amount = 0;
   let open: Readonly<{ banks: Float32Array; sky: NonNullable<ReturnType<typeof tileAt>> }> | undefined;
   return {

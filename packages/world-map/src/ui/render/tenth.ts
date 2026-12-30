@@ -4,7 +4,6 @@ import { TENTH } from '../art/tenth';
 import { flare, type Strike } from '../life/storm';
 import { createGlimpse, curtainAt } from '../life/tenth';
 import { fitted } from './contents';
-import type { Device } from './device';
 import { createEased, EASE } from './eased';
 import type { Drawing } from './encounter';
 import { areaOf, latest, type Frame, type Look } from './look';
@@ -14,7 +13,7 @@ const { lamp, bounds, body, meantFrom } = TENTH;
 const { room, curtain } = TENTH_PICTURES;
 
 /** The window that answers is the one that actually made it onto the screen. */
-export function createTenth({ show, quad, blank, surroundings: { grainMap } }: Palette, ready: Device['ready']): Drawing & Readonly<{ lightning(frame: Frame, strikes: Strike[]): void }> {
+export function createTenth({ device, show, quad, blank, surroundings: { grainMap } }: Palette): Drawing & Readonly<{ lightning(frame: Frame, strikes: Strike[]): void }> {
   const glimpse = createGlimpse();
   const attention = createEased();
   const asleep = latest(({ ground, view, scale }: Look) => (
@@ -41,7 +40,7 @@ export function createTenth({ show, quad, blank, surroundings: { grainMap } }: P
     get open() { return light?.open === true; },
     lightning({ look, now, clock, awake, moving }: Frame, strikes: Strike[]) {
       // Wait for the window to be in sight. Once lit, the roof can go out of view a little at a time.
-      const seen = asleep(look).length > 0 && !!show(room, now) && ready('tenth', 'glare', 'bolt');
+      const seen = asleep(look).length > 0 && !!show(room, now) && device.ready('tenth', 'glare', 'bolt');
       light = glimpse(clock, strikes, seen, moving || !holds(look.ground, lamp), awake.tenth);
       if (light?.echo) strikes.push(light.echo);
     },

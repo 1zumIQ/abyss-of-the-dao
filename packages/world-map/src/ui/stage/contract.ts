@@ -1,6 +1,6 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import * as z from 'zod/mini';
-import { TARGET_IDS } from '../art/encounters';
+import { ENCOUNTER_IDS, TARGET_IDS } from '../art/encounters';
 import { STAYS, type Stay } from '../life/stay';
 import { bitmap } from '../render/bitmap';
 
@@ -8,6 +8,7 @@ const number = z.number();
 const flag = z.boolean();
 const id = z.string();
 const location = z.nullable(id);
+const encounter = z.enum(ENCOUNTER_IDS);
 const point = z.readonly(z.tuple([number, number])) satisfies z.ZodMiniType<Point>;
 const position = { x: number, y: number };
 const dimensions = { width: number, height: number };
@@ -31,7 +32,8 @@ export type Beginning = Omit<WorkerBeginning, 'canvas'> & Readonly<{
 /** Layout at rest, with `ratio` pixels of the canvas to a CSS pixel, and the page's progress through a resize from the previous layout. */
 const layout = z.object({
   size, ratio: number, labels: z.readonly(z.map(id, size)),
-  overlays: z.object({ mini: flag, tools: z.readonly(z.array(box)), tale: z.nullable(box) }),
+  /** What lies over it. `chart` is whether the star chart covers all of it. */
+  overlays: z.object({ mini: flag, tools: z.readonly(z.array(box)), tale: z.nullable(box), chart: flag }),
   course: z.nullable(z.object({ from: size, begun: number, milliseconds: number, shares: z.readonly(z.array(number)) })),
 });
 const choice = z.object({ people: z.readonly(z.map(id, number)), chosen: z.readonly(z.set(id)) });
@@ -71,6 +73,8 @@ const orders = {
   legend: z.tuple([legend]),
   heed: z.tuple([choice]),
   visit: z.tuple([location]),
+  /** Goes to where an encounter can be met. */
+  seek: z.tuple([encounter]),
   release: z.tuple([]),
   ascend: z.tuple([]),
   pan: z.tuple([number, number, z.optional(z.enum(['start', 'move']))]),
@@ -106,6 +110,10 @@ const reports = {
   onOpen: z.tuple([flag]),
   onPress: z.tuple([location, flag]),
   onStay: z.tuple([z.enum(STAYS)]),
+  /** Whether a shot has the camera or a scene covers the map, over which the page then lays nothing. */
+  onShowing: z.tuple([flag]),
+  /** An encounter was found for the first time on this map. */
+  onFind: z.tuple([encounter]),
 };
 export type Reports = Methods<typeof reports>;
 export const receiveReport = receiver(reports);

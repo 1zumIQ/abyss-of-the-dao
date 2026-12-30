@@ -19,7 +19,7 @@ export const RIDGE_READS = 18;
 type Hand = Readonly<{ at: Point; tip: Point; clock: number; held: boolean }>;
 
 /** A cross section every two 亿里. A passing hand pushes the two banks apart. They settle independently, last over the star. */
-export function createDunes() {
+export function createDunes(discover: () => void) {
   const banks = Array.from({ length: BANKS }, (_, i) => {
     const [x, low, high, loose] = sample(crests, i * STEP - HALF);
     const rest = x * .27;
@@ -28,6 +28,8 @@ export function createDunes() {
   const profile = new Float32Array(BANKS * 4);
   let hand: Hand | undefined;
   let awake = false;
+  /** Whether the sand has been open far enough to see what lies under it. */
+  let bared = false;
 
   function part(x: number, y: number, strength: number, wind: number, clock: number) {
     const here = banks[Math.round((x + HALF) / STEP)];
@@ -111,6 +113,11 @@ export function createDunes() {
         profile[at + 2] = Math.min(1, (clock - bank.since) / .74) + back;
         profile[at + 3] = bank.wind;
         if (back < 1 || width > .01) awake = true;
+        bared ||= width > 1.5;
+      }
+      if (!awake && bared) {
+        bared = false;
+        discover();
       }
       return awake ? profile : undefined;
     },

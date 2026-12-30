@@ -1,25 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AT_REST } from '../../../testing/frame';
+import { createPalette } from '../../../testing/palette';
 import { changedBy } from '../art/lands';
 import { SUNS_PICTURES } from '../art/pictures';
 import { LEFT, MIDDLE, RIGHT, type Sun } from '../art/suns';
 import { createPilgrimage } from '../life/suns';
-import type { Mesh } from './device';
 import { lookAt, type Frame } from './look';
-import type { Palette } from './painter';
 import type { Draw } from './recorder';
 import { createSuns } from './suns';
 
-const texture = { release() {} };
-const mesh: Mesh = { kind: 'mesh' };
 const canvas = { width: 1440, height: 900, ratio: 1 };
 const GOLDEN = [SUNS_PICTURES.giant, SUNS_PICTURES.melt, SUNS_PICTURES.arms].map(({ key }) => key);
 
 /** A visit in which these suns are touched, one every seven seconds, up to a moment. */
 function visit(suns: readonly Sun[], until: number) {
   const { story, press, course } = createPilgrimage();
-  const palette: Partial<Palette> = { mesh: () => mesh, quad: mesh, blank: texture, show: () => ({ texture, since: 0, clock: 0 }), surroundings: {} as Palette['surroundings'] };
-  const drawing = createSuns(palette as Palette, story);
+  const drawing = createSuns(createPalette(), story);
   const frame = (scale: number, [east, north]: readonly [number, number]): Frame => ({
     stage: canvas, look: lookAt({ east, north, scale }, canvas), now: 9000, clock: 0, pointed: null, pointer: null, pressed: {}, changed: changedBy([]), ...AT_REST, awake: { suns: until },
   });

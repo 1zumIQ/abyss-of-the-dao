@@ -23,6 +23,8 @@ const [overEdge, , , firstInAir] = sky[0];
 
 export const FLURRY: Motes = { shape: 'snow', hue: [.91, .96, 1], speed: [-305, -108], count: 260, size: 6.5, sway: 25, solid: .92 };
 const DWELL = 1.8;
+/** Seconds of the gust after which it has filled the last print, the farthest out to sea (`render/shaders/footprints.ts`). */
+const FILLED = 3.5;
 
 /** Wait for a steady view on the snow. Once the first step lands the reader can follow it out to sea. */
 export function createWalk() {
@@ -46,6 +48,7 @@ export function createWalk() {
     // Once seen, the prints stay in sight while a narrow view returns to frame the whole trail.
     if (since >= firstInAir && (x <= overEdge || revealed > 0)) revealed += seconds;
     const gust = smooth(wind / .95) * smooth(remaining / 1.35);
-    return { since, amount, beyond: smooth(revealed / .45), wind, gust: gust * amount };
+    const beyond = smooth(revealed / .45);
+    return { since, amount, beyond, wind, gust: gust * amount, followed: beyond === 1 && wind > FILLED };
   };
 }

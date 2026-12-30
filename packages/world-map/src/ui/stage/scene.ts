@@ -17,7 +17,7 @@ const MOST_OF_LETTERS = 4;
 /** After so long out of sight the map gives its memory back. Who only looks at another page for a moment does not make it begin anew. */
 const DOZES_AFTER = '10 seconds';
 
-export type Scene = Pick<Orders, 'heed' | 'visit' | 'release' | 'ascend' | 'zoom' | 'approach' | 'hover' | 'point' | 'press' | 'touch' | 'beckon'> & Readonly<{
+export type Scene = Pick<Orders, 'heed' | 'visit' | 'seek' | 'release' | 'ascend' | 'zoom' | 'approach' | 'hover' | 'point' | 'press' | 'touch' | 'beckon'> & Readonly<{
   /** Goes along with the stage as it sets out for a new size, or as something new lies over it. */
   arrange(): void;
   /** What the login says in the reader's language. */
@@ -66,7 +66,7 @@ function runHere(beginning: Beginning, reports: Reports, life: Lifetime): Orders
  * what the reader does. The map runs beside the page, or on its thread where the browser cannot draw beside it. The stage holds a button for
  * each place (`data-mark`) and land (`data-land`), and one for the rift (`data-rift`), which React renders. They are brought to where the map shows them.
  */
-export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onStay }: Pick<Reports, 'onReady' | 'onPress' | 'onSight' | 'onStay'>, { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {}): Scene {
+export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onStay, onFind, onShowing }: Pick<Reports, 'onReady' | 'onPress' | 'onSight' | 'onStay' | 'onFind' | 'onShowing'>, { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {}): Scene {
   const life = createLifetime(runner);
   const still = prefersReducedMotion();
   const inHand = window.matchMedia('(pointer: coarse)').matches;
@@ -111,7 +111,7 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onS
     inscribe();
   };
   const reports: Reports = {
-    onReady, onPress,
+    onReady, onPress, onFind, onShowing,
     onSight(sight) {
       if (sight.rift && !near) {
         near = true;
@@ -162,6 +162,8 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onS
       ? runAside({ canvas: canvas.transferControlToOffscreen(), still }, { ...reports, onBare: begin }, run)
       : runHere({ canvas, still, fallbackWoken, stay: stayResumed(stay) }, reports, run);
     if (stay !== stayResumed(stay)) reports.onStay(stayResumed(stay));
+    // Nor does a shot go on there.
+    if (fallbackWoken !== undefined) reports.onShowing(false);
     if (choice) orders.heed(choice);
     letters.forget();
     legend.forget();
@@ -199,6 +201,10 @@ export function createScene(stage: HTMLElement, { onReady, onPress, onSight, onS
       goal = id;
       arrange();
       orders.visit(id);
+    },
+    seek(id) {
+      goal = null;
+      orders.seek(id);
     },
     release() {
       goal = null;

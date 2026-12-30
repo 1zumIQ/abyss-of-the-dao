@@ -1,0 +1,197 @@
+/* The index of the hidden scenes, an old star chart, and the slip that tells of a find. The design canvas has both. It is loaded with the map.
+   Everything that moves here moves by transform and opacity alone, in rem and never in per cent, and no part of an SVG is animated. */
+.c-star-chart, .c-encounter-slip { --map-old-gold: #d9bd7c; }
+.c-star-chart :where(h2, h3, p, ul) { margin: 0; padding: 0; list-style: none; }
+
+/* ── The chart ── */
+.c-star-chart { position: absolute; z-index: 45; inset: 0; background: rgb(6 10 20 / 0.95); color: var(--map-cream); animation: c-star-chart-appear 320ms linear both; }
+.c-star-chart:focus { outline: 0; }
+/* What lies on the map does not show through it. The tools go at once: how they came still holds their opacity, so a second change of that could not be composited. */
+.c-world-map .c-world-map__tools[inert] { visibility: hidden; }
+.c-world-map .c-world-map__tale[inert] { opacity: 0; transition-duration: 180ms; transition-delay: 0ms; }
+.c-star-chart[data-leaving] { animation: c-star-chart-vanish var(--leaves) linear both; }
+.c-star-chart__sky { position: absolute; top: 50%; right: 4.5rem; width: min(57rem, calc(100vh - 5rem), 58vw); aspect-ratio: 1; translate: 0 -50%; pointer-events: none; }
+.c-star-chart__sky svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.c-star-chart__rim { animation: c-star-chart-settle 1100ms cubic-bezier(0.2, 0.6, 0.2, 1) both; }
+.c-star-chart__rim, .c-star-chart__lines { fill: none; stroke: var(--map-cream); }
+.c-star-chart__lines [data-lit='false'] { stroke-opacity: 0.17; stroke-dasharray: 2 5; }
+.c-star-chart__lines [data-lit='true'] { stroke: var(--map-gold); stroke-opacity: 0.8; }
+.c-star-chart__count { position: absolute; top: 50%; left: 50%; display: grid; justify-items: center; gap: 0.625rem; translate: -50% -50%; }
+.c-star-chart__count:not(:lang(en)) em { order: -1; }
+.c-star-chart__count strong { font: 900 3.25rem / 1 var(--font-serif); white-space: nowrap; }
+.c-star-chart__count em { color: var(--map-old-gold); font: normal 500 0.875rem / 1 var(--font-serif); letter-spacing: 0.2em; text-indent: 0.2em; white-space: nowrap; }
+.c-star-chart__land { position: absolute; display: flex; align-items: baseline; gap: 0.5rem; translate: -50% -50%; color: var(--map-old-gold); white-space: nowrap; }
+.c-star-chart__land strong { font: 700 1.125rem / 1 var(--font-serif); letter-spacing: 0.18em; }
+.c-star-chart__land small { font: 500 0.8125rem / 1 var(--font-serif); font-variant-numeric: tabular-nums; }
+/* Stars are plain discs, as the old charts draw them: a ring until its encounter is found, and its name is fainter until then. */
+.c-star-chart__star { position: absolute; width: 0; height: 0; animation: c-star-chart-appear 420ms linear both; }
+.c-world-map .c-star-chart__name { position: absolute; top: -1rem; display: flex; align-items: center; height: 2rem; padding: 0; border: 0; background: transparent; color: var(--map-cream); font: 600 0.9375rem / 1.15 var(--font-serif); letter-spacing: 0.04em; white-space: nowrap; cursor: pointer; pointer-events: auto; }
+.c-star-chart__name i { position: relative; flex: none; width: 1.5rem; height: 1.5rem; }
+.c-star-chart__name i::before { content: ''; position: absolute; inset: calc(0.75rem - var(--size) / 2); border-radius: 50%; background: var(--map-gold); }
+.c-star-chart__name[data-fresh='true'] i::before { background: #e2543f; }
+.c-world-map .c-star-chart__name[data-met='false'] { color: rgb(247 240 222 / 0.62); font-weight: 500; }
+.c-star-chart__name[data-met='false'] i::before { box-sizing: border-box; border: 1px solid rgb(247 240 222 / 0.6); background: #0a0f1b; }
+/* With the names hidden one shows at a time: under the pointer, with the focus, or once chosen. It lies on the night, so it may be as long as it likes and cover what is near. */
+.c-star-chart[data-names='false'] .c-star-chart__name { pointer-events: none; }
+.c-star-chart[data-names='false'] .c-star-chart__name i { pointer-events: auto; }
+.c-star-chart[data-names='false'] .c-star-chart__name b { opacity: 0; max-width: none; padding: 0.3125rem 0.625rem; border-radius: 0.5rem; background: #0b1322; box-shadow: 0 0 0 1px rgb(247 240 222 / 0.22), 0 0.375rem 1rem rgb(0 0 0 / 0.6); white-space: nowrap; transform: translateY(0.25rem); transition: opacity 140ms linear, transform 180ms cubic-bezier(0, 0, 0.2, 1); }
+.c-star-chart[data-names='false'] .c-star-chart__name:is(:hover, :focus-visible, [aria-pressed='true']) b { opacity: 1; transform: translateY(0); }
+.c-star-chart[data-names='false'] .c-star-chart__star:is(:hover, :focus-within) { z-index: 3; }
+.c-star-chart[data-names='false'] .c-star-chart__star:has([aria-pressed='true']) { z-index: 2; }
+.c-star-chart__name i::before { transition: transform 180ms cubic-bezier(0, 0, 0.2, 1); }
+.c-star-chart__name:hover i::before { transform: scale(1.5); }
+.c-star-chart__star[data-side='r'] .c-star-chart__name { left: -0.75rem; }
+.c-star-chart__star[data-side='l'] .c-star-chart__name { right: -0.75rem; flex-direction: row-reverse; text-align: end; }
+.c-star-chart__star[data-side='b'] .c-star-chart__name { top: -0.75rem; left: 0; flex-direction: column; height: auto; translate: -50% 0; }
+[data-names='true'] .c-star-chart__star[data-side='b'] .c-star-chart__name b { translate: var(--aside, 0) 0; }
+.c-star-chart__star[data-side='t'] .c-star-chart__name { top: auto; bottom: -0.75rem; left: 0; flex-direction: column-reverse; height: auto; translate: -50% 0; }
+.c-world-map .c-star-chart__name:hover { color: var(--map-gold); }
+.c-world-map .c-star-chart__name:focus-visible { outline: 2px solid var(--map-accent); outline-offset: 1px; }
+.c-world-map .c-star-chart__name[aria-pressed='true'] { color: var(--map-gold); font-weight: 900; }
+.c-star-chart__name[aria-pressed='true'] i::after { content: ''; position: absolute; inset: 0.125rem; box-sizing: border-box; border: 1.5px solid var(--map-gold); border-radius: 50%; animation: c-star-chart-close-in 420ms cubic-bezier(0.2, 0.6, 0.2, 1) both; }
+.c-star-chart__sky:lang(en) .c-star-chart__name { font-size: 0.875rem; letter-spacing: 0; }
+.c-star-chart__sky:lang(en) .c-star-chart__name { width: max-content; text-align: start; }
+.c-star-chart__sky:lang(en) .c-star-chart__star[data-side='l'] .c-star-chart__name { text-align: end; }
+.c-star-chart__sky:lang(en) .c-star-chart__star:is([data-side='t'], [data-side='b']) .c-star-chart__name { text-align: center; }
+[data-names='true'] .c-star-chart__sky:lang(en) .c-star-chart__name b { max-width: 7rem; white-space: normal; text-wrap: balance; }
+.c-star-chart__sky:lang(en) .c-star-chart__land { gap: 0.375rem; }
+.c-star-chart__sky:lang(en) .c-star-chart__land strong { font-size: 0.9375rem; letter-spacing: 0; }
+.c-star-chart__sky:lang(en) .c-star-chart__count em { letter-spacing: 0.04em; }
+.c-star-chart__name b { font-weight: inherit; }
+/* A line fades where a name lies across it. */
+[data-names='true'] .c-star-chart__name b { text-shadow: 0 0 1px #070b15, 0 0 2px #070b15, 0 0 3px #070b15, 0 0 4px #070b15, 0 0 5px #070b15; }
+
+.c-star-chart__told { display: contents; }
+.c-star-chart__tale { position: absolute; top: 50%; left: clamp(2.5rem, 4.5vw, 4.5rem); width: min(31rem, 31vw); translate: 0 -50%; }
+.c-star-chart__tale h2 { font: 900 min(7rem, 9.4vw) / 1.1 var(--font-serif); white-space: nowrap; animation: c-star-chart-lift 620ms cubic-bezier(0, 0, 0.2, 1) both; }
+.c-star-chart__tale[data-length='4'] h2 { font-size: min(6.5rem, 7.2vw); }
+.c-star-chart__tale[data-length='5'] h2 { font-size: min(5.5rem, 5.8vw); }
+.c-star-chart__tale[data-length='6'] h2 { font-size: min(4.75rem, 4.9vw); }
+.c-star-chart__tale[data-length='7'] h2 { font-size: min(4.125rem, 4.2vw); }
+.c-star-chart__seat { margin: 0 0 0.75rem; color: var(--map-old-gold); font: 500 1rem / 1.4 var(--font-serif); letter-spacing: 0.2em; animation: c-star-chart-appear 500ms linear 120ms both; }
+.c-star-chart__hint { max-width: 23rem; margin: 1.5rem 0 0; font: 400 1.0625rem / 2 var(--font-serif); letter-spacing: 0.04em; text-wrap: pretty; animation: c-star-chart-lift 620ms cubic-bezier(0, 0, 0.2, 1) 160ms both; }
+.c-world-map .c-star-chart__go { display: flex; align-items: center; gap: 1.25rem; margin-top: 1.5rem; padding: 0.625rem 0; border: 0; border-bottom: 1px solid rgb(247 240 222 / 0.4); background: transparent; color: var(--map-cream); font: 600 1.125rem / 1.4 var(--font-serif); letter-spacing: 0.06em; white-space: nowrap; cursor: pointer; animation: c-star-chart-lift 620ms cubic-bezier(0, 0, 0.2, 1) 260ms both; }
+.c-star-chart__go svg { width: 1.125rem; height: 1.125rem; transition: transform 260ms cubic-bezier(0, 0, 0.2, 1); }
+.c-world-map .c-star-chart__go:hover { border-color: var(--map-accent); color: var(--map-gold); }
+.c-star-chart__go:hover svg { transform: translateX(0.375rem); }
+.c-star-chart__tale:lang(en) h2 { font-size: min(3.75rem, 4.6vw); line-height: 1.12; white-space: normal; text-wrap: balance; }
+.c-star-chart__tale:lang(en) .c-star-chart__seat { letter-spacing: 0.04em; }
+.c-star-chart__tale:lang(en) .c-star-chart__hint { line-height: 1.75; letter-spacing: 0; }
+.c-star-chart__hint[data-met='false'] { color: rgb(247 240 222 / 0.62); }
+.c-star-chart__top, .c-star-chart__list { display: none; }
+/* A transition of a colour cannot be composited. */
+.c-world-map .c-star-chart__shut button { transition: none; }
+/* The switch wears the map's own controls: their ink, and the diamond of the zoom. */
+.c-world-map .c-star-chart__switch { position: absolute; right: 1.25rem; bottom: 1.25rem; display: flex; align-items: center; gap: 0.75rem; height: 3rem; padding: 0 1rem 0 1.125rem; border: 0; border-radius: 0.875rem; background: var(--map-ink); box-shadow: 0 0 0 1px rgb(247 240 222 / 0.16), 0 0.125rem 0.375rem rgb(0 0 0 / 0.4), 0 0.75rem 1.5rem -0.375rem rgb(0 0 0 / 0.7); color: var(--map-cream); font: 600 0.9375rem / 1 var(--font-serif); letter-spacing: 0.06em; white-space: nowrap; cursor: pointer; }
+.c-star-chart__switch:lang(en) { letter-spacing: 0; }
+@media (hover: hover) { .c-world-map .c-star-chart__switch:hover { color: var(--map-gold); } }
+.c-world-map .c-star-chart__switch:focus-visible { outline: 2px solid var(--map-accent); outline-offset: 2px; }
+.c-star-chart__switch i { position: relative; width: 2.125rem; height: 1rem; }
+.c-star-chart__switch i::before { content: ''; position: absolute; top: calc(50% - 1px); left: 0.25rem; right: 0.25rem; height: 2px; border-radius: 1px; background: rgb(247 240 222 / 0.3); }
+.c-star-chart__switch i::after { content: ''; position: absolute; top: calc(50% - 0.3125rem); left: 0; width: 0.625rem; height: 0.625rem; box-sizing: border-box; border: 1.5px solid var(--map-cream); background: #0d131d; transform: rotate(45deg); transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.c-star-chart__switch[aria-checked='true'] i::before { background: var(--map-gold); }
+.c-star-chart__switch[aria-checked='true'] i::after { border-color: var(--map-accent); background: var(--map-accent); transform: translateX(1.5rem) rotate(45deg); }
+
+/* ── The slip ── The land's own asterism on a disc of night sky. One of its stars lights up, and a single ring runs outwards from it. */
+.c-encounter-slip { position: absolute; z-index: 42; bottom: 2.75rem; left: calc(50% - 11.5rem); width: 23rem; height: 6rem; contain: layout style; }
+.c-world-map .c-encounter-slip__open { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; color: var(--map-cream); text-align: start; cursor: pointer; }
+.c-world-map .c-encounter-slip__open:focus-visible { outline: 2px solid var(--map-accent); outline-offset: 5px; border-radius: 3rem; }
+.c-encounter-slip :where(span) { display: block; }
+.c-encounter-slip__bar { position: absolute; inset: 0.625rem 0 0.625rem 3rem; border-radius: 0 2.375rem 2.375rem 0; background: #0a101b; box-shadow: 0 0 0 1px rgb(247 240 222 / 0.2), 0 0.25rem 0.75rem rgb(0 0 0 / 0.45), 0 1.25rem 2.5rem -0.5rem rgb(0 0 0 / 0.75); }
+.c-encounter-slip__sky { position: absolute; top: 0; left: 0; width: 6rem; height: 6rem; border-radius: 50%; background: #0c1526; box-shadow: 0 0 0 1px rgb(243 220 157 / 0.65), 0 0.25rem 1rem rgb(0 0 0 / 0.5); }
+.c-encounter-slip__sky svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--map-cream); }
+.c-encounter-slip__sky path { stroke-opacity: 0.4; }
+.c-encounter-slip__sky [data-lit='false'] { fill: #0c1526; stroke-opacity: 0.7; }
+.c-encounter-slip__sky [data-lit='true'] { fill: var(--map-gold); stroke: none; }
+.c-encounter-slip__star { position: absolute; width: 0; height: 0; }
+.c-encounter-slip__star > span { position: absolute; border-radius: 50%; }
+.c-encounter-slip__light { top: -0.25rem; left: -0.25rem; width: 0.5rem; height: 0.5rem; background: var(--map-gold); }
+.c-encounter-slip__wave { top: -1.25rem; left: -1.25rem; width: 2.5rem; height: 2.5rem; box-sizing: border-box; border: 1px solid var(--map-gold); }
+.c-encounter-slip__text { position: absolute; inset: 0 1.75rem 0 7.125rem; display: flex; flex-direction: column; justify-content: center; gap: 0.3125rem; white-space: nowrap; }
+.c-encounter-slip__text strong { font: 900 1.5rem / 1.2 var(--font-serif); letter-spacing: 0.06em; }
+.c-encounter-slip__text em { color: var(--map-old-gold); font: normal 500 0.875rem / 1.4 var(--font-serif); letter-spacing: 0.08em; }
+.c-encounter-slip:lang(en) { left: calc(50% - 12.5rem); width: 25rem; }
+.c-encounter-slip:lang(en) .c-encounter-slip__text strong { font-size: 1.25rem; letter-spacing: 0; }
+.c-encounter-slip:lang(en) .c-encounter-slip__text em { letter-spacing: 0.01em; }
+
+.c-encounter-slip :is(.c-encounter-slip__all, .c-encounter-slip__bar, .c-encounter-slip__light, .c-encounter-slip__wave, .c-encounter-slip__text > *) { will-change: transform, opacity; }
+.c-encounter-slip__all { position: absolute; inset: 0; animation: c-star-chart-rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.c-encounter-slip__bar { animation: c-star-chart-draw-out 560ms cubic-bezier(0.2, 0.7, 0.2, 1) 200ms both; }
+.c-encounter-slip__light { animation: c-star-chart-kindle 460ms cubic-bezier(0.2, 0.8, 0.3, 1) 620ms both; }
+.c-encounter-slip__wave { animation: c-star-chart-wave 900ms cubic-bezier(0.1, 0.6, 0.3, 1) 680ms both; }
+.c-encounter-slip__text strong { animation: c-star-chart-lift 520ms cubic-bezier(0, 0, 0.2, 1) 760ms both; }
+.c-encounter-slip__text em { animation: c-star-chart-lift 520ms cubic-bezier(0, 0, 0.2, 1) 860ms both; }
+.c-encounter-slip[data-leaving] .c-encounter-slip__all { animation: c-star-chart-sink var(--sinks) cubic-bezier(0.4, 0, 1, 1) both; }
+
+@keyframes c-star-chart-appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes c-star-chart-vanish { from { opacity: 1; } to { opacity: 0; } }
+@keyframes c-star-chart-lift { from { opacity: 0; transform: translateY(0.75rem); } to { opacity: 1; transform: translateY(0); } }
+@keyframes c-star-chart-rise { from { opacity: 0; transform: translateY(1rem); } to { opacity: 1; transform: translateY(0); } }
+@keyframes c-star-chart-sink { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(0.75rem); } }
+@keyframes c-star-chart-draw-out { from { opacity: 0; transform: translateX(-2.5rem); } to { opacity: 1; transform: translateX(0); } }
+@keyframes c-star-chart-kindle { from { opacity: 0; transform: scale(0.2); } 55% { opacity: 1; transform: scale(1.5); } to { opacity: 1; transform: scale(1); } }
+@keyframes c-star-chart-wave { from { opacity: 0; transform: scale(0.2); } 20% { opacity: 0.9; } to { opacity: 0; transform: scale(1.5); } }
+@keyframes c-star-chart-close-in { from { opacity: 0; transform: scale(1.8); } to { opacity: 1; transform: scale(1); } }
+@keyframes c-star-chart-settle { from { opacity: 0; transform: rotate(-9deg); } to { opacity: 1; transform: rotate(0deg); } }
+
+/* The chart shrinks with the window faster than its names may. */
+@media (max-height: 54rem) and (min-width: 75.01rem) {
+  .c-star-chart__sky { width: min(calc(100vh - 3rem), 58vw); }
+  .c-world-map .c-star-chart__name { font-size: 0.8125rem; letter-spacing: 0; }
+  .c-star-chart__land strong { font-size: 0.9375rem; letter-spacing: 0.1em; }
+  .c-star-chart__land small { font-size: 0.75rem; }
+  .c-star-chart__count strong { font-size: 2.5rem; }
+  .c-star-chart__sky:lang(en) .c-star-chart__name { font-size: 0.6875rem; line-height: 1.1; }
+  [data-names='true'] .c-star-chart__sky:lang(en) .c-star-chart__name b { max-width: 6rem; }
+  .c-star-chart__sky:lang(en) .c-star-chart__land strong { font-size: 0.75rem; }
+}
+/* Without room for names on the chart it shows only the stars, and the names stand below it by land. */
+@media (max-width: 75rem) {
+  .c-star-chart { display: flex; flex-direction: column; }
+  .c-star-chart__top { flex: none; display: flex; align-items: center; height: 5.5rem; padding: 0 1.25rem; font: 900 2rem / 1 var(--font-serif); letter-spacing: 0.08em; }
+  .c-star-chart__tale[data-index] { display: none; }
+  .c-star-chart__scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 1.25rem 2rem; scrollbar-width: none; overscroll-behavior: contain; }
+  .c-star-chart__sky { position: relative; top: auto; right: auto; width: min(100%, 24rem); margin: 0 auto; translate: none; }
+  .c-star-chart__sky :is(.c-star-chart__land, .c-star-chart__name b) { display: none; }
+  /* A star is too small for a finger here, so the sky takes every touch. */
+  .c-star-chart__sky { cursor: pointer; pointer-events: auto; }
+  .c-star-chart__sky :is(.c-star-chart__name, .c-star-chart__name i) { pointer-events: none; }
+  /* The list has a button for every star, so only their discs are left of those on the sky. */
+  .c-star-chart[data-names='true'] .c-star-chart__name { visibility: hidden; }
+  .c-star-chart[data-names='true'] .c-star-chart__name i { visibility: visible; }
+  .c-star-chart__name i::before { inset: calc(0.75rem - var(--size) * 0.36); }
+  .c-star-chart__count strong { font-size: 1.625rem; }
+  .c-star-chart__count { top: calc(50% - 0.625rem); gap: 0.375rem; }
+  .c-star-chart__count em { font-size: 0.75rem; letter-spacing: 0.08em; text-indent: 0.08em; }
+  .c-star-chart__list { display: grid; gap: 1.25rem; margin-top: 1.5rem; }
+  .c-star-chart__list > li { border-top: 1px solid rgb(247 240 222 / 0.18); padding-top: 0.875rem; }
+  .c-star-chart__list h3 { display: flex; justify-content: space-between; color: var(--map-old-gold); font: 700 1.0625rem / 1.4 var(--font-serif); letter-spacing: 0.14em; }
+  .c-star-chart__list small { font: 500 0.875rem / 1.6 var(--font-serif); letter-spacing: 0; }
+  .c-star-chart__list div { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+  .c-world-map .c-star-chart__list button { display: flex; align-items: center; gap: 0.625rem; min-height: 2.75rem; padding: 0; border: 0; background: transparent; color: var(--map-cream); font: 600 1.0625rem / 1.3 var(--font-serif); letter-spacing: 0.04em; cursor: pointer; }
+  .c-star-chart__list button::before { content: ''; width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: var(--map-gold); }
+  .c-star-chart__list button[data-fresh='true']::before { background: #e2543f; }
+  .c-world-map .c-star-chart__list button[data-met='false'] { color: rgb(247 240 222 / 0.62); font-weight: 500; }
+  .c-star-chart__list button[data-met='false']::before { box-sizing: border-box; border: 1px solid rgb(247 240 222 / 0.6); background: transparent; }
+  /* Hidden, the list is gone and a touch on the sky names the nearest star. */
+  .c-star-chart[data-names='false'] .c-star-chart__list { display: none; }
+  .c-star-chart[data-names='false'] .c-star-chart__name i { pointer-events: none; }
+  .c-world-map .c-star-chart__switch { top: 1.25rem; right: 5.25rem; bottom: auto; height: 3.25rem; }
+  .c-world-map .c-star-chart__list button[aria-pressed='true'] { color: var(--map-gold); font-weight: 900; }
+  .c-star-chart__tale { position: relative; top: auto; left: auto; flex: none; width: auto; translate: none; padding: 1rem 1.25rem max(1.25rem, env(safe-area-inset-bottom)); border-top: 1px solid rgb(247 240 222 / 0.32); background: #0a1019; }
+  .c-star-chart__tale h2, .c-star-chart__tale[data-length] h2 { font-size: 1.875rem; letter-spacing: 0.04em; }
+  .c-star-chart__seat { margin: 0 0 0.25rem; font-size: 0.875rem; }
+  .c-star-chart__hint { margin: 0.375rem 0 0; font-size: 1rem; line-height: 1.8; }
+  .c-world-map .c-star-chart__go { min-height: 2.75rem; margin-top: 0.375rem; }
+}
+@media (min-width: 75.01rem) { .c-star-chart__scroll { display: contents; } }
+@media (max-width: 45rem) {
+  .c-encounter-slip, .c-encounter-slip:lang(en) { top: 5.5rem; bottom: auto; left: calc(50% - 10.25rem); width: 20.5rem; height: 5rem; }
+  .c-encounter-slip__sky { width: 5rem; height: 5rem; }
+  .c-encounter-slip__bar { left: 2.5rem; }
+  .c-encounter-slip__text { inset: 0 1.25rem 0 6rem; }
+  .c-encounter-slip__text strong { font-size: 1.375rem; }
+}
+/* An inscription along the bottom keeps that to itself. */
+@media (max-width: 60rem) { .c-world-map:has(.c-world-map__tale) .c-encounter-slip { top: 5.5rem; bottom: auto; } }
+@media (prefers-reduced-motion: reduce) { .c-encounter-slip .c-encounter-slip__wave { display: none; } }

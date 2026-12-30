@@ -74,3 +74,6 @@ export function ghostsOf({ way, height }: typeof GHOSTS) {
     return ghosts;
   };
 }
+
+/** When the red scarf set out on the last run that is over by now. */
+export const lastRunFrom = (age: number) => Math.floor((age - CALM) / PERIOD) * PERIOD + CHECK;

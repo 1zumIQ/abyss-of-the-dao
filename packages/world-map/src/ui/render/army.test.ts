@@ -1,6 +1,7 @@
 import type { Point } from '@daoyuan/world-map/atlas';
 import { describe, expect, it } from 'vitest';
 import { AT_REST } from '../../../testing/frame';
+import { createPalette, mesh, texture } from '../../../testing/palette';
 import { FIRST_BANNER, GAP } from '../art/army';
 import { FILMS, type Playing } from '../art/films';
 import { holds, type Land } from '../art/ground';
@@ -8,14 +9,12 @@ import { changedBy } from '../art/lands';
 import { ARMY_PICTURES } from '../art/pictures';
 import { ARMY_COURSE, FALL, FALL_FROM, LIGHT } from '../life/army';
 import { createArmy } from './army';
-import type { Mesh, Rows } from './device';
+import type { Rows } from './device';
 import type { Drawing } from './encounter';
 import { lookAt, type Frame } from './look';
 import type { Numbers, Pipeline } from './pipelines';
 import type { Draw } from './recorder';
 
-const texture = { release() {} };
-const mesh: Mesh = { kind: 'mesh' };
 const keysOf = (pictures: readonly Readonly<{ key: string }>[] = []) => pictures.map(({ key }) => key);
 const changedTile = /changed\/army\/tiles/;
 
@@ -23,11 +22,10 @@ const changedTile = /changed\/army\/tiles/;
 function begin() {
   const played: Playing[] = [];
   const made: Rows[] = [];
-  const army = createArmy({
-    mesh: (...rows) => { made.push(...rows.filter((row) => row !== undefined)); return mesh; }, quad: mesh, rectangle: mesh, blank: texture, show: () => ({ texture, since: -1000, clock: 0 }),
-    surroundings: { grainMap: texture, scene: texture, motion: texture, air: texture, things: texture, front: texture, haze: texture, heaves: texture },
+  const army = createArmy(createPalette({
+    mesh: (...rows) => { made.push(...rows.filter((row) => row !== undefined)); return mesh; }, show: () => ({ texture, since: -1000, clock: 0 }),
     films: { show: (playing) => { played.push(playing); return { picture: texture, next: texture, share: 0 }; } },
-  });
+  }));
   const at = (clock: number, { near = false, land = 'untouched', since, spot = [-770, 1550], hand = [-770, 1550] }: { near?: boolean; land?: Land; since?: number; spot?: Point; /** Where the pointer is, and was at the press. */ hand?: Point } = {}): Frame => ({
     stage: { width: 1600, height: 1000 }, look: lookAt({ east: spot[0], north: spot[1], scale: 2 }, { width: 1600, height: 1000, ratio: 1 }), now: clock * 1000, clock, pointed: near ? 'army' : null, pointer: near ? hand : null,
     changed: changedBy(land === 'changed' ? ['army'] : []), ...AT_REST, awake: since === undefined ? {} : { army: since }, pressed: since === undefined ? {} : { army: hand },

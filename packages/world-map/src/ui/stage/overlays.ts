@@ -1,7 +1,7 @@
 import type { Layout } from './contract';
 import type { Box, Size } from './labels';
 
-/** What React lays over the stage and never moves, as boxes on it: the tools, and the inscription that tells a location. */
+/** What React lays over the stage and never moves: the tools and the inscription that tells a location, as boxes on it, and the star chart. */
 export type Overlays = Readonly<Layout['overlays']>;
 
 /** How the stage goes to another size: from which, since when on the clock that all threads share, for how long, and how far it is by then at even steps of that time. */
@@ -16,7 +16,7 @@ export function overlaysOf(stage: HTMLElement): Overlays {
     return { x: left - corner.left + width / 2, y: top - corner.top + height / 2, width, height };
   });
   const mini = host?.dataset.size === 'mini';
-  return { mini, tools: boxes('tools'), tale: mini ? null : boxes('tale').at(0) ?? null };
+  return { mini, tools: boxes('tools'), tale: mini ? null : boxes('tale').at(0) ?? null, chart: host?.querySelector("[data-overlay='chart']") != null };
 }
 
 /** Where a point of the screen is on the stage. */

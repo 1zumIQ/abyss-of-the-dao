@@ -47,7 +47,7 @@ function steps(stride: number, progress: number, dx: number, dy: number, lift: n
   });
 }
 
-export function createPeak() {
+export function createPeak(discover: () => void) {
   let drags = 0;
   let [x, y] = [0, 0];
   let began = 0;
@@ -59,6 +59,7 @@ export function createPeak() {
       const t = clock - startled.at;
       if (t >= OUT) {
         startled = undefined;
+        discover();
         return undefined;
       }
       const { from } = startled;

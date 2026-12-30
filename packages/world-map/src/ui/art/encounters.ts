@@ -63,3 +63,4 @@ export const ENCOUNTER_IDS = [
   'peak', 'cranes', 'fishing', 'skiff', 'tails', 'ferry', 'footprints', ...TARGET_IDS,
 ] as const;
 export type EncounterId = typeof ENCOUNTER_IDS[number];
+export const isEncounter = (id: string): id is EncounterId => (ENCOUNTER_IDS as readonly string[]).includes(id);

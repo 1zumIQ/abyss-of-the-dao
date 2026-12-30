@@ -106,6 +106,8 @@ export function createLake() {
     reflections: () => lake,
     course: {
       lasts: () => ninth(lake) ? MOON_TIME.end : MOON_TIME.calm,
+      /** Every stroke is a playback of its own. Only the ninth moon brings the carp. */
+      discovered: () => ninth(lake),
       end(_since: number, completed: boolean) {
         if (completed) lake = ninth(lake) ? FIRST_MOON : { count: lake.count + 1, struck: 0 };
       },

@@ -1,4 +1,5 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
+import { middleOf } from '../art/ground';
 import { closestAt } from '../art/index';
 import type { Changed } from '../art/lands';
 import { scaleOf, SCROLL } from '../art/scroll';
@@ -80,6 +81,8 @@ type Growth = Readonly<{ size: Size; opening: Opening; view: View; share: number
 
 /** How many pixels of the painting go to a CSS pixel where a reader comes closest to it. A screen with more of its own shows the same view, only sharper. */
 export const finestRatio = (ratio: number) => Math.min(2, ratio);
+/** How close a reader can come to a spot. */
+export const closestTo = (changed: Changed, spot: Point, ratio: number) => closestAt(changed, spot) / finestRatio(ratio);
 
 /**
  * The camera over the scroll. It changes only in `step` and `grow`, which the scene calls once a frame, so drags, wheels
@@ -105,7 +108,7 @@ export function createCamera(ratioNow: () => number, changedNow: () => Changed) 
 
   const farthest = ({ width, height } = size) => Math.min(height / (SCROLL[3] - SCROLL[1]), width / (SCROLL[2] - SCROLL[0])) * 0.98;
   const closest = () => mount.closest ?? Infinity;
-  const nearestPainted = ({ east, north }: View) => closestAt(changedNow(), [east, north]) / finestRatio(ratioNow());
+  const nearestPainted = ({ east, north }: Pick<View, 'east' | 'north'>) => closestTo(changedNow(), [east, north], ratioNow());
   const nearest = (at: View) => Math.min(nearestPainted(at), closest());
   /** Keeps a view on the scroll. A dragged one may show some of the dark beyond the sides, so a place at the edge can stand in the middle. */
   const settle = (next: View, beyond = 0.5, on = size): View => {
@@ -118,13 +121,13 @@ export function createCamera(ratioNow: () => number, changedNow: () => Changed) 
       north: within(next.north, SCROLL[1] - halfHeight * beyond, SCROLL[3], halfHeight),
     };
   };
-  /** The view that shows some bounds whole, enlarged up to `most`. */
-  const fitting = ([west, south, east, north]: Extent, most = Infinity): View => {
+  /** The view that shows some bounds whole, enlarged up to `most`, and to `least` even where that shows no more than their middle. */
+  const fitting = ([west, south, east, north]: Extent, most = Infinity, least = 0): View => {
     const { left, right, bottom } = mount;
     const fit = Math.min((size.width - left - right) / (east - west), (size.height - bottom) / (north - south));
     // On a tall stage a little of the sides gives way so the scroll fills its height.
     const filled = Math.min(size.height / (SCROLL[3] - SCROLL[1]), fit * 1.12);
-    const scale = Math.min(closest(), most, Math.max(fit, filled, farthest()));
+    const scale = Math.min(closest(), most, Math.max(fit, filled, farthest(), least));
     // Beside an inscription a place at the edge of the scroll still stands clear of it, over some of the dark beyond.
     return settle({ east: (west + east) / 2 + (right - left) / 2 / scale, north: (south + north) / 2 - bottom / 2 / scale, scale }, left + bottom > 0 ? 0.5 : 0);
   };
@@ -236,6 +239,12 @@ export function createCamera(ratioNow: () => number, changedNow: () => Changed) 
     },
     /** Flies to `bounds` in the time their distance asks for, or in so many milliseconds; 0 is at once. */
     flyTo(bounds: Extent, milliseconds?: number) { flyOn(() => fitting(bounds), milliseconds); },
+    /** Flies as near to the middle of `sight` as an encounter needs there, however little of the stage an inscription leaves, but no closer than a reader comes. */
+    meet(sight: Extent, milliseconds?: number) {
+      const [west, , east] = sight;
+      const [x, y] = middleOf(sight);
+      flyOn(() => fitting(sight, nearestPainted({ east: x, north: y }), Math.min(size.width, size.height) / (east - west)), milliseconds);
+    },
     /** Goes at once to the view with which the map opens, as that comes to rest once the page has laid out all that is on the stage. */
     open() {
       flyOn(() => fitting(WORLD), 0);

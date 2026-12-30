@@ -42,7 +42,7 @@ async function openAt(place: DOMRect) {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   Element.prototype.getAnimations = () => [];
   const stage = document.body.appendChild(document.createElement('div')).appendChild(document.createElement('div'));
-  const scene = createScene(stage, { onReady() {}, onPress() {}, onSight() {}, onStay() {} }, clock.current);
+  const scene = createScene(stage, { onReady() {}, onPress() {}, onSight() {}, onStay() {}, onFind() {}, onShowing() {} }, clock.current);
   await vi.waitFor(() => { expect(arranged).toHaveLength(1); });
   return { scene, canvas: stage.querySelector('canvas') as HTMLCanvasElement };
 }
@@ -60,7 +60,7 @@ afterEach(async () => {
 
 it('lets the map doze once the page has been out of sight for a while, and not for a glance at another', async () => {
   const stage = document.body.appendChild(document.createElement('div')).appendChild(document.createElement('div'));
-  const scene = createScene(stage, { onReady() {}, onPress() {}, onSight() {}, onStay() {} }, clock.current);
+  const scene = createScene(stage, { onReady() {}, onPress() {}, onSight() {}, onStay() {}, onFind() {}, onShowing() {} }, clock.current);
   await vi.waitFor(() => { expect(runs).toHaveBeenCalled(); });
   look(true);
   await clock.current.advance('5 seconds');
@@ -128,7 +128,7 @@ describe('a map that takes over from a worker without graphics', () => {
     { stood: ['entering'], goesOn: 'free', heard: ['entering', 'free'] },
     { stood: ['entering', 'held'], goesOn: 'held', heard: ['entering', 'held'] },
     { stood: ['entering', 'held', 'leaving'], goesOn: 'free', heard: ['entering', 'held', 'leaving', 'free'] },
-  ])('goes on from $stood with $goesOn, and the page hears of it', async ({ stood, goesOn, heard }) => {
+  ])('goes on from $stood with $goesOn, and the page hears of it and that nothing covers the map', async ({ stood, goesOn, heard }) => {
     const thread = Object.assign(new EventTarget(), { postMessage() {}, terminate() {} });
     vi.stubGlobal('Worker', function aside() { return thread; });
     vi.stubGlobal('OffscreenCanvas', class {});
@@ -137,11 +137,13 @@ describe('a map that takes over from a worker without graphics', () => {
     Element.prototype.getAnimations = () => [];
     const stage = document.body.appendChild(document.createElement('div')).appendChild(document.createElement('div'));
     const stays: Stay[] = [];
-    const scene = createScene(stage, { onReady() {}, onPress() {}, onSight() {}, onStay: (stay) => { stays.push(stay); } }, clock.current);
-    for (const report of [...stood.map((stay) => ['onStay', stay]), ['onBare', []]]) thread.dispatchEvent(new MessageEvent('message', { data: report }));
+    const showing: boolean[] = [];
+    const scene = createScene(stage, { onReady() {}, onPress() {}, onSight() {}, onStay: (stay) => { stays.push(stay); }, onFind() {}, onShowing: (is) => { showing.push(is); } }, clock.current);
+    for (const report of [['onShowing', true], ...stood.map((stay) => ['onStay', stay]), ['onBare', []]]) thread.dispatchEvent(new MessageEvent('message', { data: report }));
     await vi.waitFor(() => { expect(begun).toBeDefined(); });
     expect(begun?.beginning.stay).toBe(goesOn);
     expect(stays).toEqual(heard);
+    expect(showing).toEqual([true, false]);
     scene.close();
     Reflect.deleteProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen');
   });

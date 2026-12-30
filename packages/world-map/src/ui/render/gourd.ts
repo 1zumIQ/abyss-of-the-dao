@@ -58,7 +58,7 @@ const WIDTHS = [.19, .17, .15, .13, .115, .10, .085, .07, .06, .05, .04, .03];
 const BANDS = { row: 'seed', data: Float32Array.from(WIDTHS.flatMap((wide, i) => [(((i * 5) % 12) + .5 * chance(i, 73)) / 12, chance(i, 74), chance(i, 75), wide])) } as const;
 
 /** The beast below the bridge of 灵墟宗, the gourd, and the tamer of whom one never sees more than a hat and a sleeve. */
-export function createGourd({ quad, rectangle, mesh, show, surroundings: { grainMap, scene: ground } }: Palette, still: boolean): Drawing {
+export function createGourd({ quad, rectangle, mesh, show, surroundings: { grainMap, scene: ground }, still }: Palette): Drawing {
   const visible = latest((look: Look) => {
     const strength = smooth((look.view.scale - 3) / 2);
     const beds = BEDS.flatMap(([name, from]) => look.scale > from && overlap(look.ground, GOURD.beds[name].ground) ? [{ picture: fitted(GOURD_PICTURES[name], look.scale, 2), ground: GOURD.beds[name].ground, shown: smooth((look.scale - from) / 6) }] : []);

@@ -15,7 +15,7 @@ import { paintOpacity } from './pictures';
 const { cub, hand } = APE_PICTURES;
 const FROM = APE.meantFrom / (APE.bounds[2] - APE.bounds[0]);
 
-export function createApe({ quad, mesh, show, blank, surroundings }: Palette, still: boolean): Drawing {
+export function createApe({ quad, mesh, show, blank, surroundings, still }: Palette): Drawing {
   const attention = createEased();
   let sparks: Mesh | undefined;
   const visible = latest((look: Look) => smooth((look.view.scale / FROM - .76) / .24));

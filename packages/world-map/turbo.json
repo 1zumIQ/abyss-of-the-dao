@@ -25,7 +25,8 @@
     "test:unit": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "!testing/stage/**",
+        "!testing/stage/preview/**",
+        "!testing/stage/{index.html,legend.ts,page.ts,safari.swift,safari.ts,stage.ts}",
         "!tooling/**/*.{html,json,lock,md,py,sh,svg,toml,wgsl}"
       ]
     }

@@ -1,6 +1,6 @@
 import { isPlace, LANDS, LOCATIONS, type Extent, type Point } from '@daoyuan/world-map/atlas';
 import { MEANT_FROM, TARGET_IDS, TARGETS, type Target, type TargetId } from '../art/encounters';
-import { around, holds, type Outline } from '../art/ground';
+import { around, holds, middleOf, type Outline } from '../art/ground';
 import { landOf, type Changed } from '../art/lands';
 import { depthIn, PAINTED, precinctOf, SITES } from '../art/sites';
 
@@ -22,6 +22,14 @@ export function boundsOf(id: string): Extent | null {
 export function regionOf(id: string): Extent | null {
   const location = LOCATIONS.get(id);
   return boundsOf(location && isPlace(location) && location.land ? location.land : id);
+}
+
+/** How wide a target shows at the least on a stage whose shorter side has so many CSS pixels. Everything else goes by that. */
+const [SEEN, SEEN_ON] = [60, 400];
+/** The ground around a target from which it answers. */
+export function sightOf(id: TargetId): Extent {
+  const { bounds, meantFrom = MEANT_FROM }: Target = TARGETS[id];
+  return around([...middleOf(bounds), (bounds[2] - bounds[0]) * SEEN_ON / 2 / Math.max(SEEN, 1.3 * meantFrom)]);
 }
 
 /** Most outlines are far from the pointer. Only a nearby one needs its exact edge tested. */
