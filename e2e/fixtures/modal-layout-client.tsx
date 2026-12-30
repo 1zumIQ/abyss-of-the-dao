@@ -68,7 +68,7 @@ function Fixture() {
   const [open, setOpen] = useState(true);
   const embedded = params.has('embedded');
   const content = open ? <WorkshopEntryModalContent
-    asset={asset}
+    asset={asset.data}
     detailHref={kind === 'plain-character' ? '/release' : undefined}
     onRequestClose={embedded ? postEmbedClose : () => setOpen(false)}
     work={{ packageId: workshopModalTestIds.packageId, version: workshopModalTestIds.version, name: 'Layout fixture', cover: null }}

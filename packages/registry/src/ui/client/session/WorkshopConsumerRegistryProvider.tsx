@@ -18,7 +18,6 @@ import {
   type WorkshopConsumerRegistryClient,
   type WorkshopConsumerRegistrySessionPort,
   type WorkshopConsumerRegistrySessionSnapshot,
-  type WorkshopConsumerReleaseContentClient,
 } from '@daoyuan/registry/client';
 import {
   createBrowserWorkshopConsumerRegistrySession,
@@ -77,14 +76,9 @@ implements Omit<WorkshopConsumerRegistrySessionPort, 'cardManifest'> {
   /** The session's own snapshot behind `#snapshot`; a session replaces it only when it changes. */
   #published: WorkshopConsumerRegistrySessionSnapshot = INITIAL_CONSUMER_REGISTRY_SNAPSHOT;
   #consumerRegistry = this.#createConsumerRegistryClient();
-  #releaseContent = this.#createReleaseContentClient();
 
   get consumerRegistry(): WorkshopConsumerRegistryClient {
     return this.#consumerRegistry;
-  }
-
-  get releaseContent(): WorkshopConsumerReleaseContentClient {
-    return this.#releaseContent;
   }
 
   constructor(
@@ -184,7 +178,6 @@ implements Omit<WorkshopConsumerRegistrySessionPort, 'cardManifest'> {
     if (this.#hasCreatedSession) {
       this.#sessionRevision += 1;
       this.#consumerRegistry = this.#createConsumerRegistryClient();
-      this.#releaseContent = this.#createReleaseContentClient();
     }
     this.#hasCreatedSession = true;
     this.#session = session;
@@ -203,23 +196,7 @@ implements Omit<WorkshopConsumerRegistrySessionPort, 'cardManifest'> {
       collection: (scope) => this.#ensureSession().consumerRegistry.collection(scope),
       packageCover: (packageId) => this.#ensureSession().consumerRegistry.packageCover(packageId),
       packageName: (packageId) => this.#ensureSession().consumerRegistry.packageName(packageId),
-    });
-  }
-
-  #createReleaseContentClient(): WorkshopConsumerReleaseContentClient {
-    return Object.freeze({
-      matchesEntries: (packageId, version, text, signal) => this.#ensureSession().releaseContent.matchesEntries(packageId, version, text, signal),
-      open: (packageId, version, options) => (
-        this.#ensureSession().releaseContent.open(packageId, version, options)
-      ),
-      query: (packageId, version, view, options) => (
-        this.#ensureSession().releaseContent.query(
-          packageId,
-          version,
-          view,
-          options,
-        )
-      ),
+      releaseIdentity: (packageId, version) => this.#ensureSession().consumerRegistry.releaseIdentity(packageId, version),
     });
   }
 
@@ -255,6 +232,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
   createSession,
   retainMilliseconds = 0,
   scopeKey = null,
+  privatePreview,
 }: Readonly<{
   children: ReactNode;
   createSession: WorkshopConsumerRegistrySessionFactory;
@@ -262,6 +240,7 @@ export function WorkshopConsumerRegistrySessionBoundary({
   retainMilliseconds?: number;
   /** Identity the session is scoped to; a retained session never crosses it. */
   scopeKey?: string | null;
+  privatePreview?: boolean;
 }>) {
   const t = useTranslations(registryMessages);
   const { showToast, closeToast } = useToast();
@@ -334,12 +313,12 @@ export function WorkshopConsumerRegistrySessionBoundary({
       return Object.freeze({
         ...published,
         consumerRegistry: session.consumerRegistry,
-        releaseContent: session.releaseContent,
+        privatePreview,
         retry: session.retry,
         copyPinnedBytesForPreview: session.copyPinnedBytesForPreview,
       });
     },
-    [session, snapshot],
+    [session, snapshot, privatePreview],
   );
 
   return (
@@ -353,13 +332,15 @@ export function WorkshopConsumerRegistrySessionBoundary({
 
 export function WorkshopConsumerRegistryProvider({
   children,
-}: Readonly<{ children: ReactNode }>) {
+  publicPreview,
+}: Readonly<{ children: ReactNode; publicPreview: boolean }>) {
   const { snapshot } = useWorkshopBrowserAuth();
   return (
     <WorkshopConsumerRegistrySessionBoundary
       createSession={createBrowserWorkshopConsumerRegistrySession}
       retainMilliseconds={WORKSHOP_CONSUMER_REGISTRY_RETENTION_MILLISECONDS}
       scopeKey={snapshot.session?.sessionKey ?? null}
+      privatePreview={!publicPreview}
     >
       {children}
     </WorkshopConsumerRegistrySessionBoundary>

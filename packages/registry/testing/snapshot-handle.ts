@@ -3,7 +3,7 @@ import type { WorkshopRegistrySnapshotHandle } from '../src/client/snapshot-clie
 
 export const createdAt = Date.parse('2026-07-20T00:00:00.000Z');
 export const expiresAt = Date.parse('2026-07-27T00:00:00.000Z');
-export const contentBaseUrl = 'https://workshop-content.example/';
+const contentBaseUrl = 'https://workshop-content.example/';
 
 /** Already accepted snapshot supplied to consumer session tests. */
 export function snapshotHandle(

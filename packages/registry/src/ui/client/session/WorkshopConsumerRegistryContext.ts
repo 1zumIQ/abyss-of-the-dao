@@ -9,8 +9,11 @@ import type {
 
 export type WorkshopConsumerRegistryContextValue = WorkshopConsumerRegistrySessionSnapshot & Pick<
   WorkshopConsumerRegistrySessionPort,
-  'consumerRegistry' | 'releaseContent' | 'retry' | 'copyPinnedBytesForPreview'
->;
+  'consumerRegistry' | 'retry' | 'copyPinnedBytesForPreview'
+> & Readonly<{
+  /** Nested Tavern pages cannot open another frame. They read the same available-only preview as its shell. */
+  privatePreview?: boolean;
+}>;
 
 export const WorkshopConsumerRegistryContext =
   createContext<WorkshopConsumerRegistryContextValue | null>(null);

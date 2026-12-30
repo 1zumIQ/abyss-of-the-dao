@@ -22,11 +22,16 @@ import { presentWorkshopPreviewUiMessage } from '@daoyuan/previewer/workshop/ses
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
 import { previewDetails, previewProjection, unavailable } from '@daoyuan/previewer/testing/preview-panel-fixture';
-import { registry, release, releasePage } from './read-models';
+import { firstPage, nextPage, registry, release, releasePage } from './read-models';
 
 import '@daoyuan/registry/ui/registry.css';
 import '@daoyuan/release-presentation/ui/workshop-modal.css';
 import './fixture.css';
+
+const originalFetch = window.fetch;
+window.fetch = (input, init) => input === nextPage.path
+  ? Promise.resolve(Response.json(nextPage.response))
+  : originalFetch(input, init);
 
 const parameters = new URLSearchParams(window.location.search);
 const emptyPreview = parameters.has('dismissal');
@@ -152,6 +157,7 @@ function App() {
             </> : <ConsumerRegistryActionsContext.Provider value={registryActions}>
               <ConsumerExactReleasePage
                 initialProjection={releasePage}
+                initialContent={firstPage}
                 packageId={release.packageId}
                 version={release.version}
               />

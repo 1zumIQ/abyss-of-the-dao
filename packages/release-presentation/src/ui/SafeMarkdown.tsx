@@ -11,6 +11,7 @@ import type { MarkdownComponents } from '@daoyuan/ui/markdown';
 import { TemplateMarkdown } from '@daoyuan/ui/template-markdown';
 import type { PluggableList } from 'unified';
 
+import { remarkReuseParsedMarkdown } from '@daoyuan/domain/readme-preview/render';
 import { MAX_SAFE_MARKDOWN_AST_NODES } from '@daoyuan/domain/readme-preview/limits';
 
 function isExternalLink(href: string | undefined): boolean {
@@ -245,6 +246,7 @@ export const SafeMarkdown = memo(function SafeMarkdown({
     img: createSafeImage('has' in allowedImageUrls ? allowedImageUrls : new Set(allowedImageUrls)),
   }), [allowedImageUrls]);
   const remarkPlugins = useMemo<PluggableList>(() => [
+    ...(typeof window === 'undefined' ? [remarkReuseParsedMarkdown] : []),
     ...(fragmentIdPrefix === undefined ? [] : [createRemarkFragmentIds(fragmentIdPrefix)]),
     ...(bounded ? [] : [remarkLimitMarkdownNodes]),
   ], [bounded, fragmentIdPrefix]);

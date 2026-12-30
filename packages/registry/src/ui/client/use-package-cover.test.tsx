@@ -35,8 +35,7 @@ function renderCover(
     status,
     failureReason: null,
     registrySnapshotSource: status === 'ready' ? 'current' : null,
-    consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover, packageName: vi.fn() },
-    releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
+    consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover, packageName: vi.fn(), releaseIdentity: vi.fn() },
     retry: vi.fn(),
     copyPinnedBytesForPreview: vi.fn(),
   };
@@ -59,10 +58,11 @@ describe('package cover', () => {
   it.each([
     ['its cover', { ...cover, url: 'https://content.example.test/server.webp' }],
     ['that it has none', null],
-  ])('keeps what the server read, %s, whatever the Registry says', (_, initialCover) => {
-    for (const status of ['loading', 'ready', 'failed'] as const) {
+  ])('keeps the server cover, %s, until the pinned Index is available', (_, initialCover) => {
+    for (const status of ['loading', 'failed'] as const) {
       expect(renderCover(status, readCover, packageId, initialCover)).toEqual({ status: 'ready', thumbnail: initialCover });
     }
+    expect(renderCover('ready', readCover, packageId, initialCover)).toEqual({ status: 'ready', thumbnail: cover });
   });
 
   it('is the placeholder for a package without an image', () => {

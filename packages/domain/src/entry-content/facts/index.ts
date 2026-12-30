@@ -101,6 +101,13 @@ export function isWorkshopReplacementEntry<Entry extends object>(
   return 'operation' in entry && entry.operation === 'replace';
 }
 
+/** An addition has its own body, unlike a patch of another entry. */
+export function isWorkshopAddedEntry<Entry extends object>(
+  entry: Entry,
+): entry is WorkshopAddedEntry<Entry> & Entry {
+  return !isWorkshopReplacementEntry(entry);
+}
+
 type IdentifiedEntry = Readonly<{ entryId: string }>;
 const immutableEntryIndexes = new WeakMap<readonly IdentifiedEntry[], ReadonlyMap<string, IdentifiedEntry>>();
 
@@ -121,7 +128,7 @@ export function workshopAddedEntries<Entry extends object>(
   entries: Readonly<Record<string, Entry>>,
 ): [string, WorkshopAddedEntry<Entry>][] {
   return Object.entries(entries).filter(
-    (pair): pair is [string, WorkshopAddedEntry<Entry> & Entry] => !isWorkshopReplacementEntry(pair[1]),
+    (pair): pair is [string, WorkshopAddedEntry<Entry> & Entry] => isWorkshopAddedEntry(pair[1]),
   );
 }
 
@@ -269,6 +276,13 @@ export function isWorkshopEntityEntry<Entry extends Readonly<{ type: WorkshopEnt
   entry: Entry,
 ): entry is WorkshopEntityEntry<Entry> {
   return isWorkshopEntityEntryKind(entry.type);
+}
+
+/** Only physical entity additions have a readable body of their own. */
+export function isWorkshopEntityAddition<Entry extends Readonly<{ type: WorkshopEntryKind }>>(
+  entry: Entry,
+): entry is WorkshopEntityEntry<WorkshopAddedEntry<Entry>> {
+  return isWorkshopAddedEntry(entry) && isWorkshopEntityEntry(entry);
 }
 
 export function isWorkshopCharacterEntry<Entry extends { type: WorkshopEntryKind } | { kind: WorkshopEntryKind }>(

@@ -41,6 +41,6 @@ export default function WorkshopModalEntryEmbedPage({ params }: Readonly<{
     const asset = yield* portStep(() => loadWorkshopModalEntry(entry));
     tagEntryPreviewPage(entry, asset !== null);
     if (!asset) notFound();
-    return <WorkshopModalContent asset={assertWorkshopBrowserJsonSize(asset)} />;
+    return <WorkshopModalContent initialAsset={assertWorkshopBrowserJsonSize(asset)} />;
   }));
 }

@@ -153,7 +153,7 @@ export default {
       'domain.dymod',
       'domain.tavern',
     ],
-    'domain.readme-preview': ['domain.dymod', 'schema.text'],
+    'domain.readme-preview': ['content.template-markdown', 'domain.dymod', 'schema.text'],
     'domain.resource-references': [
       'domain.entry-content.resource',
       'domain.dymod',
@@ -201,6 +201,7 @@ export default {
       'schema.versioned-envelope',
     ],
     'domain.modal-asset': [
+      'domain.assets',
       'content.images',
       'domain.dymod',
       'domain.entry-content',

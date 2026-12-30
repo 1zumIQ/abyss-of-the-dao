@@ -1,3 +1,4 @@
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { ComponentType, ReactNode } from 'react';
 
 import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/domain/registry/consumer-failure';
@@ -63,8 +64,8 @@ export type ConsumerRegistryStatusProps = Readonly<{
   status: ConsumerRegistryProjectionStatus;
 }>;
 
-/** The path of the Wiki's embed showing a release entry, or null when Registry shows the entry itself. */
-export type ConsumerEntryEmbedResolver = (entryId: string) => string | null;
+/** The matching Wiki path, null for Workshop, or undefined while the public lookup is pending. */
+export type ConsumerEntryEmbedResolver = (entryId: string, kind: WikiEntryKind) => string | null | undefined;
 
 /**
  * Registry presentation owns layout and projection state. Feature-specific

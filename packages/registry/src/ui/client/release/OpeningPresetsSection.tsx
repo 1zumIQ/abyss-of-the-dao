@@ -3,12 +3,12 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseEntryButton';
-import type { ConsumerReleaseContentV1 } from '@daoyuan/registry/domain/release-document-presentation';
+import type { ConsumerReleaseContentV1 } from '@daoyuan/registry/domain/release-browse';
 
 export function OpeningPresetsSection({
   presets, packageName, presetOnly, pending, regionId, onDetailShow,
 }: Readonly<{
-  presets: NonNullable<ConsumerReleaseContentV1['openingPresets']>;
+  presets: ConsumerReleaseContentV1['openingPresets'];
   packageName: string;
   presetOnly: boolean;
   pending: boolean;

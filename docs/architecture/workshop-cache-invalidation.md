@@ -11,9 +11,10 @@ private response policies.
 See [Workshop Cloudflare runtime](./workshop-cloudflare-runtime.md),
 [the access contract](./workshop-production-access-gate.md),
 [Registry Index](./workshop-registry-index-v4.md) and
-[schema evolution](./schema-evolution.md) for their owning boundaries. Public URLs
-omit the internal `[locale]` route segment. Both `en` and `zh`, HTML, full RSC and
-cacheable loading shells belong to the same invalidation scope for a page. Only a
+[schema evolution](./schema-evolution.md) for their owning boundaries. The tables
+show the unprefixed English page URLs. Chinese addresses insert `/zh` after
+`/workshop`. Both languages, HTML, full RSC and cacheable loading shells
+belong to the same invalidation scope for a page. Only a
 page with a route loading boundary, such as Configurations, has a cacheable loading
 shell. A loading-shell prefetch of any other page, such as the directory, carries the
 requesting router state, so it is never stored and skips the Response Store lookup
@@ -40,8 +41,8 @@ tags.
 | Public page | Server-rendered dependency | Policy / refresh scope | Owner |
 | --- | --- | --- | --- |
 | `/workshop` | Directory and all latest package summaries; publisher summaries; first page. | Public page ISR; Directory. | Registry UI; Workshop page assembly |
-| `/workshop/packages/[packageId]` | One package, its latest available release, publisher and complete version history. | Public page ISR; Package + publisher family. | Registry UI; Workshop page assembly |
-| `/workshop/packages/[packageId]/releases/[version]` | One exact release, same-package latest summary/history and publisher. | Public page ISR; Package + publisher family. | Registry UI; Workshop page assembly |
+| `/workshop/packages/[packageId]` | One package, its latest available release and first content page, publisher and complete version history. | Public page ISR; Package + publisher family. | Registry UI; Workshop page assembly |
+| `/workshop/packages/[packageId]/releases/[version]` | One listed release and its first content page, same-package latest summary/history and publisher. | Public page ISR; Package + publisher family. | Registry UI; Workshop page assembly |
 | `/workshop/publishers/[publisherId]` | One publisher and its package aggregate, ordering and pagination. | Public page ISR; Publisher. | Registry UI; Workshop page assembly |
 | `/workshop/sitemap.xml` | The directory's whole package list and the publishers it names, from one verified Registry generation. | Public page ISR; Directory. | Workshop page assembly |
 | `/workshop/configurations` | Static local-preview workspace; verified Index, personal data and solving are browser-owned. | Independent shell; no Registry invalidation. | Registry UI; Workshop page assembly |
@@ -83,6 +84,90 @@ those siblings. Historical release pages of the changed package must refresh:
 they include the package's latest version and history even when their own release
 content is unchanged. Other publishers' pages and independent shells remain warm.
 
+### Exact release browsing
+
+The package and release pages resolve the requested release from the request's
+verified Index. Metadata and the package cover need only that Index. The page
+uses the materialized reader's verified ReleaseDocument cache for its first
+content projection. Both HTML and full navigation RSC carry it. A failed
+document read leaves the Index summary and history visible, vetoes storage of
+that render and lets the browser retry the exact overview. A package without
+an available release has no latest overview. Interactive reads check descriptor
+freshness both before and after awaiting the exact document. A missing release
+is an ordinary miss. A failed verification or expired descriptor leaves no
+cacheable projection.
+
+The verified document owns the lifetime of its derived lookups. The server
+can reuse the README cut and image destinations, the ordering of replacements,
+asset IDs and the pathname index while that document remains reachable.
+Only the requested gallery slice expands into display fields. The Wiki and
+Workshop resolve image dimensions against the same signed asset paths and
+the current authenticated origin. The historical public README and assets
+partitions still return their full inventories.
+
+The README preview retains the 64 KiB and 2,000-node limits. The parser can
+skip the plain words at the end of a byte-cut block that cannot be displayed.
+The parsed visible blocks also supply the Markdown image allowlist. Template
+outlines use the same preprocessing as the renderer. Long entry source shown
+in the code viewer skips Markdown entirely.
+
+During a Worker render, vinext's request cache can pass one GFM tree from
+projection to SSR. The renderer consumes it once and only for identical input.
+A changed template outline, an ambiguous cut or a missing tree takes the
+ordinary parser path. Link, HTML, image, table, nesting and node policies run
+on both paths. Trees never enter the verified document cache, Flight or a
+stored response.
+
+The Registry [browse codec](../../packages/registry/src/domain/release-browse.ts)
+binds a view to package ID, version, availability and ReleaseDocument SHA-256.
+After hydration the pinned browser Index selects the visible work and all
+installation actions. A matching first page stays mounted. A different
+selection discards the old views and pending reads and requests the pinned
+version's overview. A missing or mismatched answer leaves the section
+unavailable. There is no generation in a URL, cookie or server session.
+
+| Exact `/browse` query | Response |
+| --- | --- |
+| `kind=overview` | The same first pages as SSR, the safe README prefix and up to 64 ordered opening summaries. Relations remain in the Index page. |
+| `kind=entries`, `assets` or `styles`, with `offset` | Up to 80 named entries, 50 gallery images or 80 styles in release order. The entry list also stops at a 1 MiB label budget and continues with the next complete name. The strip requests a missing visible page and the lightbox requests its missing neighbour. |
+| `kind=readme&offset=…` | Up to 64 KiB from the UTF-16 cursor, ending on a scalar boundary. Each page admits only its own Markdown images present in this release. |
+| `kind=entry-detail&entryId=…` | One Regex or script addition, a replacement with its target and signed edits, or one yanked entity for historical reading. A preset with the same ID is a separate request with `collection=opening-presets`. |
+| `kind=style-detail&path=…` | One read-only stylesheet. The same code viewers page long source locally. |
+| `kind=search&offset=…` | Distinct lower-cased searchable strings of an available release. Large collections continue between strings. Matching stays in the browser. |
+
+An available Character or Worldbook addition opens the matching
+[Wiki document](./wiki-datasets-and-workshop-publishing.md#one-entry-modal)
+or the exact Workshop embed. In Tavern the page opens the existing authorized
+entry preview in place. The browse handler refuses available entity bodies.
+The historical view never makes a yanked release eligible for the preview
+endpoint, public embed, search, download or installation. Withdrawing the
+package hides all these reads.
+
+The page sends no card, local text, search terms, favorites or installation
+state to the projection endpoint. Detailed search skips packages whose
+metadata already matched. It checks visible candidates first and then the
+extra packages needed for the updates badge, with up to four concurrent
+reads. Overlapping searches share a read. Each pinned client
+keeps an 8 MiB budget for searchable strings, charged by UTF-16 length and
+per-string overhead. A continuation that does not fit leaves the start of
+the scan resident. On the server a multi-page search indexes references to
+the original strings and normalizes only the requested page on later reads.
+Search failures can be retried independently. A failed section on the
+release page keeps its own retry until superseded or reset. Returning to
+the preview discards a failed continuation and its cursor.
+[Local Preview](./workshop-local-configuration-preview.md) still loads full
+documents on its own verified fetch plans.
+
+The Workshop page and its `/browse` handler ship together. On rollback an open
+page can lose its handler. Refreshing loads the matching page and reader.
+Until then an incompatible read fails in its section and the page never
+substitutes a full document. Older pages can still read signed documents at
+their existing addresses. The Index, ReleaseDocument, installation evidence
+and independently deployed iframe messages keep their existing versions.
+The [ModalAsset reader](../../packages/domain/README.md#wire-lineages)
+accepts earlier v4 responses without the optional display hints. An in-page
+preview that needs to compare a pinned digest cannot use a missing digest.
+
 ## Published projection APIs
 
 All successful reads below use the published-projection policy. Repeated query
@@ -98,6 +183,7 @@ Preview keeps consumer authentication and private/no-store responses.
 | `/workshop/api/registry/packages/[packageId]` | One package latest-release and publisher projection. | Package, package summary, publisher profile | Registry public reader |
 | `/workshop/api/registry/packages/[packageId]/releases` | Version history for one package. | Package, package history | Registry public reader |
 | `/workshop/api/registry/packages/[packageId]/releases/[version]` | One exact release overview without publisher/history; availability remains mutable. | Package + release availability | Registry public reader |
+| `/workshop/api/registry/packages/[packageId]/releases/[version]/browse` | One [exact view](#exact-release-browsing) of a listed release, including its current availability. Search requires availability. | Package, release availability | Registry release presentation |
 | `/workshop/api/registry/packages/[packageId]/releases/[version]/readme` | README preview partition of one exact release in an available package. | Package | Registry query / release content |
 | `/workshop/api/registry/packages/[packageId]/releases/[version]/readme/raw` | Raw README bytes of one exact release in an available package. | Package | Registry query / release content |
 | `/workshop/api/registry/packages/[packageId]/releases/[version]/entries` | Published entry summaries of one exact release in an available package. | Package | Registry query / release content |
@@ -217,7 +303,7 @@ successful preview.
 | Package | `R:package:<packageId>` | All mutable reads whose visibility depends on that package. |
 | Package summary | `R:package-summary:<packageId>` | Latest-package projection. |
 | Package history | `R:package-history:<packageId>` | Package release-history projection. |
-| Release availability | `R:release-availability:<packageId>:<version>` | Exact overview, relations, entry-preview JSON and Production entry embeds for the affected release. |
+| Release availability | `R:release-availability:<packageId>:<version>` | Exact overview, relations, browse views, entry-preview JSON and Production entry embeds for the affected release. |
 | Publisher profile | `R:publisher-profile:<publisherId>` | Current publisher detail and responses embedding that profile. |
 | Publisher packages | `R:publisher-packages:<publisherId>` | Publisher package-list queries and pagination. |
 
@@ -244,7 +330,7 @@ rebuilds the plan from the same durable identity. Mutation identity, not a
 | Release published | Directory, changed package, all its exact-release pages, prior entry misses for the package, owning publisher page, and its package/release family when the release converged a publisher name or avatar. | Directory, targets, opening directory, latest summary/history of the package and owning publisher's package list. The publisher profile tag also expires when the name or avatar changed or that change is unknown. | Unchanged sibling package APIs, existing exact-release HTTP bodies, unrelated publisher/package pages and APIs, independent shells, immutable objects and TTL-managed reads. |
 | Publisher profile changed | Directory, publisher page and, when the profile changed the projected name or avatar, all package/exact-release pages embedding that publisher. | Directory/targets search and summaries containing publisher facts; publisher detail/package lists and latest-package bodies. | Historical exact-release HTTP overview and content partitions; opening directory; entry preview; other publishers. |
 | Package withdrawn/restored | Directory, affected package and exact-release pages, all its Production entry embeds and owning publisher aggregate. | Package visibility, directory, targets, opening directory and publisher visibility/package list. | Other package content and unrelated publisher pages; independent shells. |
-| Release yanked/restored | Directory, affected package and its exact-release pages, Production embeds of the named version and owning publisher aggregate. | Latest summary/history, target candidates, opening directory, exact availability/relations/entry preview and owner package list. | Other exact-release HTTP content partitions when their bytes and visibility are unchanged; unrelated packages. |
+| Release yanked/restored | Directory, affected package and its exact-release pages, Production embeds of the named version and owning publisher aggregate. | Latest summary/history, target candidates, opening directory, exact availability, relations, browse views, entry preview and owner package list. | Other exact-release HTTP content partitions when their bytes and visibility are unchanged; unrelated packages. |
 | CardManifest content changed in an ordinary Registry request | None: page projections do not embed CardManifest or resolved target graphs. | Targets only. | Directory, package/publisher pages and other APIs, including opening directory. |
 | Descriptor-only snapshot renewal | None. | None of the long-lived published projections. Current-pointer TTL/ETag remains independent. | All published projection caches; renewed descriptor references the same Index bytes. |
 | Explicit `card_manifest_reconciliation` deployment/operator request | All mutable Registry pages including Production entry embeds. | All `R`-tagged published projections, even when reconciliation finds no content drift. | Configuration, opening-presets and nonproduction entry shells, private APIs/pages, immutable objects and independent TTL reads. |
@@ -385,7 +471,8 @@ that changed while leaving independent cached responses available.
 | --- | --- |
 | Published projection lifetime, tag vocabulary and refresh header | [`public-cache-policy.ts`](../../packages/registry/src/domain/public-cache-policy.ts), [`consumer-cache-invalidation.ts`](../../packages/registry/src/domain/consumer-cache-invalidation.ts) |
 | SSR package/publisher/directory projection dependencies | [`public-index-query.ts`](../../packages/registry/src/domain/public-index-query.ts), [request-owned page reads](../../apps/workshop/src/app/workshop/_lib/public-registry.ts) |
-| Exact HTTP overview/content projection dependencies | [`public-reader.ts`](../../packages/registry/src/server/materialized/public-reader.ts) |
+| Exact HTTP overview and original partition dependencies | [`public-reader.ts`](../../packages/registry/src/server/materialized/public-reader.ts) |
+| First page and exact browse projections | [Projection](../../packages/registry/src/domain/release-document-presentation.ts), [HTTP route](../../apps/workshop/src/app/workshop/api/registry/packages/[packageId]/releases/[version]/browse/route.ts) |
 | Release mutation and publisher-family convergence | [`index-composer.ts`](../../packages/registry/src/server/publication/index-composer.ts) |
 | Canonical localized page invalidation tags | [Workshop locale proxy](../../apps/workshop/src/proxy.ts) |
 | Page/provider invalidation and API headers | [`consumer-cache.ts`](../../apps/workshop/src/platform/registry/consumer-cache.ts), [`public-cache-policy.ts`](../../apps/workshop/src/platform/registry/public-cache-policy.ts) |

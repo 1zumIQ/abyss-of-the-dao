@@ -1,5 +1,5 @@
-import type { ConsumerReleaseContentViewV1 } from '@daoyuan/registry/domain/release-document-presentation';
-import { importClientModule } from '@daoyuan/monitoring/client-module';
+import { findVisiblePackage, findVisibleRelease } from '@daoyuan/registry/domain/visible-release';
+import { releaseBrowseIdentity } from '@daoyuan/registry/domain/release-browse';
 import {
   noteWorkshopClientFailure,
   reportWorkshopClientFailure,
@@ -16,7 +16,6 @@ import {
 } from '@daoyuan/registry/domain/public-index-query';
 import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 import * as Effect from 'effect/Effect';
-import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 
 import { failWithRecordedDefects } from '@daoyuan/effect-kit/failure';
@@ -32,7 +31,6 @@ import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability
 import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import {
   WorkshopConsumerRegistryQueryError,
-  WorkshopConsumerReleaseContentError,
   workshopConsumerRegistryQuerySchemaV1,
   type WorkshopConsumerRegistryClient,
   type WorkshopConsumerRegistryPinnedBytesV1,
@@ -40,16 +38,7 @@ import {
   type WorkshopConsumerRegistryQueryV1,
   type WorkshopConsumerRegistrySessionPort,
   type WorkshopConsumerRegistrySessionSnapshot,
-  type WorkshopConsumerReleaseContentClient,
-  type WorkshopConsumerReleaseContentRequestOptions,
 } from './consumer-contracts';
-import type {
-  WorkshopConsumerReleaseContentSessionOptions,
-  WorkshopConsumerReleaseContentSessionPort,
-} from './consumer-release-content-session';
-import type {
-  WorkshopConsumerReleaseDocumentFetch,
-} from './authenticated-release-document-fetch';
 import {
   createWorkshopRegistrySnapshotClient,
   type WorkshopRegistrySnapshotAcceptance,
@@ -74,22 +63,10 @@ export const INITIAL_CONSUMER_REGISTRY_SNAPSHOT = Object.freeze({
   registrySnapshotSource: null,
 }) satisfies WorkshopConsumerRegistrySessionSnapshot;
 
-type ReleaseContentModule = Readonly<{
-  createWorkshopConsumerReleaseContentSession(
-    options: WorkshopConsumerReleaseContentSessionOptions,
-  ): WorkshopConsumerReleaseContentSessionPort;
-}>;
-
 export type WorkshopConsumerRegistrySessionOptions = ConsumerSessionTimeOptions & Readonly<{
   createSnapshotClient: () => WorkshopRegistrySnapshotClient;
   now?: () => number;
-  fetchReleaseDocument?: WorkshopConsumerReleaseDocumentFetch;
-  loadReleaseContentModule?: () => Promise<ReleaseContentModule>;
 }>;
-
-function defaultLoadReleaseContentModule(): Promise<ReleaseContentModule> {
-  return import('./consumer-release-content-session');
-}
 
 /**
  * A shared load is joined by every caller that needs it, so its failure
@@ -101,8 +78,6 @@ export class WorkshopConsumerRegistrySession
 implements WorkshopConsumerRegistrySessionPort {
   readonly #createSnapshotClient: () => WorkshopRegistrySnapshotClient;
   readonly #now: () => number;
-  readonly #fetchReleaseDocument: WorkshopConsumerReleaseDocumentFetch | undefined;
-  readonly #loadReleaseContentModule: () => Promise<ReleaseContentModule>;
   readonly #runner: EffectRunner;
   /** Ends with the session: the expiry wait and nothing else outlive it. */
   readonly #lifetime: Lifetime;
@@ -118,9 +93,6 @@ implements WorkshopConsumerRegistrySessionPort {
     WorkshopRegistrySnapshotUnavailableError
   > | null = null;
   #previewReaders = 0;
-  /** The release content session, loaded once and kept until it fails. */
-  #releaseContentFiber:
-    Fiber.Fiber<WorkshopConsumerReleaseContentSessionPort, unknown> | null = null;
   #snapshot: WorkshopConsumerRegistrySessionSnapshot = INITIAL_CONSUMER_REGISTRY_SNAPSHOT;
   #disposed = false;
 
@@ -129,30 +101,13 @@ implements WorkshopConsumerRegistrySessionPort {
     collection: (scope) => this.#readIndex('collection', (query) => query.getConsumerCollection(scope)),
     packageCover: (packageId) => this.#readIndex('package-cover', (query) => query.getPackageCover(packageId)),
     packageName: (packageId) => this.#readIndex('package-name', (query) => query.getPackageName(packageId)),
-  });
-
-  readonly releaseContent: WorkshopConsumerReleaseContentClient = Object.freeze({
-    matchesEntries: (packageId, version, text, signal) => this.#run(
-      this.#ensureLoaded().pipe(
-        Effect.flatMap((acceptance) => this.#getReleaseContentSession(acceptance)),
-        Effect.flatMap((session) => portStep(() => session.matchesEntries(packageId, version, text, signal))),
-      ),
-    ),
-    open: (packageId, version, options) => this.#run(
-      this.#openReleaseContent(packageId, version, options),
-    ),
-    query: (packageId, version, view, options) => this.#run(
-      this.#queryReleaseContent(packageId, version, view, options),
-    ),
+    releaseIdentity: (packageId, version) => this.#releaseIdentity(packageId, version),
   });
 
   constructor(options: WorkshopConsumerRegistrySessionOptions) {
     this.#createSnapshotClient = options.createSnapshotClient;
     this.#runner = resolveSessionRunner(options);
     this.#now = resolveSessionNow(options.now, options.runner);
-    this.#fetchReleaseDocument = options.fetchReleaseDocument;
-    this.#loadReleaseContentModule = options.loadReleaseContentModule
-      ?? defaultLoadReleaseContentModule;
     this.#lifetime = createLifetime(this.#runner);
     this.#expiry = this.#lifetime.slot();
   }
@@ -373,79 +328,11 @@ implements WorkshopConsumerRegistrySessionPort {
     return null;
   }
 
-  #openReleaseContent(
-    packageId: string,
-    version: string,
-    options: WorkshopConsumerReleaseContentRequestOptions = {},
-  ) {
-    return this.#ensureLoaded().pipe(
-      Effect.flatMap((acceptance) => {
-        if (this.#releaseContentFiber === null && !acceptance.handle.isFreshAt(this.#now())) {
-          this.#refreshFreshnessState();
-          return Effect.fail(new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED'));
-        }
-        return this.#getReleaseContentSession(acceptance);
-      }),
-      Effect.flatMap((releaseContent) => portStep(() => releaseContent.open(packageId, version, options))),
-    );
-  }
-
-  #queryReleaseContent(
-    packageId: string,
-    version: string,
-    view: ConsumerReleaseContentViewV1,
-    options: WorkshopConsumerReleaseContentRequestOptions = {},
-  ) {
-    return Effect.suspend(() => {
-      const releaseContent = this.#releaseContentFiber;
-      if (!releaseContent) {
-        return Effect.fail(new WorkshopConsumerReleaseContentError('CONTENT_NOT_LOADED'));
-      }
-      return Fiber.join(releaseContent).pipe(
-        Effect.flatMap((session) => portStep(() => session.query(packageId, version, view, options))),
-      );
-    });
-  }
-
-  #getReleaseContentSession(
-    acceptance: WorkshopRegistrySnapshotAcceptance,
-  ): Effect.Effect<WorkshopConsumerReleaseContentSessionPort, unknown> {
-    return Effect.suspend(() => {
-      const existing = this.#releaseContentFiber;
-      if (existing) return Fiber.join(existing);
-      const load = importClientModule('registry_release_content', () => this.#loadReleaseContentModule()).pipe(
-        Effect.flatMap((module) => Effect.try({
-          try: () => {
-            const session = module.createWorkshopConsumerReleaseContentSession({
-              handle: acceptance.handle,
-              now: this.#now,
-              fetch: this.#fetchReleaseDocument,
-              runner: this.#runner,
-            });
-            if (this.#disposed) {
-              session.dispose();
-              throw new WorkshopConsumerReleaseContentError('INTERNAL');
-            }
-            return session;
-          },
-          catch: (cause) => cause,
-        })),
-        // Reported once here, for every reader that joins the load.
-        Effect.tapError((error) => Effect.sync(() => {
-          if (this.#disposed) return;
-          reportWorkshopClientFailure(error, { subsystem: 'registry', operation: 'load_release_document' });
-        })),
-      );
-      const fiber = fork(load, { runner: this.#runner, onFailure: failureReachesJoiners });
-      this.#releaseContentFiber = fiber;
-      // A failed load is forgotten, so the next request loads again.
-      fiber.addObserver((exit) => {
-        if (Exit.isFailure(exit) && this.#releaseContentFiber === fiber) {
-          this.#releaseContentFiber = null;
-        }
-      });
-      return Fiber.join(fiber);
-    });
+  #releaseIdentity(packageId: string, version: string) {
+    if (!this.#acceptance || this.#disposed) return null;
+    const pkg = findVisiblePackage(this.#acceptance.handle.index, packageId);
+    const release = pkg && findVisibleRelease(pkg, version, 'listed');
+    return release && releaseBrowseIdentity(packageId, release);
   }
 
   #ensureLoaded(): Effect.Effect<
@@ -582,11 +469,6 @@ implements WorkshopConsumerRegistrySessionPort {
     this.#disposed = true;
     this.#lifetime.close();
     this.#snapshotClient?.dispose?.();
-    // A session still loading disposes itself when it sees the session closed;
-    // one that failed to load has nothing to dispose.
-    this.#releaseContentFiber?.addObserver((exit) => {
-      if (Exit.isSuccess(exit)) exit.value.dispose();
-    });
     this.#listeners.clear();
   }
 }

@@ -39,6 +39,8 @@ import {
   isWorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
 import {
+  isWorkshopAddedEntry,
+  isWorkshopEntityAddition,
   isWorkshopEntityEntry,
   isWorkshopReplacementEntry,
   WORKSHOP_ENTRY_ORDERING_KEYS,
@@ -59,7 +61,6 @@ import {
   type OnDraft,
   type workshopDraftEntryLocatorSchema,
 } from './contracts';
-import { isAddedEntityEntry, isAddedEntry } from './entry-operations';
 import {
   editorEntryKind,
   editorImportCandidateSchemaAt,
@@ -373,7 +374,7 @@ export function importDraftEntries(
   const reservedEntryIds = new Set(Object.keys(current.entries));
   const usedLocalIds = new Set<number | string>();
   for (const entry of Object.values(entries)) {
-    if (!isAddedEntry(entry)) continue;
+    if (!isWorkshopAddedEntry(entry)) continue;
     const localId = workshopEntryLocalId(entry);
     if (localId !== null) usedLocalIds.add(localId);
   }
@@ -415,7 +416,7 @@ export function importDraftEntries(
  * keyword. A replacement passes through: its identifying fields are locked.
  */
 export function withDerivedEntryFields<Entry extends WorkshopDraftEntry>(entry: Entry): Entry {
-  if (!isAddedEntry(entry)) return entry;
+  if (!isWorkshopAddedEntry(entry)) return entry;
   return (editorEntryKind(entry.type).withDerivedFields?.(entry) as Entry | undefined) ?? entry;
 }
 
@@ -425,7 +426,7 @@ export function withDerivedEntryFields<Entry extends WorkshopDraftEntry>(entry: 
  * edited in the replacement form, where it becomes part of the patch.
  */
 export function withEntryRecursionDisabled<Entry extends WorkshopDraftEntry | AuthoringDraftEntry>(entry: Entry): Entry {
-  if (!isAddedEntityEntry(entry)) return entry;
+  if (!isWorkshopEntityAddition(entry)) return entry;
   if (worldbookRecursionDisabled(entry.content.worldbook.extensions)) return entry;
   return {
     ...entry,
@@ -548,7 +549,7 @@ export function convertDraftEntry(
   if (!entry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
   }
-  if (!isAddedEntityEntry(entry) || entry.type === conversion.targetType) {
+  if (!isWorkshopEntityAddition(entry) || entry.type === conversion.targetType) {
     throw new WorkshopAuthoringError(
       'ENTRY_CONVERSION_INVALID',
       'Only Worldbook and Character entries can convert to the other representation',

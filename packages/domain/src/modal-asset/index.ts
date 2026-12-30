@@ -1,8 +1,9 @@
+import { publicReleaseImageDimensionsSchema, publicThumbnailSchemaV1 } from '@daoyuan/domain/assets';
 import { imageSchemaV2 } from '@daoyuan/content/images';
-import { workshopDymodWorldbookEntitySchemaV1 } from '@daoyuan/domain/dymod/contracts';
+import { WORKSHOP_DYMOD_LIMITS, workshopDymodWorldbookEntitySchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import { workshopNormalizedImageEdgeSchema } from '@daoyuan/domain/normalized-image';
 import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
-import { packageIdSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { packageIdSchemaV1, entryIdSchema, packageTitleSchema, sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntityEntryKindSchemaAt,
@@ -40,6 +41,14 @@ export const workshopModalAssetDataSchemaV4 = z.object({
   entryId: entryIdSchema,
   entryType: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   document: workshopModalDocumentSchemaV4,
+  // Older v4 readers ignore these display hints. A missing source uses the
+  // package's local name, and only the entry's own images are known.
+  source: z.object({
+    name: packageTitleSchema,
+    documentSha256: sha256Schema,
+    cover: publicThumbnailSchemaV1.nullable(),
+  }).optional(),
+  textImages: z.array(publicReleaseImageDimensionsSchema).max(WORKSHOP_DYMOD_LIMITS.imageCount).optional(),
 });
 
 /** Strict branch decoder for a Workshop RSC entry projection. */

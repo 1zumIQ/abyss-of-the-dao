@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { createBlankAuthoringDraft } from './blank-draft';
 import { createDraftEntry } from './entry-mutations';
-import { isAddedEntityEntry } from './entry-operations';
+import { isWorkshopEntityAddition } from '@daoyuan/domain/entry-content/facts';
 
 import { authoringDraftDataSchema, type AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import {
@@ -121,7 +121,7 @@ describe('authoring Draft slice overlays', () => {
     };
     const before = structuredClone(base);
     const firstEntry = base.entries[firstId]!;
-    if (!isAddedEntityEntry(firstEntry)) throw new Error('Expected a worldbook addition fixture');
+    if (!isWorkshopEntityAddition(firstEntry)) throw new Error('Expected a worldbook addition fixture');
     const updatedEntry = { ...firstEntry, content: { ...firstEntry.content, displayName: 'Updated' } };
     const addedEntry = { ...firstEntry, content: { ...firstEntry.content, displayName: 'Added', worldbook: { ...firstEntry.content.worldbook, id: 2 } } };
     // An entry-content 1 value states no operation; the overlay joins it as an addition.

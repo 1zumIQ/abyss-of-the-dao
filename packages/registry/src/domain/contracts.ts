@@ -21,11 +21,12 @@ import {
 } from '@daoyuan/content/workshop-identity';
 
 import {
-  WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
+  publicImageUrlSchemaV1,
+  publicReleaseImageDimensionsSchema,
+  publicThumbnailSchemaV1,
   normalizedPrivateImageMetadataSchemaV1,
 } from '@daoyuan/domain/assets';
 import { refineNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
-import { imageBlurDataUrlSchema } from '@daoyuan/content/images';
 import {
   assetIdSchema,
   blobIdSchema,
@@ -304,16 +305,6 @@ const publicModPackageListItemBaseSchema = z.object({
   publisher: publicPublisherSummarySchemaV1,
 }).superRefine(validatePublisherProjection);
 
-const publicImageUrlSchemaV1 = z.url().startsWith('https://')
-  .max(WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES);
-
-const publicThumbnailSchemaV1 = z.object({
-  url: publicImageUrlSchemaV1,
-  width: normalizedPrivateImageMetadataSchemaV1.shape.width,
-  height: normalizedPrivateImageMetadataSchemaV1.shape.height,
-  blurDataURL: imageBlurDataUrlSchema,
-});
-
 const publicDlcPackageListItemSchemaV1 = z.object({
   ...publicDlcPackageListItemBaseSchema.shape,
   thumbnail: publicThumbnailSchemaV1.nullable(),
@@ -465,10 +456,10 @@ export const publicReleaseAssetSchemaV1 = z.object({
   blobId: blobIdSchema,
   sha256: sha256Schema,
   mimeType: normalizedPrivateImageMetadataSchemaV1.shape.mimeType,
-  width: normalizedPrivateImageMetadataSchemaV1.shape.width,
-  height: normalizedPrivateImageMetadataSchemaV1.shape.height,
+  width: publicReleaseImageDimensionsSchema.shape.width,
+  height: publicReleaseImageDimensionsSchema.shape.height,
   byteLength: normalizedPrivateImageMetadataSchemaV1.shape.byteLength,
-  url: publicImageUrlSchemaV1,
+  url: publicReleaseImageDimensionsSchema.shape.url,
 }).superRefine(refineNormalizedImageBlobId);
 
 const publicReleaseArtifactSchemaV1 = z.object({
@@ -500,6 +491,20 @@ function addArtifactUrlIssues(
     code: 'custom',
     path,
     message: 'Artifact download availability must match the release status',
+  });
+}
+
+export function addReleaseAssetOrderIssues(
+  assets: readonly Pick<z.output<typeof publicReleaseAssetSchemaV1>, 'assetId'>[],
+  context: z.RefinementCtx,
+): void {
+  assets.forEach((asset, index) => {
+    if (index === 0 || compareBinaryText(assets[index - 1].assetId, asset.assetId) < 0) return;
+    context.addIssue({
+      code: 'custom',
+      path: [index, 'assetId'],
+      message: 'Public release assets must use ascending asset ID order',
+    });
   });
 }
 
@@ -536,14 +541,7 @@ const publicReleaseAssetsSchemaV1 = z.array(publicReleaseAssetSchemaV1)
       context,
       'Public release asset URLs must be unique',
     );
-    assets.forEach((asset, index) => {
-      if (index === 0 || assets[index - 1].assetId < asset.assetId) return;
-      context.addIssue({
-        code: 'custom',
-        path: [index, 'assetId'],
-        message: 'Public release assets must use ascending asset ID order',
-      });
-    });
+    addReleaseAssetOrderIssues(assets, context);
   });
 
 const publicReleaseEntryCountSchema = z.number().int().nonnegative()
@@ -593,11 +591,7 @@ const publicReleaseRelationCountsSchema = z.object({
   conflicts: z.number().int().nonnegative().safe(),
 });
 
-/**
- * The public detail shell is intentionally small. README, entry inventory, and
- * asset inventory use separately bounded projections below and never ride in
- * the initial detail/RSC payload.
- */
+/** Pages pair this Index overview with the separately bounded first browse view. */
 const publicReleaseOverviewSchema = z.object({
   packageId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
@@ -630,9 +624,9 @@ export const exactReleaseDetailResponseCodec = createSingleVersionEnvelopeCodec(
   dataSchema: publicExactReleaseDetailSchema,
 });
 
-const publicReleasePartitionIdentityShapeV1 = {
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
+export const publicReleasePartitionIdentityShapeV1 = {
+  packageId: publicReleaseOverviewSchema.shape.packageId,
+  version: publicReleaseOverviewSchema.shape.version,
 } as const;
 
 const boundedPublicReadmeSchemaV1 = normalizedTextSchema.nullable().refine(

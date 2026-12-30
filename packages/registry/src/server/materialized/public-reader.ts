@@ -35,8 +35,10 @@ import { publicThumbnail, releaseEntryCounts } from '@daoyuan/registry/domain/pu
 import {
   projectOrderedReleaseAssets,
   projectPublicReleaseEntries,
+  projectPublicReleaseReadme,
+  projectReleaseBrowse,
 } from '@daoyuan/registry/domain/release-document-presentation';
-import { createReadmePreview } from '@daoyuan/domain/readme-preview';
+import type { ConsumerReleaseContentViewV1 } from '@daoyuan/registry/domain/release-browse';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 
 import * as Effect from 'effect/Effect';
@@ -47,20 +49,19 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { createMaterializedRegistryQuery, type MaterializedRegistryQuery } from './query';
 import {
   readVerifiedMaterializedReleaseDocument,
+  readFreshMaterializedReleaseDocument,
+  type MaterializedReleaseReader,
   type MaterializedReleaseDocumentFailure,
   type VerifiedMaterializedReleaseDocumentV1,
 } from './release-document';
 import {
   declareSnapshotReadFailure,
-  type MaterializedRegistryByteFetcher,
   type MaterializedRegistryReadError,
-  type MaterializedRegistryReader,
   type MaterializedRegistrySnapshot,
-  type MaterializedReleaseDocumentEvidence,
 } from './registry-reader';
 
 type PackageInput = Readonly<{ packageId: string }>;
-type ReleaseInput = Readonly<{ packageId: string; version: string }>;
+type ReleaseInput = Readonly<Pick<PublicExactReleaseDetail, 'packageId' | 'version'>>;
 type PublisherInput = Readonly<{ publisherId: string }>;
 
 export type MaterializedRegistryPublicReader = Readonly<{
@@ -72,6 +73,7 @@ export type MaterializedRegistryPublicReader = Readonly<{
   getReleaseReadmeSource: (
     input: ReleaseInput,
   ) => Promise<PublicReleaseReadmeSourceV1>;
+  getReleaseBrowse: (input: ReleaseInput, view: ConsumerReleaseContentViewV1) => Promise<ReturnType<typeof projectReleaseBrowse>>;
   getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntries>;
   getReleaseAssets: (input: ReleaseInput) => Promise<PublicReleaseAssetsV1>;
   getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelations>;
@@ -88,12 +90,6 @@ export type MaterializedRegistryPublicReader = Readonly<{
 type VerifiedRelease = Readonly<{
   snapshot: MaterializedRegistrySnapshot;
   verified: VerifiedMaterializedReleaseDocumentV1;
-}>;
-
-type MaterializedRegistryPublicReaderOptions = Readonly<{
-  loadSnapshot: MaterializedRegistryReader;
-  fetchReleaseDocumentBytes: MaterializedRegistryByteFetcher;
-  releaseDocuments: MaterializedReleaseDocumentEvidence;
 }>;
 
 function projectOverview(
@@ -141,13 +137,11 @@ function projectReadme(
   return publicReleaseReadmeSchemaV1.parse({
     packageId: workshopPackage.packageId,
     version: release.version,
-    ...createReadmePreview(document.readme),
+    ...projectPublicReleaseReadme(contentBaseUrl, document),
     rawUrl: registryReleaseReadmeRawApiPath(
       workshopPackage.packageId,
       release.version,
     ),
-    allowedImageUrls: projectOrderedReleaseAssets(contentBaseUrl, document)
-      .map(({ url }) => url),
   });
 }
 
@@ -209,11 +203,13 @@ function projectRelations(
  * deliberately no persistence or fallback port in this dependency surface.
  */
 export function createMaterializedRegistryPublicReader(
-  options: MaterializedRegistryPublicReaderOptions,
+  options: MaterializedReleaseReader,
 ): MaterializedRegistryPublicReader {
   const currentSnapshot = portStep(() => options.loadSnapshot(), declareSnapshotReadFailure);
   const currentQuery = Effect.map(currentSnapshot, createMaterializedRegistryQuery);
-  const releaseDocument = (snapshot: MaterializedRegistrySnapshot, packageId: string, version: string) => (
+  const releaseDocument = (
+    snapshot: MaterializedRegistrySnapshot, packageId: string, version: string,
+  ) => (
     readVerifiedMaterializedReleaseDocument(
       snapshot, packageId, version, options.fetchReleaseDocumentBytes, 'listed', options.releaseDocuments,
     )
@@ -225,6 +221,19 @@ export function createMaterializedRegistryPublicReader(
     const snapshot = yield* currentSnapshot;
     const verified = yield* releaseDocument(snapshot, input.packageId, input.version);
     return Object.freeze({ snapshot, verified });
+  });
+
+  // The Index-only shell can serve an expired signed generation for indexing.
+  // A new interactive projection requires freshness on both sides of the document read.
+  const browse = Effect.fn('registry.materialized.browse')(function* (input: ReleaseInput, view: ConsumerReleaseContentViewV1) {
+    const verified = yield* readFreshMaterializedReleaseDocument(
+      options, input, view.kind === 'search' ? 'available' : 'listed',
+    );
+    if (!verified) return null;
+    return yield* Effect.try({
+      try: () => projectReleaseBrowse(verified, view),
+      catch: (cause) => cause,
+    });
   });
 
   const latestPackage = Effect.fn('registry.materialized.public-latest-package')(function* (input: PackageInput) {
@@ -264,6 +273,7 @@ export function createMaterializedRegistryPublicReader(
       ({ snapshot, verified }) => projectReadme(verified, snapshot.descriptor.contentBaseUrl),
     ),
     getReleaseReadmeSource: (input) => fromRelease(input, ({ verified }) => projectReadmeSource(verified)),
+    getReleaseBrowse: (input, view) => runPromise(browse(input, view)),
     getReleaseEntries: (input) => fromRelease(input, ({ verified }) => projectEntries(verified)),
     getReleaseAssets: (input) => fromRelease(
       input,

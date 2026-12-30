@@ -94,7 +94,7 @@ export function ConsumerDirectoryPage({
   const collection = useDirectoryCollection(result, useMemo(() => ({ type, tag }), [tag, type]));
   const {
     scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus, entrySearch,
-  } = useDirectoryResults(collection.items, query.query);
+  } = useDirectoryResults(collection.items, query.query, pinned.source === 'registry');
   const filtersActive = hasDirectoryFilters(query);
   const scopeEmpty = directoryScopeEmptyState(scope, installedScope, t, filtersActive, favoritesStatus);
   const hasActiveFilters = filtersActive || scope !== 'all';

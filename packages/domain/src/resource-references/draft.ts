@@ -9,7 +9,7 @@ import { rewriteCssResourceReferences } from './css';
 import { rewriteMarkdownResourceReferences } from './markdown';
 
 import { WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH } from '@daoyuan/domain/mod-content';
-import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityAddition } from '@daoyuan/domain/entry-content/facts';
 
 export function rewriteDraftResourceReferences(
   sources: DraftResourceReferenceSources,
@@ -20,7 +20,7 @@ export function rewriteDraftResourceReferences(
   const entryContents: Record<string, string> = {};
   for (const [entryId, entry] of Object.entries(sources.entries)) {
     // A replacement holds no Markdown body of its own; its patch is evaluated as written.
-    if (isWorkshopReplacementEntry(entry) || !isWorkshopEntityEntry(entry)) continue;
+    if (!isWorkshopEntityAddition(entry)) continue;
     const rewrittenContent = rewriteMarkdownResourceReferences({
       source: entry.content.worldbook.content,
       sourcePath: WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,

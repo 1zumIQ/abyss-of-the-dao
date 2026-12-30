@@ -4,6 +4,7 @@ import {
   type WorkshopEntryIndexEnvelopeV1,
 } from '@daoyuan/domain/entry-index';
 import {
+  WIKI_ENTRY_LOOKUP_TIMEOUT_MS,
   decodeWikiPackagePublication,
   wikiEntryEmbedForRelease,
   wikiPackagePublicationApiPath,
@@ -22,7 +23,7 @@ import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/st
 import { TermWidgetFailure } from '../installation/widget-failures';
 import { isAdmissibleDeclaredOrigin } from './embed-origin-policy';
 
-type InstalledEntry = Pick<WorkshopEntryIndexEntryV1, 'packageId' | 'version' | 'entryId'>;
+type InstalledEntry = Pick<WorkshopEntryIndexEntryV1, 'packageId' | 'version' | 'entryId' | 'kind'>;
 export type WidgetTermRecord = TermRecord & Readonly<{ workshopEntry?: InstalledEntry }>;
 
 export type WorkshopTermOverlay = Readonly<{
@@ -34,16 +35,16 @@ export type WorkshopTermOverlay = Readonly<{
 export function readInstalledEntryWikiEmbed(
   scope: HostOperationScope,
   origin: string,
-  { packageId, version, entryId }: InstalledEntry,
+  { packageId, version, entryId, kind }: InstalledEntry,
 ): Promise<string | null> {
-  return withHostReadDeadline(scope, { hostOperation: 'wikiPackagePublication', timeoutMs: 1_500 }, async signal => {
+  return withHostReadDeadline(scope, { hostOperation: 'wikiPackagePublication', timeoutMs: WIKI_ENTRY_LOOKUP_TIMEOUT_MS }, async signal => {
     const [visible, response] = await Promise.all([
       readWikiVisibility(origin + WORKSHOP_WIKI_VISIBILITY_PATH, signal),
       fetch(origin + wikiPackagePublicationApiPath(packageId), { credentials: 'omit', redirect: 'error', signal }),
     ]);
     if (!visible || !response.ok) return null;
     const publication = decodeWikiPackagePublication(packageId, await response.json());
-    return wikiEntryEmbedForRelease(publication, version, entryId);
+    return wikiEntryEmbedForRelease(publication, version, entryId, workshopEntryWikiKind(kind));
   }).catch((error: unknown) => {
     if (!scope.ended) console.warn('[daoyuan-term-widget] Wiki lookup failed. Opening the release preview.', {
       reason: error instanceof Error ? error.name : 'unknown',
@@ -163,7 +164,7 @@ function projectWorkshopTermOverlay(snapshot: WorkshopEntryIndexEnvelopeV1): Wor
     workshopOrigin,
     records: Object.freeze(snapshot.data.entries.map((entry): WidgetTermRecord => {
       return Object.freeze({
-        workshopEntry: Object.freeze({ packageId: entry.packageId, version: entry.version, entryId: entry.entryId }),
+        workshopEntry: Object.freeze({ packageId: entry.packageId, version: entry.version, entryId: entry.entryId, kind: entry.kind }),
         id: `workshop:${entry.packageId}:${entry.version}:${entry.entryId}`,
         kind: workshopEntryWikiKind(entry.kind),
         title: entry.displayName,

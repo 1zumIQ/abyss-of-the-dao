@@ -201,6 +201,7 @@ export default {
       'domain.entry-content',
       'domain.entry-content.facts',
       'i18n.react',
+      'release-presentation.domain',
       'release-presentation.ui.client.entry-preview',
       'review.domain',
       'review.ui.display-messages',

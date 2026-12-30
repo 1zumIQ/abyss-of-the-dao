@@ -21,17 +21,18 @@ import {
   type DaoyuanEmbedMessage,
 } from '@daoyuan/embed/protocol/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
-import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
+import { workshopModalEntryEmbedPath } from '@daoyuan/content/workshop-identity';
 import type { ConsumerRegistryActions } from '@daoyuan/registry/action-slots';
 import {
-  WorkshopConsumerReleaseContentError as ReleaseContentError,
-  type WorkshopConsumerReleaseContentClient,
-} from '@daoyuan/registry/client';
+  readReleaseBrowseView,
+  releaseBrowseCodec,
+  type ConsumerReleaseContentV1,
+  type ConsumerReleaseEntryDetail,
+  type ReleaseBrowseView,
+  type ReleaseBrowseIdentity,
+  type ConsumerReleaseContentViewV1,
+} from '@daoyuan/registry/domain/release-browse';
 import { uiMessages } from '@daoyuan/ui/messages';
-import type {
-  ConsumerReleaseContentV1,
-  ConsumerReleaseEntryDetail,
-} from '@daoyuan/registry/domain/release-document-presentation';
 import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import { registryMessages } from '@daoyuan/registry/messages';
@@ -80,8 +81,8 @@ const NEXT_PAGE = translate(workshopShellMessages, 'en', 'pagerlabels.nextPage')
 const packageId = 'dlc:daoyuan.consumer_content';
 const version = '1.0.0';
 
-type ContentView = Parameters<WorkshopConsumerReleaseContentClient['query']>[2];
-type ContentResult = Awaited<ReturnType<WorkshopConsumerReleaseContentClient['query']>>;
+type ContentView = Exclude<ConsumerReleaseContentViewV1, { kind: 'overview' | 'search' }>;
+type ContentResult = ReleaseBrowseView;
 type InventoryEntry = ConsumerReleaseContentV1['entries']['items'][number];
 type EntryKind = InventoryEntry['kind'];
 type OpeningPreset = Extract<ConsumerReleaseEntryDetail, { presentation: 'opening-preset' }>['preset'];
@@ -141,7 +142,7 @@ const regexContent = {
   maxDepth: 9,
   markdownOnly: true,
   promptOnly: false,
-} satisfies Extract<ConsumerReleaseEntryDetail, { presentation: 'resource' }>['entry']['content'];
+} as const;
 const styleSource = '.consumer { color: red; }';
 
 /** The release behind the fake: 81 entries, 51 images and 81 styles, one page past each overview. */
@@ -174,36 +175,18 @@ function page<Item>(items: readonly Item[], offset: number, size: number) {
 function overviewOf(
   release: Inventory,
   releaseVersion: string,
-  availability: ConsumerReleaseContentV1['availability'],
 ): ConsumerReleaseContentV1 {
-  const head = <Item,>(items: readonly Item[], size: number) => ({
-    items: items.slice(0, size),
-    totalCount: items.length,
-    truncated: items.length > size,
-  });
   return {
-    packageId,
-    version: releaseVersion,
-    availability,
     readme: {
       preview: `# ${readmeHeading(releaseVersion)}`,
-      totalByteLength: 17,
+      totalByteLength: new TextEncoder().encode(`# ${readmeHeading(releaseVersion)}`).byteLength,
       truncated: false,
       allowedImageUrls: [],
     },
-    entries: head(release.entries, PAGE_ITEMS.entries),
-    assets: head(release.assets, PAGE_ITEMS.assets),
-    styles: head(release.styles, PAGE_ITEMS.styles),
-    relations: { dependencies: [], conflicts: [], ineligibleComponentIds: [], totalCount: 0, truncated: false },
-    ...(release.presets.size > 0
-      ? {
-        openingPresets: [...release.presets].map(([presetId, preset]) => ({
-          entryId: presetId,
-          displayName: preset.displayName,
-          scope: preset.scope,
-        })),
-      }
-      : {}),
+    entries: page(release.entries, 0, PAGE_ITEMS.entries),
+    assets: page(release.assets, 0, PAGE_ITEMS.assets),
+    styles: page(release.styles, 0, PAGE_ITEMS.styles),
+    openingPresets: [...release.presets].map(([entryId, { displayName, scope }]) => ({ entryId, displayName, scope })),
   };
 }
 
@@ -213,25 +196,25 @@ function entryDetailOf(release: Inventory, view: Extract<ContentView, { kind: 'e
   const item = release.entries.find((candidate) => candidate.entryId === view.entryId)!;
   const { entryId } = view;
   if (item.operation === 'replace') {
-    return { entryId, presentation: 'change', kind: item.kind, target: item.target, edits: { patch: replacementPatch } };
+    return { entryId, presentation: 'entry', entry: { type: item.kind, operation: 'replace', target: item.target, patch: [...replacementPatch] } };
   }
   // Entries of the other kinds open as a Regex under their own label.
   const scriptName = item.kind === 'regex' ? regexScriptName : item.label;
   return {
     entryId,
-    presentation: 'resource',
-    entry: { type: 'regex', operation: 'add', defaultEnabled: true, content: { ...regexContent, scriptName } },
+    presentation: 'entry',
+    entry: { type: 'regex', operation: 'add', defaultEnabled: true, content: { ...regexContent, scriptName, placement: [...regexContent.placement], trimStrings: [] } },
   };
 }
 
 function answer(release: Inventory, view: ContentView): ContentResult {
   switch (view.kind) {
     case 'entries':
-      return { kind: 'entries', projection: { packageId, version, ...page(release.entries, view.offset, PAGE_ITEMS.entries) } };
+      return { kind: 'entries', projection: { ...page(release.entries, view.offset, PAGE_ITEMS.entries) } };
     case 'assets':
-      return { kind: 'assets', projection: { packageId, version, ...page(release.assets, view.offset, PAGE_ITEMS.assets) } };
+      return { kind: 'assets', projection: { ...page(release.assets, view.offset, PAGE_ITEMS.assets) } };
     case 'styles':
-      return { kind: 'styles', projection: { packageId, version, ...page(release.styles, view.offset, PAGE_ITEMS.styles) } };
+      return { kind: 'styles', projection: { ...page(release.styles, view.offset, PAGE_ITEMS.styles) } };
     case 'entry-detail':
       return { kind: 'entry-detail', projection: entryDetailOf(release, view) };
     case 'style-detail':
@@ -254,32 +237,45 @@ function createReleaseContent(release: Inventory = inventory()) {
   const heldViews: HeldView[] = [];
   const heldOpens: HeldOpen[] = [];
   const state = {
-    availability: 'available' as ConsumerReleaseContentV1['availability'],
+    availability: 'available' as ReleaseBrowseIdentity['availability'],
+    expired: false,
     holdOpens: false,
     openFailures: [] as Error[],
     viewFailure: null as Error | null,
   };
-  const client: WorkshopConsumerReleaseContentClient = {
-    matchesEntries: () => Promise.resolve(false),
-    open(_packageId, releaseVersion, options) {
+  function identity(releaseVersion: string): ReleaseBrowseIdentity {
+    return { packageId, version: releaseVersion, availability: state.availability, documentSha256: 'a'.repeat(64) };
+  }
+  const request = vi.fn(async (path: string, options: RequestInit) => {
+    const url = new URL(path, 'https://workshop.example');
+    const releaseVersion = url.pathname.split('/').at(-2)!;
+    const pinned = identity(releaseVersion);
+    const view = readReleaseBrowseView(url, pinned);
+    if (!view || view.kind === 'search') throw new Error('Unexpected browse request');
+    const signal = options.signal ?? undefined;
+    let result: ContentResult;
+    if (view.kind === 'overview') {
       const failure = state.openFailures.shift();
-      if (failure) return Promise.reject(failure);
-      const overview = overviewOf(release, releaseVersion, state.availability);
-      if (!state.holdOpens) return Promise.resolve(overview);
-      return new Promise((resolve) => {
-        heldOpens.push({ version: releaseVersion, signal: options?.signal, resolve: (value) => resolve(value ?? overview) });
-      });
-    },
-    query(_packageId, _version, view, options) {
-      if (state.viewFailure) return Promise.reject(state.viewFailure);
-      if (!heldKinds.has(view.kind)) return Promise.resolve(answer(release, view));
-      return new Promise((resolve) => {
-        heldViews.push({ view, signal: options?.signal, resolve: (value) => resolve(value ?? answer(release, view)) });
-      });
-    },
-  };
+      if (failure) throw failure;
+      const overview = overviewOf(release, releaseVersion);
+      const projection = state.holdOpens ? await new Promise<ConsumerReleaseContentV1>((resolve) => {
+        heldOpens.push({ version: releaseVersion, signal, resolve: (value) => resolve(value ?? overview) });
+      }) : overview;
+      result = { kind: 'overview', projection };
+    } else {
+      if (state.viewFailure) throw state.viewFailure;
+      result = heldKinds.has(view.kind) ? await new Promise<ContentResult>((resolve) => {
+        heldViews.push({ view, signal, resolve: (value) => resolve(value ?? answer(release, view)) });
+      }) : answer(release, view);
+    }
+    return Response.json(releaseBrowseCodec.encode({ ...pinned, view: result }));
+  });
   return Object.assign(state, {
-    client,
+    identity,
+    request,
+    firstPage: (releaseVersion: string) => releaseBrowseCodec.encode({
+      ...identity(releaseVersion), view: { kind: 'overview', projection: overviewOf(release, releaseVersion) },
+    }),
     heldOpens,
     hold(kind: ContentView['kind']): void { heldKinds.add(kind); },
     /** The latest held read of a view kind. */
@@ -292,12 +288,15 @@ function createReleaseContent(release: Inventory = inventory()) {
 let content: ReturnType<typeof createReleaseContent>;
 
 function RegistrySession({ children }: Readonly<{ children: ReactNode }>) {
-  const session = { releaseContent: content.client, consumerRegistry: { packageName: () => null } } as unknown as WorkshopConsumerRegistryContextValue;
+  const session = {
+    status: content.expired ? 'expired' : 'ready',
+    consumerRegistry: { packageName: () => null, releaseIdentity: (_id: string, version: string) => content.identity(version) },
+  } as unknown as WorkshopConsumerRegistryContextValue;
   return <WorkshopConsumerRegistryContext.Provider value={session}>{children}</WorkshopConsumerRegistryContext.Provider>;
 }
 
 function showcase(releaseVersion = version) {
-  return <ReleaseShowcase key={`${packageId}@${releaseVersion}`} packageId={packageId} packageCover={null} version={releaseVersion} />;
+  return <ReleaseShowcase key={`${packageId}@${releaseVersion}`} packageId={packageId} packageCover={null} availability={content.availability} version={releaseVersion} />;
 }
 
 function renderShowcase(releaseVersion = version) {
@@ -345,11 +344,13 @@ beforeAll(async () => {
 
 beforeEach(() => {
   content = createReleaseContent();
+  vi.stubGlobal('fetch', (path: string, options: RequestInit) => content.request(path, options));
   lifetimes.opened = 0;
   lifetimes.closed = 0;
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -370,15 +371,28 @@ describe('ReleaseShowcase loading', () => {
     expect(document.body).not.toHaveTextContent('private transport detail');
   });
 
-  it('shows which client budget refused the release in its copyable details', async () => {
-    content.openFailures.push(new ReleaseContentError('CLIENT_PROFILE_LIMIT_EXCEEDED', {
-      cause: new RegistryClientProfileLimitExceededError('releaseDocumentBytes', 20, 10),
-    }));
-    renderShowcase();
+  it('hydrates the exact first page without reading the document or filling the remaining images', () => {
+    render(<ReleaseShowcase packageId={packageId} packageCover={null} availability="available"
+      version={version} initialContent={content.firstPage(version)} />, { wrapper: RegistrySession });
+    expect(screen.getByRole('heading', { name: readmeHeading(version) })).toBeVisible();
+    expect(content.request).not.toHaveBeenCalled();
+  });
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('CLIENT_PROFILE_LIMIT_EXCEEDED');
-    expect(alert).toHaveTextContent('releaseDocumentBytes');
+  it('discards a first page whose version differs from the pinned release', async () => {
+    render(<ReleaseShowcase packageId={packageId} packageCover={null} availability="available"
+      version="2.0.0" initialContent={content.firstPage(version)} />, { wrapper: RegistrySession });
+    expect(screen.queryByRole('heading', { name: readmeHeading(version) })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: readmeHeading('2.0.0') })).toBeVisible();
+  });
+
+  it('discards the same version under a different document identity and rejects a mismatched HTTP response', async () => {
+    const stale = content.firstPage(version);
+    stale.data.documentSha256 = 'f'.repeat(64);
+    content.request.mockResolvedValueOnce(Response.json(stale));
+    render(<ReleaseShowcase packageId={packageId} packageCover={null} availability="available"
+      version={version} initialContent={stale} />, { wrapper: RegistrySession });
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: readmeHeading(version) })).not.toBeInTheDocument();
   });
 
   it('shows the release after a retry succeeds', async () => {
@@ -391,12 +405,21 @@ describe('ReleaseShowcase loading', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('asks for a page refresh instead of a retry when the pinned snapshot expires', async () => {
-    content.openFailures.push(new ReleaseContentError('SNAPSHOT_EXPIRED'));
-    renderShowcase();
+  it('keeps the first page readable but offers no further reads after expiry', async () => {
+    content.expired = true;
+    const initial = content.firstPage(version);
+    if (initial.data.view.kind !== 'overview') throw new Error('Expected an overview');
+    const { readme } = initial.data.view.projection;
+    readme.totalByteLength++;
+    readme.truncated = true;
+    render(<ReleaseShowcase packageId={packageId} packageCover={null} availability="available"
+      version={version} initialContent={initial} />, { wrapper: RegistrySession });
 
     expect(await screen.findByText(t('the_directory_snapshot_expired_refresh_the_page_to_continue')))
       .toHaveRole('status');
+    expect(screen.getByRole('heading', { name: readmeHeading(version) })).toBeVisible();
+    expect(screen.getByRole('button', { name: t('continue_viewing') })).toBeDisabled();
+    expect(within(await section('entries')).getByRole('button', { name: NEXT_PAGE })).toBeDisabled();
     expect(screen.queryByRole('button', { name: t('read_again') })).not.toBeInTheDocument();
   });
 
@@ -445,8 +468,10 @@ describe('ReleaseShowcase image assets', () => {
 
     fireEvent.click(await within(assets).findByRole('button', { name: 'Asset 0' }));
     const lightbox = await screen.findByRole('dialog', { name: 'Asset 0' });
-    for (let index = 0; index < 50; index += 1) fireEvent.keyDown(lightbox, { key: 'ArrowRight' });
+    for (let index = 0; index < 49; index += 1) fireEvent.keyDown(lightbox, { key: 'ArrowRight' });
 
+    await waitFor(() => expect(within(lightbox).getByRole('button', { name: translate(uiMessages, 'en', 'nextImage') })).toBeEnabled());
+    fireEvent.keyDown(lightbox, { key: 'ArrowRight' });
     expect(lightbox).toHaveAccessibleName('Asset 50');
     expect(within(lightbox).getByRole('img', { name: 'Asset 50' })).toBeInTheDocument();
     expect(within(lightbox).getByRole('button', { name: translate(uiMessages, 'en', 'nextImage') })).toBeDisabled();
@@ -464,6 +489,13 @@ describe('ReleaseShowcase entries', () => {
     expect(within(dialog).getByRole('heading', { name: regexScriptName })).toBeInTheDocument();
     expect(within(dialog).getAllByRole('code')[0]).toHaveTextContent('/consumer/gi');
     expect(screen.queryByText(/"placement"/u)).not.toBeInTheDocument();
+  });
+
+  it('keeps Character and Worldbook additions in their shared release order', async () => {
+    content = createReleaseContent(inventory({ entries: [entry(0, 'character'), entry(1, 'worldbook'), entry(2, 'character')] }));
+    renderShowcase();
+    const list = within(await section('entries')).getAllByRole('button', { name: /^Entry /u });
+    expect(list.map((button) => button.textContent?.match(/^Entry \d+/u)?.[0])).toEqual(['Entry 0', 'Entry 1', 'Entry 2']);
   });
 
   it('pages entries to the rest of the inventory', async () => {
@@ -772,7 +804,7 @@ describe('ReleaseShowcase Wiki embeds', () => {
     `/embed/${releasePackageId}/${releaseVersion}/${id.slice('entry_'.length)}`
   );
 
-  function renderWithEmbeds(documented: (id: string) => boolean = () => true) {
+  function renderWithEmbeds(documented: (id: string) => boolean | undefined = () => true) {
     const actions: ConsumerRegistryActions = {
       slots: {
         DirectoryPackageAction: () => null,
@@ -780,19 +812,21 @@ describe('ReleaseShowcase Wiki embeds', () => {
         ExactReleaseAction: () => null,
         RegistryStatus: () => null,
         UnavailablePackageAction: () => null,
-        useEntryWikiEmbed: (releasePackageId, releaseVersion) => (id) => (
-          documented(id) ? embedPath(releasePackageId, releaseVersion, id) : null
-        ),
+        useEntryWikiEmbed: (releasePackageId, releaseVersion) => (id) => {
+          const match = documented(id);
+          return match === undefined ? undefined : match ? embedPath(releasePackageId, releaseVersion, id) : null;
+        },
       },
       installedPackageIds: new Set<string>(),
       isPackageUpdatable: () => false,
     };
-    render(
+    const page = () => (
       <ConsumerRegistryActionsContext.Provider value={actions}>
-        <ReleaseShowcase packageId={packageId} packageCover={null} version={version} />
-      </ConsumerRegistryActionsContext.Provider>,
-      { wrapper: RegistrySession },
+        <ReleaseShowcase packageId={packageId} packageCover={null} availability={content.availability} version={version} />
+      </ConsumerRegistryActionsContext.Provider>
     );
+    const view = render(page(), { wrapper: RegistrySession });
+    return () => view.rerender(page());
   }
 
   function postFromFrame(frame: HTMLIFrameElement, message: DaoyuanEmbedMessage): void {
@@ -806,7 +840,7 @@ describe('ReleaseShowcase Wiki embeds', () => {
   }
 
   beforeEach(() => {
-    const entries = (['character', 'worldbook', 'regex'] as const).map((kind, ordinal) => entry(ordinal, kind));
+    const entries = (['character', 'worldbook', 'regex'] as const).map((kind, ordinal) => ({ ...entry(ordinal, kind), ordinal: kind === 'regex' ? 0 : ordinal }));
     content = createReleaseContent(inventory({ entries }));
   });
 
@@ -848,13 +882,29 @@ describe('ReleaseShowcase Wiki embeds', () => {
     expect(embedOf('Entry 2')).not.toBeInTheDocument();
   });
 
-  it('keeps the raw preview for an entry without a document for this release', async () => {
+  it('waits for a pending publication and keeps the chosen frame through revalidation', async () => {
+    let published: boolean | undefined;
+    const update = renderWithEmbeds(() => published);
+    fireEvent.click(await entryTrigger(0));
+    expect(embedOf('Entry 0')).toBeNull();
+    expect(screen.getByRole('status', { name: t('loading_preview') })).toBeVisible();
+
+    published = true;
+    update();
+    const frame = await screen.findByTitle<HTMLIFrameElement>('Entry 0');
+    expect(new URL(frame.src).pathname).toBe(embedPath(packageId, version, entryId(0)));
+    published = false;
+    update();
+    expect(screen.getByTitle('Entry 0')).toBe(frame);
+  });
+
+  it('opens the exact Workshop embed for an entry without a matching Wiki document', async () => {
     renderWithEmbeds(() => false);
 
     fireEvent.click(await entryTrigger(0));
 
-    expect(await screen.findByRole('dialog', { name: 'Entry 0' })).toBeInTheDocument();
-    expect(embedOf('Entry 0')).not.toBeInTheDocument();
+    const frame = screen.getByTitle<HTMLIFrameElement>('Entry 0');
+    expect(new URL(frame.src).pathname).toBe(workshopModalEntryEmbedPath(packageId, version, entryId(0)));
   });
 
   it('closes the embed when it asks to, without a raw preview', async () => {
@@ -867,32 +917,24 @@ describe('ReleaseShowcase Wiki embeds', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('keeps loading through a failed embed until the local preview is ready', async () => {
-    content.hold('entry-detail');
+  it('hands a failed Wiki frame to Workshop once, ignoring messages from the old frame', async () => {
     renderWithEmbeds();
     fireEvent.click(await entryTrigger(0));
+    const wiki = screen.getByTitle<HTMLIFrameElement>('Entry 0');
+    const source = wiki.contentWindow;
+    postFromFrame(wiki, createEmbedErrorMessage('Wiki embed failed', '/embed/error'));
 
-    postFromFrame(screen.getByTitle('Entry 0'), createEmbedErrorMessage('Wiki embed failed', '/embed/error'));
-
-    const loading = screen.getByRole('status', { name: t('loading_preview') });
-    expect(embedOf('Entry 0')).not.toBeInTheDocument();
-    await act(async () => content.heldView('entry-detail')!.resolve());
-
-    expect(await screen.findByRole('dialog', { name: 'Entry 0' })).toBeInTheDocument();
-    expect(loading).not.toBeInTheDocument();
-  });
-
-  it('keeps the raw preview for an entry whose embed failed when it is opened again', async () => {
-    renderWithEmbeds();
-    fireEvent.click(await entryTrigger(0));
-    postFromFrame(screen.getByTitle('Entry 0'), createEmbedErrorMessage('Wiki embed failed', '/embed/error'));
-    const dialog = await screen.findByRole('dialog', { name: 'Entry 0' });
-    fireEvent.click(within(dialog).getByRole('button', { name: modalT('closeDetails') }));
-    await waitForNoDialog();
-
-    fireEvent.click(await entryTrigger(0));
-
-    expect(await screen.findByRole('dialog', { name: 'Entry 0' })).toBeInTheDocument();
-    expect(embedOf('Entry 0')).not.toBeInTheDocument();
+    const fallback = screen.getByTitle<HTMLIFrameElement>('Entry 0');
+    expect(new URL(fallback.src).pathname).toBe(workshopModalEntryEmbedPath(packageId, version, entryId(0)));
+    fireEvent(window, new MessageEvent('message', {
+      source, origin: window.location.origin, data: encodeDaoyuanEmbedMessage(createEmbedCloseMessage()),
+    }));
+    expect(fallback).toBeInTheDocument();
+    postFromFrame(fallback, createEmbedErrorMessage('Unavailable', '/embed/error'));
+    expect(embedOf('Entry 0')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t('try_again') }));
+    expect(new URL(screen.getByTitle<HTMLIFrameElement>('Entry 0').src).pathname)
+      .toBe(workshopModalEntryEmbedPath(packageId, version, entryId(0)));
+    expect(content.request).toHaveBeenCalledTimes(1);
   });
 });

@@ -60,7 +60,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
   )), [collection.items, query.tag, query.type]);
   const {
     scope, installedScope, onScopeChange, onInstalledScopeChange, visibleItems, updatableCount, favoritesStatus, entrySearch,
-  } = useDirectoryResults(items, query.query);
+  } = useDirectoryResults(items, query.query, pinned.source === 'registry');
   // Memoized cards use stable render slots so page renders do not rerender the whole grid.
   const renderDirectoryAction = useCallback((item: ConsumerDirectoryPackageActionProps['item']) => (
     <DirectoryPackageAction

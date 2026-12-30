@@ -197,9 +197,7 @@ async function expectCompactDesktopPackageHero(page: Page): Promise<void> {
   const contentComposition = hero.getByRole('navigation', {
     name: "Content breakdown",
   });
-  const releaseContent = page.getByRole('status', {
-    name: "Loading release…",
-  });
+  const releaseContent = page.getByRole('region', { name: registryMessages.en.release_notes });
 
   // Desktop back navigation is projected into the topbar after hydration.
   // Without JavaScript, the server-rendered Wiki link remains available.
@@ -561,6 +559,35 @@ test('the mobile directory keeps variable-height cards separated while scrolling
   expect(browserErrors).toEqual([]);
 });
 
+test('browse a package, read one Regex and search entries without fetching a release document', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-config');
+  const origin = new URL(testInfo.project.use.baseURL!).origin;
+  await routePublicClientFixtures(page, origin);
+  await routeEmptyDownloadCounts(page);
+  await page.route('**/api/v1/workshop-wiki/visibility', (route) => route.fulfill({ status: 404 }));
+  const documents: string[] = [];
+  const reads: URL[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/release-document.json')) documents.push(url.pathname);
+    if (url.pathname.endsWith('/browse')) reads.push(url);
+  });
+
+  await page.goto(FIXTURE_PACKAGE_PATH);
+  await expect(page.getByRole('heading', { name: 'Harbour guide' })).toBeVisible();
+  await page.getByRole('button', { name: /Workshop slot 1/u }).click();
+  await expect(page.getByRole('dialog', { name: 'Workshop slot 1' })).toBeVisible();
+  expect(reads.map((url) => url.searchParams.get('kind'))).toEqual(['entry-detail']);
+
+  await page.goto('/workshop?query=lighthouse&searchMode=detailed');
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await expect(page.getByRole('article')).toContainText('HTTP semantics fixture');
+  await expect(page.getByRole('region', { name: registryMessages.en.entry_search_status })).toBeHidden();
+  expect(reads.slice(1).some((url) => url.searchParams.get('kind') === 'search')).toBe(true);
+  expect(reads.every((url) => !url.search.includes('lighthouse'))).toBe(true);
+  expect(documents).toEqual([]);
+});
+
 test('the no-JavaScript public path defers directory filters to client state and navigates with real HTTP pages', async ({
   page,
 }, testInfo) => {
@@ -591,6 +618,8 @@ test('the no-JavaScript public path defers directory filters to client state and
     page.getByRole('heading', { level: 1 })
       .filter({ hasText: 'HTTP semantics fixture' }),
   ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Harbour guide' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Harbour records/u })).toBeVisible();
   await expectHealthyViewport(page);
   if (testInfo.project.name === 'desktop-public-no-javascript') {
     await expectCompactDesktopPackageHero(page);

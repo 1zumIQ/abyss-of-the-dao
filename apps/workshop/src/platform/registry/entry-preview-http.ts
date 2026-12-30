@@ -17,7 +17,7 @@ import {
 import { loadWorkshopModalEntry } from './materialized-runtime';
 import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { entryPreviewScopes, publicRegistryReadHeaders } from './public-cache-policy';
+import { releaseAvailabilityScopes, publicRegistryReadHeaders } from './public-cache-policy';
 
 export function createWorkshopEntryPreviewHttpHandler(dependencies: Readonly<{
   environment?: Readonly<Record<string, string | undefined>>;
@@ -46,7 +46,7 @@ export function createWorkshopEntryPreviewHttpHandler(dependencies: Readonly<{
       // Only current, available public Registry/ReleaseDocument bytes reach this
       // projection. Draft/review content and artifact download grants are separate.
       const responseHeaders = admission.publicRead
-        ? publicRegistryReadHeaders(environment, entryPreviewScopes(identity))
+        ? publicRegistryReadHeaders(environment, releaseAvailabilityScopes(identity))
         : privateConsumerReadHeaders();
       // The modal projection encodes its asset through the validating codec.
       return request.method === 'HEAD'

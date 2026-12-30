@@ -11,7 +11,7 @@ import { ChevronDown } from 'lucide-react';
 import type {
   ConsumerReleaseContentV1,
   ConsumerReleaseReadmePageV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
+} from '@daoyuan/registry/domain/release-browse';
 import { formatBytes } from '@daoyuan/ui/format-bytes';
 import { ConsumerReleaseTextPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextPager';
 
@@ -22,6 +22,7 @@ const SafeReadme = dynamic(() => (
 ));
 
 export function ReadmeSection({
+  canRead,
   onContinue,
   onNext,
   onPrevious,
@@ -31,6 +32,7 @@ export function ReadmeSection({
   regionId,
   visitedOffsetCount,
 }: Readonly<{
+  canRead: boolean;
   onContinue(offset: number): void;
   onNext(): void;
   onPrevious(): void;
@@ -42,7 +44,7 @@ export function ReadmeSection({
 }>) {
   const t = useTranslations(registryMessages);
   const { locale } = useLocale();
-  // ReleaseShowcase renders this section only when its preview is nonempty.
+  // An empty prefix can still offer a continuation when the first block is large.
   if (readme.preview === null) return null;
   const preview = readme.preview;
   return (
@@ -57,12 +59,12 @@ export function ReadmeSection({
         <div className="c-pub-readme">
           <SafeReadme
             source={page.page.source}
-            allowedImageUrls={readme.allowedImageUrls}
+            allowedImageUrls={page.allowedImageUrls}
           />
           <ConsumerReleaseTextPager
             caption={t("release_notes_value", { value1: formatBytes(page.page.totalByteLength, locale) })}
             nextOffset={page.page.nextOffset}
-            pending={pending}
+            pending={!canRead || pending}
             previousAvailable={visitedOffsetCount > 0}
             onPrevious={onPrevious}
             onNext={onNext}
@@ -79,7 +81,7 @@ export function ReadmeSection({
               size="sm"
               type="button"
               variant="ghost"
-              disabled={pending}
+              disabled={!canRead || pending}
               onClick={() => onContinue(preview.length)}
             >
               {pending ? (

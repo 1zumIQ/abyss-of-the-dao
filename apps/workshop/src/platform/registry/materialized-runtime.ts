@@ -3,7 +3,7 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 import { cache } from 'react';
 
-import { declareFailures, portStep } from '@daoyuan/effect-kit/ports';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { RegistryTrustDomain } from '@daoyuan/domain/registry/snapshot';
@@ -15,25 +15,24 @@ import {
 import { readDymodPublicKeyRegistry } from '@/platform/dymod-keys/public-key-registry';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 import { fetchWorkshopRegistryObject } from '#workshop/provider/registry-fetch';
+import { createMaterializedRegistryPublicReader, type MaterializedRegistryPublicReader } from '@daoyuan/registry/server/materialized/public-reader';
 import { createMaterializedRegistryQuery, type MaterializedRegistryQuery } from '@daoyuan/registry/server/materialized/query';
 import {
   createWorkshopMaterializedRegistryRuntime,
   type WorkshopMaterializedRegistryConfiguration,
   type WorkshopMaterializedRegistryRuntime,
 } from '@daoyuan/registry/server/materialized/read-runtime';
-import {
-  declareSnapshotReadFailure,
-  type MaterializedRegistryReadError,
-  type MaterializedRegistrySnapshot,
+import type {
+  MaterializedRegistryReadError,
+  MaterializedRegistrySnapshot,
 } from '@daoyuan/registry/server/materialized/registry-reader';
 import {
-  loadVerifiedMaterializedReleaseDocument,
-  readVerifiedMaterializedReleaseDocument,
+  readFreshMaterializedReleaseDocument,
   type MaterializedReleaseDocumentReadError,
 } from '@daoyuan/registry/server/materialized/release-document';
-import { assertRegistrySnapshotDescriptorFreshAtV1, RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
+import type { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-import { loadWorkshopModalEntryWithDependencies } from '@daoyuan/registry/server/modal-entry';
+import { readWorkshopModalEntry } from '@daoyuan/registry/server/modal-entry';
 import type { WorkshopPreviewEntryIdentity } from '@daoyuan/registry/domain/preview-route';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 
@@ -112,6 +111,19 @@ const loadWorkshopMaterializedRegistrySnapshot = cache(
   (): Promise<MaterializedRegistrySnapshot> => getWorkshopMaterializedRegistryRuntime().loadSnapshot(),
 );
 
+function releaseReader() {
+  const { fetchReleaseDocumentBytes, releaseDocuments } = getWorkshopMaterializedRegistryRuntime();
+  return { loadSnapshot: loadWorkshopMaterializedRegistrySnapshot, fetchReleaseDocumentBytes, releaseDocuments };
+}
+
+// HTTP partitions and rendered pages share the materialized reader. The
+// reader retains no request, only the runtime's verified evidence cache.
+let publicReader: MaterializedRegistryPublicReader | undefined;
+
+export function getWorkshopPublicRegistryReader(): MaterializedRegistryPublicReader {
+  return publicReader ??= createMaterializedRegistryPublicReader(releaseReader());
+}
+
 type WorkshopMaterializedRegistryContext = Readonly<{
   snapshot: MaterializedRegistrySnapshot;
   query: MaterializedRegistryQuery;
@@ -127,13 +139,8 @@ export const loadWorkshopMaterializedRegistryContext = cache(
   ),
 );
 
-export const loadWorkshopModalEntry = (params: WorkshopPreviewEntryIdentity) => (
-  loadWorkshopModalEntryWithDependencies(params, {
-    loadSnapshot: loadWorkshopMaterializedRegistrySnapshot,
-    getRuntime: getWorkshopMaterializedRegistryRuntime,
-    loadVerified: loadVerifiedMaterializedReleaseDocument,
-  })
-);
+export const loadWorkshopModalEntry = (params: WorkshopPreviewEntryIdentity) =>
+  runPromise(Effect.suspend(() => readWorkshopModalEntry(params, releaseReader())));
 
 /**
  * The verified ReleaseDocument of one listed or available release with the
@@ -147,34 +154,11 @@ export function readWorkshopReleaseDocument(
   Readonly<{ contentBaseUrl: string; document: ReleaseDocument }> | null,
   MaterializedRegistryReadError | RegistrySnapshotFreshnessError | MaterializedReleaseDocumentReadError
 > {
-  return Effect.gen(function* () {
-    const snapshot = yield* portStep(() => loadWorkshopMaterializedRegistrySnapshot(), declareSnapshotReadFailure);
-    yield* declareFailures(
-      Effect.try({
-        try: () => assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, Date.now()),
-        catch: (cause) => cause,
-      }),
-      (raised) => raised instanceof RegistrySnapshotFreshnessError ? raised : undefined,
-    );
-    const { fetchReleaseDocumentBytes, releaseDocuments } = getWorkshopMaterializedRegistryRuntime();
-    const verified = yield* readVerifiedMaterializedReleaseDocument(
-      snapshot,
-      identity.packageId,
-      identity.version,
-      fetchReleaseDocumentBytes,
-      admission,
-      releaseDocuments,
-    );
-    return Object.freeze({
-      contentBaseUrl: snapshot.descriptor.contentBaseUrl,
+  return Effect.suspend(() => readFreshMaterializedReleaseDocument(releaseReader(), identity, admission)).pipe(
+    Effect.map(verified => verified && Object.freeze({
+      contentBaseUrl: verified.contentBaseUrl,
       document: verified.document,
-    });
-  }).pipe(
-    // A release the current Registry does not offer is null, not a failure.
-    Effect.catchTags({
-      RegistryPackageNotFound: () => Effect.succeed(null),
-      RegistryReleaseNotFound: () => Effect.succeed(null),
-    }),
+    })),
   );
 }
 

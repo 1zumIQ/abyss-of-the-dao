@@ -43,8 +43,7 @@ const registry: WorkshopConsumerRegistryContextValue = {
   status: 'ready',
   failureReason: null,
   registrySnapshotSource: 'current',
-  consumerRegistry: { query: unsupported, collection: () => [], packageCover: () => null, packageName: () => null },
-  releaseContent: { matchesEntries: unsupported, open: unsupported, query: unsupported },
+  consumerRegistry: { query: unsupported, collection: () => [], packageCover: () => null, packageName: () => null, releaseIdentity: () => null },
   retry: async () => true,
   copyPinnedBytesForPreview: unsupported,
 };

@@ -13,16 +13,7 @@ import type {
   ConsumerPackagePageV1,
   ConsumerPublisherPageV1,
 } from '@daoyuan/registry/domain/public-index-query';
-import type {
-  ConsumerReleaseAssetPageV1,
-  ConsumerReleaseContentV1,
-  ConsumerReleaseContentViewV1,
-  ConsumerReleaseEntryDetail,
-  ConsumerReleaseEntryPageV1,
-  ConsumerReleaseReadmePageV1,
-  ConsumerReleaseStyleDetail,
-  ConsumerReleaseStylePageV1,
-} from '@daoyuan/registry/domain/release-document-presentation';
+import type { ReleaseBrowseIdentity } from '@daoyuan/registry/domain/release-browse';
 import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import type {
   WorkshopRegistrySnapshotFailureReason,
@@ -118,101 +109,8 @@ export type WorkshopConsumerRegistryClient = Readonly<{
   collection(scope: ConsumerCollectionScope): readonly ConsumerDirectoryItemV1[];
   packageCover(packageId: string): PublicThumbnailV1 | null;
   packageName(packageId: string): string | null;
-}>;
-
-export type WorkshopConsumerReleaseContentViewResultV1 =
-  | Readonly<{ kind: 'entries'; projection: ConsumerReleaseEntryPageV1 }>
-  | Readonly<{ kind: 'assets'; projection: ConsumerReleaseAssetPageV1 }>
-  | Readonly<{ kind: 'readme'; projection: ConsumerReleaseReadmePageV1 }>
-  | Readonly<{ kind: 'styles'; projection: ConsumerReleaseStylePageV1 }>
-  | Readonly<{
-    kind: 'entry-detail';
-    projection: ConsumerReleaseEntryDetail;
-  }>
-  | Readonly<{
-    kind: 'style-detail';
-    projection: ConsumerReleaseStyleDetail;
-  }>;
-
-export type WorkshopConsumerReleaseContentRequestOptions = Readonly<{
-  signal?: AbortSignal;
-}>;
-
-export type WorkshopConsumerReleaseContentErrorCodeV1 =
-  | 'SNAPSHOT_EXPIRED'
-  | 'RELEASE_NOT_FOUND'
-  | 'RELEASE_DOCUMENT_INVALID'
-  | 'CONTENT_NOT_LOADED'
-  | 'QUERY_INVALID'
-  | 'CLIENT_PROFILE_LIMIT_EXCEEDED'
-  | 'INTERNAL';
-
-/**
- * `workerCode` is what the reader of a release may do next. `reason` is what
- * failed: a document that did not arrive, did not verify or could not be
- * projected are separate failures behind one `RELEASE_DOCUMENT_INVALID`.
- */
-export class WorkshopConsumerReleaseContentError extends Error {
-  readonly _tag = 'WorkshopConsumerReleaseContentError' as const;
-  readonly code = 'WORKSHOP_CONSUMER_RELEASE_CONTENT_FAILED' as const;
-  readonly reason: string;
-  declare readonly stage?: 'fetch' | 'verify' | 'project' | 'query';
-
-  constructor(
-    readonly workerCode: WorkshopConsumerReleaseContentErrorCodeV1,
-    options?: ErrorOptions & Readonly<{
-      reason?: string;
-      stage?: 'fetch' | 'verify' | 'project' | 'query';
-    }>,
-    readonly diagnostic?: Readonly<{
-      packageId: string;
-      version: string;
-      documentBytes: number;
-      entryCount?: number;
-      worldbookEntryCount?: number;
-      characterEntryCount?: number;
-      regexEntryCount?: number;
-      openingPresetCount?: number;
-      styleCount?: number;
-      assetCount?: number;
-      cachedDocumentCount?: number;
-      cachedBytes?: number;
-      pendingDocumentCount?: number;
-      pendingBytes?: number;
-      deadlineMs?: number;
-      viewKind?: ConsumerReleaseContentViewV1['kind'];
-      offset?: number;
-    }>,
-  ) {
-    super('Workshop release content could not be loaded', options);
-    this.name = 'WorkshopConsumerReleaseContentError';
-    this.reason = options?.reason ?? workerCode;
-    if (options?.stage !== undefined) this.stage = options.stage;
-  }
-}
-
-export class WorkshopConsumerReleaseContentCancelledError extends Error {
-  readonly code = 'WORKSHOP_CONSUMER_RELEASE_CONTENT_CANCELLED' as const;
-
-  constructor(options?: ErrorOptions) {
-    super('Workshop release content request was cancelled', options);
-    this.name = 'WorkshopConsumerReleaseContentCancelledError';
-  }
-}
-
-export type WorkshopConsumerReleaseContentClient = Readonly<{
-  matchesEntries(packageId: string, version: string, query: string, signal: AbortSignal): Promise<boolean>;
-  open(
-    packageId: string,
-    version: string,
-    options?: WorkshopConsumerReleaseContentRequestOptions,
-  ): Promise<ConsumerReleaseContentV1>;
-  query(
-    packageId: string,
-    version: string,
-    view: ConsumerReleaseContentViewV1,
-    options?: WorkshopConsumerReleaseContentRequestOptions,
-  ): Promise<WorkshopConsumerReleaseContentViewResultV1>;
+  /** A listed release in the pinned Index, including readable yanked history. */
+  releaseIdentity(packageId: string, version: string): ReleaseBrowseIdentity | null;
 }>;
 
 export type WorkshopConsumerRegistrySnapshotSourceV1 = WorkshopRegistrySnapshotAcceptance['source'];
@@ -240,7 +138,6 @@ export type WorkshopConsumerRegistrySessionSnapshot = Readonly<{
 
 export type WorkshopConsumerRegistrySessionPort = Readonly<{
   consumerRegistry: WorkshopConsumerRegistryClient;
-  releaseContent: WorkshopConsumerReleaseContentClient;
   getSnapshot(): WorkshopConsumerRegistrySessionSnapshot;
   getServerSnapshot(): WorkshopConsumerRegistrySessionSnapshot;
   subscribe(listener: () => void): () => void;

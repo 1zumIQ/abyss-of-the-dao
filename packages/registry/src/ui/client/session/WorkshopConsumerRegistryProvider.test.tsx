@@ -53,8 +53,7 @@ function fakeSession(initial: WorkshopConsumerRegistrySessionSnapshot) {
       act(() => listeners.forEach((listener) => listener()));
     },
     port: {
-      consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover: vi.fn(), packageName: vi.fn() },
-      releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
+      consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover: vi.fn(), packageName: vi.fn(), releaseIdentity: vi.fn() },
       getSnapshot: () => snapshot,
       getServerSnapshot: () => snapshot,
       subscribe(listener: () => void) {
@@ -249,15 +248,15 @@ describe('WorkshopConsumerRegistrySessionBoundary', () => {
 });
 
 describe('WorkshopConsumerRegistrySessionBoundary under a preserved tree', () => {
-  type Clients = Pick<ReturnType<typeof useWorkshopConsumerRegistry>, 'consumerRegistry' | 'releaseContent'>;
+  type Clients = Pick<ReturnType<typeof useWorkshopConsumerRegistry>, 'consumerRegistry'>;
 
   /** Holds local state and reports the clients it was handed, so a remount is observable. */
   function PreservedConsumer({ onClients }: Readonly<{ onClients(clients: Clients): void }>) {
-    const { consumerRegistry, releaseContent } = useWorkshopConsumerRegistry();
+    const { consumerRegistry } = useWorkshopConsumerRegistry();
     const [edited, setEdited] = useState(false);
     useEffect(() => {
-      onClients({ consumerRegistry, releaseContent });
-    }, [onClients, consumerRegistry, releaseContent]);
+      onClients({ consumerRegistry });
+    }, [onClients, consumerRegistry]);
     return (
       <button type="button" onClick={() => setEdited(true)}>
         {edited ? 'edited' : 'untouched'}
@@ -300,7 +299,6 @@ describe('WorkshopConsumerRegistrySessionBoundary under a preserved tree', () =>
 
     expect(screen.getByRole('button', { name: 'untouched' })).toBeInTheDocument();
     expect(clients.at(-1)?.consumerRegistry).not.toBe(clients[0]?.consumerRegistry);
-    expect(clients.at(-1)?.releaseContent).not.toBe(clients[0]?.releaseContent);
   });
 
   it('releases the fresh session when the tree unmounts', async () => {

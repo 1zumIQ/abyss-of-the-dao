@@ -11,8 +11,10 @@ import {
 import { translate } from '@daoyuan/i18n/core';
 import { registryMessages } from '@daoyuan/registry/messages';
 import { entryFieldLabel } from '@daoyuan/release-presentation/domain/entry-fields';
-import { workshopModalTestIds } from '../testing/modal-asset-fixture';
-import { coreDependencies, coverUrl, fixtureInstallLabel, summaries, textAfterImage } from './fixtures/package-layout/values';
+import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
+import { releaseBrowseCodec, releaseBrowseUrl } from '@daoyuan/registry/domain/release-browse';
+import { createWorkshopModalTestDocument, workshopModalTestIds } from '../testing/modal-asset-fixture';
+import { coreDependencies, coverUrl, fixtureInstallLabel, summaries, textAfterImage, historyIdentity, displayName, entryId, galleryUrl } from './fixtures/package-layout/values';
 
 let fixture: StaticReactSpa;
 test.beforeAll(async () => {
@@ -23,15 +25,34 @@ test.beforeAll(async () => {
   });
 });
 test.afterAll(async () => { await fixture?.close(); });
+test.beforeEach(async ({ page }) => {
+  await page.route(galleryUrl, (route) => route.fulfill({
+    contentType: 'image/webp', body: Buffer.from(coverUrl.split(',')[1]!, 'base64'),
+  }));
+});
+
+async function openHistory(page: import('@playwright/test').Page, withImage = false) {
+  const document = createWorkshopModalTestDocument();
+  if (withImage) document.worldbook.content += `\n\n![附图](${workshopModalTestIds.imageUrl})\n\n${textAfterImage}`;
+  const asset = workshopModalAssetCodecV4.encode({
+    type: 'workshop', packageId: historyIdentity.packageId, version: historyIdentity.version, entryId, entryType: 'worldbook',
+    document: { ...document, displayName, images: [] },
+    textImages: [{ url: workshopModalTestIds.imageUrl, width: 150, height: 200 }],
+  });
+  const url = releaseBrowseUrl(historyIdentity, { kind: 'entry-detail', entryId });
+  await page.route(fixture.origin + url, (route) => route.fulfill({ json: releaseBrowseCodec.encode({
+    ...historyIdentity, view: { kind: 'entry-detail', projection: { presentation: 'modal', asset: asset.data } },
+  }) }));
+  await page.goto(`${fixture.origin}/?historical`);
+  await page.getByRole('button', { name: displayName }).click();
+  return page.getByRole('dialog', { name: displayName });
+}
 
 test('mobile worldbook preview gives the title and status badges their own rows', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(fixture.origin);
-  const name = '铸魂之材 · 工匠遗留的一箱手制器具';
-  await page.getByRole('button', { name }).click();
-  const dialog = page.getByRole('dialog', { name });
-  const title = dialog.getByRole('heading', { name });
+  const dialog = await openHistory(page);
+  const title = dialog.getByRole('heading', { name: displayName });
   await expect(title).toBeVisible();
   const enabled = (await dialog.getByText(translate(registryMessages, 'zh', 'enable'), { exact: true }).boundingBox())!;
   const selective = (await dialog.getByText(entryFieldLabel('/worldbook/selective', 'zh'), { exact: true }).boundingBox())!;
@@ -51,10 +72,7 @@ for (const width of [390, 1280]) {
     let hold!: (route: Route) => void;
     const request = new Promise<Route>((resolve) => { hold = resolve; });
     await page.route(workshopModalTestIds.imageUrl, hold);
-    await page.goto(`${fixture.origin}/?image`);
-    const name = '铸魂之材 · 工匠遗留的一箱手制器具';
-    await page.getByRole('button', { name }).click();
-    const dialog = page.getByRole('dialog', { name });
+    const dialog = await openHistory(page, true);
     const image = dialog.getByRole('img', { name: '附图' });
     const following = dialog.getByText(textAfterImage);
     const route = await request;

@@ -25,7 +25,7 @@ describe('DirectoryEntrySearchStatus', () => {
 
   it('reports failures after the search and retries them on request', () => {
     const retry = vi.fn();
-    const failure = { operation: 'load_release_document', packageId: 'dlc:daoyuan.item1', reason: 'http-status' };
+    const failure = { operation: 'read_release_content', packageId: 'dlc:daoyuan.item1', reason: 'http-status' };
     render(<DirectoryEntrySearchStatus search={{ ...searching, loading: false, checked: 9, failed: 1, failure, retry }} />);
     expect(screen.getAllByRole('status')[0]).toHaveTextContent(t('some_entries_could_not_be_searched'));
     expect(screen.getByText(/Package: dlc:daoyuan\.item1/u)).toBeInTheDocument();

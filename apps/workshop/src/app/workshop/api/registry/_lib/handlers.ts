@@ -17,6 +17,8 @@ import {
   type PublicExactReleaseDetail,
   type PublicPackageDetail,
 } from '@daoyuan/registry/domain/contracts';
+import { readReleaseBrowseView, releaseBrowseViewMatches } from '@daoyuan/registry/domain/release-browse';
+import { InvalidReleaseBrowseRequest } from '@daoyuan/registry/domain/release-document-presentation';
 import type { MaterializedRegistryPublicReader } from '@daoyuan/registry/server/materialized/public-reader';
 import {
   registryReleaseReadmeRawApiPath,
@@ -28,7 +30,7 @@ import {
   type EncodedWorkshopBrowserJson,
 } from '@daoyuan/workshop-client/server/browser-json';
 
-import { publicRegistryReadHeaders } from '@/platform/registry/public-cache-policy';
+import { publicRegistryReadHeaders, releaseAvailabilityScopes } from '@/platform/registry/public-cache-policy';
 import type { RegistryPublicCacheScope } from '@daoyuan/registry/domain/public-cache-policy';
 
 import {
@@ -259,10 +261,7 @@ export function createWorkshopRegistryHttpHandlers(
           matches: (data) => exactReleaseMatchesRequest(data, input),
           mismatch: 'Registry release detail does not match the request',
         },
-      ), [
-        { kind: 'package', packageId: input.packageId },
-        { kind: 'release-availability', packageId: input.packageId, version: input.version },
-      ]);
+      ), releaseAvailabilityScopes(input));
   }))));
     }));
   }
@@ -305,6 +304,25 @@ export function createWorkshopRegistryHttpHandlers(
         return new Response(source.readme, { headers: rawReadmeHeaders(byteLength, dependencies.environment, input.packageId) });
       }))));
     }));
+  }
+
+  function getReleaseBrowse(request: Request, params: Promise<DynamicParameters>): Promise<Response> {
+    return respondWorkshopRoute('registry', Effect.gen(function* () {
+      const input = yield* readRequest(request, params, releaseParametersSchema, () => true);
+      if (input instanceof Response) return input;
+      const view = readReleaseBrowseView(new URL(request.url), input);
+      if (!view) return workshopRegistryHttpError('INVALID_REQUEST');
+      const result = yield* portStep(() => dependencies.getRequestService().getReleaseBrowse(input, view)).pipe(
+        Effect.catchIf((cause) => cause instanceof InvalidReleaseBrowseRequest,
+          () => Effect.succeed(workshopRegistryHttpError('INVALID_REQUEST'))),
+      );
+      if (result instanceof Response) return result;
+      if (!result) return workshopRegistryHttpError('NOT_FOUND');
+      if (!releasePartitionMatchesRequest(result.data, input) || !releaseBrowseViewMatches(result.data, view, result.data.view)) {
+        throw new TypeError('Registry release view does not match the request');
+      }
+      return json(encodeValidatedWorkshopBrowserJson(result), releaseAvailabilityScopes(input));
+    }), { request, subsystem: 'registry', operation: 'read_release_content', project: projectWorkshopRegistryHttpError });
   }
 
   function getReleaseEntries(
@@ -363,10 +381,7 @@ export function createWorkshopRegistryHttpHandlers(
             && data.completeArtifactUrl === publicReleaseArtifactUrl(data),
           mismatch: 'Registry release relations do not match the request',
         },
-      ), [
-        { kind: 'package', packageId: input.packageId },
-        { kind: 'release-availability', packageId: input.packageId, version: input.version },
-      ]);
+      ), releaseAvailabilityScopes(input));
   }))));
     }));
   }
@@ -438,6 +453,7 @@ export function createWorkshopRegistryHttpHandlers(
     getExactRelease,
     getReleaseReadme,
     getReleaseReadmeRaw,
+    getReleaseBrowse,
     getReleaseEntries,
     getReleaseAssets,
     getReleaseRelations,

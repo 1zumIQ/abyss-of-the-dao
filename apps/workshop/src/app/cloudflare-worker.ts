@@ -1,5 +1,7 @@
 import * as Effect from 'effect/Effect';
 import handler from 'vinext/server/fetch-handler';
+import { cacheForRequest } from 'vinext/cache';
+import { bindMarkdownRenderSlot } from '@daoyuan/domain/readme-preview/render';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import type { InvocationMarker } from '@daoyuan/monitoring/invocation';
@@ -95,6 +97,8 @@ export type WorkshopWikiSummaryAgent = WikiSummaryAgentClass;
 export {
   WorkshopWikiGenerationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/wiki-generation';
+
+bindMarkdownRenderSlot(cacheForRequest(() => ({})));
 
 const runScheduledPass = createWorkshopScheduledPass();
 

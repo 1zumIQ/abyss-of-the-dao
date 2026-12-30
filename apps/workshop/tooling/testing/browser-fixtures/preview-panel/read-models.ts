@@ -4,7 +4,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { consumerExactReleasePageCodec, type ConsumerDirectoryPageV1, type ConsumerExactReleaseV1, type ConsumerPackagePageV1 } from '@daoyuan/registry/domain/public-index-query';
 import { CONSUMER_RELEASE_ENTRY_PAGE_ITEMS } from '@daoyuan/registry/domain/release-content-pages';
-import type { ConsumerReleaseContentV1 } from '@daoyuan/registry/domain/release-document-presentation';
+import { releaseBrowseCodec, releaseBrowseUrl, type ConsumerReleaseContentV1 } from '@daoyuan/registry/domain/release-browse';
 import type { WorkshopConsumerRegistryContextValue } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 // Every entry of the fixture release is an addition.
@@ -72,15 +72,30 @@ const directoryPage: ConsumerDirectoryPageV1 = {
   nextCursor: null,
 };
 
+const identity = { packageId, version, availability: release.availability, documentSha256: 'b'.repeat(64) };
 const overview: ConsumerReleaseContentV1 = {
-  packageId,
-  version,
-  availability: 'available',
+  openingPresets: [],
   readme: { preview: null, totalByteLength: 0, truncated: false, allowedImageUrls: [] },
-  entries: { items: entries.slice(0, CONSUMER_RELEASE_ENTRY_PAGE_ITEMS), totalCount: entries.length, truncated: true },
-  assets: { items: [], totalCount: 0, truncated: false },
-  styles: { items: [], totalCount: 0, truncated: false },
-  relations: release.relations,
+  entries: { items: entries.slice(0, CONSUMER_RELEASE_ENTRY_PAGE_ITEMS), totalCount: entries.length, offset: 0, nextOffset: CONSUMER_RELEASE_ENTRY_PAGE_ITEMS },
+  assets: { items: [], totalCount: 0, offset: 0, nextOffset: null },
+  styles: { items: [], totalCount: 0, offset: 0, nextOffset: null },
+};
+export const firstPage = releaseBrowseCodec.encode({ ...identity, view: { kind: 'overview', projection: overview } });
+
+export const nextPage = {
+  path: releaseBrowseUrl(identity, { kind: 'entries', offset: CONSUMER_RELEASE_ENTRY_PAGE_ITEMS }),
+  response: releaseBrowseCodec.encode({
+    ...identity,
+    view: {
+      kind: 'entries',
+      projection: {
+        offset: CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
+        items: entries.slice(CONSUMER_RELEASE_ENTRY_PAGE_ITEMS),
+        totalCount: entries.length,
+        nextOffset: null,
+      },
+    },
+  }),
 };
 
 export const registry: WorkshopConsumerRegistryContextValue = {
@@ -95,26 +110,7 @@ export const registry: WorkshopConsumerRegistryContextValue = {
     },
     collection: () => directoryPage.items,
     packageCover: () => null, packageName: () => null,
-  },
-  releaseContent: {
-    matchesEntries: unavailable,
-    open: async () => overview,
-    query: async (_packageId, _version, view) => {
-      if (view.kind !== 'entries') return unavailable();
-      const items = entries.slice(view.offset, view.offset + CONSUMER_RELEASE_ENTRY_PAGE_ITEMS);
-      const nextOffset = view.offset + items.length;
-      return {
-        kind: 'entries',
-        projection: {
-          packageId,
-          version,
-          offset: view.offset,
-          items,
-          totalCount: entries.length,
-          nextOffset: nextOffset < entries.length ? nextOffset : null,
-        },
-      };
-    },
+    releaseIdentity: () => identity,
   },
   retry: unavailable,
   copyPinnedBytesForPreview: unavailable,

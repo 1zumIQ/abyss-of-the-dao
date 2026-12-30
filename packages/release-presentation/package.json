@@ -9,6 +9,7 @@
   "exports": {
     "./domain/entry-fields": "./src/domain/entry-fields.ts",
     "./domain/entry-kinds": "./src/domain/entry-kinds.ts",
+    "./domain/entry-text": "./src/domain/entry-text.ts",
     "./domain/format-depth-range": "./src/domain/format-depth-range.ts",
     "./domain/format-time": "./src/domain/format-time.ts",
     "./domain/opening-preset-fields": "./src/domain/opening-preset-fields.ts",

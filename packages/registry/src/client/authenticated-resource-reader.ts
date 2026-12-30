@@ -27,8 +27,8 @@ export type WorkshopAuthenticatedResourceFailureReason =
   | 'representation' | 'content-length' | 'empty-body' | 'chunk' | 'byte-length';
 
 /**
- * Browsing a release and every Local Preview action that loads release
- * documents read them here, so the failure names the shared read, not the action.
+ * Every Local Preview action that needs exact document bytes reads them
+ * here. The failure names the shared read independently of that action.
  */
 export class WorkshopAuthenticatedResourceReadError extends Error {
   readonly _tag = 'WorkshopAuthenticatedResourceReadError' as const;
@@ -241,7 +241,7 @@ function fetchResourceBytes(resource: WorkshopAuthenticatedExactResource, fetchR
   );
 }
 
-/** A browser view and Preview can read one public object concurrently. Each
+/** Overlapping Preview operations can read one public object concurrently. Each
  * gets an owned buffer so transferring one cannot detach another reader's bytes. */
 export const readAuthenticatedExactResource = Effect.fn('registry.read-authenticated-resource')(function* (
   rawResource: WorkshopAuthenticatedExactResource,

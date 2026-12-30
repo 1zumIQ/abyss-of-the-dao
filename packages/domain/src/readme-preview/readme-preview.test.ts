@@ -9,7 +9,8 @@ import {
   MAX_README_PREVIEW_BYTES,
 } from './limits';
 
-import { createReadmePreview } from './index';
+import { createReadmePreview, createReadmePreviewWithImages } from './index';
+import { utf8Prefix } from '@daoyuan/schema/text';
 
 const parser = unified().use(remarkParse).use(remarkGfm);
 
@@ -59,6 +60,25 @@ describe('README preview', () => {
 
     expect(createReadmePreview(source))
       .toEqual({ preview: '', previewTruncated: true });
+  });
+
+  it('keeps the full parser cut for a final paragraph, an open fence and a leading BOM', () => {
+    for (const head of ['# heading', '~~~ text', '\uFEFF# heading']) {
+      const source = `${head}\n\n${'𐀀界，words！ '.repeat(6_000)}`;
+      const prefix = utf8Prefix(source, MAX_README_PREVIEW_BYTES);
+      const blocks = parser.parse(prefix).children;
+      const end = blocks.map(child => child.position?.end.offset).filter(offset => offset !== undefined && offset < prefix.length).at(-1) ?? 0;
+      expect(createReadmePreview(source)).toEqual({ preview: prefix.slice(0, end), previewTruncated: true });
+    }
+  });
+
+  it('resolves only visible reference images, including a template outline', () => {
+    const url = 'https://images.example/visible.webp';
+    const visible = `![alt][id]\n\n[id]: ${url}`;
+    expect(createReadmePreviewWithImages(visible).imageUrls).toEqual([url]);
+    expect(createReadmePreviewWithImages(`![alt][id]\n\n${'word\n\n'.repeat(1_100)}[id]: ${url}`).imageUrls).toEqual([]);
+    const template = `<% if (awake) { %>\n\n    ![scene](${url})\n\n<% } %>`;
+    expect(createReadmePreviewWithImages(template).imageUrls).toEqual([url]);
   });
 
   it('caps a sub-64 KiB README by parsed AST nodes, not string length', () => {

@@ -943,7 +943,7 @@ describe('anonymous published Registry reads', () => {
   const publisherPath = `/workshop/api/registry/publishers/pub_v1_${'a'.repeat(32)}`;
   const publicPaths = [
     WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, packagePath, `${packagePath}/releases`, releasePath,
-    ...['readme', 'readme/raw', 'entries', 'assets', 'relations'].map((part) => `${releasePath}/${part}`),
+    ...['readme', 'readme/raw', 'entries', 'assets', 'relations', 'browse'].map((part) => `${releasePath}/${part}`),
     publisherPath, `${publisherPath}/packages`, '/workshop/api/registry/targets',
     '/workshop/api/registry/downloads/rankings', '/workshop/api/registry/downloads/counts', `${packagePath}/downloads`,
     `${packagePath}/wiki`,
@@ -956,7 +956,7 @@ describe('anonymous published Registry reads', () => {
     expect(matchesMiddleware(pathname, [...PROXY_CONFIG.matcher])).toBe(false);
   });
   it.each([
-    `${releasePath}/artifact/private`, `${releasePath}/readme/raw/private`, `${packagePath}/downloads/private`,
+    `${releasePath}/browse/private`, `${releasePath}/artifact/private`, `${releasePath}/readme/raw/private`, `${packagePath}/downloads/private`,
     `${packagePath}/wiki/private`,
     `${publisherPath}/packages/private`, '/workshop/api/registry/targets/private',
     '/workshop/api/registry/opening-directory/private', '/workshop/api/registry/dymod-keys',
