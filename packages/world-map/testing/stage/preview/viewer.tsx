@@ -91,7 +91,7 @@ type Props = {
 export function Viewer({ selection, setSelection, locale, live, setLive, browse, showLibrary, recording, setRecording }: Props) {
   const { id, fixed, changed = false } = selection;
   const t = messages[locale];
-  const { name, place, hint } = descriptions[id][locale];
+  const { name, place, hint, summary } = descriptions[id][locale];
   const main = useRef<HTMLElement>(null);
   const screen = useRef<HTMLDivElement>(null);
   const mountPoint = useRef<HTMLDivElement>(null);
@@ -232,7 +232,10 @@ export function Viewer({ selection, setSelection, locale, live, setLive, browse,
       <header className="top">
         <div className="identity">
           <button className="mobile" title={t.library} aria-label={t.library} onClick={showLibrary}><List /></button>
-          <div className="scene-name"><h2>{name}</h2><span><MapPin />{place}</span></div>
+          <div className="scene-name">
+            <h2>{name}</h2><span><MapPin />{place}</span>
+            <p>{summary}</p>
+          </div>
           <div className="pair">
             <button aria-label={t.previous} title={t.previous} disabled={recording} onClick={() => browse(-1)}><ChevronLeft /></button>
             <button aria-label={t.next} title={t.next} disabled={recording} onClick={() => browse(1)}><ChevronRight /></button>
