@@ -133,7 +133,7 @@ function formatPreparedSummary(
         failures: summary.failures,
       });
     }
-    // Only a host before v14 leaves out why the core stays; a later one names it as a gap.
+    // A host before v13 can leave the core in place without naming the gap.
     const key = summary.coreRestoreAvailable || summary.gaps !== undefined ? 'reset.summary' : 'reset.summaryWithoutCore';
     return t(key, {
       worldbooks: summary.worldbooks,

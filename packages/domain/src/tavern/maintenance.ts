@@ -187,7 +187,7 @@ export const workshopTavernResetGapSchemaV1 = z.enum([
   'regex-owner-unknown',
 ]);
 
-/** Host v14 names what the reset leaves out. Absent when it leaves out nothing, or for an earlier host. */
+/** Host v13 names what the reset leaves out. Absent when it leaves out nothing, or for an earlier host. */
 export const workshopTavernResetSummarySchemaV2 = workshopTavernResetSummarySchemaV1.extend({
   gaps: z.array(workshopTavernResetGapSchemaV1).min(1).max(workshopTavernResetGapSchemaV1.options.length).readonly().optional(),
 });
