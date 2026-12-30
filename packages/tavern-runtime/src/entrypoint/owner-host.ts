@@ -8,6 +8,9 @@ import { digestSha256HexSync } from '@daoyuan/crypto/sha256';
 import { isHostRecord as isRecord } from '../host-operations/values';
 import type { EditRequest, QueuedEditCoverage } from '../host-operations/worldbook-persistence';
 import {
+  CHARACTER_SCRIPT_DIFFERENCES,
+  type CharacterScriptDifference,
+  type CharacterScriptSynchronization,
   TAVERN_WORLDBOOK_POSITIONS,
   TAVERN_WORLDBOOK_ROLES,
   TAVERN_WORLDBOOK_SECONDARY_LOGIC,
@@ -42,11 +45,6 @@ import {
   workshopTavernCharacterLinkKey,
   workshopTavernWorldbookNameSchema,
 } from '../domain/durable-state';
-import {
-  CHARACTER_SCRIPT_DIFFERENCES,
-  type CharacterScriptDifference,
-  type CharacterScriptSynchronization,
-} from '../domain/character-script-synchronization';
 import { WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS, worldbookImplicitFields } from '../domain/managed-worldbook-entry';
 import { WorkshopTavernHostError } from '../host-operations/errors';
 import type { TavernFrame, TavernResponseObserver } from '../host-operations/tavern-frame';
@@ -92,12 +90,12 @@ const persistedCharacterBindingsSchema = z.object({
 
 /** Persisted Worldbook reads; interrupting one aborts its request. */
 export type PersistedWorldbookStore = Readonly<{
-  listNames(): Effect.Effect<readonly string[], unknown>;
+  listNames(onResponse?: TavernResponseObserver): Effect.Effect<readonly string[], unknown>;
   read(worldbookName: string, onResponse?: TavernResponseObserver): Effect.Effect<unknown, unknown>;
 }>;
 
 /** An uncached settings read; interrupting it aborts its request. */
-export type PersistedSettingsReader = () => Effect.Effect<BindingSettings, unknown>;
+export type PersistedSettingsReader = (onResponse?: TavernResponseObserver) => Effect.Effect<BindingSettings, unknown>;
 
 export type CharacterWorldbookBindings = ReadonlyData<z.output<typeof characterWorldbookBindingsSchema>>;
 
@@ -882,10 +880,10 @@ export function parseCharacterWorldbookBindings(
 /** Without a shared read, a name list decodes the response's names alone and keeps nothing else. */
 export function createPersistedWorldbookStore(
   frame: TavernFrame,
-  readSettings: () => Effect.Effect<unknown, unknown> = () => fetchPersistedSettings(frame),
+  readSettings: (onResponse?: TavernResponseObserver) => Effect.Effect<unknown, unknown> = onResponse => fetchPersistedSettings(frame, onResponse),
 ): PersistedWorldbookStore {
   return Object.freeze({
-    listNames: () => readSettings().pipe(
+    listNames: (onResponse?: TavernResponseObserver) => readSettings(onResponse).pipe(
       Effect.flatMap((settings) => Effect.try({ try: () => decodePersistedWorldbookNames(settings), catch: (error) => error })),
     ),
     read: (worldbookName: string, onResponse?: TavernResponseObserver) => hostCall((signal) => (
@@ -1506,7 +1504,7 @@ export function fetchPersistedSettings(frame: TavernFrame, onResponse?: TavernRe
 
 /** One uncached settings read per call. */
 export function persistedSettingsReader(frame: TavernFrame): PersistedSettingsReader {
-  return () => Effect.map(fetchPersistedSettings(frame), (response) => new BindingSettings(response));
+  return (onResponse) => Effect.map(fetchPersistedSettings(frame, onResponse), (response) => new BindingSettings(response));
 }
 
 /**

@@ -4,6 +4,7 @@ import {
   WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT,
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
   workshopTavernFailureDiagnosticSchemaV6,
+  workshopTavernRequestTimingSchema,
   type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/domain/tavern';
 import { boundedIdentifierSchema } from '@daoyuan/domain/tavern/host-primitives';
@@ -35,20 +36,8 @@ export type WorkshopTavernReadFreshness = 'session' | 'durable';
  * and none of the body fields.
  */
 export const readEvidenceSchema = z.strictObject({
-  requests: z.array(z.strictObject({
-    endpoint: z.enum(['settings', 'character', 'worldbook']),
-    phase: z.enum([
-      'awaiting-response', 'reading-body', 'downloading-body', 'settled', 'failed',
-    ]),
-    elapsedMs: z.number().int().nonnegative(),
-    responseMs: z.number().int().nonnegative().optional(),
-    declaredBytes: z.number().int().nonnegative().optional(),
+  requests: z.array(workshopTavernRequestTimingSchema.extend({
     encoding: z.string().max(32).optional(),
-    serverMs: z.number().int().nonnegative().optional(),
-    receivedBytes: z.number().int().nonnegative().optional(),
-    lastChunkMs: z.number().int().nonnegative().optional(),
-    downloadedMs: z.number().int().nonnegative().optional(),
-    parsedMs: z.number().int().nonnegative().optional(),
   })).max(WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
   omittedCount: z.number().int().nonnegative(),
 });

@@ -79,6 +79,11 @@ function label(value: unknown): string | undefined {
   return typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}$/u.test(value) ? value : undefined;
 }
 
+/** Match the page's guard precedence without loading the controller protocol into bootstrap. */
+export function readHostFailureCheckpoint({ evidence, diagnostics }: HostFailureReport): string | undefined {
+  return evidence.conflictCheckpoint ?? label(read(read(diagnostics, 'hostCheck'), 'checkpoint'));
+}
+
 function count(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }

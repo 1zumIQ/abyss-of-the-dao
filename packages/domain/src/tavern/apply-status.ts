@@ -6,6 +6,7 @@ import {
   lowercaseUuidV4Schema,
   nonNegativeSafeIntegerSchema,
   positiveSafeIntegerSchema,
+  workshopTavernMaintenanceSummarySchemaV1,
   workshopTavernSnapshotNoticeCodeSchema,
 } from './host-primitives';
 
@@ -305,7 +306,9 @@ export const WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT = 16;
 export const WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT = 8;
 
 /** Bounded identifier field name for cache-conflict evidence; non-identifier keys are masked as null. */
-export const workshopTavernCacheConflictFieldNameSchemaV1 = z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u);
+const fieldName = /[A-Za-z_][A-Za-z0-9_-]{0,63}/u;
+export const WORKSHOP_TAVERN_DIAGNOSTIC_FIELD_NAME = new RegExp(`^${fieldName.source}$`, 'u');
+export const workshopTavernCacheConflictFieldNameSchemaV1 = z.string().regex(WORKSHOP_TAVERN_DIAGNOSTIC_FIELD_NAME);
 
 const cacheConflictFieldChangeSchemaV1 = z.enum(['cached-only', 'expected-only', 'changed']);
 
@@ -426,6 +429,20 @@ function workshopTavernVerificationEvidenceSchema<Slot extends z.ZodType<string>
   ]);
 }
 
+const timedRead = z.strictObject({
+  status: z.enum(['timed-out', 'settled-with-error']),
+  operation: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/u),
+  elapsedMs: nonNegativeSafeIntegerSchema,
+  deadlineMs: positiveSafeIntegerSchema,
+  requests: z.array(z.strictObject({
+    endpoint: z.enum(['settings', 'character', 'worldbook']),
+    phase: z.enum(['awaiting-response', 'reading-body', 'settled', 'failed']),
+    elapsedMs: nonNegativeSafeIntegerSchema,
+    responseMs: nonNegativeSafeIntegerSchema.optional(),
+  })).max(WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT).nullable(),
+  omittedRequestCount: nonNegativeSafeIntegerSchema,
+});
+
 /**
  * Host v8 failure evidence: what the Tavern runtime knew when the action
  * failed. Every section is optional because a failure reports only the facts
@@ -465,19 +482,7 @@ export const workshopTavernFailureEvidenceSchemaV1 = z.strictObject({
    * was waiting for. `requests` is null when the bridge reported no timing.
    */
   hostRead: z.union([
-    z.strictObject({
-      status: z.enum(['timed-out', 'settled-with-error']),
-      operation: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/u),
-      elapsedMs: nonNegativeSafeIntegerSchema,
-      deadlineMs: positiveSafeIntegerSchema,
-      requests: z.array(z.strictObject({
-        endpoint: z.enum(['settings', 'character', 'worldbook']),
-        phase: z.enum(['awaiting-response', 'reading-body', 'settled', 'failed']),
-        elapsedMs: nonNegativeSafeIntegerSchema,
-        responseMs: nonNegativeSafeIntegerSchema.optional(),
-      })).max(WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT).nullable(),
-      omittedRequestCount: nonNegativeSafeIntegerSchema,
-    }),
+    timedRead,
     workshopTavernOmittedFailureEvidenceSchemaV1,
   ]).optional(),
 });
@@ -664,8 +669,143 @@ export const workshopTavernConflictEvidenceSchemaV1 = z.union([
 ]);
 
 /**
+ * Ways the Tavern Helper scripts SillyTavern loaded for the current card can
+ * differ from the card's stored collection, beyond the state running scripts
+ * rewrite (`data`, `info`, button lists), which never counts:
+ *
+ * - `item-count`, `item-order`, `item-identity`: top-level items, identified
+ *   by kind and ID, differ in number, order, or exist on one side only;
+ * - `item-unparseable`: Tavern Helper's own parse rejects one side of an item
+ *   whose stored and loaded values differ;
+ * - `enabled`, `name`, `content`, `button-enabled`, `export-with`: that field
+ *   of a script differs, at the top level or in a folder;
+ * - `folder-members`: a folder holds different scripts;
+ * - `unclassified`: the collections differ in a way none of the above names.
+ *
+ * Classes are added, never renamed or repurposed.
+ */
+export const CHARACTER_SCRIPT_DIFFERENCES = [
+  'item-count',
+  'item-order',
+  'item-identity',
+  'item-unparseable',
+  'enabled',
+  'name',
+  'content',
+  'button-enabled',
+  'export-with',
+  'folder-members',
+  'unclassified',
+] as const;
+
+export type CharacterScriptDifference = typeof CHARACTER_SCRIPT_DIFFERENCES[number];
+
+/**
+ * How the loaded scripts compare with the stored collection, in counts and
+ * difference classes only: never a script's source, name or ID. `loaded` is
+ * `compared` when the loaded collection was read, `missing` when SillyTavern
+ * holds only the card's list fields (a lazily loaded card), and `invalid`
+ * when Tavern Helper cannot load the field or SillyTavern cannot store it as
+ * JSON. Item counts and differences describe a compared collection.
+ * `helperSavesCurrentCard` is false when the installed Tavern Helper saves
+ * this card into another file (before 4.11.0 it saves to `<name>.png`), and
+ * absent when its version is unknown.
+ *
+ * The owner bridge returns it with each durable script capture. Bootstrap
+ * closures and controllers can come from different releases: an older bridge
+ * omits it, an older adapter drops it, and a newer shape this reader cannot
+ * decode is dropped. Host v13 can report this comparison on a failed script check.
+ */
+export const characterScriptSynchronizationSchema = z.object({
+  loaded: z.enum(['compared', 'missing', 'invalid']),
+  storedItemCount: z.number().int().nonnegative(),
+  loadedItemCount: z.number().int().nonnegative().optional(),
+  differingItemCount: z.number().int().nonnegative().optional(),
+  differences: z.array(z.enum(CHARACTER_SCRIPT_DIFFERENCES))
+    .max(CHARACTER_SCRIPT_DIFFERENCES.length)
+    .readonly().optional(),
+  helperSavesCurrentCard: z.boolean().optional(),
+});
+
+export type CharacterScriptSynchronization = Readonly<z.output<typeof characterScriptSynchronizationSchema>>;
+
+/** One bridge request, including numeric body progress when the host can measure it. */
+const requestTiming = timedRead.shape.requests.unwrap().element;
+export const workshopTavernRequestTimingSchema = requestTiming.extend({
+  phase: z.enum([...requestTiming.shape.phase.options, 'downloading-body']),
+  declaredBytes: nonNegativeSafeIntegerSchema.optional(),
+  serverMs: nonNegativeSafeIntegerSchema.optional(),
+  receivedBytes: nonNegativeSafeIntegerSchema.optional(),
+  lastChunkMs: nonNegativeSafeIntegerSchema.optional(),
+  downloadedMs: nonNegativeSafeIntegerSchema.optional(),
+  parsedMs: nonNegativeSafeIntegerSchema.optional(),
+});
+
+const readbackShape = z.enum(['missing', 'null', 'boolean', 'number', 'string', 'array', 'object', 'other']);
+/** A normalized field path with opaque keys masked, never a field value. */
+export const WORKSHOP_TAVERN_READBACK_DEPTH = 16;
+const readbackPath = new RegExp(
+  String.raw`^\$(?:\.${fieldName.source}|\[(?:\?|\d{1,10})\]){0,${WORKSHOP_TAVERN_READBACK_DEPTH}}$`, 'u',
+);
+const firstDifference = z.strictObject({
+  path: z.string().regex(readbackPath),
+  observed: readbackShape,
+  target: readbackShape,
+  observedLength: nonNegativeSafeIntegerSchema.optional(),
+  targetLength: nonNegativeSafeIntegerSchema.optional(),
+  firstDifferenceIndex: nonNegativeSafeIntegerSchema.optional(),
+  observedUid: nonNegativeSafeIntegerSchema.optional(),
+  targetUid: nonNegativeSafeIntegerSchema.optional(),
+});
+export type WorkshopTavernReadbackDifference = Readonly<z.output<typeof firstDifference>>;
+
+/** A write without durable confirmation must not be repeated on this evidence. */
+const unconfirmedWrite = z.enum([
+  'save-not-announced', 'persisted-mismatch', 'other-bindings-changed',
+  'overlapping-save-undelivered', 'overlapping-save-without-extensions', 'overlapping-save-mismatch',
+  'session-changed', 'character-saved-again',
+  'script-persistence', 'script-character-changed', 'script-loaded', 'script-helper',
+]);
+export type WorkshopTavernUnconfirmedWrite = z.output<typeof unconfirmedWrite>;
+
+// Older owner bridges can still report the two editor refresh phases.
+const editorCheck = z.enum(['editor-unavailable', 'card-json', 'editor-json', 'editor-refresh']);
+export type WorkshopTavernEditorCheck = z.output<typeof editorCheck>;
+
+// Only a write deadline carries its own budget here. Read deadlines belong to hostRead.
+const hostCheck = z.union([
+  timedRead.pick({ elapsedMs: true, deadlineMs: true }).extend({
+    status: z.literal('recorded'), checkpoint: z.literal('write-timeout'),
+  }),
+  z.strictObject({ status: z.literal('recorded'), checkpoint: unconfirmedWrite }),
+  z.strictObject({
+    status: z.literal('recorded'), operation: z.literal('refreshCharacterEditor'), checkpoint: editorCheck,
+  }),
+  z.strictObject({
+    status: z.literal('recorded'), checkpoint: z.literal('script-comparison'),
+    comparison: characterScriptSynchronizationSchema.strict(),
+  }),
+  workshopTavernOmittedFailureEvidenceSchemaV1,
+]);
+
+/** Requested package changes, independent of how many writes completed. */
+const changes = z.union([
+  z.strictObject({
+    status: z.literal('recorded'), kind: z.literal('apply'),
+    added: nonNegativeSafeIntegerSchema,
+    removed: nonNegativeSafeIntegerSchema,
+    updated: nonNegativeSafeIntegerSchema,
+  }),
+  workshopTavernMaintenanceSummarySchemaV1.extend({
+    status: z.literal('recorded'), kind: z.literal('maintenance'),
+  }),
+  z.strictObject({ status: z.literal('recorded'), kind: z.enum(['reset', 'global-reset']) }),
+  workshopTavernOmittedFailureEvidenceSchemaV1,
+]);
+
+/**
  * Why final verification did not confirm the target, beyond its slot: the
- * notice codes that block the final snapshot, and the diagnostic of the first
+ * first differing field, blocking notices or the diagnostic of the first
  * final read when that read and its one retry both failed.
  */
 export const workshopTavernReadbackEvidenceSchemaV1 = z.union([
@@ -677,38 +817,50 @@ export const workshopTavernReadbackEvidenceSchemaV1 = z.union([
         .max(WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
       omittedReasonCount: nonNegativeSafeIntegerSchema,
     }).optional(),
-    firstRead: workshopTavernFailureDiagnosticSchemaV7.optional(),
+    firstRead: workshopTavernFailureDiagnosticSchemaV8.optional(),
+    firstDifference: firstDifference.optional(),
   }),
   workshopTavernOmittedFailureEvidenceSchemaV1,
 ]);
 
-/** Host v13 evidence adds the refusing owner's origin and checkpoint and the final readback's facts. */
+/** Host v13 keeps the existing evidence and adds the check, request and readback facts. */
 export const workshopTavernFailureEvidenceSchemaV4 = workshopTavernFailureEvidenceSchemaV3.extend({
   conflict: workshopTavernConflictEvidenceSchemaV1.optional(),
   readback: workshopTavernReadbackEvidenceSchemaV1.optional(),
+  persistence: workshopTavernPersistenceEvidenceSchema(
+    z.enum([...workshopTavernApplyWriteTargetSchemaV2.options, 'global-reset']),
+  ).optional(),
+  verification: workshopTavernVerificationEvidenceSchema(
+    z.enum([...workshopTavernApplyReadbackSlotSchemaV2.options, 'card-scripts', 'replacement-targets']),
+  ).optional(),
+  hostRead: z.union([
+    timedRead.extend({
+      requests: z.array(workshopTavernRequestTimingSchema).max(WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT).nullable(),
+    }),
+    workshopTavernOmittedFailureEvidenceSchemaV1,
+  ]).optional(),
+  hostCheck: hostCheck.optional(),
+  changes: changes.optional(),
 });
 
-export type WorkshopTavernFailureEvidenceV4 = z.infer<
-  typeof workshopTavernFailureEvidenceSchemaV4
->;
-
-/** The current failure evidence. */
+export type WorkshopTavernFailureEvidenceV4 = z.output<typeof workshopTavernFailureEvidenceSchemaV4>;
 export type WorkshopTavernFailureEvidence = WorkshopTavernFailureEvidenceV4;
 
-/** Bounds each section of host v13 evidence on its own. */
+type RecordedPersistence = Extract<WorkshopTavernFailureEvidence['persistence'], { status: 'recorded' }>;
+export type WorkshopTavernApplyWrite = Readonly<RecordedPersistence['writes'][number]>;
+export type WorkshopTavernApplyReadbackSlot = Exclude<
+  Extract<WorkshopTavernFailureEvidence['verification'], { slot: unknown }>['slot'], null
+>;
+
+/** Bound each evidence section independently, including in mixed-version deployments. */
 export function boundWorkshopTavernFailureEvidenceV4(
-  input: Readonly<Partial<Record<keyof WorkshopTavernFailureEvidenceV4, unknown>>>,
-): WorkshopTavernFailureEvidenceV4 {
-  return workshopTavernFailureEvidenceSchemaV4.parse(
-    boundFailureEvidenceSections(workshopTavernFailureEvidenceSchemaV4.shape, input),
-  );
+  input: Readonly<Partial<Record<keyof WorkshopTavernFailureEvidence, unknown>>>,
+): WorkshopTavernFailureEvidence {
+  return boundFailureEvidenceSections(workshopTavernFailureEvidenceSchemaV4.shape, input);
 }
 
 /** What the host knows of a mutation's writes together. */
-export type WorkshopTavernWriteCompletion = Extract<
-  NonNullable<WorkshopTavernFailureEvidence['persistence']>,
-  { status: 'recorded' }
->['completion'];
+export type WorkshopTavernWriteCompletion = RecordedPersistence['completion'];
 
 /**
  * Whether a guard refuses after its write was submitted: `settings-receipt`

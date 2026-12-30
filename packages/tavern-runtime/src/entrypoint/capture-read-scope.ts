@@ -51,7 +51,6 @@ import {
   sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
 import type { CharacterRegexCapture, CharacterScriptCapture } from '../shared/character-bridge';
-import type { CharacterScriptSynchronization } from '../domain/character-script-synchronization';
 import type { ReadEvidence, WorkshopTavernReadFreshness, WorldbookSnapshot } from '../shared/read-bridge';
 import { describeWorkshopCharacterLinks, isCompleteRosterCard } from './character-links';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
@@ -386,22 +385,10 @@ function describeBody(timing: ReadTiming): Omit<RequestEvidence, 'endpoint' | 'p
 }
 
 /**
- * Each capture owns these requests; mutations never receive this store. A
- * failed request stays failed for the scope, while a request abandoned by all
- * of its consumers is restarted for a later consumer. `close` ends the scope
- * and aborts whatever is still pending. Request timings are read from
- * `timers`, the owner's clock.
+ * Timing only. A capture and each write-side read have independent request
+ * lists, clocks and cancellation. Nothing here owns or shares the response.
  */
-export function createWorkshopReadScope(
-  frame: TavernFrame,
-  freshness: WorkshopTavernReadFreshness,
-  hostLoads: Map<string, Promise<unknown>>,
-  runner: EffectRunner = liveRunner,
-  timers: TimerPort = runnerTimers(runner),
-  bindingSettings?: BindingSettings,
-) {
-  const reads = new Map<string, SharedRead<unknown>>();
-  let closed = false;
+export function createReadTimings(timers: TimerPort) {
   // Bounded request timing for timeout diagnostics; no names, bodies or request headers.
   const timings: ReadTiming[] = [];
   let untrackedCount = 0;
@@ -422,6 +409,51 @@ export function createWorkshopReadScope(
       if (!Exit.isSuccess(exit)) timing.failed = true;
     })));
   });
+  function describeWorkshopReads(): ReadEvidence {
+    const now = timers.now();
+    const requests: RequestEvidence[] = [];
+    // Pending first. Even a scan of the whole library only allocates the reported rows.
+    for (const pending of [true, false]) {
+      for (const timing of timings) {
+        if (requests.length === WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT) break;
+        if ((timing.settledAt === undefined) !== pending) continue;
+        requests.push(Object.freeze({
+          endpoint: timing.endpoint,
+          phase: describePhase(timing),
+          elapsedMs: Math.round((timing.settledAt ?? now) - timing.startedAt),
+          ...(timing.respondedAt === undefined
+            ? {}
+            : { responseMs: Math.round(timing.respondedAt - timing.startedAt) }),
+          ...describeBody(timing),
+        }));
+      }
+    }
+    return Object.freeze({
+      requests: Object.freeze(requests),
+      omittedCount: timings.length + untrackedCount - requests.length,
+    });
+  }
+  return { track, describeWorkshopReads };
+}
+
+/**
+ * Each capture owns these requests; mutations never receive this store. A
+ * failed request stays failed for the scope, while a request abandoned by all
+ * of its consumers is restarted for a later consumer. `close` ends the scope
+ * and aborts whatever is still pending. Request timings are read from
+ * `timers`, the owner's clock.
+ */
+export function createWorkshopReadScope(
+  frame: TavernFrame,
+  freshness: WorkshopTavernReadFreshness,
+  hostLoads: Map<string, Promise<unknown>>,
+  runner: EffectRunner = liveRunner,
+  timers: TimerPort = runnerTimers(runner),
+  bindingSettings?: BindingSettings,
+) {
+  const reads = new Map<string, SharedRead<unknown>>();
+  let closed = false;
+  const { track, describeWorkshopReads } = createReadTimings(timers);
   const share = <T>(key: string, start: Effect.Effect<T, unknown>): Effect.Effect<T, unknown> => Effect.suspend(() => {
     if (closed) return Effect.fail(new TypeError('Workshop read scope is closed'));
     let read = reads.get(key) as SharedRead<T> | undefined;
@@ -554,25 +586,7 @@ export function createWorkshopReadScope(
         if (reads.get(key)?.succeeded === true) reads.delete(key);
       }
     },
-    describeWorkshopReads: (): ReadEvidence => {
-      const now = timers.now();
-      const ordered = [
-        ...timings.filter((timing) => timing.settledAt === undefined),
-        ...timings.filter((timing) => timing.settledAt !== undefined),
-      ];
-      return Object.freeze({
-        requests: Object.freeze(ordered.slice(0, WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT).map((timing) => Object.freeze({
-          endpoint: timing.endpoint,
-          phase: describePhase(timing),
-          elapsedMs: Math.round((timing.settledAt ?? now) - timing.startedAt),
-          ...(timing.respondedAt === undefined
-            ? {}
-            : { responseMs: Math.round(timing.respondedAt - timing.startedAt) }),
-          ...describeBody(timing),
-        }))),
-        omittedCount: Math.max(0, ordered.length - WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT) + untrackedCount,
-      });
-    },
+    describeWorkshopReads,
     close: () => {
       if (closed) return;
       closed = true;
@@ -679,7 +693,7 @@ const captureWorkshopCharacterScripts = Effect.fn('tavern.capture-character-scri
   }
   const comparison = compareLoadedCharacterScripts(final.character, persisted);
   const savesCurrentCard = helperSavesCurrentCard(frame, final.character, final.avatar);
-  const synchronization: CharacterScriptSynchronization = Object.freeze({
+  const synchronization = Object.freeze({
     ...comparison,
     ...(savesCurrentCard === undefined ? {} : { helperSavesCurrentCard: savesCurrentCard }),
   });

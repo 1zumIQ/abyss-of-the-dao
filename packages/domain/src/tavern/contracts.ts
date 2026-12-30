@@ -3101,8 +3101,8 @@ const workshopTavernHostMessageEnvelopeSchemaV13 = createEnvelopeSchema(
  * namesake or cache-conflict differences, which need v11, or a failure that
  * names an in-place replacement, which requires v12. An inspection with
  * native migration switch choices also requires v12. A message needs v13
- * when it names the refusing guard, explains a failed final readback,
- * reports an unreachable original or lists gaps in a prepared reset.
+ * for extended failure evidence (requested changes, host checks, request
+ * progress, refusal and readback details), an unreachable original or reset gaps.
  */
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,

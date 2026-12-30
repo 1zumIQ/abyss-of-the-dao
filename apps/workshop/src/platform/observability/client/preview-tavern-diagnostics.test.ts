@@ -306,6 +306,64 @@ describe('Tavern failure reporting', () => {
       );
     }
 
+    it('separates a failed editor check from timed reads and from the write outcome', async () => {
+      const { event, copied } = await reportAction(received({
+        diagnostic: { stage: 'apply-write', field: 'character-scripts', reason: 'character-response-invalid' },
+        evidence: {
+          hostCheck: { status: 'recorded', operation: 'refreshCharacterEditor', checkpoint: 'card-json' },
+          changes: { status: 'recorded', kind: 'apply', added: 0, removed: 1, updated: 1 },
+          persistence: {
+            status: 'recorded', completion: 'unknown', confirmedWriteCount: 0, omittedWriteCount: 0,
+            writes: [{ target: 'character-scripts', outcome: 'unknown', elapsedMs: 600 }],
+          },
+        },
+      }), 'apply');
+      expect(event?.tags).toMatchObject({
+        'daoyuan.outcome': 'unknown', 'workshop.host_operation': 'refreshCharacterEditor', 'workshop.checkpoint': 'card-json',
+      });
+      expect(copied).toContain('Tavern requested changes: apply, added 0, removed 1, updated 1');
+      expect(copied).toContain('Tavern host check: refreshCharacterEditor card-json');
+      expect(copied).not.toContain('Tavern host read');
+    });
+
+    it('attributes a write deadline to the write even when its timer ran late', async () => {
+      const { event, copied } = await reportAction(received({
+        diagnostic: { stage: 'apply-write', field: 'worldbook', reason: 'host-operation-timeout' },
+        evidence: {
+          hostCheck: { status: 'recorded', checkpoint: 'write-timeout', elapsedMs: 78_468, deadlineMs: 60_000 },
+          persistence: {
+            status: 'recorded', completion: 'unknown', confirmedWriteCount: 0, omittedWriteCount: 0,
+            writes: [{ target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 78_468 }],
+          },
+        },
+      }), 'apply');
+      expect(event?.tags).toMatchObject({ 'workshop.checkpoint': 'write-timeout', 'daoyuan.outcome': 'unknown' });
+      expect(event?.contexts?.workshop).toMatchObject({ error: { durationMs: 78_468, budgetMs: 60_000 } });
+      expect(copied).toContain('Tavern host check: write-timeout');
+      expect(copied).not.toContain('Tavern host read');
+    });
+
+    it('copies the first safe location of an unconfirmed Worldbook write', async () => {
+      const firstDifference = {
+        path: '$.entries[81].content', observed: 'string' as const, target: 'string' as const,
+        firstDifferenceIndex: 123, observedUid: 55, targetUid: 55,
+      };
+      const { event, copied } = await reportAction(received({
+        diagnostic: { stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-mismatch' },
+        evidence: {
+          persistence: {
+            status: 'recorded', completion: 'unknown', confirmedWriteCount: 0, omittedWriteCount: 0,
+            writes: [{ target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 2_400 }],
+          },
+          verification: { status: 'mismatch', slot: 'managed-worldbook' },
+          readback: { status: 'recorded', firstDifference },
+        },
+      }), 'apply');
+      expect(event?.tags?.['daoyuan.outcome']).toBe('unknown');
+      expect(event?.contexts?.WorkshopTavernBridgeActionError).toMatchObject({ evidence: { readback: { firstDifference } } });
+      expect(copied).toContain('Tavern first difference: $.entries[81].content, observed string, target string, firstDifferenceIndex 123');
+    });
+
     it('states an unknown script write whose confirmation could not be read', async () => {
       const { event, copied } = await reportAction(received({
         diagnostic: { stage: 'apply-write', field: 'character-scripts', reason: 'host-request-failed' },
@@ -324,7 +382,8 @@ describe('Tavern failure reporting', () => {
           verification: { status: 'not-reached' },
           hostRead: {
             status: 'settled-with-error', operation: 'readPersistedCharacter',
-            elapsedMs: 3_900, deadlineMs: 30_000, requests: null, omittedRequestCount: 0,
+            elapsedMs: 3_900, deadlineMs: 30_000, omittedRequestCount: 0,
+            requests: [{ endpoint: 'character', phase: 'failed', elapsedMs: 3_900, receivedBytes: 120, lastChunkMs: 800 }],
           },
         },
       }), 'apply');
@@ -347,6 +406,7 @@ describe('Tavern failure reporting', () => {
         'Tavern writes unknown: character-scripts',
         'Tavern final verification: not-reached',
         'Tavern host read: readPersistedCharacter settled-with-error',
+        'Tavern host request 1: character failed after 3900 ms, receivedBytes 120, lastChunkMs 800',
       ]) expect(copied).toContain(line);
       expect(copied).not.toContain('Tavern final snapshot blocked by');
     });
@@ -435,6 +495,17 @@ describe('Tavern failure reporting', () => {
     });
     expect(copied).toContain('Action ID: action_page_1');
     expect(copied).toContain('Host release: release-1');
+  });
+
+  it('measures preparation through dispatch without claiming the host received the request', async () => {
+    const { event, copied } = await reportAction(new WorkshopTavernBridgeTransportError('prepare', 'timeout', undefined, {
+      stage: 'bridge-response', durationMs: 61_500, budgetMs: 60_000, dispatchMs: 340,
+    }), 'prepare');
+    expect(event?.tags?.['daoyuan.outcome']).toBe('not_submitted');
+    expect(event?.contexts?.workshop).toMatchObject({
+      error: { durationMs: 61_500, budgetMs: 60_000, counters: { dispatchMs: 340 } },
+    });
+    expect(copied).toContain('Tavern bridge dispatch: 340 ms through postMessage');
   });
 
   it('names no action or host for a page that never connected', async () => {

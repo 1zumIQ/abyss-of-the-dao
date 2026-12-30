@@ -13,6 +13,7 @@ import {
   isWorkshopTavernLocalStateRefusal,
   workshopTavernWriteOutcome,
   type WorkshopTavernFailureDiagnostic,
+  type WorkshopTavernApplyWrite as ApplyWriteRecord,
   type WorkshopTavernFailureEvidence,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
@@ -137,12 +138,12 @@ import {
 import {
   WorkshopTavernFinalCaptureError,
   WorkshopTavernFinalSessionInvalidatedError,
+  requestedPackageChanges,
   applyPersistenceEvidence,
   applyVerificationEvidence,
   capturedLedgerEvidence,
   safeFailureDiagnostic,
-  wireFailureEvidence,
-  type ApplyWriteRecord,
+  failureEvidence,
   type MaintenanceVerificationEvidence,
   type SessionInvalidationReason,
 } from './failure-diagnostic';
@@ -1192,15 +1193,9 @@ export class WorkshopTavernController {
     const diagnostic = safeFailureDiagnostic(error, { stage: 'content-projection' });
     // The failed capture produced no Ledger, which is not an empty installation.
     const ledger = capturedLedgerEvidence(null);
-    if (!isWorkshopTavernLocalStateRefusal(diagnostic)) action.fail(error, { diagnostic, partial: false, ledger });
-    this.#emitFailure(
-      emit,
-      message.actionId,
-      'host-incompatible',
-      false,
-      diagnostic,
-      wireFailureEvidence({ error, ledger }),
-    );
+    const { diagnostics, wire } = failureEvidence({ error, ledger });
+    if (!isWorkshopTavernLocalStateRefusal(diagnostic)) action.fail(error, { diagnostic, partial: false, ...diagnostics });
+    this.#emitFailure(emit, message.actionId, 'host-incompatible', false, diagnostic, wire);
   });
 
   readonly #prepare = Effect.fn('tavern.controller.prepare')(function* (
@@ -1321,6 +1316,12 @@ export class WorkshopTavernController {
         : failureDiagnostic);
     const focusRegexIds = failureEvidenceRegexIds(error);
     const ledger = capturedLedgerEvidence(this.#capture);
+    const { diagnostics, wire } = failureEvidence({
+      error,
+      ledger,
+      changes: this.#capture && diagnostic.stage === 'target-materialization'
+        ? requestedPackageChanges(this.#capture, message.plan) : undefined,
+    });
     // A capacity refusal is the target's size, and a local-state refusal the
     // user's Tavern state, not a fault to report.
     if (!isWorkshopTavernSnapshotCapacityError(error) && !isWorkshopTavernLocalStateRefusal(diagnostic)) {
@@ -1328,7 +1329,7 @@ export class WorkshopTavernController {
         diagnostic,
         partial: false,
         outcome: 'not_submitted',
-        ledger,
+        ...diagnostics,
         ...(focusRegexIds.length === 0 ? {} : { focusRegexIds }),
       });
     }
@@ -1340,7 +1341,7 @@ export class WorkshopTavernController {
         : 'verification-failed',
       false,
       diagnostic,
-      wireFailureEvidence({ error, ledger }),
+      wire,
     );
   });
 
@@ -1375,10 +1376,10 @@ export class WorkshopTavernController {
       code,
       partial: false,
       diagnostic,
-      evidence: wireFailureEvidence({
+      evidence: failureEvidence({
         ledger: capturedLedgerEvidence(prepared.capture),
         persistence: applyPersistenceEvidence(writes, false),
-      }),
+      }).wire,
     };
     this.#recordOutcome(actionId, outcome);
     this.#emitFailure(
@@ -1413,6 +1414,7 @@ export class WorkshopTavernController {
     }
     const { characterId, installationId, snapshot: { snapshotId: sourceSnapshotId } } = pending.capture;
     const ledger = capturedLedgerEvidence(pending.capture);
+    const changes = requestedPackageChanges(pending.capture, pending.plan);
     const report = {
       scope: {
         cardRegexCount: pending.scope.cardRegexes.length,
@@ -1665,6 +1667,7 @@ export class WorkshopTavernController {
         actionEpoch,
         error,
         progress: { writer, failureDiagnostic, finalVerificationReached, finalCaptureFailed },
+        changes,
         refusal: capacityRefusal ? { diagnostic: error.diagnostic, expected: true } : null,
         ledger,
         report,
@@ -1705,6 +1708,7 @@ export class WorkshopTavernController {
     actionId: string;
     actionEpoch: number;
     error: unknown;
+    changes: NonNullable<WorkshopTavernFailureEvidence['changes']>;
     progress: MutationProgress;
     refusal: MutationRefusal | null;
     ledger?: ReturnType<typeof capturedLedgerEvidence>;
@@ -1739,7 +1743,11 @@ export class WorkshopTavernController {
           : this.#closed
             ? 'session-invalid'
             : !this.#isActionCurrent(actionEpoch) ? 'cancelled' : 'write-failed';
-    const evidence = wireFailureEvidence({ error, ledger, persistence, verification });
+    const { diagnostics, wire } = failureEvidence({
+      error, ledger, persistence, verification,
+      // Leave a stale preview on its original envelope when no write was admitted.
+      changes: code === 'stale' ? undefined : input.changes,
+    });
     if (code === 'session-invalid' || code === 'cancelled') {
       // Nothing was written: the mutation stopped because its session ended.
       action.end(code);
@@ -1749,16 +1757,12 @@ export class WorkshopTavernController {
         diagnostic,
         partial: mutated,
         ...input.report,
-        ...(ledger === undefined ? {} : { ledger }),
-        persistence,
+        ...diagnostics,
         outcome: workshopTavernWriteOutcome(persistence.completion, {
-          conflict: evidence.conflict,
+          conflict: wire.conflict,
           targetMissed: verification.status === 'mismatch',
         }),
-        verification,
         ...(firstReadback === undefined ? {} : { firstReadback }),
-        ...(evidence.cacheConflict === undefined ? {} : { cacheConflict: evidence.cacheConflict }),
-        ...(evidence.conflict === undefined ? {} : { conflict: evidence.conflict }),
       });
     }
     const outcome: ApplyOutcome = {
@@ -1766,8 +1770,7 @@ export class WorkshopTavernController {
       code,
       partial: mutated,
       diagnostic,
-      // The same facts the Tavern runtime reported, so the page agrees with it.
-      evidence,
+      evidence: wire,
     };
     this.#recordOutcome(input.actionId, outcome);
     this.#emitOutcome(input.emit, input.actionId, outcome);
@@ -1928,8 +1931,9 @@ export class WorkshopTavernController {
       return;
     }
     const diagnostic = safeFailureDiagnostic(error, { stage: 'ownership-scan' });
-    action.fail(error, { diagnostic, partial: false, ...(outcome === undefined ? {} : { outcome }) });
-    this.#emitFailure(emit, actionId, 'host-incompatible', false, diagnostic, wireFailureEvidence({ error }));
+    const { diagnostics, wire } = failureEvidence({ error });
+    action.fail(error, { diagnostic, partial: false, ...diagnostics, ...(outcome === undefined ? {} : { outcome }) });
+    this.#emitFailure(emit, actionId, 'host-incompatible', false, diagnostic, wire);
   }
 
   /**
@@ -2215,7 +2219,7 @@ export class WorkshopTavernController {
           code: 'stale',
           partial: false,
           diagnostic: failureDiagnostic,
-          evidence: wireFailureEvidence({ persistence: applyPersistenceEvidence(writer.state.writes, false) }),
+          evidence: failureEvidence({ persistence: applyPersistenceEvidence(writer.state.writes, false) }).wire,
         });
         return;
       }
@@ -2256,6 +2260,9 @@ export class WorkshopTavernController {
         emit,
         actionId: message.actionId,
         actionEpoch,
+        changes: prepared.kind === 'maintenance'
+          ? { status: 'recorded', kind: prepared.kind, ...prepared.plan.summary }
+          : { status: 'recorded', kind: prepared.kind },
         // A refused plan names the host state itself; the mutation classifies that cause.
         error: error instanceof WorkshopTavernMaintenanceRejection ? error.cause : error,
         progress: { writer, failureDiagnostic, finalVerificationReached, finalCaptureFailed },

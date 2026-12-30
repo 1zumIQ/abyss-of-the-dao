@@ -22,7 +22,7 @@ import {
   createSillyTavernWorkshopAdapter,
 } from './silly-tavern';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { wireFailureEvidence } from '../controller/failure-diagnostic';
+import { failureEvidence } from '../controller/failure-diagnostic';
 import { readHostFailureEvidence } from '../host-operations/report';
 
 function rawWorldbookEntry(overrides: Readonly<Record<string, unknown>> = {}) {
@@ -1234,8 +1234,8 @@ describe('SillyTavern Workshop adapter', () => {
       });
       return runPromise(owner.replaceWorldbook('Current', null, [])).catch((cause: unknown) => cause);
     };
-    const evidence = async (marker: object) => wireFailureEvidence({ error: await refuse(marker) }).conflict;
-    expect(await evidence({ conflictOrigin: 'settings-save-pending', conflictCheckpoint: 'settings-admission' }))
+    const evidence = async (marker: object) => failureEvidence({ error: await refuse(marker) });
+    expect((await evidence({ conflictOrigin: 'settings-save-pending', conflictCheckpoint: 'settings-admission' })).wire.conflict)
       .toEqual({ status: 'recorded', origin: 'settings-save-pending', checkpoint: 'settings-admission' });
     // An owner released before refusals named a guard, or naming Tavern content in its place, gets none.
     for (const marker of [
@@ -1244,11 +1244,14 @@ describe('SillyTavern Workshop adapter', () => {
       { conflictOrigin: 'Private Character', conflictCheckpoint: 'settings-admission' },
       { conflictOrigin: 'settings-save-pending', conflictCheckpoint: 'Private Worldbook' },
     ]) {
-      expect(await evidence(marker)).toBeUndefined();
+      const { diagnostics, wire } = await evidence(marker);
+      expect(diagnostics.conflict).toBeUndefined();
+      expect(wire.conflict).toBeUndefined();
     }
     // A later owner's guard is held but not in this protocol version.
-    expect(await evidence({ conflictOrigin: 'future-origin', conflictCheckpoint: 'settings-admission' }))
-      .toEqual({ status: 'omitted', reason: 'schema-invalid', issueCount: 1 });
+    const { diagnostics, wire } = await evidence({ conflictOrigin: 'future-origin', conflictCheckpoint: 'settings-admission' });
+    expect(diagnostics.conflict).toEqual({ status: 'recorded', origin: 'future-origin', checkpoint: 'settings-admission' });
+    expect(wire.conflict).toEqual({ status: 'omitted', reason: 'schema-invalid', issueCount: 1 });
   });
 
   it.each([

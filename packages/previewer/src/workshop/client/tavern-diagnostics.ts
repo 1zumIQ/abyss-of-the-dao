@@ -191,16 +191,19 @@ function hostFailureFacts(
   const evidence = parsed.success ? parsed.data : null;
   const conflict = evidence?.conflict?.status === 'recorded' ? evidence.conflict : null;
   const hostRead = evidence?.hostRead?.status === 'omitted' ? undefined : evidence?.hostRead;
+  const check = evidence?.hostCheck?.status === 'recorded' ? evidence.hostCheck : undefined;
+  const timing = hostRead ?? (check?.checkpoint === 'write-timeout' ? check : undefined);
   const persistence = evidence?.persistence?.status === 'recorded' ? evidence.persistence : undefined;
   return {
+    ...(check === undefined ? {} : {
+      checkpoint: check.checkpoint,
+      ...('operation' in check ? { hostOperation: check.operation } : {}),
+    }),
     ...(conflict !== null
       ? { origin: conflict.origin, checkpoint: conflict.checkpoint }
       : reason?.startsWith('conflict-') === true ? { origin: 'unavailable' } : {}),
-    ...(hostRead === undefined ? {} : {
-      hostOperation: hostRead.operation,
-      durationMs: hostRead.elapsedMs,
-      budgetMs: hostRead.deadlineMs,
-    }),
+    ...(hostRead === undefined ? {} : { hostOperation: hostRead.operation }),
+    ...(timing === undefined ? {} : { durationMs: timing.elapsedMs, budgetMs: timing.deadlineMs }),
     ...(persistence === undefined ? {} : {
       writes: persistence.writes.map(({ target, outcome, elapsedMs }) => ({ target, outcome, elapsedMs })),
     }),
@@ -227,8 +230,13 @@ function actionFailureFacts(error: unknown): Partial<SanitizedWorkshopError> {
     };
   }
   if (error instanceof WorkshopTavernBridgeTransportError && error.diagnostic !== undefined) {
-    const { stage, durationMs, budgetMs } = error.diagnostic;
-    return { phase: stage, durationMs, ...(budgetMs === undefined ? {} : { budgetMs }) };
+    const { stage, durationMs, budgetMs, dispatchMs } = error.diagnostic;
+    return {
+      phase: stage,
+      durationMs,
+      ...(budgetMs === undefined ? {} : { budgetMs }),
+      ...(dispatchMs === undefined ? {} : { counters: { dispatchMs } }),
+    };
   }
   if (error instanceof WorkshopTavernSessionTerminatedError && error.interruptedOperation !== null) {
     return { phase: `interrupted-${error.interruptedOperation}` };
@@ -470,8 +478,27 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
   if (input === null) return 'Tavern evidence: unavailable (sent by an older Tavern runtime, or no result arrived)';
   const parsed = workshopTavernFailureEvidenceSchemaV4.safeParse(input);
   if (!parsed.success) return 'Tavern evidence: unavailable';
-  const { ledger, persistence, verification, readback, hostRead, cacheConflict, conflict } = parsed.data;
+  const { ledger, persistence, verification, readback, hostCheck, hostRead, cacheConflict, conflict, changes } = parsed.data;
   const lines: string[] = [];
+  if (changes?.status === 'omitted') {
+    lines.push(`Tavern requested changes: ${omitted(changes)}`);
+  } else if (changes !== undefined) {
+    const { status: _status, kind, ...counts } = changes;
+    const facts = Object.entries(counts).map(([key, count]) => `${key} ${count}`);
+    lines.push(`Tavern requested changes: ${[kind, ...facts].join(', ')}`);
+  }
+  if (hostCheck?.status === 'omitted') {
+    lines.push(`Tavern host check: ${omitted(hostCheck)}`);
+  } else if (hostCheck !== undefined) {
+    const operation = 'operation' in hostCheck ? `${hostCheck.operation} ` : '';
+    lines.push(`Tavern host check: ${operation}${hostCheck.checkpoint}`);
+    if ('comparison' in hostCheck) {
+      const { differences, ...facts } = hostCheck.comparison;
+      const summary = Object.entries(facts).map(([key, fact]) => `${key} ${fact}`);
+      if (differences?.length) summary.push(`differences ${differences.join(', ')}`);
+      lines.push(`Tavern script comparison: ${summary.join(', ')}`);
+    }
+  }
   if (conflict !== undefined) {
     lines.push(`Tavern conflict: ${conflict.status === 'omitted'
       ? omitted(conflict)
@@ -514,7 +541,12 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
   if (readback?.status === 'omitted') {
     lines.push(`Tavern final readback: ${omitted(readback)}`);
   } else if (readback !== undefined) {
-    const { blocked, firstRead } = readback;
+    const { blocked, firstRead, firstDifference } = readback;
+    if (firstDifference !== undefined) {
+      const { path, observed, target, ...numbers } = firstDifference;
+      const facts = Object.entries(numbers).map(([key, count]) => `${key} ${count}`);
+      lines.push(`Tavern first difference: ${[path, `observed ${observed}`, `target ${target}`, ...facts].join(', ')}`);
+    }
     if (blocked !== undefined) {
       lines.push(`Tavern final snapshot blocked by: ${ids(blocked.reasons, blocked.omittedReasonCount)}`);
     }
@@ -529,9 +561,10 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
     if (hostRead.requests === null) {
       lines.push('Tavern host requests: unavailable');
     } else {
-      hostRead.requests.forEach((request, index) => {
-        lines.push(`Tavern host request ${index + 1}: ${request.endpoint} ${request.phase} after ${request.elapsedMs} ms`
-          + (request.responseMs === undefined ? '' : `, response at ${request.responseMs} ms`));
+      hostRead.requests.forEach(({ endpoint, phase, elapsedMs, responseMs, ...progress }, index) => {
+        lines.push(`Tavern host request ${index + 1}: ${endpoint} ${phase} after ${elapsedMs} ms`
+          + (responseMs === undefined ? '' : `, response at ${responseMs} ms`)
+          + Object.entries(progress).map(([key, count]) => `, ${key} ${count}`).join(''));
       });
       if (hostRead.omittedRequestCount > 0) lines.push(`Tavern host requests omitted: ${hostRead.omittedRequestCount}`);
     }
@@ -573,6 +606,8 @@ export function formatWorkshopLocalPreviewFailureDetails(
 ): string {
   return joinFailureReports(failures.map(({ evidence, evidenceOmission, hostEvidence, tavernChange, ...details }) => [
     formatWorkshopFailureDetails(details),
+    details.error instanceof WorkshopTavernBridgeTransportError && details.error.diagnostic?.dispatchMs !== undefined
+      ? `Tavern bridge dispatch: ${details.error.diagnostic.dispatchMs} ms through postMessage` : '',
     tavernChange == null ? '' : `Tavern change: ${tavernChange}`,
     formatWorkshopTavernApplyEvidence(evidence, evidenceOmission),
     formatWorkshopTavernHostEvidence(hostEvidence),

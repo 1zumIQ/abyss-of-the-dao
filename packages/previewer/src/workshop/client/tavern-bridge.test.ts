@@ -1392,7 +1392,7 @@ describe('Workshop Tavern iframe bridge', () => {
     await expect(first).resolves.toMatchObject({
       operation,
       reason: 'timeout',
-      diagnostic: { stage: 'bridge-response', durationMs: 60_000, budgetMs: 60_000 },
+      diagnostic: { stage: 'bridge-response', durationMs: 60_000, budgetMs: 60_000, dispatchMs: 0 },
       actionId: expect.any(String),
       hostRelease: 'release-1',
     });

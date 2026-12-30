@@ -1575,6 +1575,47 @@ describe('Workshop Tavern protocol codecs', () => {
       expect(workshopTavernWriteOutcome('partial-unknown', { targetMissed: true })).toBe('unknown');
     });
 
+    it.each([
+      { changes: { status: 'recorded', kind: 'maintenance', bind: 1, unbind: 0, detach: 1, delete: 0 } },
+      { hostCheck: { status: 'recorded', operation: 'refreshCharacterEditor', checkpoint: 'card-json' } },
+      { verification: { status: 'mismatch', slot: 'replacement-targets' } },
+      { verification: { status: 'mismatch', slot: 'card-scripts' } },
+      { readback: { status: 'recorded', firstDifference: { path: '$.entries[3].content', observed: 'string', target: 'string' } } },
+      { persistence: {
+        status: 'recorded', confirmedWriteCount: 0, completion: 'unknown', omittedWriteCount: 0,
+        writes: [{ target: 'global-reset', outcome: 'unknown', elapsedMs: 23 }],
+      } },
+      { hostRead: {
+        ...evidence.hostRead,
+        requests: [{ endpoint: 'character', phase: 'downloading-body', elapsedMs: 23, receivedBytes: 15 }],
+      } },
+    ] as const)('keeps new failure evidence in host V13 without widening V12 (%#)', (section) => {
+      const data = { ...failure, evidence: boundWorkshopTavernFailureEvidenceV4(section) };
+      expect(data.evidence).toEqual(section);
+      const encoded = workshopTavernHostMessageCodec.encode(data);
+      expect(encoded.schemaVersion).toBe(13);
+      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual(data);
+      expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 12, data }).success).toBe(false);
+    });
+
+    it('drops extras on a failed check and invalid paths without losing the write outcome', () => {
+      const bounded = boundWorkshopTavernFailureEvidenceV4({
+        persistence: evidence.persistence,
+        hostCheck: {
+          status: 'recorded', checkpoint: 'script-comparison',
+          comparison: { loaded: 'missing', storedItemCount: 1, name: 'private script' },
+        },
+        readback: {
+          status: 'recorded', firstDifference: { path: '$.private new line', observed: 'string', target: 'string' },
+        },
+      });
+      expect(bounded).toEqual({
+        persistence: evidence.persistence,
+        hostCheck: { status: 'omitted', reason: 'schema-invalid', issueCount: 1 },
+        readback: { status: 'omitted', reason: 'schema-invalid', issueCount: 1 },
+      });
+    });
+
     it('marks a section outside its schema as omitted and keeps the others', () => {
       const bounded = boundWorkshopTavernFailureEvidenceV4({
         ledger: evidence.ledger,
