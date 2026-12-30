@@ -3,7 +3,7 @@
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { translate, type Locale } from '@daoyuan/i18n/core';
-import { type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
+import { type ClipboardEvent, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import { DocumentLink } from '@daoyuan/ui/document-link';
 import {
   createTermPopoverOwner,
@@ -25,8 +25,8 @@ import {
   type SharedFragmentHighlightProps,
 } from '@daoyuan/term-popover/links';
 import { markdownMessages } from './messages';
-import { loadedMarkdownRenderer, preloadMarkdownRenderer } from './renderer-loader';
 import { normalizeSelectedFragment } from './selected-fragment';
+import { selectedMarkdown } from './selected-markdown';
 
 /** A body its page rendered on the server, with the shared passage it already marks. */
 export type RenderedMarkdownBody = Readonly<{ content: ReactNode } & Pick<MarkdownBodyMarks, 'sharedFragment'>>;
@@ -122,6 +122,15 @@ function useTermPopoverModalOverlay(owner: TermPopoverOwner | null) {
   }), [owner, registerOverlay]);
 }
 
+/** Copies the selected passage as Markdown. The browser takes the clipboard's contents before this returns. */
+function copyMarkdown(event: ClipboardEvent<HTMLElement>) {
+  const markdown = selectedMarkdown(event.currentTarget, window.getSelection());
+  if (!markdown) return;
+  event.preventDefault();
+  event.clipboardData.setData('text/plain', markdown);
+  event.clipboardData.setData('text/markdown', markdown);
+}
+
 /** What a term's card calls the kind of entry it names. */
 function termBadgeLabel({ kind, category }: MarkdownTermCandidate, locale: Locale): string {
   return kind === 'lore' && category
@@ -155,7 +164,6 @@ export function MarkdownSection({
   const termPopoverOverlay = useTermPopoverModalOverlay(termPopoverOwner);
   // The page cannot know a reader's search, nor a share landed before this body's page was rendered.
   const isRendered = body !== undefined && !searchQuery.trim() && (!sharedFragment || sharedFragment === body.sharedFragment);
-  const shownFragment = isRendered ? body.sharedFragment : sharedFragment;
 
   const linkBehavior = useMemo<MarkdownLinkBehavior>(() => {
     const host = {
@@ -241,19 +249,6 @@ export function MarkdownSection({
     onFragmentSelectionChange(text);
   }, [isFragmentShareOpen, onFragmentSelectionChange, value]);
 
-  // Copying is synchronous, so the parser loads when a selection begins here.
-  useEffect(() => {
-    const preloadForSelection = () => {
-      const section = sectionRef.current;
-      const selection = window.getSelection();
-      if (section && selection && !selection.isCollapsed && selectionWithinElement(selection, section)) void preloadMarkdownRenderer();
-    };
-    // A visitor can select a passage before the page hydrates.
-    preloadForSelection();
-    document.addEventListener('selectionchange', preloadForSelection);
-    return () => document.removeEventListener('selectionchange', preloadForSelection);
-  }, []);
-
   useEffect(() => {
     if (!value) return;
     if (!onFragmentSelectionChange) return;
@@ -278,12 +273,7 @@ export function MarkdownSection({
     <section
       ref={sectionRef}
       className="c-character-modal__markdown-section"
-      onCopy={(event) => loadedMarkdownRenderer()?.copyMarkdownSelection(
-        event.nativeEvent,
-        sectionRef.current,
-        source,
-        { sharedFragment: shownFragment, searchQuery },
-      )}
+      onCopy={copyMarkdown}
       onMouseUp={() => selectionRead.arm(0, updateFragmentSelection)}
       onKeyUp={updateFragmentSelection}
     >

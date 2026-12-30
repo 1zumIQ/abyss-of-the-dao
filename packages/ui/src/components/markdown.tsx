@@ -6,8 +6,6 @@ import ReactMarkdown, {
 } from 'react-markdown';
 import type { Parents, Root } from 'mdast';
 import remarkGfm from 'remark-gfm';
-import remarkParse from 'remark-parse';
-import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 
 type MarkdownHeading = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
@@ -85,18 +83,6 @@ function remarkBoundNesting() {
   };
 }
 
-const structurePlugins: MarkdownRemarkPlugins = [remarkGfm, remarkBoundNesting, remarkBoundTables];
-
-function boundMarkers(source: string): string {
-  return source.replace(EXCESS_MARKERS, '$1');
-}
-
-/** The syntax tree `Markdown` draws from the same source and plugins. */
-export function parseMarkdown(source: string, remarkPlugins: MarkdownRemarkPlugins): Root {
-  const processor = unified().use(remarkParse).use([...structurePlugins, ...remarkPlugins]);
-  return processor.runSync(processor.parse(boundMarkers(source))) as Root;
-}
-
 /** Neutral DaoYuan Markdown structure; each surface still owns trust and business plugins. */
 export function Markdown({
   className,
@@ -114,11 +100,11 @@ export function Markdown({
     >
       <ReactMarkdown
         components={{ ...components, ...markdownHeadingComponents }}
-        remarkPlugins={[...structurePlugins, ...remarkPlugins]}
+        remarkPlugins={[remarkGfm, remarkBoundNesting, remarkBoundTables, ...remarkPlugins]}
         skipHtml={skipHtml}
         urlTransform={urlTransform}
       >
-        {boundMarkers(source)}
+        {source.replace(EXCESS_MARKERS, '$1')}
       </ReactMarkdown>
     </div>
   );

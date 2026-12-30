@@ -16,7 +16,7 @@ export function loadMarkdownRenderer(): Promise<MarkdownRenderer> {
 
 export const loadedMarkdownRenderer = (): MarkdownRenderer | undefined => loaded;
 
-/** Loads the parser ahead of the body or copy that needs it, and settles whether or not it arrived. */
+/** Loads the parser ahead of the body that needs it, and settles whether or not it arrived. */
 export function preloadMarkdownRenderer(): Promise<void> {
   return runPromise(loaded ? Effect.void : portStep(loadMarkdownRenderer).pipe(
     // The body that needs the renderer loads it again and reports its failure.

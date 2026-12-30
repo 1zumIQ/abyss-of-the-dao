@@ -4725,18 +4725,12 @@ importers:
       remark-gfm:
         specifier: 'catalog:'
         version: 4.0.1(supports-color@10.2.2)
-      remark-parse:
-        specifier: 'catalog:'
-        version: 11.0.0(supports-color@10.2.2)
       shiki:
         specifier: 'catalog:'
         version: 4.6.1
       tailwind-merge:
         specifier: 'catalog:'
         version: 3.7.3
-      unified:
-        specifier: 'catalog:'
-        version: 11.0.5
       unist-util-visit:
         specifier: 'catalog:'
         version: 5.2.0
