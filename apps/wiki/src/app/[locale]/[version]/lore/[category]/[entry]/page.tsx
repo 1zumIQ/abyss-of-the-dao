@@ -4,11 +4,13 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { PageSources } from '@/app/composition/PageSources';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
+import { loreEntryBodySource } from '@/features/lore/lore-entry';
 import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { wikiCatalog } from '@/platform/catalog';
+import { renderMarkdownBody } from '@/shared/terms/render-markdown-body';
 import { bodyLinkSources } from '@/shared/catalog/body-link-sources';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -76,14 +78,15 @@ export default function LoreEntryRoutePage({ params }: { params: Promise<LoreEnt
       redirect(loreEntryPath(version, data.entry));
     }
 
-    const links = bodyLinkSources(version, data.entry.rawText, characters, data.entries);
+    const source = { kind: 'builtin', version, entry: data.entry } as const;
+    const bodyLinks = bodyLinkSources(version, data.entry.rawText, characters, data.entries);
 
     return (
       <>
         <LoreEntryPage
-          source={{ kind: 'builtin', version, entry: data.entry }}
-          entries={links.loreEntriesForLinks}
-          characterLinks={links.characterLinks}
+          source={source}
+          bodyLinks={bodyLinks}
+          body={renderMarkdownBody(loreEntryBodySource(source, bodyLinks))}
           previousEntry={data.previousEntry}
           nextEntry={data.nextEntry}
         />

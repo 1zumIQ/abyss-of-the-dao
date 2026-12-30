@@ -176,17 +176,13 @@ export function identifyResponse(error: WikiCatalogDataError, response: Response
   if (requestId !== null) error.requestId = requestId;
 }
 
-/**
- * Reads one catalog resource. The error names the response it failed on;
- * `accept` refuses a response before its body is read.
- */
+/** Reads one catalog resource. The error names the response it failed on. */
 const readWikiCatalogResource = Effect.fn('wiki.catalog-http.read')(function* <
   Data extends IdentifiedWikiCatalogData,
 >(
   pathname: string,
   decoder: VersionedEnvelopeDecoder<Data>,
   expectedIdentity: WikiCatalogDataIdentity,
-  accept: (response: Response) => Effect.Effect<void, WikiCatalogDataError> = () => Effect.void,
 ): Effect.fn.Return<Data, WikiCatalogDataError> {
   const response = yield* fetchWikiCatalogResource(pathname);
   return yield* Effect.gen(function* () {
@@ -197,7 +193,9 @@ const readWikiCatalogResource = Effect.fn('wiki.catalog-http.read')(function* <
         response.status,
       ));
     }
-    yield* accept(response);
+    if (response.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER) !== expectedIdentity.revision) {
+      return yield* Effect.fail(new WikiCatalogDataError('identity-mismatch', "Wiki catalog cache version mismatch", response.status));
+    }
     return yield* decodeWikiCatalogResponse(response, decoder, expectedIdentity);
   }).pipe(Effect.tapError((error) => Effect.sync(() => { identifyResponse(error, response); })));
 });
@@ -226,18 +224,5 @@ export function requestWikiCatalogData<Data extends IdentifiedWikiCatalogData>(
   const report = (error: unknown) => Effect.sync(() => {
     reportWikiCatalogReadFailure(error, { pathname, ...expectedIdentity });
   });
-  return runPromise(readWikiCatalogResource(pathname, decoder, expectedIdentity, (response) => (
-    response.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER) === expectedIdentity.revision
-      ? Effect.void
-      : Effect.fail(new WikiCatalogDataError('identity-mismatch', "Wiki catalog cache version mismatch", response.status))
-  )).pipe(Effect.tapError(report), Effect.tapDefect(report)));
-}
-
-/** Reads a built catalog asset. The surface that shows its failure reports it, naming the response. */
-export function requestWikiCatalogAssetData<Data extends IdentifiedWikiCatalogData>(
-  pathname: string,
-  decoder: VersionedEnvelopeDecoder<Data>,
-  expectedIdentity: WikiCatalogDataIdentity,
-): Promise<Data> {
-  return runPromise(readWikiCatalogResource(pathname, decoder, expectedIdentity));
+  return runPromise(readWikiCatalogResource(pathname, decoder, expectedIdentity).pipe(Effect.tapError(report), Effect.tapDefect(report)));
 }

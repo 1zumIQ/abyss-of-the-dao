@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { reportDefect } from '@daoyuan/effect-kit/defect';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { ModalFrame } from '@daoyuan/modal/frame';
+import { MarkdownBody } from '@daoyuan/term-popover/body';
 import { MarkdownSection } from '@daoyuan/term-popover/markdown';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 // Real Share surface; share creation is local and makes no network request.
@@ -40,7 +41,8 @@ const body = isAliasCategory(aliasCategory)
       characterLinks: [],
       loreLinks: sharedAliasEntries(aliasCategory).map(({ link }) => link),
     }
-  : { value: '蓬莱仙岛远在东极青木域之外。', characterLinks: [characterLink], loreLinks: [loreLink] };
+  : { sourceKind: 'builtin' as const, value: '蓬莱仙岛远在东极青木域之外。', characterLinks: [characterLink], loreLinks: [loreLink] };
+const renderedBody = { content: <MarkdownBody source={body} /> };
 
 function Fixture() {
   const [open, setOpen] = useState(true);
@@ -62,8 +64,8 @@ function Fixture() {
       </>}
     >
       <MarkdownSection
-        {...body}
-        excludeNames={[]}
+        source={body}
+        body={renderedBody}
         onNavigateCharacterLink={(link) => setStatus(`Opened ${link.href}`)}
         onNavigateLoreLink={(link) => setStatus(`Opened ${link.href}`)}
       />

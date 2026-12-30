@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MarkdownSection } from './MarkdownSection';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { RenderedSection } from './__fixtures__/RenderedSection';
+import { preloadMarkdownRenderer } from './renderer-loader';
 
 function findTextNode(root: ParentNode, text: string): { node: Text; matchOffset: number } {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -57,13 +58,16 @@ function copyFromMarkdownSection() {
 }
 
 describe('MarkdownSection source copy', () => {
+  // A selection loads the parser; these tests select and copy in one step.
+  beforeAll(() => preloadMarkdownRenderer());
+
   afterEach(() => {
     window.getSelection()?.removeAllRanges();
   });
 
   it('copies selected paragraph text as markdown plain text', () => {
     render(
-      <MarkdownSection
+      <RenderedSection
         value="第一段普通文本"
         excludeNames={[]}
       />,
@@ -79,7 +83,7 @@ describe('MarkdownSection source copy', () => {
 
   it('preserves inline markdown formatting for partial selections', () => {
     render(
-      <MarkdownSection
+      <RenderedSection
         value="这是 **重要设定** 和 `灵力`。"
         excludeNames={[]}
       />,
@@ -94,7 +98,7 @@ describe('MarkdownSection source copy', () => {
 
   it('preserves explicit markdown links', () => {
     render(
-      <MarkdownSection
+      <RenderedSection
         value="查看 [境界](https://example.com)。"
         excludeNames={[]}
       />,
@@ -107,7 +111,7 @@ describe('MarkdownSection source copy', () => {
 
   it('keeps list markers for partial cross-item selections', () => {
     render(
-      <MarkdownSection
+      <RenderedSection
         value={'- 第一项内容\n- 第二项内容'}
         excludeNames={[]}
       />,
@@ -125,7 +129,7 @@ describe('MarkdownSection source copy', () => {
 
   it('preserves blank lines between selected paragraphs', () => {
     render(
-      <MarkdownSection
+      <RenderedSection
         value={'第一段内容\n\n第二段内容'}
         excludeNames={[]}
       />,
@@ -143,7 +147,7 @@ describe('MarkdownSection source copy', () => {
 
   it('keeps fenced code blocks for selected code lines', () => {
     render(
-      <MarkdownSection
+      <RenderedSection
         value={'```ts\nconst a = 1;\nconst b = 2;\n```'}
         excludeNames={[]}
       />,
@@ -158,7 +162,7 @@ describe('MarkdownSection source copy', () => {
     const directive = '@@if getvar("地点")';
     const example = '<%= example %>';
     const source = [directive, '', '地点 <%= name %>', '', '```ejs-template', example, '```'].join('\n');
-    render(<MarkdownSection value={source} excludeNames={[]} />);
+    render(<RenderedSection value={source} excludeNames={[]} />);
     screen.getByRole('group').toggleAttribute('open');
     await screen.findAllByRole('code');
 
@@ -172,21 +176,21 @@ describe('MarkdownSection source copy', () => {
   const branches = '之前\n\n<% if (close) { %>\n### 态度\n\n以**师兄** 相称\n<% } else { %>\n- 客气\n<% } %>\n\n之后';
 
   it('copies text inside a condition without the condition', () => {
-    render(<MarkdownSection value={branches} excludeNames={[]} />);
+    render(<RenderedSection value={branches} excludeNames={[]} />);
 
     selectRange({ startText: '态度', startOffset: 0, endText: '相称', endOffset: 1 });
     expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe('### 态度\n\n以**师兄** 相');
   });
 
   it('copies a condition with its tags when the selection reaches past it', () => {
-    render(<MarkdownSection value={branches} excludeNames={[]} />);
+    render(<RenderedSection value={branches} excludeNames={[]} />);
 
     selectRange({ startText: '之前', startOffset: 0, endText: '之后', endOffset: 1 });
     expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe(branches.slice(0, -1));
   });
 
   it('counts only the author’s text around a condition and a value in a sentence', () => {
-    render(<MarkdownSection value="主形态: <%= form %><% if (dual) { %>（交织：<%= second %>）<% } %>，随后消散。" excludeNames={[]} />);
+    render(<RenderedSection value="主形态: <%= form %><% if (dual) { %>（交织：<%= second %>）<% } %>，随后消散。" excludeNames={[]} />);
 
     selectRange({ startText: '，随后消散', startOffset: 1, endOffset: 3 });
     expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe('随后');
@@ -198,7 +202,7 @@ describe('MarkdownSection source copy', () => {
 
   it('copies the tags of the entries a selection reaches', () => {
     const includes = ['甲', '乙', '丙'].map((name) => `<%- await getwi(null, '${name}') -%>`);
-    render(<MarkdownSection value={includes.join('\n')} excludeNames={[]} />);
+    render(<RenderedSection value={includes.join('\n')} excludeNames={[]} />);
 
     selectRange({ startText: '甲', startOffset: 0, endText: '乙', endOffset: 1 });
     expect(copyFromMarkdownSection().clipboard.get('text/plain')).toBe(includes.slice(0, 2).join('\n'));
@@ -211,7 +215,7 @@ describe('MarkdownSection source copy', () => {
     ['starts', '<%= secret %> last', 'last'],
     ['starts', '<%- await getwi(null, "secret") %>\n\nlast', 'last'],
   ])('leaves out template code the selection only touches where it %s: %s', (edge, source, expected) => {
-    render(<MarkdownSection value={source} excludeNames={[]} />);
+    render(<RenderedSection value={source} excludeNames={[]} />);
     const touched = screen.queryByRole('group')?.querySelector('li') ?? screen.queryByRole('group') ?? screen.getByTitle(/secret/);
     const text = findTextNode(document.body, expected).node;
     const range = document.createRange();
@@ -225,7 +229,7 @@ describe('MarkdownSection source copy', () => {
 
   it('does not copy generated term links as explicit markdown links', () => {
     render(
-      <MarkdownSection
+      <RenderedSection
         value="相关设定：境界"
         excludeNames={[]}
         loreLinks={[
@@ -247,7 +251,7 @@ describe('MarkdownSection source copy', () => {
   it('falls back to default copy when the selection leaves the markdown section', () => {
     render(
       <>
-        <MarkdownSection
+        <RenderedSection
           value="正文内容"
           excludeNames={[]}
         />
@@ -269,7 +273,7 @@ describe('MarkdownSection source copy', () => {
 
   it('falls back to default copy for collapsed selections', () => {
     render(
-      <MarkdownSection
+      <RenderedSection
         value="正文内容"
         excludeNames={[]}
       />,

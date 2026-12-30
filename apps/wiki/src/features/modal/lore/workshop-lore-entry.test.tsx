@@ -8,8 +8,8 @@ import { messages as loreMessages } from '@/features/lore/messages';
 import { messages as navigationMessages } from '@/features/lore/navigation-messages';
 import { messages as modalMessages } from '@/features/modal/messages';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
-import { WorkshopLoreEntryPage } from '@/features/lore/WorkshopLoreEntryPage';
-import type { LoreEntrySource } from '@/features/lore/lore-source';
+import { RenderedWorkshopLorePage } from '@/tooling/testing/rendered-entries';
+import type { LoreEntrySource } from '@/features/lore/lore-entry';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import type { WikiShare } from '@daoyuan/sharing/domain';
@@ -21,7 +21,7 @@ import {
   workshopLore,
 } from '@/shared/testing/workshop-datasets';
 
-import { LoreModalShell } from './LoreModalShell';
+import { LoreEntryModal } from './LoreEntryModal';
 
 type Catalog = Parameters<typeof translate>[0];
 const catalog = <M extends Catalog>(messages: M) => (
@@ -154,7 +154,7 @@ afterEach(() => {
 
 describe('the Lore Modal of a Workshop Lore entry', () => {
   it('shows the Workshop and category badges, the keys and the body, with the summary in its info', async () => {
-    await render(<LoreModalShell source={source} surface="default" />);
+    await render(<LoreEntryModal source={source} surface="default" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     expect(within(dialog).getByText(tw('workshopRelease', { p0: '1.2.0' }))).toBeInTheDocument();
@@ -170,7 +170,7 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
   it('preserves CommonMark indentation in published entries without template code', async () => {
     const body = '    getvar("地点")\n    # Example';
     const workshop = { ...source.workshop, document: { ...skySect, body } };
-    await render(<LoreModalShell source={{ kind: 'workshop', workshop }} surface="default" />);
+    await render(<LoreEntryModal source={{ kind: 'workshop', workshop }} surface="default" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     fireEvent.click(within(dialog).getByRole('button', { name: readEntry }));
@@ -179,29 +179,29 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
 
   it('shows a recipient the message and passage shared from it, and no other entry\'s', async () => {
     const share = { kind: 'wiki-entry', entryKind: 'lore', entryId: skySect.id, message: 'Look here' } as const;
-    await render(<LoreModalShell source={source} surface="default" />, share);
+    await render(<LoreEntryModal source={source} surface="default" share={share} />, share);
     expect(screen.getByText('Look here')).toBeInTheDocument();
     cleanup();
 
-    await render(<LoreModalShell source={source} surface="default" />, { ...share, fragment: 'floats' });
+    await render(<LoreEntryModal source={source} surface="default" share={{ ...share, fragment: 'floats' }} />, { ...share, fragment: 'floats' });
     fireEvent.click(screen.getByRole('button', { name: readEntry }));
     expect(screen.getByRole('mark')).toHaveTextContent('floats');
     expect(screen.queryByText('Look here')).not.toBeInTheDocument();
     cleanup();
 
-    await render(<LoreModalShell source={source} surface="default" />, { ...share, entryId: cloudCityId });
+    await render(<LoreEntryModal source={source} surface="default" share={{ ...share, entryId: cloudCityId }} />, { ...share, entryId: cloudCityId });
     expect(screen.queryByText('Look here')).not.toBeInTheDocument();
   });
 
   it('closes to the Workshop Lore list without history', async () => {
-    await render(<LoreModalShell source={source} surface="default" />);
+    await render(<LoreEntryModal source={source} surface="default" />);
 
     fireEvent.keyDown(screen.getByRole('dialog', { name: 'Sky Sect' }), { key: 'Escape' });
     expect(router.replace).toHaveBeenCalledWith('/vws/lore');
   });
 
   it('links its Wiki page and opens Wiki and Workshop pages in a new tab from an embed', async () => {
-    await render(<LoreModalShell source={source} surface="embed" />);
+    await render(<LoreEntryModal source={source} surface="embed" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     expect(within(dialog).getAllByRole('link', { name: tm('openInWiki') })[0])
@@ -210,7 +210,7 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
   });
 
   it('links the names of its package\'s other entries and opens them as linked Modals', async () => {
-    await render(<LoreModalShell source={linkingSource} surface="default" />);
+    await render(<LoreEntryModal source={linkingSource} surface="default" />);
 
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     fireEvent.click(within(dialog).getByRole('button', { name: readEntry }));
@@ -230,7 +230,7 @@ describe('the bar of a Workshop Lore entry on a phone', () => {
   });
 
   it('folds the Wiki link and share into one menu beside the info action', async () => {
-    await render(<LoreModalShell source={source} surface="embed" />);
+    await render(<LoreEntryModal source={source} surface="embed" />);
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     expect(within(dialog).getByRole('button', { name: ts('entryInfo') })).toBeInTheDocument();
     expect(within(dialog).queryByRole('link', { name: tm('openInWiki') })).not.toBeInTheDocument();
@@ -243,7 +243,7 @@ describe('the bar of a Workshop Lore entry on a phone', () => {
   });
 
   it('shows share itself when it is the only further action', async () => {
-    await render(<LoreModalShell source={source} surface="default" />);
+    await render(<LoreEntryModal source={source} surface="default" />);
     const dialog = screen.getByRole('dialog', { name: 'Sky Sect' });
     expect(within(dialog).getByRole('button', { name: tm('share') })).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: tm('moreActions') })).not.toBeInTheDocument();
@@ -253,7 +253,7 @@ describe('the bar of a Workshop Lore entry on a phone', () => {
 describe('the package of a Workshop Lore entry', () => {
   it('shows its cover in the entry info', async () => {
     const packageCover = { url: 'https://images.example/cover.webp', blurDataURL: 'data:image/webp;base64,AAAA' };
-    await render(<LoreModalShell source={{ ...source, workshop: { ...source.workshop, packageCover } }} surface="default" />);
+    await render(<LoreEntryModal source={{ ...source, workshop: { ...source.workshop, packageCover } }} surface="default" />);
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Sky Sect' })).getByRole('button', { name: ts('entryInfo') }));
 
     const work = factValue(screen.getByRole('dialog', { name: ts('entryInfo') }), ts('entryWork'));
@@ -263,7 +263,7 @@ describe('the package of a Workshop Lore entry', () => {
 
 describe('the Lore entry page of a Workshop Lore entry', () => {
   it('shows its summary, badges, facts and body once, with no steps between entries', async () => {
-    await render(<WorkshopLoreEntryPage workshop={source.workshop} />);
+    await render(<RenderedWorkshopLorePage workshop={source.workshop} />);
 
     expect(screen.getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(2);
     expect(screen.getByRole('heading', { level: 1, name: 'Sky Sect' })).toBeInTheDocument();
@@ -281,7 +281,7 @@ describe('the Lore entry page of a Workshop Lore entry', () => {
 
   it('steps to its neighbours in its category of the Workshop Lore list', async () => {
     const cloudCity = { id: cloudCityId, packageId: TEMPLATE_PACKAGE_ID, category: 'Factions', title: 'Cloud City', keys: [] };
-    await render(<WorkshopLoreEntryPage workshop={source.workshop} nextEntry={cloudCity} />);
+    await render(<RenderedWorkshopLorePage workshop={source.workshop} nextEntry={cloudCity} />);
 
     const navigation = screen.getByRole('navigation', { name: loreEntryNavigation });
     expect(within(navigation).getByRole('link', { name: /Cloud City/u }))
@@ -290,7 +290,7 @@ describe('the Lore entry page of a Workshop Lore entry', () => {
   });
 
   it('links the names of its package\'s other entries to their pages', async () => {
-    await render(<WorkshopLoreEntryPage workshop={linkingSource.workshop} />);
+    await render(<RenderedWorkshopLorePage workshop={linkingSource.workshop} />);
 
     expect(screen.getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/vws/characters/${workshopEntryUuid(1)}`);
     expect(screen.getByRole('link', { name: 'Cloud City' })).toHaveAttribute('href', `/vws/lore/${workshopEntryUuid(3)}`);

@@ -11,8 +11,9 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-export type CharacterDetailRouteData = CharacterRouteContext & BodyLinkSources & {
+export type CharacterDetailRouteData = CharacterRouteContext & {
   version: VersionKey;
+  bodyLinks: BodyLinkSources;
 };
 
 export function getCharacterDetailRouteData(
@@ -30,7 +31,7 @@ export function getCharacterDetailRouteData(
     return {
       ...context,
       version,
-      ...bodyLinkSources(version, context.character.rawText, context.charactersForNavigation, loreData.entries),
+      bodyLinks: bodyLinkSources(version, context.character.rawText, context.charactersForNavigation, loreData.entries),
     };
   }));
 }
@@ -78,7 +79,7 @@ export function getCharacterPageRouteData(
       character,
       version,
       neighbours: characterNeighbours(version, character, navigation),
-      ...bodyLinkSources(version, character.rawText, navigation, lore.entries),
+      bodyLinks: bodyLinkSources(version, character.rawText, navigation, lore.entries),
     };
   }));
 }

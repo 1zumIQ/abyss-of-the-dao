@@ -788,19 +788,16 @@ test('initial route media handoff does not replay the image reveal', async ({ pa
   }
 });
 
-test('route modal keeps the Gallery stable through RSC, static assets, and final handoff', async ({
+test('route modal keeps the Gallery stable from the click to its one complete response', async ({
   page,
 }, testInfo) => {
-  // Both gated responses and the paint samples run with 6x CPU throttling.
+  // The gated response and the paint samples run with 6x CPU throttling.
   test.setTimeout(90_000);
   // Keep an unrelated rankings failure toast out of the measured backdrop.
   await serveEmptyWeeklyRankings(page);
   await configureGalleryDocument(page);
   const routeResponse = responseGate();
-  const characterAssetResponse = responseGate();
   let routeRequestStarted = false;
-  let characterAssetRequestsStarted = 0;
-  let linksAssetRequestsStarted = 0;
   await page.route('**/v53/characters/**', async (route) => {
     const url = new URL(route.request().url());
     // The modal's RSC travels on the `/modal/**` transport; the address bar keeps the canonical path.
@@ -814,22 +811,6 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
     await routeResponse.pending;
     await route.continue();
   });
-  // A character asset is named by its digest; the links asset pins the Dataset manifest it comes from.
-  const v53CharacterAsset = /^\/api\/v1\/catalog\/modal\/builtin-characters\/v53\//u;
-  const v53LinksAsset = /^\/api\/v1\/catalog\/modal\/links\/[a-f0-9]{64}\/v53\./u;
-  await page.route('**/api/v1/catalog/modal/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    if (v53CharacterAsset.test(pathname)) {
-      characterAssetRequestsStarted += 1;
-      await characterAssetResponse.pending;
-    } else if (v53LinksAsset.test(pathname)) {
-      linksAssetRequestsStarted += 1;
-    }
-    await route.continue();
-  });
-  const linksAssetResponseFinished = page.waitForResponse((response) => (
-    v53LinksAsset.test(new URL(response.url()).pathname)
-  ));
   await navigateToGallery(page);
   const { link, name } = await openingGalleryCharacterLink(page);
 
@@ -864,26 +845,13 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
     await nextFrames(page, 5);
     const optimisticNoiseReference = await captureCurrentFrame(session);
 
-    const assetHandoffFrames = await capturePaintSequence(page, session, async () => {
-      routeResponse.release();
-      await expect.poll(() => characterAssetRequestsStarted).toBeGreaterThan(0);
-      await expect.poll(() => linksAssetRequestsStarted).toBeGreaterThan(0);
-      await linksAssetResponseFinished;
-      await expect(loadingDialog).toBeVisible();
-      await waitForSettledPage(page);
-      await expect(cancelOpening).toBeFocused();
-    });
-
-    const assetPendingBounds = await loadingDialog.boundingBox();
-    if (!assetPendingBounds) throw new Error('Missing static asset pending modal bounds');
-    const assetPendingReference = await captureCurrentFrame(session);
     const galleryVisibleWhilePending = await page
       .getByRole('link', { name: /^View .+ details$/u })
       .first()
       .isVisible();
     const resolvedDialog = page.getByRole('dialog', { name, exact: true });
     const finalHandoffFrames = await capturePaintSequence(page, session, async () => {
-      characterAssetResponse.release();
+      routeResponse.release();
       await expect(resolvedDialog).toBeVisible();
       await expect(resolvedDialog.getByRole('img', { name })).toBeVisible();
       await expect(loadingDialog).toHaveCount(0);
@@ -903,30 +871,21 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
     const decoded = await Promise.all([
       optimisticReference,
       optimisticNoiseReference,
-      assetPendingReference,
       finalReference,
-      ...assetHandoffFrames,
       ...finalHandoffFrames,
     ].map(decodeFrame));
     assertCompatibleFrames(decoded);
-    const [optimistic, optimisticNoise, assetPending, final] = decoded;
-    const assetHandoffSequence = decoded.slice(4, 4 + assetHandoffFrames.length);
-    const finalHandoffSequence = decoded.slice(4 + assetHandoffFrames.length);
+    const [optimistic, optimisticNoise, final] = decoded;
+    const finalHandoffSequence = decoded.slice(3);
     const viewport = page.viewportSize();
     if (!viewport) throw new Error('Missing viewport for paint analysis');
     const unionBounds = {
-      x: Math.min(optimisticBounds.x, assetPendingBounds.x, finalBounds.x),
-      y: Math.min(optimisticBounds.y, assetPendingBounds.y, finalBounds.y),
-      width: Math.max(
-        optimisticBounds.x + optimisticBounds.width,
-        assetPendingBounds.x + assetPendingBounds.width,
-        finalBounds.x + finalBounds.width,
-      ) - Math.min(optimisticBounds.x, assetPendingBounds.x, finalBounds.x),
-      height: Math.max(
-        optimisticBounds.y + optimisticBounds.height,
-        assetPendingBounds.y + assetPendingBounds.height,
-        finalBounds.y + finalBounds.height,
-      ) - Math.min(optimisticBounds.y, assetPendingBounds.y, finalBounds.y),
+      x: Math.min(optimisticBounds.x, finalBounds.x),
+      y: Math.min(optimisticBounds.y, finalBounds.y),
+      width: Math.max(optimisticBounds.x + optimisticBounds.width, finalBounds.x + finalBounds.width)
+        - Math.min(optimisticBounds.x, finalBounds.x),
+      height: Math.max(optimisticBounds.y + optimisticBounds.height, finalBounds.y + finalBounds.height)
+        - Math.min(optimisticBounds.y, finalBounds.y),
     };
     const exterior = exteriorPixelIndexes(
       optimistic!,
@@ -937,22 +896,6 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
       0.99,
     );
     const changedPixelThreshold = Math.max(16, referenceNoise * 2 + 4);
-    const assetPendingChangedRatio = exterior.filter((index) => (
-      Math.min(
-        colorDistance(assetPending!, optimistic!, index),
-        colorDistance(assetPending!, optimisticNoise!, index),
-      ) > changedPixelThreshold
-    )).length / exterior.length;
-    const assetHandoffUnstableRatios = assetHandoffSequence.map((frame) => {
-      const unstablePixels = exterior.filter((index) => (
-        Math.min(
-          colorDistance(frame, optimistic!, index),
-          colorDistance(frame, optimisticNoise!, index),
-          colorDistance(frame, assetPending!, index),
-        ) > changedPixelThreshold
-      )).length;
-      return unstablePixels / exterior.length;
-    });
     const finalHandoffUnstableRatios = finalHandoffSequence.map((frame) => {
       const unstablePixels = exterior.filter((index) => (
         Math.min(
@@ -963,47 +906,28 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
       return unstablePixels / exterior.length;
     });
 
-    await testInfo.attach('static-asset-pending-metrics', {
+    await testInfo.attach('route-handoff-metrics', {
       body: Buffer.from(JSON.stringify({
-        characterAssetRequestsStarted,
-        linksAssetRequestsStarted,
         galleryVisibleWhilePending,
         galleryVisibilitySamples,
         changedPixelThreshold,
         referenceNoise,
-        assetPendingChangedRatio,
       }, null, 2)),
       contentType: 'application/json',
     });
-    await testInfo.attach('static-asset-pending-frame', {
-      body: assetPendingReference,
-      contentType: 'image/png',
-    });
-    await attachWorstFrame(
-      testInfo,
-      'route-asset-handoff',
-      assetHandoffFrames,
-      assetHandoffUnstableRatios,
-    );
     await attachWorstFrame(
       testInfo,
       'route-final-handoff',
       finalHandoffFrames,
       finalHandoffUnstableRatios,
     );
-    expect(characterAssetRequestsStarted).toBe(1);
-    expect(linksAssetRequestsStarted).toBe(1);
     expect(galleryVisibleWhilePending).toBe(true);
     expect(galleryVisibilitySamples.length).toBeGreaterThan(0);
     expect(Math.min(...galleryVisibilitySamples.map((sample) => sample.visibleLinks))).toBeGreaterThan(0);
-    expect(assetPendingChangedRatio).toBeLessThan(0.05);
-    expect(assetHandoffSequence.length).toBeGreaterThan(2);
-    expect(Math.max(...assetHandoffUnstableRatios)).toBeLessThan(0.05);
     expect(finalHandoffSequence.length).toBeGreaterThan(2);
     expect(Math.max(...finalHandoffUnstableRatios)).toBeLessThan(0.08);
   } finally {
     routeResponse.release();
-    characterAssetResponse.release();
     if (galleryVisibilitySamples.length === 0) {
       await stopGalleryVisibilityProbe(page).catch(() => undefined);
     }

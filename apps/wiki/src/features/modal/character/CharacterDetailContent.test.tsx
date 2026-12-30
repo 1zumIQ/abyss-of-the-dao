@@ -1,20 +1,21 @@
 import { messages as sharingCopy } from '@daoyuan/sharing/ui/messages';
 import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, isInaccessible, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import type { CharacterRecord, PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import { SearchHighlightProvider } from '@/shared/search/SearchHighlight';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { buildVersionTermLinks, type CharacterTermLinkSource } from '@daoyuan/content/terms/domain';
-import { CharacterDetailContent } from "./CharacterDetailContent";
+import type { CharacterTermLinkSource } from '@daoyuan/content/terms/domain';
+import type { BodyLinkSources } from '@/shared/catalog/body-link-sources';
+import { RenderedCharacterDetail } from '@/tooling/testing/rendered-entries';
 import { translate } from '@daoyuan/i18n/core';
 import { modalMessages } from '@daoyuan/modal/messages';
 
 /** A builtin character's body links to its version's characters. */
-function characterLinks(...characters: CharacterTermLinkSource[]) {
-  return buildVersionTermLinks('v51', { characters, lore: [] }).characters;
+function linking(...characters: CharacterTermLinkSource[]): BodyLinkSources {
+  return { characters, lore: [] };
 }
 
 function portrait(url: string) {
@@ -112,9 +113,9 @@ function ActivePortraitHarness({ variant }: { variant: PortraitVariant }) {
   return (
     <>
       <output data-testid="active-portrait-url">{activePortraitUrl}</output>
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v52', character: su }}
-        characterLinks={characterLinks(su)}
+        bodyLinks={linking(su)}
         activePortraitVariant={variant}
         onActivePortraitChange={reportActivePortrait}
       />
@@ -141,7 +142,7 @@ describe('CharacterDetailContent', () => {
     const decodedThumbnailUrl = '/_next/image?url=modal-handoff.webp&w=640&q=75';
 
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v51', character: handoffCharacter }}
         openingImage={{
           portrait: handoffPortrait,
@@ -165,7 +166,7 @@ describe('CharacterDetailContent', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     const thumbnail = '/weekly-small.webp';
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v51', character: su }}
         openingImage={{
           portrait: suSecondDefaultPortrait,
@@ -186,9 +187,9 @@ describe('CharacterDetailContent', () => {
 
   it('renders without interaction callbacks for server-wrapper-safe route usage', () => {
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
-        characterLinks={characterLinks(lin, qiao)}
+        bodyLinks={linking(lin, qiao)}
       />,
     );
 
@@ -197,9 +198,9 @@ describe('CharacterDetailContent', () => {
 
   it('can render standalone-safe content without version controls', () => {
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
-        characterLinks={characterLinks(lin, qiao)}
+        bodyLinks={linking(lin, qiao)}
       />,
     );
 
@@ -211,9 +212,9 @@ describe('CharacterDetailContent', () => {
     const aliases = ['大周帝后', '凤仪宫主', '九天玄凤金红色凤袍', '人族共主', '凤族始祖'];
 
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v51', character: { ...lin, aliases } }}
-        characterLinks={characterLinks(lin)}
+        bodyLinks={linking(lin)}
       />,
     );
 
@@ -226,9 +227,9 @@ describe('CharacterDetailContent', () => {
     const onNavigateCharacterLink = vi.fn();
 
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
-        characterLinks={characterLinks(lin, qiao)}
+        bodyLinks={linking(lin, qiao)}
         onVersionChange={onVersionChange}
         onNavigateCharacterLink={onNavigateCharacterLink}
       />,
@@ -258,30 +259,19 @@ describe('CharacterDetailContent', () => {
       aliases: ['东极青木域'],
       rawText: '苏琉璃 东极青木域',
     } satisfies CharacterRecord;
-    const loreLink = {
-      terms: ['东极青木域'],
-      href: '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
-      target: {
-        kind: 'lore' as const,
-        entry: {
-          category: '地点',
-          title: '东极青木域',
-        },
-      },
-    };
+    const realm = { id: 89, category: '地点' as const, title: '东极青木域', keys: [] };
 
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v51', character: { ...lin, rawText: '相关：东极青木域' } }}
-        characterLinks={characterLinks(lin, su)}
+        bodyLinks={{ characters: [lin, su], lore: [realm] }}
         onNavigateCharacterLink={onNavigateCharacterLink}
         onNavigateLoreLink={onNavigateLoreLink}
-        loreLinks={[loreLink]}
       />,
     );
 
     const link = screen.getByRole('link', { name: '东极青木域' });
-    expect(link).toHaveAttribute('href', loreLink.href);
+    expect(link).toHaveAttribute('href', '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F');
 
     fireEvent.click(link);
 
@@ -305,9 +295,9 @@ describe('CharacterDetailContent', () => {
     const onPortraitVariantChange = vi.fn();
 
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v52', character: han }}
-        characterLinks={characterLinks(han)}
+        bodyLinks={linking(han)}
         activePortraitVariant="female"
         onPortraitVariantChange={onPortraitVariantChange}
       />,
@@ -326,9 +316,9 @@ describe('CharacterDetailContent', () => {
 
   it('does not render portrait switch controls for unsupported characters', () => {
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v52', character: lin }}
-        characterLinks={characterLinks(lin)}
+        bodyLinks={linking(lin)}
       />,
     );
 
@@ -341,9 +331,9 @@ describe('CharacterDetailContent', () => {
     const onPortraitVariantChange = vi.fn();
 
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v52', character: su }}
-        characterLinks={characterLinks(su)}
+        bodyLinks={linking(su)}
         activePortraitVariant="special"
         onPortraitVariantChange={onPortraitVariantChange}
       />,
@@ -362,9 +352,9 @@ describe('CharacterDetailContent', () => {
   it('renders the provider thumbnail for a hovered group without selecting it', () => {
     const onPortraitVariantChange = vi.fn();
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v52', character: su }}
-        characterLinks={characterLinks(su)}
+        bodyLinks={linking(su)}
         activePortraitVariant="male"
         onPortraitVariantChange={onPortraitVariantChange}
       />,
@@ -386,9 +376,9 @@ describe('CharacterDetailContent', () => {
     const user = userEvent.setup();
 
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v52', character: su }}
-        characterLinks={characterLinks(su)}
+        bodyLinks={linking(su)}
         activePortraitVariant="male"
       />,
     );
@@ -416,7 +406,7 @@ describe('CharacterDetailContent', () => {
       ],
     } satisfies CharacterRecord;
     const { rerender } = render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v53', character: optInCharacter }}
         excludedPortraitThemes={new Set(['nai', 'real'])}
       />,
@@ -425,7 +415,7 @@ describe('CharacterDetailContent', () => {
     expect(screen.queryByRole('button', { name: "portrait 2" })).not.toBeInTheDocument();
 
     rerender(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v53', character: optInCharacter }}
         excludedPortraitThemes={new Set(['nai'])}
       />,
@@ -433,7 +423,7 @@ describe('CharacterDetailContent', () => {
     expect(screen.getAllByRole('button', { name: /portrait \d/ })).toHaveLength(2);
 
     rerender(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v53', character: optInCharacter }}
         excludedPortraitThemes={new Set()}
       />,
@@ -455,9 +445,9 @@ describe('CharacterDetailContent', () => {
 
   it('clears a hover preview when in-modal navigation switches the character', () => {
     const { rerender } = render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v52', character: su }}
-        characterLinks={characterLinks(su)}
+        bodyLinks={linking(su)}
         activePortraitVariant="male"
       />,
     );
@@ -471,9 +461,9 @@ describe('CharacterDetailContent', () => {
     expect(preview).toBeInTheDocument();
 
     rerender(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v52', character: han }}
-        characterLinks={characterLinks(han)}
+        bodyLinks={linking(han)}
         activePortraitVariant="male"
       />,
     );
@@ -485,9 +475,9 @@ describe('CharacterDetailContent', () => {
 
   it('keeps the outgoing portrait visible while the incoming one loads', () => {
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v52', character: su }}
-        characterLinks={characterLinks(su)}
+        bodyLinks={linking(su)}
         activePortraitVariant="male"
       />,
     );
@@ -504,9 +494,9 @@ describe('CharacterDetailContent', () => {
 
   it('hides the index group while a single-asset variant is active', () => {
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v52', character: su }}
-        characterLinks={characterLinks(su)}
+        bodyLinks={linking(su)}
         activePortraitVariant="special"
       />,
     );
@@ -518,9 +508,9 @@ describe('CharacterDetailContent', () => {
   it('renders shared fragment highlights and comments', async () => {
     const user = userEvent.setup();
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
-        characterLinks={characterLinks(lin, qiao)}
+        bodyLinks={linking(lin, qiao)}
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{
@@ -545,9 +535,9 @@ describe('CharacterDetailContent', () => {
     const user = userEvent.setup();
     render(
       <LocaleProvider initialLocale="zh">
-        <CharacterDetailContent
+        <RenderedCharacterDetail
           entry={{ kind: 'builtin', version: 'v51', character: lin }}
-          characterLinks={characterLinks(lin, qiao)}
+          bodyLinks={linking(lin, qiao)}
           shareLanding={{ kind: 'character', name: '林若悠', version: 'v51', rev: 2, fragment: '身份：玉灵宫圣女' }}
         />
       </LocaleProvider>,
@@ -559,27 +549,27 @@ describe('CharacterDetailContent', () => {
     expect(screen.getByRole('status')).not.toHaveTextContent('This person has nothing to say');
   });
 
-  it('highlights the active search query across modal summary and markdown content', () => {
+  it('highlights the active search query across modal summary and markdown content', async () => {
     render(
       <SearchHighlightProvider query="林若悠 玉灵宫 空明幻体">
-        <CharacterDetailContent
+        <RenderedCharacterDetail
           entry={{ kind: 'builtin', version: 'v51', character: lin }}
-          characterLinks={characterLinks(lin, qiao)}
+          bodyLinks={linking(lin, qiao)}
         />
       </SearchHighlightProvider>,
     );
 
     expect(within(screen.getByRole('heading', { name: '林若悠' })).getByText('林若悠'))
       .toBeInTheDocument();
-    expect(screen.getAllByRole('mark').map((node) => node.textContent))
-      .toEqual(expect.arrayContaining(['林若悠', '玉灵宫', '空明幻体']));
+    await waitFor(() => expect(screen.getAllByRole('mark').map((node) => node.textContent))
+      .toEqual(expect.arrayContaining(['林若悠', '玉灵宫', '空明幻体'])));
   });
 
   it('ignores shared fragment context from another version of the same character', () => {
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
-        characterLinks={characterLinks(lin)}
+        bodyLinks={linking(lin)}
         shareLanding={{
           kind: 'character',
           name: '林若悠',
@@ -597,7 +587,7 @@ describe('CharacterDetailContent', () => {
 
   it('prefers the full shared fragment before suffix fallback when both are present', () => {
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{
           kind: 'builtin',
           version: 'v51',
@@ -606,7 +596,7 @@ describe('CharacterDetailContent', () => {
             rawText: ['## 角色信息', '传闻：玉灵宫圣女曾误入秘境', '**身份**：玉灵宫圣女', '**能力**：空明幻体'].join('\n'),
           },
         }}
-        characterLinks={characterLinks(lin, qiao)}
+        bodyLinks={linking(lin, qiao)}
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{
@@ -627,9 +617,9 @@ describe('CharacterDetailContent', () => {
   it('falls back to highlighting legacy display-field suffixes while keeping share comments', async () => {
     const user = userEvent.setup();
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{ kind: 'builtin', version: 'v51', character: lin }}
-        characterLinks={characterLinks(lin, qiao)}
+        bodyLinks={linking(lin, qiao)}
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{
@@ -652,7 +642,7 @@ describe('CharacterDetailContent', () => {
 
   it('keeps a fallback highlight when later markdown blocks do not match', () => {
     render(
-      <CharacterDetailContent
+      <RenderedCharacterDetail
         entry={{
           kind: 'builtin',
           version: 'v51',
@@ -661,7 +651,7 @@ describe('CharacterDetailContent', () => {
             rawText: ['**能力**：空明幻体', '', '相关人物：乔梦玉'].join('\n'),
           },
         }}
-        characterLinks={characterLinks(lin, qiao)}
+        bodyLinks={linking(lin, qiao)}
         onVersionChange={vi.fn()}
         onNavigateCharacterLink={vi.fn()}
         shareLanding={{

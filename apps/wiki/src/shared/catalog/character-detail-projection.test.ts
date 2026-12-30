@@ -31,7 +31,7 @@ describe('character detail server projection', () => {
       character: expect.objectContaining({ name: '林若悠' }),
     });
     expect(routeData?.charactersForNavigation.length).toBeGreaterThan(1);
-    expect(routeData?.loreEntriesForLinks.length).toBeGreaterThan(1);
+    expect(routeData?.bodyLinks.lore.length).toBeGreaterThan(1);
   });
 
   it('steps a page to the canonical pages of the neighbours in the version order', async () => {
@@ -55,18 +55,18 @@ describe('character detail server projection', () => {
       catalog.getLoreIndexData('v51'),
     ]);
 
-    expect(routeData!.characterLinks.length).toBeLessThan(navigation.length);
-    expect(routeData!.loreEntriesForLinks.length).toBeLessThan(lore.entries.length);
-    for (const character of routeData!.characterLinks) {
+    expect(routeData!.bodyLinks.characters.length).toBeLessThan(navigation.length);
+    expect(routeData!.bodyLinks.lore.length).toBeLessThan(lore.entries.length);
+    for (const character of routeData!.bodyLinks.characters) {
       expect([character.name, ...character.aliases].some((term) => term && body.includes(term))).toBe(true);
     }
-    for (const entry of routeData!.loreEntriesForLinks) {
+    for (const entry of routeData!.bodyLinks.lore) {
       expect([entry.title, ...entry.keys].some((term) => term && body.includes(term))).toBe(true);
     }
     // Every entry the body names stays linkable.
     for (const entry of lore.entries) {
       if ([entry.title, ...entry.keys].some((term) => term && body.includes(term))) {
-        expect(routeData!.loreEntriesForLinks).toContainEqual(expect.objectContaining({ id: entry.id }));
+        expect(routeData!.bodyLinks.lore).toContainEqual(expect.objectContaining({ id: entry.id }));
       }
     }
   });

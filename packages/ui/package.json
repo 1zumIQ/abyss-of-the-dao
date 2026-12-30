@@ -160,8 +160,10 @@
     "react-dom": "catalog:",
     "react-markdown": "catalog:",
     "remark-gfm": "catalog:",
+    "remark-parse": "catalog:",
     "shiki": "catalog:",
     "tailwind-merge": "catalog:",
+    "unified": "catalog:",
     "unist-util-visit": "catalog:",
     "vaul": "catalog:"
   },

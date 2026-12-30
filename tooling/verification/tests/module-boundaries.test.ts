@@ -72,6 +72,33 @@ describe('module boundary verification', () => {
     });
   });
 
+  it('lets a component for both runtimes hold client components but no server capability', () => {
+    const body = (source: string) => ({
+      'src/modules/catalog/body/index.ts': source,
+      'src/modules/catalog/links/index.ts': "'use client';\nexport const link = 1;\n",
+      'src/modules/catalog/page/index.ts': "import 'server-only';\nimport { body } from '@/modules/catalog/body';\nvoid body;\n",
+    });
+    const config: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [
+        publicEntry('catalog.body', 'body', 'component'),
+        publicEntry('catalog.links', 'links', 'client'),
+        publicEntry('catalog.page', 'page', 'server'),
+      ],
+    };
+    const runtimeIssues = (source: string) => {
+      let issues: (string | undefined)[] = [];
+      usingProject(body(source), (projectRoot) => {
+        issues = evaluateModuleBoundaries(buildGraph(projectRoot), config).issues
+          .filter(({ rule }) => rule === 'runtime-boundary').map(({ from }) => from);
+      });
+      return issues;
+    };
+    expect(runtimeIssues("import { link } from '@/modules/catalog/links';\nexport const body = link;\n")).toEqual([]);
+    expect(runtimeIssues("import 'server-only';\nexport const body = 1;\n")).toEqual(['src/modules/catalog/body/index.ts']);
+    expect(runtimeIssues("'use client';\nexport const body = 1;\n")).toEqual(['src/modules/catalog/body/index.ts']);
+  });
+
   it('detects runtime cycles between immediate business modules', () => {
     const moduleCycleConfig: ModuleBoundaryConfig = {
       ...emptyConfig,

@@ -619,9 +619,7 @@ path without its query and milliseconds until rejection. A request its caller
 aborted, or one whose page fired `pagehide` while it was pending, is only named
 for the surface that may still show it. A 4xx without the server's own error
 envelope, such as a proxy's page, is reported; the edge's 429 is not. A later UI report reuses the same diagnostic ID and logs once; remote
-capture and local logging are deduplicated separately. Wiki modal asset failures
-belong to the existing UI diagnostic hook, which includes the resource identity;
-the HTTP reader preserves the cause without reporting ahead of that owner.
+capture and local logging are deduplicated separately.
 Browser Auth adapters likewise retain only in-memory error/stage/status diagnostics;
 the facade delivers them to Wiki's existing consented reporter at the final failure
 boundary. A rejected fetch also records its endpoint (the fixed path without its

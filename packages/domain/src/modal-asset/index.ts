@@ -1,7 +1,4 @@
 import { imageSchemaV2 } from '@daoyuan/content/images';
-import {
-  MODAL_ASSET_SCHEMA_VERSION,
-} from '@daoyuan/content/modal/asset';
 import { workshopDymodWorldbookEntitySchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import { workshopNormalizedImageEdgeSchema } from '@daoyuan/domain/normalized-image';
 import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
@@ -15,6 +12,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import * as z from 'zod';
 
+const WORKSHOP_MODAL_ASSET_SCHEMA_VERSION = 4 as const;
 
 /**
  * Workshop modal images extend the shared image contract with the normalized
@@ -46,7 +44,7 @@ export const workshopModalAssetDataSchemaV4 = z.object({
 
 /** Strict branch decoder for a Workshop RSC entry projection. */
 export const workshopModalAssetCodecV4 = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: MODAL_ASSET_SCHEMA_VERSION,
+  schemaVersion: WORKSHOP_MODAL_ASSET_SCHEMA_VERSION,
   dataSchema: workshopModalAssetDataSchemaV4,
 });
 

@@ -6,7 +6,7 @@ import { cn } from '@daoyuan/ui/cn';
 import { CollapsibleText } from '@/shared/character/CollapsibleText';
 
 import { LoreKeywordSet } from './LoreKeywordSet';
-import { loreEntryView, type LoreEntrySource } from './lore-source';
+import { loreEntryView, type LoreEntrySource } from './lore-entry';
 
 /**
  * A Lore entry's facts: its keywords as one compact set, then a Workshop

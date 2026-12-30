@@ -1,14 +1,14 @@
 /* These rules sit inside .c-markdown, whose element rules they refine. */
-.outline {
+:global(.c-template-outline) {
   gap: 0.625rem;
 }
 
 /* No `* +` here: a universal sibling makes every insertion into <body> restyle the whole page. */
-.outline li > :not(ul, ol) {
+:global(.c-template-outline) li > :not(ul, ol) {
   margin-block-start: 0.45rem;
 }
 
-.outline li > :first-child {
+:global(.c-template-outline) li > :first-child {
   margin-block-start: 0;
 }
 
@@ -87,7 +87,7 @@
   font-size: var(--text-sm);
 }
 
-.outline .output {
+:global(.c-template-outline) .output {
   display: inline-block;
   padding: 0 0.375rem;
   border: 0.0625rem dashed color-mix(in srgb, var(--gold) 50%, transparent);
@@ -155,7 +155,7 @@
   font-weight: 500;
 }
 
-.outline .inlineLabel code {
+:global(.c-template-outline) .inlineLabel code {
   padding: 0;
   background: none;
   color: var(--code-tag);
@@ -184,7 +184,7 @@
   line-height: 1.4;
 }
 
-.outline .includes ol {
+:global(.c-template-outline) .includes ol {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.0625rem;
@@ -198,7 +198,7 @@
   list-style: none;
 }
 
-.outline .includes li {
+:global(.c-template-outline) .includes li {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -246,7 +246,7 @@
     font-size: var(--text-xs);
   }
 
-  .outline .includes ol {
+  :global(.c-template-outline) .includes ol {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -9,6 +9,8 @@ import { localizedPageMetadata } from '@/platform/publishing/server/page-metadat
 import { parseLocale } from '@daoyuan/i18n/core';
 import { characterOgImagePath } from '@daoyuan/sharing/domain';
 import { getCharacterPageRouteData } from '@/shared/catalog/character-detail-projection';
+import { characterEntryBodySource, type CharacterEntry } from '@/features/modal/character/character-entry';
+import { renderMarkdownBody } from '@/shared/terms/render-markdown-body';
 import { wikiCatalog } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -67,12 +69,13 @@ export default function CharacterPage({ params }: { params: Promise<CharacterPag
       redirect(characterPath(version, routeData.character.name));
     }
 
+    const entry: CharacterEntry = { kind: 'builtin', version, character: routeData.character };
     return (
       <StandaloneCharacterPage
-        entry={{ kind: 'builtin', version, character: routeData.character }}
+        entry={entry}
         neighbours={routeData.neighbours}
-        characterLinks={routeData.characterLinks}
-        loreEntriesForLinks={routeData.loreEntriesForLinks}
+        bodyLinks={routeData.bodyLinks}
+        body={renderMarkdownBody(characterEntryBodySource(entry, routeData.bodyLinks))}
       >
         <PageSources
           locale={locale}

@@ -14,8 +14,6 @@ import { runWithExecutionContext } from 'vinext/shims/request-context';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as searchRoute from '@/app/api/v1/catalog/[version]/search/[resource]/route';
-import * as modalCharacterRoute from '@/app/api/v1/catalog/modal/builtin-characters/[version]/[asset]/route';
-import * as modalLinksRoute from '@/app/api/v1/catalog/modal/links/[manifest]/[asset]/route';
 import {
   createMemoryWikiDatasetStore,
   listProducedWikiDatasets,
@@ -24,8 +22,6 @@ import {
   type MemoryWikiDatasetStore,
 } from '@daoyuan/data/testing/wiki-dataset-store';
 import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
-import { resolvePublishedModalCharacterAsset } from '@/features/modal/assets/published';
-import { publishedModalAssetContext } from '@/features/modal/queries/published-asset-route';
 import * as rankingsRoute from '@/app/api/v1/characters/applause/rankings/route';
 import * as weeklyRoute from '@/app/api/v1/characters/applause/rankings/weekly/route';
 import { applauseMethodNotAllowed } from '@daoyuan/applause/server/http';
@@ -152,8 +148,6 @@ function fixture() {
   const search = route('/api/v1/catalog/[version]/search/[resource]', searchRoute, true);
   const rankings = route(rankingsPath, rankingsRoute);
   const weekly = route(`${rankingsPath}/weekly`, weeklyRoute);
-  const modalCharacter = route('/api/v1/catalog/modal/builtin-characters/[version]/[asset]', modalCharacterRoute, true);
-  const modalLinks = route('/api/v1/catalog/modal/links/[manifest]/[asset]', modalLinksRoute, true);
   const options: CreateAppRscHandlerOptions<Route> = {
     basePath: '', buildId: 'public-json-cache-test',
     configHeaders: [], configRedirects: [], configRewrites: { beforeFiles: [], afterFiles: [], fallback: [] },
@@ -162,10 +156,6 @@ function fixture() {
     matchRoute(pathname): AppRscRouteMatch<Route> | null {
       if (pathname === rankingsPath) return { route: rankings, params: {} };
       if (pathname === `${rankingsPath}/weekly`) return { route: weekly, params: {} };
-      const character = /^\/api\/v1\/catalog\/modal\/builtin-characters\/([^/]+)\/([^/]+)$/u.exec(pathname);
-      if (character) return { route: modalCharacter, params: { version: character[1]!, asset: character[2]! } };
-      const links = /^\/api\/v1\/catalog\/modal\/links\/([^/]+)\/([^/]+)$/u.exec(pathname);
-      if (links) return { route: modalLinks, params: { manifest: links[1]!, asset: links[2]! } };
       const match = /^\/api\/v1\/catalog\/([^/]+)\/search\/([^/]+)$/u.exec(pathname);
       return match ? { route: search, params: { version: match[1]!, resource: match[2]! } } : null;
     },
@@ -218,42 +208,6 @@ afterEach(() => {
   setCdnCacheAdapter(previousAdapter);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-});
-
-describe('published Modal JSON response caching', () => {
-  let paths: Record<'character' | 'links', string>;
-  beforeAll(async () => {
-    const assets = await resolvePublishedModalCharacterAsset(publishedModalAssetContext(), 'v55', '洛挽心');
-    if (assets?.kind !== 'found') throw new Error('Expected the published character fixture');
-    paths = { character: assets.characterAsset.pathname, links: assets.linksAsset.pathname };
-  });
-
-  it.each([
-    // A character URL names no catalog: a digest the current catalog no longer projects is gone.
-    { kind: 'character', invalid: [[/\.[a-f0-9]{64}\.json$/u, `.${'0'.repeat(64)}.json`, 410]] },
-    { kind: 'links', invalid: [
-      [/\.[a-f0-9]{64}\.json$/u, `.${'0'.repeat(64)}.json`, 404],
-      [/\/[a-f0-9]{64}\//u, `/${'0'.repeat(64)}/`, 410],
-    ] },
-  ] as const)('reuses the published $kind bytes and rejects bad references', async ({ kind, invalid: cases }) => {
-    const cache = fixture();
-    const path = paths[kind];
-    const first = await cache.fetch(path);
-    const hit = await cache.fetch(path);
-    expect(first.response.status).toBe(200);
-    expect(first.response.headers.get('X-Vinext-Cache')).toBe('MISS');
-    expect(hit.response.headers.get('X-Vinext-Cache')).toBe('HIT');
-    expect(hit.body).toBe(first.body);
-    expect(first.response.headers.get('ETag')).toMatch(/^W\/"sha256:[a-f0-9]{64}"$/u);
-    expect(hit.response.headers.get('ETag')).toBe(first.response.headers.get('ETag'));
-
-    for (const [pattern, replacement, status] of cases) {
-      const response = (await cache.fetch(path.replace(pattern, replacement))).response;
-      expect(response.status).toBe(status);
-      expect(response.headers.get('Cache-Control')).toContain('no-store');
-      expect(response.headers.get('X-Vinext-Cache')).toBe('BYPASS');
-    }
-  });
 });
 
 describe('public Wiki JSON response caching', () => {

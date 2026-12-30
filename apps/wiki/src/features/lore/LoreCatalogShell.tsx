@@ -29,6 +29,7 @@ import { LoreShellNavigationContext } from './lore-shell-navigation';
 import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 import { createCatalogSearchRanker } from '@daoyuan/search/ranking';
 import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
+import { usePreloadSearchMarks } from '@/shared/terms/use-preload-search-marks';
 import { replaceCatalogSearchQuery, SearchHighlightProvider, useCatalogLocationSearch } from '@/shared/search/SearchHighlight';
 import {
   isLoreShellPath,
@@ -75,6 +76,7 @@ export function LoreCatalogShell({
   const deferredQuery = useDeferredValue(query);
   const normalizedQuery = normalizeSearchQuery(deferredQuery);
   const isSearching = Boolean(normalizedQuery);
+  usePreloadSearchMarks(isSearching);
   const indexedEntries = useMemo(
     () => groups.flatMap((group) => group.entries),
     [groups],

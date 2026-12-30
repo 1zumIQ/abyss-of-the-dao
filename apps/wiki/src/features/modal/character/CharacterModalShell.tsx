@@ -11,7 +11,7 @@ import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { ActionDrawer } from '../ActionDrawer';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { PortraitVariant } from '@daoyuan/content/character/domain';
-import type { CharacterRecord, PortraitAsset } from '@daoyuan/content/character/domain/contracts';
+import type { PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import {
   characterPath,
   characterPathWithPortrait,
@@ -29,13 +29,13 @@ import {
   characterEntryPortraitVariants,
   characterEntrySequenceEntry,
   characterEntryShare,
-  characterEntryTermLinks,
   characterEntryView,
   type CharacterEntry,
 } from './character-entry';
 import { EmbedWikiLink } from '../EmbedWikiLink';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
+import { requestedModalSearch } from '@/features/modal/navigation/modal-history';
 import { useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
 import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
 import { prefetchFullModalRoute } from '@/features/modal/navigation/prefetch';
@@ -48,7 +48,8 @@ import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { excludedImageThemesFor, resolvePreferredPortraitVariant } from '@/features/preferences/preferences';
 import { getModalMediaStyle } from '@daoyuan/modal/layout';
-import type { CatalogTermLink, LoreTermLinkSource } from '@daoyuan/content/terms/domain';
+import type { CatalogTermLink } from '@daoyuan/content/terms/domain';
+import type { RenderedMarkdownBody } from '@daoyuan/term-popover/markdown';
 import {
   DAO_TERM_POPOVER_OPEN_EVENT,
   removeMountedTermPopovers,
@@ -75,10 +76,6 @@ function cardSwipeTransition(durationMs: number): string {
   return `transform ${durationMs}ms var(--ease-out), opacity ${durationMs}ms ease`;
 }
 
-type LinkableCharacter = Pick<CharacterRecord, 'name' | 'aliases'>;
-
-const EMPTY_LINKABLE_CHARACTERS: readonly LinkableCharacter[] = [];
-const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
 /** A Workshop character shows its images in one group and names no portrait in its URL. */
 const DEFAULT_PORTRAIT_ROUTE_STATE: PortraitRouteState = { activeVariant: 'male' };
 const selectShareLanding = (state: ModalInteractionState) => state.shareLanding;
@@ -95,12 +92,9 @@ type ModalAnimationState =
   | 'is-exit-right-swipe'
   | 'is-enter-swipe';
 
-type CharacterModalShellProps = Pick<CharacterDetailContentProps, 'linksNotice'> & {
-  entry: CharacterEntry;
-  /** A builtin character's version: the characters and Lore its body links, and the versions that have it. */
-  linkableCharacters?: readonly LinkableCharacter[];
-  loreEntriesForLinks?: readonly LoreTermLinkSource[];
-  availableVersions?: readonly VersionKey[];
+type CharacterModalShellProps = Pick<CharacterDetailContentProps, 'entry' | 'bodyLinks' | 'availableVersions'> & {
+  /** The entry's body as its page rendered it. */
+  body: RenderedMarkdownBody;
   surface: ModalSurfaceName;
 };
 
@@ -196,18 +190,18 @@ function WorkshopCharacterModalShell({
 }: CharacterModalShellProps & { workshop: WorkshopEntryView<'character'> }) {
   const { view, release } = useWorkshopEntryRelease(workshop);
   const entry = useMemo<CharacterEntry>(() => ({ kind: 'workshop', workshop: view }), [view]);
-  return <CharacterModalShellContent {...props} entry={entry} workshopRelease={release} />;
+  // The page rendered the body of its own release alone.
+  return <CharacterModalShellContent {...props} entry={entry} body={view === workshop ? props.body : undefined} workshopRelease={release} />;
 }
 
 function CharacterModalShellContent({
   entry,
-  linkableCharacters = EMPTY_LINKABLE_CHARACTERS,
-  loreEntriesForLinks = EMPTY_LORE_ENTRIES,
-  linksNotice,
+  bodyLinks,
+  body,
   availableVersions,
   surface,
   workshopRelease,
-}: CharacterModalShellProps & {
+}: Omit<CharacterModalShellProps, 'body'> & Pick<CharacterDetailContentProps, 'body'> & {
   /** The release switch of a Workshop character. */
   workshopRelease?: WorkshopReleaseChoice | null;
 }) {
@@ -247,26 +241,23 @@ function CharacterModalShellContent({
     () => excludedImageThemesFor(imagePreferences),
     [imagePreferences],
   );
-  const [portraitState, setPortraitState] = useState<PortraitRouteState>(() => (
+  const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
+  const characterWikiPath = useMemo(() => characterEntryPath(entry), [entry]);
+  const resolvePortraitState = useCallback((): PortraitRouteState => (
     character
       ? resolvePortraitRouteStateFromLocation({
         character,
         fallbackPortrait,
         fallbackShouldShare: fallbackPortraitShouldShare,
-      })
+      }, requestedModalSearch(modalSurface.routeAdapter?.resolveRoute(characterWikiPath).displayPath ?? characterWikiPath))
       : DEFAULT_PORTRAIT_ROUTE_STATE
-  ));
+  ), [character, characterWikiPath, fallbackPortrait, fallbackPortraitShouldShare, modalSurface]);
+  const [portraitState, setPortraitState] = useState<PortraitRouteState>(resolvePortraitState);
   const portrait = characterEntryPortrait(entry, portraitState.activeVariant, excludedPortraitThemes);
   const sharePortraitVariant = portraitState.explicitVariant;
   const characterRoutePath = useMemo(
     () => characterEntryPath(entry, sharePortraitVariant),
     [entry, sharePortraitVariant],
-  );
-  const characterWikiPath = useMemo(() => characterEntryPath(entry), [entry]);
-  const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
-  const termLinks = useMemo(
-    () => characterEntryTermLinks(entry, { characters: linkableCharacters, lore: loreEntriesForLinks }),
-    [entry, linkableCharacters, loreEntriesForLinks],
   );
   const availableVersionSet = useMemo(() => (
     availableVersions ? new Set(availableVersions) : null
@@ -318,11 +309,7 @@ function CharacterModalShellContent({
   useEffect(() => {
     if (!character) return undefined;
     let cancelled = false;
-    const nextState = resolvePortraitRouteStateFromLocation({
-      character,
-      fallbackPortrait,
-      fallbackShouldShare: fallbackPortraitShouldShare,
-    });
+    const nextState = resolvePortraitState();
     if (nextState.currentUrlPortrait !== nextState.normalizedUrlPortrait) {
       replacePortraitSearchParam(nextState.normalizedUrlPortrait);
     }
@@ -334,10 +321,12 @@ function CharacterModalShellContent({
     return () => {
       cancelled = true;
     };
-  }, [character, fallbackPortrait, fallbackPortraitShouldShare]);
+  }, [character, resolvePortraitState]);
 
   if (characterFrameStateKey !== previousCharacterStateKey) {
     setPreviousCharacterStateKey(characterFrameStateKey);
+    // The character before may have shown a portrait this one lacks, which must not reach its URL.
+    setPortraitState(resolvePortraitState());
     setSelectedShareFragment(null);
     setIsShareDialogOpen(false);
     setShareCloseSignal((signal) => signal + 1);
@@ -902,9 +891,8 @@ function CharacterModalShellContent({
     >
           <CharacterDetailContent
             entry={entry}
-            characterLinks={termLinks.characters}
-            loreLinks={termLinks.lore}
-            linksNotice={linksNotice}
+            bodyLinks={bodyLinks}
+            body={body}
             onVersionChange={version === null ? undefined : changeVersion}
             workshopRelease={workshopRelease ?? undefined}
             availableVersions={availableVersions}

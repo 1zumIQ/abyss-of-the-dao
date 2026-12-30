@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getClient, getCurrentScope } from '@sentry/browser';
 import type { Envelope, ErrorEvent } from '@sentry/core';
-import { cleanup, render, renderHook, waitFor } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 
 const delivered = vi.hoisted(() => [] as Envelope[]);
@@ -136,50 +136,12 @@ describe('Wiki browser error reporting', () => {
     },
   );
 
-  it('lets the modal owner report an asset failure once with its resource context', async () => {
-    const wiki = await startWiki('true');
-    wiki.writeErrorReportingPreference(true);
-    await vi.dynamicImportSettled();
-    const {
-      requestWikiCatalogAssetData, WikiCatalogDataError,
-    } = await import('@/shared/catalog/http');
-    const { useWikiCatalogAssetFailureDiagnostic } = await import('@/features/modal/character/asset-failure-diagnostic');
-    const { modalCharacterAssetCodec } = await import('@/features/modal/assets/contracts');
-    const cause = new TypeError('Asset transfer interrupted');
-    vi.stubGlobal('fetch', vi.fn(async () => { throw cause; }));
-    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const pathname = '/api/v1/catalog/modal/builtin-characters/v53/2.fixture.json';
-    const error = await requestWikiCatalogAssetData(pathname, modalCharacterAssetCodec, {
-      sourceVersion: 'v53', revision: 'fixture',
-    }).catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ kind: 'network', cause });
-    if (!(error instanceof WikiCatalogDataError)) throw new Error('Expected a catalog read failure');
-
-    const { rerender } = renderHook(() => useWikiCatalogAssetFailureDiagnostic({
-      error, pathname, resource: 'character', version: 'v53',
-    }));
-    rerender();
-    await getClient()!.flush(1_000);
-    expect(output).toHaveBeenCalledOnce();
-    expect(outgoingEvents()).toHaveLength(1);
-    expect(outgoingEvents()[0]?.contexts?.wiki).toMatchObject({
-      operation: 'catalog_asset_read',
-      stage: 'transport',
-      reason: 'request-failed',
-      httpStatus: null,
-      details: { pathname, resource: 'character', version: 'v53' },
-    });
-    expect(outgoingEvents()[0]?.exception?.values).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: cause.name, value: cause.message }),
-    ]));
-  });
-
   it('groups one catalog failure across browser wordings and apart from another failure of the same read', async () => {
     const wiki = await startWiki('true');
     wiki.writeErrorReportingPreference(true);
     await vi.dynamicImportSettled();
     const { requestWikiCatalogData } = await import('@/shared/catalog/http');
-    const { modalCharacterAssetCodec } = await import('@/features/modal/assets/contracts');
+    const { fortuneDescriptionsCodec } = await import('@/features/fortune/contracts');
     const { WIKI_CATALOG_PROJECTION_REVISION_HEADER } = await import('@/shared/catalog/projection-contracts');
     const interrupted = () => new Response(new ReadableStream({
       pull(controller) { controller.error(new TypeError('Load failed')); },
@@ -191,7 +153,7 @@ describe('Wiki browser error reporting', () => {
     ];
     for (const respond of responses) {
       vi.stubGlobal('fetch', vi.fn(async () => respond()));
-      await requestWikiCatalogData('/catalog', modalCharacterAssetCodec, { sourceVersion: 'v53', revision: 'fixture' })
+      await requestWikiCatalogData('/catalog', fortuneDescriptionsCodec, { sourceVersion: 'v53', revision: 'fixture' })
         .catch(() => undefined);
     }
     await getClient()!.flush(1_000);

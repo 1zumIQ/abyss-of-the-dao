@@ -13,7 +13,6 @@ export default {
   },
   allowedEdges: {
     'content.character.registry': ['schema.versioned-envelope'],
-    'content.modal.asset': ['content.character.domain', 'content.versioning', 'schema.versioned-envelope'],
     'content.character.domain': ['content.versioning', 'content.images'],
     'content.character.routes': ['content.versioning', 'content.character.domain'],
     'content.lore.domain': ['content.versioning', 'content.images'],

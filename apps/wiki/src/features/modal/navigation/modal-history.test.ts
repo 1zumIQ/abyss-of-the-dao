@@ -6,6 +6,8 @@ import {
   readModalCloseToPath,
   readModalNavigationPendingPath,
   readModalNavigationState,
+  requestedModalSearch,
+  writeModalNavigationState,
 } from "./modal-history";
 
 const DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
@@ -101,5 +103,27 @@ describe('modal navigation storage readers', () => {
     expectFrozenSession('{"schemaVersion":3,"data":{"currentPath":"/characters/2","pathStack":["/characters/2"]}}', null);
     expectFrozenSession('{"schemaVersion":3,"currentPath":"/characters/2","data":{"currentPath":"/characters/2","pathStack":["/characters/2"]}}', null);
     expectFrozenDepth('{"schemaVersion":2,"data":12}', 0);
+  });
+});
+
+describe('the query a linked navigation asked for', () => {
+  const requested = '/embed/v53/characters/2?portrait=male';
+  const arrive = (sessionPath: string) => {
+    window.sessionStorage.clear();
+    writeModalNavigationState(1, { currentPath: sessionPath, pathStack: ['/embed/v53/characters/1', sessionPath] }, requested);
+  };
+  afterEach(() => { window.sessionStorage.clear(); });
+
+  it('is known while the navigation arrives at this Modal', () => {
+    arrive(requested);
+    expect(requestedModalSearch('/embed/v53/characters/2')).toBe('portrait=male');
+  });
+
+  it.each([
+    ['another surface shows the entry', requested, '/v53/characters/2'],
+    ['the stored session names another entry', '/embed/v53/characters/3', '/embed/v53/characters/2'],
+  ])('is unknown when %s', (_case, sessionPath, displayPath) => {
+    arrive(sessionPath);
+    expect(requestedModalSearch(displayPath)).toBeUndefined();
   });
 });

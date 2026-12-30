@@ -3,8 +3,7 @@ import type { Route } from 'next';
 import { usePathname, useRouter } from 'next/navigation';
 import { publicPathname } from '@daoyuan/i18n/routing';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import type { ManagedImage } from '@daoyuan/content/images';
-import type { LoreCategory, LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
+import type { LoreCategory, LoreIndexEntry } from '@daoyuan/content/lore/domain';
 import {
   decodeLoreRouteSegment,
   loreCategoryPath,
@@ -13,16 +12,9 @@ import {
   parseLoreEntrySlug,
 } from '@daoyuan/content/lore/routes';
 import { wikiEntrySearchKey, WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
-import {
-  buildVersionTermLinks,
-  type CatalogTermLinks,
-  type CharacterTermLinkSource,
-  type LoreTermLinkSource,
-} from '@daoyuan/content/terms/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import type { WikiWorkshopLoreSummary, WikiWorkshopPackage } from '@daoyuan/content/wiki-dataset';
 import { builtinWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import { distinctWikiEntryKeywords } from '@daoyuan/content/wiki-dataset/presentation';
 import {
   parseWorkshopEntrySegment,
   WORKSHOP_LIST_PACKAGE_PARAM,
@@ -34,7 +26,7 @@ import { navigateCatalogLocation, useCatalogLocationSearch } from '@/shared/sear
 import type { CatalogSearchSession } from '@/shared/search/search-session';
 import type { CatalogSearchIdentity } from '@/shared/search/search-source';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
-import { workshopEntryTermLinks, type WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+import type { LoreEntrySource } from './lore-entry';
 
 /**
  * Which Lore list the Lore pages show, and everything that differs between
@@ -59,30 +51,6 @@ export type WorkshopLoreSource = Readonly<{
 }>;
 
 export type LoreSource = BuiltinLoreSource | WorkshopLoreSource;
-
-/**
- * The entry a Lore entry page and Modal show: a builtin version's record,
- * whose body links the version's entries and characters, or a Workshop Lore
- * document with the package that publishes it, whose body links the
- * package's other entries.
- */
-export type LoreEntrySource =
-  | Readonly<{ kind: 'builtin'; version: VersionKey; entry: LoreRecord }>
-  | Readonly<{ kind: 'workshop'; workshop: WorkshopEntryView<'lore'> }>;
-
-/** An entry in the builtin record's terms. */
-type LoreEntryView = Readonly<{
-  /** The entry's ID in its list, which the directory and the list's neighbours match. */
-  id: LoreListEntry['id'];
-  /** Per-entry state of the Modal starts over when it changes. */
-  stateKey: string;
-  title: string;
-  category: string;
-  keys: readonly string[];
-  /** The authored Markdown body. */
-  body: string;
-  images: readonly ManagedImage[];
-}>;
 
 /** A Workshop Lore summary as the Lore pages show it; its aliases are its keys. */
 export type WorkshopLoreEntry = Readonly<Omit<WikiWorkshopLoreSummary, 'aliases'> & { keys: readonly string[] }>;
@@ -133,43 +101,6 @@ export function useLoreSourceLabel(source: LoreSource | LoreEntrySource): string
   return source.kind === 'builtin' ? VERSION_LABELS[source.version] : t('workshopSource');
 }
 
-/**
- * An entry as its page and Modal show it. A Workshop entry's keys are its
- * aliases, as on its list, then the keywords that say more than its title
- * and aliases.
- */
-export function loreEntryView(source: LoreEntrySource): LoreEntryView {
-  if (source.kind === 'builtin') {
-    const { version, entry } = source;
-    return {
-      id: entry.id,
-      stateKey: `${version}:${entry.id}`,
-      title: entry.title,
-      category: entry.category,
-      keys: entry.keys,
-      body: entry.rawText,
-      images: entry.images,
-    };
-  }
-  const { document } = source.workshop;
-  return {
-    id: document.id,
-    stateKey: document.id,
-    title: document.title,
-    category: document.category,
-    keys: [...document.aliases, ...distinctWikiEntryKeywords(document)],
-    body: document.body,
-    images: document.images,
-  };
-}
-
-/** An entry's own page: a builtin entry's under its version, a Workshop entry's by its ID. */
-export function loreEntrySourcePath(source: LoreEntrySource): string {
-  return source.kind === 'builtin'
-    ? loreEntryPath(source.version, source.entry)
-    : workshopEntryPath('lore', source.workshop.document.id);
-}
-
 /** The list's overview: the builtin index route, or the Workshop list in its package. */
 export function loreIndexHref(source: LoreSource): string {
   return source.kind === 'builtin' ? loreIndexPath(source.version) : workshopLoreHref(source.packageId);
@@ -190,19 +121,6 @@ export function loreEntryHref(
   return isWorkshopLoreEntry(entry)
     ? workshopEntryPath('lore', entry.id)
     : loreEntryPath((source as Extract<LoreSource | LoreEntrySource, { kind: 'builtin' }>).version, entry);
-}
-
-/**
- * What a body links: a builtin entry's version's Lore and characters, or the
- * other Lore entries and characters of a Workshop entry's package.
- */
-export function loreEntryTermLinks(
-  source: LoreEntrySource,
-  version: Readonly<{ characters: readonly CharacterTermLinkSource[]; lore: readonly LoreTermLinkSource[] }>,
-): CatalogTermLinks {
-  return source.kind === 'builtin'
-    ? buildVersionTermLinks(source.version, version)
-    : workshopEntryTermLinks(source.workshop);
 }
 
 function workshopLoreHref(packageId?: string, category?: string): string {

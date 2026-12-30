@@ -26,7 +26,7 @@ describe('modal server projection', () => {
 
     const navigation = await catalog.getCharacterNavigationEntries('v51');
     expect(found.charactersForNavigation).toEqual(navigation);
-    expect(found.characterLinks.length).toBeLessThan(navigation.length);
+    expect(found.bodyLinks.characters.length).toBeLessThan(navigation.length);
   });
 
   it('gives a lore entry only the characters and Lore its body names', async () => {
@@ -37,9 +37,9 @@ describe('modal server projection', () => {
 
     const navigation = await catalog.getCharacterNavigationEntries('v54');
     const { entries } = await catalog.getLoreIndexData('v54');
-    expect(data!.characterLinks.map(({ name }) => name))
+    expect(data!.bodyLinks.characters.map(({ name }) => name))
       .toEqual(navigation.filter(({ name, aliases }) => named([name, ...aliases])).map(({ name }) => name));
-    expect(data!.loreEntriesForLinks.map(({ id }) => id))
+    expect(data!.bodyLinks.lore.map(({ id }) => id))
       .toEqual(entries.filter(({ title, keys }) => named([title, ...keys])).map(({ id }) => id));
   });
 
@@ -49,7 +49,7 @@ describe('modal server projection', () => {
     const earlier = await getModalLoreRouteData(catalog, 'v49', '宗门体系', '5-仙界关键人物');
 
     expect(earlier?.entry.rawText).toContain('白玖');
-    expect(introduced?.characterLinks).toEqual(expect.arrayContaining([link]));
-    expect(earlier?.characterLinks).not.toEqual(expect.arrayContaining([link]));
+    expect(introduced?.bodyLinks.characters).toEqual(expect.arrayContaining([link]));
+    expect(earlier?.bodyLinks.characters).not.toEqual(expect.arrayContaining([link]));
   });
 });

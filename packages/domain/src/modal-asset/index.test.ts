@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  MODAL_ASSET_SCHEMA_VERSION,
-  wikiModalAssetCodecV4,
-} from '@daoyuan/content/modal/asset';
 import { workshopModalAssetCodecV4 } from './index';
 
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
@@ -70,31 +66,8 @@ function workshopDocument() {
   };
 }
 
-function wikiData() {
-  return {
-    type: 'wiki' as const,
-    sourceVersion: 'v53' as const,
-    versionsWithCharacter: ['v52' as const, 'v53' as const],
-    character: {
-      id: 2,
-      name: '林若悠',
-      aliases: ['玉灵宫圣女'],
-      enabled: true,
-      sourceComment: '人物设定',
-      affiliation: '玉灵宫',
-      gender: '女' as const,
-      world: '仙界' as const,
-      realm: '玄仙初期',
-      realmTier: '玄仙境' as const,
-      rawText: '人物正文',
-      images: [],
-    },
-  };
-}
-
 describe('ModalAsset v4', () => {
-  it('encodes both surface branches under one envelope version', () => {
-    const wiki = wikiModalAssetCodecV4.encode(wikiData());
+  it('encodes an entry under its shipped envelope version', () => {
     const workshop = workshopModalAssetCodecV4.encode({
       type: 'workshop',
       packageId: 'dlc:daoyuan.cloud_guest',
@@ -104,14 +77,12 @@ describe('ModalAsset v4', () => {
       document: workshopDocument(),
     });
 
-    expect(wiki.schemaVersion).toBe(MODAL_ASSET_SCHEMA_VERSION);
-    expect(workshop.schemaVersion).toBe(MODAL_ASSET_SCHEMA_VERSION);
+    expect(workshop.schemaVersion).toBe(4);
     expect(workshopModalAssetCodecV4.decode(workshop).data.document.displayName)
       .toBe('云海访客');
   });
 
-  it('keeps branch readers and schema lineage fail closed', () => {
-    const wiki = wikiModalAssetCodecV4.encode(wikiData());
+  it('keeps its reader and schema lineage fail closed', () => {
     const workshop = workshopModalAssetCodecV4.encode({
       type: 'workshop',
       packageId: 'dlc:daoyuan.cloud_guest',
@@ -121,8 +92,7 @@ describe('ModalAsset v4', () => {
       document: workshopDocument(),
     });
 
-    expect(() => workshopModalAssetCodecV4.decode(wiki)).toThrow(zodIssue(['data', 'type'], 'invalid_value'));
-    expect(() => wikiModalAssetCodecV4.decode(workshop)).toThrow(zodIssue(['data', 'type'], 'invalid_value'));
+    expect(() => workshopModalAssetCodecV4.decode({ ...workshop, data: { ...workshop.data, type: 'wiki' } })).toThrow(zodIssue(['data', 'type'], 'invalid_value'));
     expect(() => workshopModalAssetCodecV4.decode({ ...workshop, schemaVersion: 3 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
     expect(() => workshopModalAssetCodecV4.decode({ ...workshop, schemaVersion: 5 })).toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
     expect(() => workshopModalAssetCodecV4.decode({
@@ -135,7 +105,7 @@ describe('ModalAsset v4', () => {
     }).data).not.toHaveProperty('unexpected');
   });
 
-  it('carries optional paired image dimensions on the workshop branch only', () => {
+  it('carries optional paired image dimensions', () => {
     const document = workshopDocument();
     const withDimensions = {
       ...document,

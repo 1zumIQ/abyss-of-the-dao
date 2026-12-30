@@ -11,7 +11,6 @@ import { preload } from 'swr';
 import useSWRImmutable from 'swr/immutable';
 
 import {
-  requestWikiCatalogAssetData,
   requestWikiCatalogData,
   type WikiCatalogDataError,
   type WikiCatalogDataIdentity,
@@ -21,26 +20,23 @@ type IdentifiedWikiCatalogData = Readonly<{
   sourceVersion: VersionKey;
 }>;
 
-type WikiCatalogRequester = typeof requestWikiCatalogData;
-
-function useWikiCatalogResourceData<Data extends IdentifiedWikiCatalogData>(
+export function useWikiCatalogData<Data extends IdentifiedWikiCatalogData>(
   pathname: string,
   decoder: VersionedEnvelopeDecoder<Data>,
   expectedIdentity: WikiCatalogDataIdentity,
   enabled: boolean,
-  requestData: WikiCatalogRequester,
 ) {
   const {
     sourceVersion,
     revision,
   } = expectedIdentity;
   const fetcher = useCallback(
-    (resourcePath: string) => requestData(
+    (resourcePath: string) => requestWikiCatalogData(
       resourcePath,
       decoder,
       { sourceVersion, revision },
     ),
-    [decoder, requestData, revision, sourceVersion],
+    [decoder, revision, sourceVersion],
   );
   const {
     data,
@@ -73,34 +69,4 @@ function useWikiCatalogResourceData<Data extends IdentifiedWikiCatalogData>(
     mutate,
     preload: preloadResource,
   };
-}
-
-export function useWikiCatalogData<Data extends IdentifiedWikiCatalogData>(
-  pathname: string,
-  decoder: VersionedEnvelopeDecoder<Data>,
-  expectedIdentity: WikiCatalogDataIdentity,
-  enabled: boolean,
-) {
-  return useWikiCatalogResourceData(
-    pathname,
-    decoder,
-    expectedIdentity,
-    enabled,
-    requestWikiCatalogData,
-  );
-}
-
-export function useWikiCatalogAssetData<Data extends IdentifiedWikiCatalogData>(
-  pathname: string,
-  decoder: VersionedEnvelopeDecoder<Data>,
-  expectedIdentity: WikiCatalogDataIdentity,
-  enabled: boolean,
-) {
-  return useWikiCatalogResourceData(
-    pathname,
-    decoder,
-    expectedIdentity,
-    enabled,
-    requestWikiCatalogAssetData,
-  );
 }

@@ -4,9 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./body": "./src/body/index.ts",
+    "./body/renderer": "./src/body/renderer.tsx",
+    "./body/terms": "./src/body/terms.ts",
+    "./links": "./src/links/index.tsx",
     "./markdown/messages": "./src/markdown/messages.ts",
     "./element": "./src/element/index.ts",
     "./markdown": "./src/markdown/index.ts",
+    "./markdown/preload": "./src/markdown/renderer-loader.ts",
     "./markdown.css": "./src/markdown/markdown.css"
   },
   "scripts": {
@@ -23,6 +28,7 @@
     "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "react": "catalog:",
+    "effect": "catalog:",
     "remark-breaks": "catalog:",
     "unified": "catalog:",
     "unist-util-visit": "catalog:"

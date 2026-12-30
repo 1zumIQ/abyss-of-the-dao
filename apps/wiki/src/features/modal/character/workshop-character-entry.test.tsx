@@ -8,7 +8,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { messages as pageMessages } from '@/app/[locale]/[version]/characters/[name]/_components/messages';
-import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
+import { RenderedCharacterPage } from '@/tooling/testing/rendered-entries';
 import { messages as modalMessages } from '@/features/modal/messages';
 import { messages as preferenceMessages } from '@/features/preferences/messages';
 import { messages as characterMessages } from '@/shared/character/messages';
@@ -27,7 +27,7 @@ import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/ch
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 
 import type { CharacterEntry } from './character-entry';
-import { CharacterModalShell } from './CharacterModalShell';
+import { CharacterEntryModal } from './CharacterEntryModal';
 
 type Catalog = Parameters<typeof translate>[0];
 const catalog = <M extends Catalog>(messages: M) => (
@@ -160,7 +160,7 @@ describe('the character Modal of a Workshop character', () => {
   ) {
     return render(
       <ModalInteractionProvider initialState={{ variant: 'gallery', characterSequenceEntries, resolveRoute: resolveRootSlotModalRoute, shareLanding }}>
-        <CharacterModalShell entry={shownEntry} surface={surface} />
+        <CharacterEntryModal entry={shownEntry} surface={surface} share={shareLanding} />
       </ModalInteractionProvider>,
     );
   }
@@ -362,7 +362,7 @@ describe('the character Modal of a Workshop character', () => {
 
 describe('the character page of a Workshop character', () => {
   it('shows the Workshop badge, the summary, the facts and the provenance once', async () => {
-    await render(<StandaloneCharacterPage entry={entry} />);
+    await render(<RenderedCharacterPage entry={entry} />);
 
     const page = screen.getByRole('main', { name: tp('characterDetailPage', { p0: 'Lin' }) });
     expect(screen.getByRole('heading', { level: 1, name: 'Lin' })).toBeInTheDocument();
@@ -378,7 +378,7 @@ describe('the character page of a Workshop character', () => {
   });
 
   it('has no applause or portrait variants, and no steps without neighbours', async () => {
-    await render(<StandaloneCharacterPage entry={entry} />);
+    await render(<RenderedCharacterPage entry={entry} />);
 
     // Applause speaks @daoyuan/applause's unexported copy.
     expect(screen.queryByRole('button', { name: /applause/iu })).not.toBeInTheDocument();
@@ -388,7 +388,7 @@ describe('the character page of a Workshop character', () => {
 
   it('steps to its neighbours in the Workshop character index', async () => {
     const suPath = `/vws/characters/${workshopEntryUuid(4)}`;
-    await render(<StandaloneCharacterPage entry={entry} neighbours={{ previous: { name: 'Su', path: suPath }, next: null }} />);
+    await render(<RenderedCharacterPage entry={entry} neighbours={{ previous: { name: 'Su', path: suPath }, next: null }} />);
 
     const navigation = screen.getByRole('navigation', { name: tp('characterNavigation') });
     expect(within(navigation).getByRole('link', { name: /Su/u })).toHaveAttribute('href', suPath);
@@ -396,7 +396,7 @@ describe('the character page of a Workshop character', () => {
   });
 
   it('links the names of its package\'s other entries to their pages', async () => {
-    await render(<StandaloneCharacterPage entry={linkingEntry} />);
+    await render(<RenderedCharacterPage entry={linkingEntry} />);
 
     const page = screen.getByRole('main', { name: tp('characterDetailPage', { p0: 'Lin' }) });
     expect(within(page).getByRole('link', { name: 'Little Su' }))

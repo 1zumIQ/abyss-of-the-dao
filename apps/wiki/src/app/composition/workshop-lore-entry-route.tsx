@@ -4,12 +4,11 @@ import { notFound } from 'next/navigation';
 import { parseLocale } from '@daoyuan/i18n/core';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
+import { loreEntryBodySource } from '@/features/lore/lore-entry';
 import { WorkshopLoreEntryPage } from '@/features/lore/WorkshopLoreEntryPage';
-import { LoreModalShell } from '@/features/modal/lore/LoreModalShell';
-import type { ModalSurfaceName } from '@/features/modal/modal-surface';
-import { ModalSearchHighlightProvider } from '@/features/modal/ModalSearchHighlightProvider';
+import { LoreEntryModal } from '@/features/modal/lore/LoreEntryModal';
 import { workshopEntryView, workshopLoreList, workshopLoreNeighbours } from '@/features/workshop-dataset/projection';
-import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+import { renderMarkdownBody } from '@/shared/terms/render-markdown-body';
 import { wikiWorkshopDatasets } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -43,7 +42,12 @@ export function WorkshopLoreEntryRoute({ params }: { params: Promise<WorkshopEnt
     const { previous, next } = workshopLoreNeighbours(workshopLoreList(index), view.document.id);
     return (
       <LoreRouteFrame>
-        <WorkshopLoreEntryPage workshop={view} previousEntry={previous} nextEntry={next} />
+        <WorkshopLoreEntryPage
+          workshop={view}
+          body={renderMarkdownBody(loreEntryBodySource({ kind: 'workshop', workshop: view }))}
+          previousEntry={previous}
+          nextEntry={next}
+        />
         <PageSources locale={locale} page={workshopEntryPath('lore', view.document.id)} section="lore" version={null} />
       </LoreRouteFrame>
     );
@@ -57,7 +61,7 @@ export function WorkshopLoreEntryEmbed({ params }: { params: Promise<WorkshopEnt
     const entry = yield* portStep(() => wikiWorkshopDatasets.requireEntry(entryId, 'lore'));
     return (
       <EmbedModalBridge canonicalPath={workshopEntryPath('lore', entry.document.id)}>
-        <WorkshopLoreEntryModalContent workshop={workshopEntryView(entry)} surface="embed" />
+        <LoreEntryModal source={{ kind: 'workshop', workshop: workshopEntryView(entry) }} surface="embed" />
       </EmbedModalBridge>
     );
   }));
@@ -72,18 +76,6 @@ export function WorkshopLoreEntryModal({ params }: { params: Promise<Pick<Worksh
   return runPromise(Effect.gen(function* () {
     const { entryId } = yield* portStep(() => params);
     const entry = yield* portStep(() => wikiWorkshopDatasets.requireEntry(entryId, 'lore'));
-    return <WorkshopLoreEntryModalContent workshop={workshopEntryView(entry)} surface="default" />;
+    return <LoreEntryModal source={{ kind: 'workshop', workshop: workshopEntryView(entry) }} surface="default" />;
   }));
-}
-
-/** The builtin Lore Modal over a Workshop entry, highlighting the search it was opened from. */
-export function WorkshopLoreEntryModalContent({ workshop, surface }: {
-  workshop: WorkshopEntryView<'lore'>;
-  surface: ModalSurfaceName;
-}) {
-  return (
-    <ModalSearchHighlightProvider>
-      <LoreModalShell source={{ kind: 'workshop', workshop }} surface={surface} />
-    </ModalSearchHighlightProvider>
-  );
 }

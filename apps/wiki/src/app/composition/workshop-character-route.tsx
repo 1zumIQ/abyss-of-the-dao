@@ -5,12 +5,11 @@ import { parseLocale } from '@daoyuan/i18n/core';
 import { workshopEntryPath } from '@daoyuan/content/wiki-dataset/routes';
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
-import { CharacterModalShell } from '@/features/modal/character/CharacterModalShell';
-import type { ModalSurfaceName } from '@/features/modal/modal-surface';
-import { ModalSearchHighlightProvider } from '@/features/modal/ModalSearchHighlightProvider';
+import { characterEntryBodySource, type CharacterEntry } from '@/features/modal/character/character-entry';
+import { CharacterEntryModal } from '@/features/modal/character/CharacterEntryModal';
 import { workshopCharacterBreadcrumbs } from '@/features/workshop-dataset/breadcrumbs';
 import { workshopCharacterNeighbours, workshopEntryView } from '@/features/workshop-dataset/projection';
-import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
+import { renderMarkdownBody } from '@/shared/terms/render-markdown-body';
 import { wikiWorkshopDatasets } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -42,10 +41,12 @@ export function WorkshopCharacterRoute({ params }: { params: Promise<WorkshopEnt
       portStep(() => wikiWorkshopDatasets.findIndex('character')),
     ], { concurrency: 'unbounded' });
     const view = workshopEntryView(entry);
+    const shownEntry: CharacterEntry = { kind: 'workshop', workshop: view };
     return (
       <WikiRouteHeader section="character" breadcrumbs={workshopCharacterBreadcrumbs(locale, view.document.title)}>
         <StandaloneCharacterPage
-          entry={{ kind: 'workshop', workshop: view }}
+          entry={shownEntry}
+          body={renderMarkdownBody(characterEntryBodySource(shownEntry))}
           neighbours={workshopCharacterNeighbours(index, view.document.id)}
         >
           <PageSources locale={locale} page={workshopEntryPath('character', view.document.id)} section="character" version={null} />
@@ -62,7 +63,7 @@ export function WorkshopCharacterEmbed({ params }: { params: Promise<WorkshopEnt
     const entry = yield* portStep(() => wikiWorkshopDatasets.requireEntry(entryId, 'character'));
     return (
       <EmbedModalBridge canonicalPath={workshopEntryPath('character', entry.document.id)}>
-        <WorkshopCharacterModalContent workshop={workshopEntryView(entry)} surface="embed" />
+        <CharacterEntryModal entry={{ kind: 'workshop', workshop: workshopEntryView(entry) }} surface="embed" />
       </EmbedModalBridge>
     );
   }));
@@ -77,18 +78,6 @@ export function WorkshopCharacterModal({ params }: { params: Promise<Pick<Worksh
   return runPromise(Effect.gen(function* () {
     const { entryId } = yield* portStep(() => params);
     const entry = yield* portStep(() => wikiWorkshopDatasets.requireEntry(entryId, 'character'));
-    return <WorkshopCharacterModalContent workshop={workshopEntryView(entry)} surface="default" />;
+    return <CharacterEntryModal entry={{ kind: 'workshop', workshop: workshopEntryView(entry) }} surface="default" />;
   }));
-}
-
-/** The builtin character Modal over a Workshop entry, highlighting the search it was opened from. */
-export function WorkshopCharacterModalContent({ workshop, surface }: {
-  workshop: WorkshopEntryView<'character'>;
-  surface: ModalSurfaceName;
-}) {
-  return (
-    <ModalSearchHighlightProvider>
-      <CharacterModalShell entry={{ kind: 'workshop', workshop }} surface={surface} />
-    </ModalSearchHighlightProvider>
-  );
 }

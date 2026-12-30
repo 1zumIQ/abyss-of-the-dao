@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { resolveEmbedModalPath } from '@/features/modal/embed/embed-modal-routes';
-import { LoreModalShell } from '@/features/modal/lore/LoreModalShell';
+import { LoreEntryModal } from '@/features/modal/lore/LoreEntryModal';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
 import { resolveModalLorePage, type ModalLorePageParams } from '@/features/modal/queries/route-resolution';
 import { notFoundOutsideRouteDomain, wikiCatalog } from '@/platform/catalog';
@@ -28,23 +28,18 @@ export default function LoreEmbedPage({ params }: LoreEmbedPageProps) {
     const resolution = yield* portStep(() => resolveModalLorePage(wikiCatalog, routeParams));
     if (resolution.kind === 'not-found') notFound();
 
-    const { version, data } = resolution;
-    const canonicalPath = loreEntryPath(version, data.entry);
+    const { version, entry, bodyLinks } = resolution.data;
+    const canonicalPath = loreEntryPath(version, entry);
     if (
-      !isCanonicalLoreCategory(routeParams.category, data.entry.category)
-      || !isCanonicalLoreEntrySlug(routeParams.entry, data.entry)
+      !isCanonicalLoreCategory(routeParams.category, entry.category)
+      || !isCanonicalLoreEntrySlug(routeParams.entry, entry)
     ) {
       redirect(resolveEmbedModalPath(canonicalPath));
     }
 
     return (
       <EmbedModalBridge canonicalPath={canonicalPath}>
-        <LoreModalShell
-          source={{ kind: 'builtin', version, entry: data.entry }}
-          loreEntries={data.loreEntriesForLinks}
-          characterLinks={data.characterLinks}
-          surface="embed"
-        />
+        <LoreEntryModal source={{ kind: 'builtin', version, entry }} bodyLinks={bodyLinks} surface="embed" />
       </EmbedModalBridge>
     );
   }));

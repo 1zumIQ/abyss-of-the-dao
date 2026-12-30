@@ -559,9 +559,11 @@ function isRuntimeEdgeCompatible(
     case 'browser-safe':
       return targetKind === 'browser-safe';
     case 'client':
-      return targetKind === 'browser-safe' || targetKind === 'client';
+    case 'component':
+      return targetKind === 'browser-safe' || targetKind === 'client' || targetKind === 'component';
     case 'server':
       return targetKind === 'browser-safe'
+        || targetKind === 'component'
         || targetKind === 'server'
         || targetKind === 'generated';
     case 'widget':
@@ -594,6 +596,11 @@ function validateAreaRuntime(
     && !node.directives.has('use client')
   ) {
     issues.push({ rule: 'runtime-boundary', from: file, message: 'Client public entry must declare use client.' });
+  }
+  if (area.runtimeKind === 'component' && (
+    node.directives.has('use client') || imports.some(isServerSensitiveSpecifier) || privateEnvironment.length > 0
+  )) {
+    issues.push({ rule: 'runtime-boundary', from: file, message: 'A component for both runtimes declares no use client and imports no server capability or private environment.' });
   }
   if (area.runtimeKind === 'browser-safe') {
     const invalid = imports.filter((specifier) => isServerSensitiveSpecifier(specifier)

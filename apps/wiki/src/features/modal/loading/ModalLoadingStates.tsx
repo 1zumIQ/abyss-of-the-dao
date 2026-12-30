@@ -26,20 +26,18 @@ const portraitLoadingSkeleton = (
 export function CharacterModalLoadingState({
   image: imageProp,
   label: providedLabel,
-  name: nameProp,
   onCancel,
 }: {
   image?: ModalOpeningImage;
   label?: string;
-  /** The character's name when known: the title placeholder then wraps and sizes as the loaded title does. */
-  name?: string;
   onCancel?: () => void;
 } = {}) {
   const { ProgressiveImage } = useImageComponents();
   const t = useTranslations(messages);
   const label = providedLabel ?? t('characterDetails');
   const opening = useRouteModalOpeningState();
-  const name = nameProp ?? opening?.targetName;
+  // The title placeholder wraps and sizes as the loaded title does.
+  const name = opening?.targetName;
   const image = imageProp ?? opening?.image;
   const portrait = image?.portrait;
   const imageSize = hasImageDimensions(portrait)

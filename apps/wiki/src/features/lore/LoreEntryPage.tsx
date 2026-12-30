@@ -4,10 +4,9 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 import { useMemo } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
-import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
-import type { LoreIndexEntry } from '@daoyuan/content/lore/domain';
-import { loreTerms } from '@daoyuan/content/terms/domain';
+import type { RenderedMarkdownBody } from '@daoyuan/term-popover/markdown';
 import { LoreEntryBottomNavigation } from '@/features/lore/LoreSearchNavigation';
+import type { BodyLinkSources } from '@/shared/catalog/body-link-sources';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
@@ -17,19 +16,15 @@ import { ShareButton } from '@daoyuan/sharing/ui';
 import { LoreEntryFacts } from './LoreEntryFacts';
 import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 import { useLoreShellNavigation } from './lore-shell-navigation';
-import {
-  loreEntryTermLinks,
-  loreEntryView,
-  useLoreSourceLabel,
-  type LoreEntrySource,
-  type LoreListEntry,
-} from './lore-source';
+import { loreEntryBodySource, loreEntryView, type LoreEntrySource } from './lore-entry';
+import { useLoreSourceLabel, type LoreListEntry } from './lore-source';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 
 type LoreEntryPageProps = {
   /** A builtin entry's version: the entries and characters its body links. */
-  entries?: readonly LoreIndexEntry[];
-  characterLinks?: readonly CharacterLinkEntry[];
+  bodyLinks?: BodyLinkSources;
+  /** The body its page rendered; absent for a release the reader switched to. */
+  body?: RenderedMarkdownBody;
   /** The entry's neighbours in its category of its list. */
   previousEntry?: LoreListEntry | null;
   nextEntry?: LoreListEntry | null;
@@ -38,14 +33,10 @@ type LoreEntryPageProps = {
   | { source: Extract<LoreEntrySource, { kind: 'workshop' }>; workshopRelease: WorkshopReleaseChoice | null }
 );
 
-const NO_ENTRIES: readonly LoreIndexEntry[] = [];
-const NO_CHARACTER_LINKS: readonly CharacterLinkEntry[] = [];
-const NO_NAMES: readonly string[] = [];
-
 export function LoreEntryPage({
   source,
-  entries = NO_ENTRIES,
-  characterLinks = NO_CHARACTER_LINKS,
+  bodyLinks,
+  body,
   previousEntry = null,
   nextEntry = null,
   workshopRelease,
@@ -54,12 +45,7 @@ export function LoreEntryPage({
   const navigateTermHref = useLoreShellNavigation();
   const sourceLabel = useLoreSourceLabel(source);
   const view = useMemo(() => loreEntryView(source), [source]);
-  // Stable term inputs let the body reuse its memoized term matcher across renders.
-  const termLinks = useMemo(
-    () => loreEntryTermLinks(source, { characters: characterLinks, lore: entries }),
-    [characterLinks, entries, source],
-  );
-  const excludeLoreTerms = useMemo(() => loreTerms(view), [view]);
+  const bodySource = useMemo(() => loreEntryBodySource(source, bodyLinks), [bodyLinks, source]);
 
   return (
     <>
@@ -94,12 +80,8 @@ export function LoreEntryPage({
       <ReaderSeparator />
 
       <MarkdownSection
-        sourceKind={source.kind}
-        value={view.body}
-        excludeNames={NO_NAMES}
-        characterLinks={termLinks.characters}
-        loreLinks={termLinks.lore}
-        excludeLoreTerms={excludeLoreTerms}
+        source={bodySource}
+        body={body}
         termLinkNavigation="document"
         navigateTermHref={navigateTermHref}
       />

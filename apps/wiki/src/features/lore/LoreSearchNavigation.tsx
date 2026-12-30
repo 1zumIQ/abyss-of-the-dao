@@ -6,7 +6,8 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { listNeighbours } from '@/shared/catalog/list-neighbours';
 import { DetailBottomNavigation } from '@/shared/shell/DetailBottomNavigation';
 import { withCatalogSearchQuery } from '@/shared/search/search-query';
-import { loreEntryHref, loreEntryView, type LoreEntrySource, type LoreListEntry } from './lore-source';
+import { loreEntryView, type LoreEntrySource } from './lore-entry';
+import { loreEntryHref, type LoreListEntry } from './lore-source';
 
 type LoreSearchNavigationValue = {
   isActive: boolean;

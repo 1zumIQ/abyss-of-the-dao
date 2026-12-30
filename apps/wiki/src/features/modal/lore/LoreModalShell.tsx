@@ -10,12 +10,9 @@ import {
   ModalPortraitControls,
   projectDefaultModalImageGroups,
 } from '@daoyuan/modal/portrait-controls';
-import {
-  loreTerms,
-  type CatalogTermLink,
-  type CharacterTermLinkSource,
-  type LoreTermLinkSource,
-} from '@daoyuan/content/terms/domain';
+import type { CatalogTermLink } from '@daoyuan/content/terms/domain';
+import type { RenderedMarkdownBody } from '@daoyuan/term-popover/markdown';
+import type { BodyLinkSources } from '@/shared/catalog/body-link-sources';
 import { workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
 import { useSharingClient } from '@daoyuan/sharing/client';
 import { SharedFragmentHighlight, SharedMessage, ShareButton } from '@daoyuan/sharing/ui';
@@ -25,12 +22,13 @@ import { showsNewestRelease, useWorkshopEntryRelease, type WorkshopReleaseChoice
 import { workshopEntryShare, type WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import { LoreKeywordSet } from '@/features/lore/LoreKeywordSet';
 import {
+  isLoreEntryShare,
+  loreEntryBodySource,
   loreEntrySourcePath,
-  loreEntryTermLinks,
   loreEntryView,
-  useLoreSourceLabel,
   type LoreEntrySource,
-} from '@/features/lore/lore-source';
+} from '@/features/lore/lore-entry';
+import { useLoreSourceLabel } from '@/features/lore/lore-source';
 import { useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import {
   useModalRouteSession,
@@ -49,18 +47,15 @@ import { messages } from './messages';
 type LoreModalShellProps = {
   source: LoreEntrySource;
   /** A builtin entry's version: the entries and characters its body links. */
-  loreEntries?: readonly LoreTermLinkSource[];
-  characterLinks?: readonly CharacterTermLinkSource[];
+  bodyLinks?: BodyLinkSources;
+  /** The entry's body as its page rendered it. */
+  body: RenderedMarkdownBody;
   surface: ModalSurfaceName;
 };
 
-const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
-const EMPTY_CHARACTER_LINKS: readonly CharacterTermLinkSource[] = [];
-
-/** Where the Modal closes to without history: its version's gallery, or the Workshop Lore list. */
-const NO_NAMES: readonly string[] = [];
 const selectShareLanding = (state: ModalInteractionState) => state.shareLanding;
 
+/** Where the Modal closes to without history: its version's gallery, or the Workshop Lore list. */
 function loreEntryCloseTarget(
   source: LoreEntrySource,
 ): Pick<UseModalRouteSessionInput, 'version' | 'closeFallbackPath'> {
@@ -82,16 +77,19 @@ function WorkshopLoreModalShell({
 }: LoreModalShellProps & { workshop: WorkshopEntryView<'lore'> }) {
   const { view, release } = useWorkshopEntryRelease(workshop);
   const source = useMemo<LoreEntrySource>(() => ({ kind: 'workshop', workshop: view }), [view]);
-  return <LoreModalShellContent {...props} source={source} workshopRelease={release} />;
+  // The page rendered the body of its own release alone.
+  return <LoreModalShellContent {...props} source={source} body={view === workshop ? props.body : undefined} workshopRelease={release} />;
 }
 
 function LoreModalShellContent({
   source,
-  loreEntries = EMPTY_LORE_ENTRIES,
-  characterLinks = EMPTY_CHARACTER_LINKS,
+  bodyLinks,
+  body,
   surface,
   workshopRelease,
-}: LoreModalShellProps & {
+}: Omit<LoreModalShellProps, 'body'> & {
+  /** Absent for a release the reader switched to. */
+  body?: RenderedMarkdownBody;
   /** The release switch of a Workshop entry, which stands for its source badge. */
   workshopRelease?: WorkshopReleaseChoice | null;
 }) {
@@ -101,7 +99,6 @@ function LoreModalShellContent({
   const { getImageRequest } = useImageAdapter();
   const sourceLabel = useLoreSourceLabel(source);
   const entry = useMemo(() => loreEntryView(source), [source]);
-  const excludeLoreTerms = useMemo(() => loreTerms(entry), [entry]);
   const [selection, setSelectedFragment] = useState<string | null>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isActionDrawerOpen, setIsActionDrawerOpen] = useState(false);
@@ -110,9 +107,7 @@ function LoreModalShellContent({
   const sharedEntry = source.kind === 'workshop' && showsNewestRelease(workshopRelease) ? source.workshop : null;
   const { writesWorkshopShares } = useSharingClient(sharedEntry !== null);
   const selectedFragment = writesWorkshopShares ? selection : null;
-  const activeShareLanding = shareLanding?.kind === 'wiki-entry' && shareLanding.entryId === sharedEntry?.document.id
-    ? shareLanding
-    : undefined;
+  const activeShareLanding = shareLanding && sharedEntry && isLoreEntryShare(shareLanding, source) ? shareLanding : undefined;
   const canonicalPath = loreEntrySourcePath(source) as import('next').Route;
   const modalSurface = useMemo(() => resolveModalSurface(surface), [surface]);
   const { routeAdapter, policy: surfacePolicy } = modalSurface;
@@ -128,10 +123,7 @@ function LoreModalShellContent({
     canonicalPath,
     routeAdapter,
   });
-  const termLinks = useMemo(
-    () => loreEntryTermLinks(source, { characters: characterLinks, lore: loreEntries }),
-    [characterLinks, loreEntries, source],
-  );
+  const bodySource = useMemo(() => loreEntryBodySource(source, bodyLinks), [bodyLinks, source]);
   const imageGroups = useMemo(
     () => projectDefaultModalImageGroups(entry.images, locale),
     [entry.images, locale],
@@ -246,12 +238,8 @@ function LoreModalShellContent({
     >
       <SharedMessage share={activeShareLanding} />
       <MarkdownSection
-        sourceKind={source.kind}
-        value={entry.body}
-        excludeNames={NO_NAMES}
-        characterLinks={termLinks.characters}
-        loreLinks={termLinks.lore}
-        excludeLoreTerms={excludeLoreTerms}
+        source={bodySource}
+        body={body}
         onNavigateCharacterLink={navigateToModalLink}
         onNavigateLoreLink={navigateToModalLink}
         onIntentPrefetchCharacterLink={prefetchModalLink}

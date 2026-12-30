@@ -25,7 +25,6 @@ import {
   buildActiveModalRoutePathSet,
   isSameModalRoute,
   MODAL_ROUTE_NAVIGATION_OPTIONS,
-  modalRoutePathSetHas,
   resolveModalRoute,
 } from '@/features/modal/navigation/route-path';
 import type { ScopedModalRouteTarget } from '@/features/modal/navigation/route-types';
@@ -52,8 +51,6 @@ export type UseModalRouteSessionInput = {
   routeAdapter?: ModalSurfaceRouteAdapter;
   onBeforeClose?: () => void;
   onBeforeReplace?: () => void;
-  completeOpeningWhenMounted?: boolean;
-  syncDisplayPath?: boolean;
 };
 
 export type UseModalRouteSessionResult = {
@@ -82,29 +79,6 @@ function useLatestCallback(callback: (() => void) | undefined) {
   }, []);
 }
 
-function resolveCommittedModalDisplayPath(
-  modalRouteTarget: ScopedModalRouteTarget,
-  canonicalPath: import('next').Route,
-  resolveNavigationTarget: (path: string) => ScopedModalRouteTarget,
-): import('next').Route {
-  const fallbackPath = modalRouteTarget.displayPath ?? canonicalPath;
-  const pendingPath = readModalNavigationPendingPath();
-  if (!pendingPath || isModalNavigationPendingStale()) return fallbackPath;
-
-  const { session } = readModalNavigationState();
-  if (session?.currentPath !== pendingPath) return fallbackPath;
-
-  const pendingTarget = resolveNavigationTarget(pendingPath);
-  if (pendingTarget.displayPath !== pendingPath) return fallbackPath;
-  const activeRoutePaths = buildActiveModalRoutePathSet(
-    modalRouteTarget.href,
-    modalRouteTarget.displayPath,
-  );
-  if (!modalRoutePathSetHas(activeRoutePaths, pendingTarget.href)) return fallbackPath;
-
-  return pendingTarget.displayPath ?? fallbackPath;
-}
-
 export function useModalRouteSession({
   version,
   closeFallbackPath,
@@ -112,8 +86,6 @@ export function useModalRouteSession({
   routeAdapter,
   onBeforeClose,
   onBeforeReplace,
-  completeOpeningWhenMounted = true,
-  syncDisplayPath = true,
 }: UseModalRouteSessionInput): UseModalRouteSessionResult {
   const router = useRouter();
   const runner = useEffectRunner();
@@ -178,13 +150,10 @@ export function useModalRouteSession({
       modalRouteTarget.href,
       modalRouteTarget.displayPath,
     );
-    if (completeOpeningWhenMounted) {
-      completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
-    }
+    completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
 
     return releaseMountedRouteModal;
   }, [
-    completeOpeningWhenMounted,
     completeRouteModalOpen,
     isOpeningCancelled,
     modalRouteTarget.displayPath,
@@ -194,18 +163,14 @@ export function useModalRouteSession({
   ]);
 
   useEffect(() => {
-    if (isOpeningCancelled || !syncDisplayPath) return;
+    if (isOpeningCancelled) return;
     if (suppressDisplayPathSync) return;
     return scheduleModalDisplayPath(
-      resolveCommittedModalDisplayPath(
-        modalRouteTarget,
-        canonicalPath,
-        resolveNavigationTarget,
-      ),
+      modalRouteTarget.displayPath ?? canonicalPath,
       modalRouteTarget.href,
       { runner },
     );
-  }, [canonicalPath, isOpeningCancelled, runner, suppressDisplayPathSync, modalRouteTarget, resolveNavigationTarget, syncDisplayPath]);
+  }, [canonicalPath, isOpeningCancelled, runner, suppressDisplayPathSync, modalRouteTarget]);
 
   useEffect(() => {
     if (isOpeningCancelled) return;

@@ -410,6 +410,7 @@
         "$TURBO_ROOT$/turbo.json",
         "gallery-modal-routing.spec.ts",
         "modal-background-identity.spec.ts",
+        "modal-body-continuity.spec.ts",
         "modal-opening-layout.spec.ts",
         "$TURBO_ROOT$/apps/wiki/tooling/testing/messages.ts",
         "fixtures/app-copy.ts",

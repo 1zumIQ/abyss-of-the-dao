@@ -111,8 +111,7 @@ Each task hashes its specs, loaded sources and stylesheets, plus the launcher
 when it starts a zone. Local runs include development environment files in the
 cache key.
 
-CI starts an isolated Workshop Worker without provider credentials. Wiki
-generates and serves the fixture's modal manifest from `apps/wiki/.tmp/`.
+CI starts an isolated Workshop Worker without provider credentials.
 
 </details>
 

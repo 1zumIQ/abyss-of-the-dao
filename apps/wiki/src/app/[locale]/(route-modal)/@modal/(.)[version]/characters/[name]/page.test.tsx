@@ -1,5 +1,5 @@
 import { translate } from '@daoyuan/i18n/core';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,18 +55,17 @@ describe('intercepted character modal route', () => {
     vi.unstubAllGlobals();
   });
 
-  it('opens a canonical character as a Modal that loads its catalog assets', async () => {
-    // The network is the boundary: the assets stay in flight, so the Modal shows its loading state.
+  it('opens a canonical character as a Modal complete in its response', async () => {
     const fetchMock = vi.fn(() => new Promise<Response>(() => undefined));
     vi.stubGlobal('fetch', fetchMock);
     renderModalRoute(await InterceptedCharacterPage({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) }));
 
-    expect(await screen.findByRole('dialog', { name: '林若悠' })).toHaveAttribute('aria-busy', 'true');
-    const requested = fetchMock.mock.calls.map(([pathname]) => String(pathname));
-    expect(requested).toEqual(expect.arrayContaining([
-      expect.stringMatching(/^\/api\/v1\/catalog\/modal\/builtin-characters\/v51\//u),
-      expect.stringMatching(/^\/api\/v1\/catalog\/modal\/links\/[a-f0-9]{64}\/v51\./u),
-    ]));
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(dialog).not.toHaveAttribute('aria-busy');
+    // The body and its term links arrive with the route, and nothing of the catalog is requested after it.
+    expect(within(dialog).getAllByRole('link').map((link) => link.getAttribute('href')))
+      .toContainEqual(expect.stringMatching(/^\/v51\/(?:characters|lore)\//u));
+    expect(fetchMock.mock.calls.flat().map(String).filter((path) => path.includes('/catalog/'))).toEqual([]);
   });
 
   it('renders a missing-in-version modal instead of 404 when the character exists in other versions', async () => {
