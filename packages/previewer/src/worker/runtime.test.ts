@@ -2857,9 +2857,8 @@ describe('Workshop preview Worker runtime', () => {
     expect(repaired.projection).toEqual(committed.projection);
     expect(repaired.analysis).toEqual(committed.analysis);
 
-    // A suppressed commit must not misalign the undo stacks: undoing restores
-    // the full pre-pin state instead of a hybrid of reverted intents plus a
-    // still-pinned proposal.
+    // Undoing restores the full pre-pin state: a suppressed commit left no
+    // frame between the pin and this undo.
     const undone = finalState(await harness.send({ kind: 'undo' }));
     expect(undone.undoDepth).toBe(0);
     expect(packageIntentSelections(undone)).toEqual([]);
@@ -3991,6 +3990,15 @@ describe('Workshop preview Worker runtime', () => {
         }),
       }),
     }));
+
+    // Repeating the batch changes no switch, so the projection is reused; the edit still takes one undo.
+    const repeated = finalState(await harness.send({
+      kind: 'apply-direct-switch',
+      action: { kind: 'apply-entry-group', groupId: card.unrelatedComponentId, action: 'disable-all' },
+    }));
+    expect(repeated.undoDepth).toBe(2);
+    expect(repeated.projection).toBe(finalState(switched).projection);
+    expect(finalState(await harness.send({ kind: 'undo' })).projection).toBe(repeated.projection);
 
     const restored = finalState(await harness.send({ kind: 'undo' }));
     expect(restored.undoDepth).toBe(0);

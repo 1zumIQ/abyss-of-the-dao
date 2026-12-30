@@ -71,7 +71,6 @@ export function entityPreviewerKind(
       schema: worldbookEntrySchemaV1,
     },
     wholeFields: false,
-    switchField: { key: 'enabled', inverted: false },
     fields: contentFields(kind, worldbookFields),
     signedMarker: (definition) => ({ kind: definition.type, content: definition.content }),
     core: {

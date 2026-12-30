@@ -52,8 +52,6 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
     closure: state.evidenceClosure,
     packageContent,
     packageIntents: state.packageIntents,
-    // A provisional overlay keeps the revision that created it until its inputs change.
-    sessionRevision: Math.max(0, state.latestRevision),
     checking: false,
     readOnly: state.readOnly,
     replacements: state.replacements,

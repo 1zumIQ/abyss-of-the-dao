@@ -47,7 +47,6 @@ import {
 import {
   applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
-  synchronizeLocalPreviewPackageContentSwitchesV1,
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import { evaluateLocalPreviewVerdictV1 } from '@daoyuan/previewer/domain/verdict';
@@ -784,7 +783,6 @@ async function entityPlanInput(
   const baseline = createLocalPreviewProposalStateV1(input.actual);
   const proposal = installation === null
     ? await commitProposalAction(baseline, {
-        actionId: 'select-entity-release',
         action: pinRelease(release.exactRelease),
         ...actionPorts([release.exactRelease]),
       })
@@ -1003,27 +1001,17 @@ function bodyPlanScenario(
     : commitDirectSwitch(
     createLocalPreviewProposalStateV1(actual),
     {
-      actionId: 'toggle-package-entry-with-modified-bodies',
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'package', id: BODY_PACKAGE_ID },
-        entryId: BODY_WORLDBOOK_ENTRY_ID,
-        enabled: false,
-      },
+      kind: 'set-entry-enabled',
+      owner: { kind: 'package', id: BODY_PACKAGE_ID },
+      entryId: BODY_WORLDBOOK_ENTRY_ID,
+      enabled: false,
     },
   );
-  const packageProposal = proposal.packages.find(({ id }) => id === BODY_PACKAGE_ID);
-  if (packageProposal === undefined) {
-    throw new TypeError('Expected installed body package proposal');
-  }
-  const packageContent = synchronizeLocalPreviewPackageContentSwitchesV1(
-    createLocalPreviewPackageContentStateV1({
-      snapshot,
-      recognition: physicalRelease,
-      release: release.hydrated,
-    }),
-    packageProposal.entries.map(({ entryId, enabled }) => ({ entryId, enabled })),
-  );
+  const packageContent = createLocalPreviewPackageContentStateV1({
+    snapshot,
+    recognition: physicalRelease,
+    release: release.hydrated,
+  });
   const input = planInput({
     snapshot,
     manifest,
@@ -1225,7 +1213,6 @@ async function unmanagedRegexRemovalScenario(yanked = false) {
   const proposal = await commitProposalAction(
     createLocalPreviewProposalStateV1(actual),
     {
-      actionId: 'remove-unmanaged-regex-package',
       action: { kind: 'remove-package', packageId: BODY_PACKAGE_ID },
       ...actionPorts(),
     },
@@ -1520,7 +1507,6 @@ async function packageTargetPlan(
   const proposal = await commitProposalAction(
     createLocalPreviewProposalStateV1(scenario.actual),
     {
-      actionId: `install-${order.join('-')}`,
       action: {
         kind: 'package-batch',
         actions: selected.map(({ exactRelease }) => ({
@@ -1542,7 +1528,6 @@ describe('Workshop Tavern built-in switch plan', () => {
     const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(base.actual),
       {
-        actionId: 'install-with-unrelated-unavailable-builtins',
         action: pinRelease(release.exactRelease),
         ...actionPorts([release.exactRelease]),
       },
@@ -1573,13 +1558,10 @@ describe('Workshop Tavern built-in switch plan', () => {
     const proposal = commitDirectSwitch(
       createLocalPreviewProposalStateV1(input.actual),
       {
-        actionId: 'enable-first-slot',
-        action: {
-          kind: 'set-entry-enabled',
-          owner: { kind: 'core', id: 'daoyuan.core' },
-          entryId: POOL_SOURCE_ENTRY_IDS[1]!,
-          enabled: !input.currentRegexes[1]!.enabled,
-        },
+        kind: 'set-entry-enabled',
+        owner: { kind: 'core', id: 'daoyuan.core' },
+        entryId: POOL_SOURCE_ENTRY_IDS[1]!,
+        enabled: !input.currentRegexes[1]!.enabled,
       },
     );
 
@@ -1622,7 +1604,6 @@ describe('Workshop Tavern in-place replacement plan', () => {
     const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(scenario.actual),
       {
-        actionId: 'install-character-pool-dlc',
         action: { kind: 'add-package', packageType: 'dlc', packageId: DLC_PACKAGE_ID },
         ...actionPorts(),
       },
@@ -1698,7 +1679,6 @@ describe('Workshop Tavern in-place replacement plan', () => {
     const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(scenario.actual),
       {
-        actionId: 'remove-character-pool-dlc-after-card-replacement',
         action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
         ...actionPorts([]),
       },
@@ -1718,7 +1698,6 @@ describe('Workshop Tavern in-place replacement plan', () => {
     const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(scenario.actual),
       {
-        actionId: 'remove-character-pool-dlc',
         action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
         ...actionPorts([]),
       },
@@ -1824,7 +1803,6 @@ describe('Workshop Tavern in-place replacement plan', () => {
     // An unverified external installation must never also be inferred from the legacy slot bodies.
     expect(actual.core?.installedBuiltinDlcs ?? []).not.toContain(DLC_PACKAGE_ID);
     const proposal = await commitProposalAction(createLocalPreviewProposalStateV1(actual), {
-      actionId: 'remove-withdrawn-dlc',
       action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
       ...actionPorts([]),
     });
@@ -1881,7 +1859,6 @@ describe('Workshop Tavern in-place replacement plan', () => {
     const proposal = await commitProposalAction(
       createLocalPreviewProposalStateV1(actual),
       {
-        actionId: 'remove-provider',
         action: { kind: 'remove-package', packageId: PROVIDER_B_PACKAGE_ID },
         ...actionPorts([]),
       },
@@ -3035,25 +3012,18 @@ function structuralCorePlan(
   ] as const) {
     if (enabled) continue;
     proposal = commitDirectSwitch(proposal, {
-      actionId: `disable-${entryId === PEACH_ENTRY_ID ? 'peach' : 'regex'}`,
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'core', id: CORE_ID },
-        entryId,
-        enabled: false,
-      },
+      kind: 'set-entry-enabled',
+      owner: { kind: 'core', id: CORE_ID },
+      entryId,
+      enabled: false,
     });
   }
   if (options.groupAction !== undefined) {
-    proposal = commitDirectSwitch(proposal, {
-      actionId: `group-${options.groupAction}`,
-      action: { kind: 'apply-entry-group', groupId: PEACH_GROUP_ID, action: options.groupAction },
-    });
+    proposal = commitDirectSwitch(proposal, { kind: 'apply-entry-group', groupId: PEACH_GROUP_ID, action: options.groupAction });
   }
   if (options.mixedScriptMembers && options.scriptEnabled !== undefined) {
-    proposal = commitDirectSwitch(proposal, { actionId: 'change-readable-script',
-      action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: CORE_ID },
-        entryId: 'daoyuan.script.readable', enabled: options.scriptEnabled } });
+    proposal = commitDirectSwitch(proposal, { kind: 'set-entry-enabled', owner: { kind: 'core', id: CORE_ID },
+      entryId: 'daoyuan.script.readable', enabled: options.scriptEnabled });
   } else if (options.scriptEnabled === false) {
     // Construct the proposed input so rejection is tested at the Worker boundary.
     proposal = { ...proposal, core: { ...proposal.core!, entries: proposal.core!.entries.map((entry) => (
@@ -3075,7 +3045,7 @@ function structuralCorePlan(
     replacements: noReplacements,
     requestId: 'request_0123456789',
     snapshotId: SNAPSHOT_ID,
-    sessionRevision: proposal.sessionRevision,
+    sessionRevision: 0,
     descriptor: {
       trustDomain: 'preview',
       generation: '1',

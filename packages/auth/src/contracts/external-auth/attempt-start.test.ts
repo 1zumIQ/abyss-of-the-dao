@@ -5,7 +5,7 @@ import {
   parseAuthAttemptStart,
   readAuthAttemptStartUrl,
   type AuthAttemptStart,
-} from './index';
+} from './attempt-start';
 
 const ORIGIN = 'https://wiki.example';
 const attemptId = 'a'.repeat(32);

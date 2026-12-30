@@ -106,8 +106,7 @@ import {
   withoutHostAssignedRegexIds,
   characterExtensions,
   persistedSettingsReader,
-  BindingSettings,
-  decodePersistedCharLore,
+  type BindingSettings,
   additionalBindingsFromRows,
   assertCharacterScriptTreesWritable,
   readCharacterScriptTrees,
@@ -668,7 +667,7 @@ const prepareGlobalReset = Effect.fn('tavern.prepare-global-reset')(function* (
   readSettings: PersistedSettingsReader,
 ): Effect.fn.Return<GlobalResetHostPlan, unknown> {
   const settings = yield* readSettings();
-  const rows = decodePersistedCharLore(settings);
+  const { rows } = settings;
   const store = createPersistedWorldbookStore(frame, () => Effect.succeed(settings));
   const names = (yield* store.listNames()).filter(isWorkshopWorldbookName);
   const roster = yield* hostCall(() => frame.fetchCharacters());
@@ -831,7 +830,7 @@ const applyGlobalReset = Effect.fn('tavern.apply-global-reset')(function* (
     }
   }
   const afterSettings = yield* readSettings();
-  const afterRows = decodePersistedCharLore(afterSettings);
+  const { rows: afterRows } = afterSettings;
   const afterCards = yield* Effect.forEach(plan.characters, ({ avatar }) => hostCall(() => frame.fetchCharacter(avatar)), {
     concurrency: GLOBAL_RESET_READ_CONCURRENCY,
   });
@@ -1795,11 +1794,7 @@ const saveAndConfirmAdditionalBindings = Effect.fn('tavern.confirm-additional-bi
     const expired = saved === null || write.timers.now() >= deadline;
     announced ||= saved !== null;
     const revision = settingsGeneration?.();
-    const settings = new BindingSettings(yield* writes.read(
-      write,
-      'readPersistedSettings',
-      persistedSettingsReader(frame)(),
-    ));
+    const settings = yield* writes.read(write, 'readPersistedSettings', persistedSettingsReader(frame)());
     const { rows } = settings;
     const persisted = additionalBindingsFromRows(rows, characterId);
     // Both sides in the form SillyTavern reads: a distinct, non-empty set.
@@ -1902,16 +1897,15 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
       let checkWrites = yield* fence(initiallyIdle);
       const generation = saves.settingsGeneration?.();
       const settings = yield* readSettings();
-      // This top-level revision is supplied by the Tauri settings endpoint, outside the user settings JSON.
-      const revisionAware = isRecord(settings) && settings.tauritavern_settings_revision != null;
+      const { revisionAware } = settings;
       if (!revisionAware && !slot) {
         if (storageError !== undefined) throw new Error('Binding storage is unavailable', { cause: storageError });
         throwMutationConflict('Exclusive access to Tavern settings is unavailable', {
           origin: 'exclusive-write-unavailable', checkpoint: 'binding-settings-read',
         });
       }
-      const rows = decodePersistedCharLore(settings);
-      let persistedNames = isRecord(settings) ? settings.world_names : undefined;
+      const { rows } = settings;
+      let persistedNames = settings.world_names;
       const additional = additionalBindingsFromRows(rows, expectedCharacterId);
       if (!sameHostValue(distinctWorldbookNames(additional), expectedBindings.additional)) {
         throwMutationConflict('Workshop character bindings changed', {
@@ -1929,12 +1923,12 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
         if (generation !== undefined && generation !== saves.settingsGeneration?.()) {
           checkWrites = yield* fence(true);
           const fresh = yield* readSettings();
-          if (!sameHostValue(decodePersistedCharLore(fresh), rows)) {
+          if (!sameHostValue(fresh.rows, rows)) {
             throwMutationConflict('Workshop character bindings changed', {
               origin: 'persisted-target-changed', checkpoint: 'binding-settings-refresh',
             });
           }
-          persistedNames = isRecord(fresh) ? fresh.world_names : undefined;
+          persistedNames = fresh.world_names;
         }
       }
       // SillyTavern selects another card before announcing the chat change.

@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
   createLocalPreviewProposalStateV1,
-  hydrateLocalPreviewActualStateV1,
+  LocalPreviewProposalInvariantError,
   selectLocalPreviewActualStateV1,
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
@@ -91,7 +91,10 @@ export function rebuildWorkshopPreviewActualState(
   /** The installed configuration's replacements; null while unverified. */
   installedReplacements: LocalPreviewReplacementAnalysis | null;
 }> {
-  const { snapshot, binding, recognition } = session;
+  const { snapshot, binding, recognition, proposalState } = session;
+  // Frames from before the card cannot restore it, and no edit of the card may precede its verified evidence.
+  if (!proposalState?.actual) target.undo.length = 0;
+  else if (target.undo.length > 0) throw new LocalPreviewProposalInvariantError('RESOLUTION_RESULT_INVALID');
   if (!snapshot || !binding || !recognition) {
     target.packageContent.clear();
     return { proposalState: null, installedReplacements: null };
@@ -109,15 +112,6 @@ export function rebuildWorkshopPreviewActualState(
     replacements: installedReplacements,
     core: session.core,
   });
-  const currentProposal = session.proposalState
-    ?? createLocalPreviewProposalStateV1();
-  const proposalState = currentProposal.actual === null
-    ? selectLocalPreviewActualStateV1(currentProposal, actual)
-    : hydrateLocalPreviewActualStateV1(currentProposal, actual);
-  if (currentProposal.actual === null) {
-    // Pre-card undo frames cannot restore a selected card safely.
-    target.undo.length = 0;
-  }
   target.packageContent.clear();
   addWorkshopPreviewPhysicalPackageContent(target.packageContent, {
     snapshot,
@@ -125,7 +119,10 @@ export function rebuildWorkshopPreviewActualState(
     evidenceClosure: session.evidenceClosure,
     installedReplacements,
   });
-  return { proposalState, installedReplacements };
+  return {
+    proposalState: selectLocalPreviewActualStateV1(proposalState ?? createLocalPreviewProposalStateV1(), actual),
+    installedReplacements,
+  };
 }
 
 function installedExpectedContent(installed: LocalPreviewReplacementAnalysis | null | undefined) {

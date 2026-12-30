@@ -29,7 +29,6 @@ import {
   previewDirectSwitch,
   createLocalPreviewProposalStateV1,
   prepareLocalPreviewProposalActionV1,
-  undoLocalPreviewProposalActionV1,
   type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalStateV1,
@@ -723,7 +722,6 @@ export class WorkshopPreviewWorkerRuntime {
     const registry = this.#requireRegistry();
     const proposal = this.#proposalState ?? createLocalPreviewProposalStateV1();
     const prepared = await prepareLocalPreviewProposalActionV1(proposal, {
-      actionId: request.actionId,
       action,
       resolver: this.#requireResolver(),
       addedBuiltins: this.#addedPackages(mutation),
@@ -779,8 +777,8 @@ export class WorkshopPreviewWorkerRuntime {
     epoch: number,
   ) {
     const before = this.#proposalState ?? createLocalPreviewProposalStateV1();
-    const snapshot = previewDirectSwitch(before, { actionId: request.actionId, action });
-    return this.#planPool(request, epoch, { before, actionId: request.actionId, mutation: { kind: 'proposal' } }, {
+    const snapshot = previewDirectSwitch(before, action);
+    return this.#planPool(request, epoch, { before, mutation: { kind: 'proposal' } }, {
       snapshot, switchAction: action, closure: this.#evidenceClosure, core: this.#replacements.core,
       analysis: this.#replacementView?.proposed ?? undefined,
     });
@@ -798,7 +796,7 @@ export class WorkshopPreviewWorkerRuntime {
     const fallback = first === candidate.snapshot ? candidate : { ...candidate, snapshot: first };
     if (!retry) return this.#commitProposalAction(action, fallback);
     const prepared = await prepareLocalPreviewProposalActionV1(action.before, {
-      ...retry, actionId: action.actionId, resolver: this.#requireResolver(),
+      ...retry, resolver: this.#requireResolver(),
       addedBuiltins: this.#addedPackages(action.mutation),
     });
     this.#assertCommitFence(request, epoch, registry);
@@ -881,12 +879,8 @@ export class WorkshopPreviewWorkerRuntime {
       this.#packageIntentCoordinator.restoreUndo(undo);
       return;
     }
-    if (!this.#proposalState) throw new UndoUnavailableError();
-    this.#proposalState = undoLocalPreviewProposalActionV1(this.#proposalState);
-    if (undo.kind === 'switch') {
-      if (undo.previous) this.#packageContent.set(...undo.previous);
-      return;
-    }
+    this.#proposalState = undo.previousProposal;
+    if (undo.kind === 'switch') return;
     this.#evidenceClosure = undo.previousEvidenceClosure;
     this.#replacements = { ...this.#replacements, core: undo.previousCore };
     this.#packageContent.clear();

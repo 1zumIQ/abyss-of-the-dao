@@ -18,46 +18,46 @@ export {
 } from './browser-session';
 
 export { AUTH_FAILURE_ID_HEADER, readAuthFailureId } from './failure-id';
-export * from './attempt-start';
 export * from './browser-flow';
 export * from './dpop-consumer';
 export * from './embed-cookie-probe';
+export * from './external-auth/attempt-start';
 export * from './legal';
-export { workshopAuthRecoveryCodec } from './workshop-auth-recovery';
+export { workshopAuthRecoveryCodec } from './external-auth/workshop-recovery';
 
 export {
   EXTERNAL_AUTH_FRAME_SOURCE,
   EXTERNAL_AUTH_HOST_SOURCE,
   EXTERNAL_AUTH_SCHEMA_VERSION,
-  decodeExternalAuthAttemptCreateRequest,
-  decodeExternalAuthAttemptResultRequest,
   decodeExternalAuthCapabilityRequest,
   decodeExternalAuthHostCapability,
   decodeExternalAuthOpenFailure,
   decodeExternalAuthOpenRequest,
-  encodeExternalAuthAttemptCreateRequest,
-  encodeExternalAuthAttemptCreateResponse,
-  encodeExternalAuthAttemptResultRequest,
-  encodeExternalAuthAttemptResultResponse,
   encodeExternalAuthCapabilityRequest,
   encodeExternalAuthHostCapability,
   encodeExternalAuthOpenFailure,
   encodeExternalAuthOpenRequest,
-  externalAuthAttemptCreateResponseCodec,
-  externalAuthAttemptIdSchema,
-  externalAuthAttemptResultResponseCodec,
-  externalAuthEmbedReturnToSchema,
-  externalAuthPollSecretSchema,
-  isExternalAuthAttemptId,
-  isExternalAuthEmbedReturnTo,
-  type ExternalAuthAttemptCreateRequest,
-  type ExternalAuthAttemptCreateResponse,
-  type ExternalAuthAttemptResultRequest,
-  type ExternalAuthAttemptResultResponse,
   type ExternalAuthCapabilityRequest,
   type ExternalAuthHostCapability,
   type ExternalAuthNavigator,
   type ExternalAuthOpenRequest,
+} from './external-auth/messages';
+export * from './external-auth/return-path';
+
+export {
+  decodeExternalAuthAttemptCreateRequest,
+  decodeExternalAuthAttemptResultRequest,
+  encodeExternalAuthAttemptCreateRequest,
+  encodeExternalAuthAttemptCreateResponse,
+  encodeExternalAuthAttemptResultRequest,
+  encodeExternalAuthAttemptResultResponse,
+  externalAuthAttemptCreateResponseCodec,
+  externalAuthAttemptResultResponseCodec,
+  externalAuthPollSecretSchema,
+  type ExternalAuthAttemptCreateRequest,
+  type ExternalAuthAttemptCreateResponse,
+  type ExternalAuthAttemptResultRequest,
+  type ExternalAuthAttemptResultResponse,
 } from './external-embed-auth';
 
 export {
@@ -68,7 +68,6 @@ export {
   DISCORD_AUTH_START_SCHEMA_VERSION,
   authReturnToPathSchema,
   authSurfaceSchema,
-  isWorkshopPath,
   discordAuthStartRequestCodec,
   discordAuthStartResponseCodec,
   encodeDiscordAuthStartRequest,

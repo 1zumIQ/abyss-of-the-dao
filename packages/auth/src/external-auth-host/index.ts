@@ -1,15 +1,15 @@
+import { findAccessibleParentWindow } from '@daoyuan/embed/host/parent-window';
+
+import { readAuthAttemptStartUrl } from '../contracts/external-auth/attempt-start';
 import {
   EXTERNAL_AUTH_HOST_SOURCE,
   decodeExternalAuthCapabilityRequest,
   decodeExternalAuthOpenRequest,
   encodeExternalAuthHostCapability,
   encodeExternalAuthOpenFailure,
-  readAuthAttemptStartUrl,
-  workshopAuthRecoveryCodec,
   type ExternalAuthNavigator,
-} from '@daoyuan/auth/contracts';
-
-import { findAccessibleParentWindow } from '@daoyuan/embed/host/parent-window';
+} from '../contracts/external-auth/messages';
+import { workshopAuthRecoveryCodec } from '../contracts/external-auth/workshop-recovery';
 
 export type ExternalAuthHostBridge = {
   announce(): void;

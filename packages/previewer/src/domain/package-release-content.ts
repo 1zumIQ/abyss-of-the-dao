@@ -94,7 +94,8 @@ type LocalPreviewPackageContentEntryStateV1 = Readonly<{
   defaultEnabled: boolean;
   originalContent: ControlledContent;
   actual: PackageEntryContentSnapshotV1;
-  proposed: PackageEntryContentSnapshotV1;
+  /** The body alone: the proposal owns the switch. */
+  proposed: Pick<PackageEntryContentSnapshotV1, 'raw' | 'normalizedContent' | 'contentStatus'>;
   proposedBodyMode: LocalPreviewPackageBodyModeV1;
 }>;
 
@@ -198,7 +199,6 @@ export const localPreviewPackageContentInvariantCodes = [
   'ENTRY_UNKNOWN',
   'ENTRY_UNAVAILABLE',
   'BODY_INTENT_INVALID',
-  'SWITCH_IDENTITY_MISMATCH',
 ] as const;
 type LocalPreviewPackageContentInvariantErrorCode = typeof localPreviewPackageContentInvariantCodes[number];
 
@@ -427,55 +427,7 @@ function restoreEntryOriginal(
   };
 }
 
-/** Switches do not participate in any kind's controlled body or content identity. */
-function synchronizeEntrySwitch(
-  entry: LocalPreviewPackageContentEntryStateV1,
-  enabled: boolean | null,
-): LocalPreviewPackageContentEntryStateV1 {
-  const { proposed } = entry;
-  if (proposed.raw === null || proposed.enabled === enabled) return entry;
-  if (enabled === null) fail('SWITCH_IDENTITY_MISMATCH');
-  const { key, inverted } = previewerEntryKind(entry.kind).switchField;
-  return {
-    ...entry,
-    proposed: {
-      ...proposed,
-      enabled,
-      raw: { ...proposed.raw, [key]: inverted ? !enabled : enabled },
-    },
-  };
-}
-
-/**
- * Keeps this Worker-owned body workspace aligned with Proposal, which remains
- * the sole owner of switch actions. The input must be an exact entry-ID
- * permutation; partial or foreign package state fails closed.
- */
-export function synchronizeLocalPreviewPackageContentSwitchesV1(
-  state: LocalPreviewPackageContentStateV1,
-  switches: readonly Readonly<{ entryId: string; enabled: boolean | null }>[],
-): LocalPreviewPackageContentStateV1 {
-  if (switches.length !== state.entries.length) fail('SWITCH_IDENTITY_MISMATCH');
-  // Proposal and workspace normally have the same order. Only index a permutation.
-  let byId: Map<string, boolean | null> | undefined;
-  let entries: LocalPreviewPackageContentEntryStateV1[] | undefined;
-  for (const [index, entry] of state.entries.entries()) {
-    const item = switches[index]!;
-    if (item.entryId !== entry.entryId && !byId) {
-      byId = new Map(switches.map(({ entryId, enabled }) => [entryId, enabled]));
-    }
-    const enabled = byId ? byId.get(entry.entryId) : item.enabled;
-    if (enabled === undefined) fail('SWITCH_IDENTITY_MISMATCH');
-    const next = synchronizeEntrySwitch(entry, enabled);
-    if (next !== entry) {
-      entries ??= state.entries.slice();
-      entries[index] = next;
-    }
-  }
-  return entries ? deepFreezeLocalPreviewValue({ ...state, entries }) : state;
-}
-
-function installedContentStatus({ contentStatus }: PackageEntryContentSnapshotV1): LocalPreviewPackageContentStatusV1 {
+function installedContentStatus({ contentStatus }: Pick<PackageEntryContentSnapshotV1, 'contentStatus'>): LocalPreviewPackageContentStatusV1 {
   if (matchesInstalledContent(contentStatus)) return 'exact';
   return contentStatus === 'modified' ? 'modified-package-content' : contentStatus;
 }
@@ -509,7 +461,7 @@ export function applyLocalPreviewPackageContentOperationV1(
 
 /**
  * The workspace is immutable. Capturing normalizes once, restoring takes the
- * signed fields, and switch edits retain that body. Only intent leaves the Worker.
+ * signed fields. Only intent leaves the Worker.
  */
 export function projectLocalPreviewPackageBodyIntentV1(
   state: LocalPreviewPackageContentStateV1,
@@ -538,9 +490,7 @@ function projectInventoryEntry(entry: LocalPreviewPackageContentEntryStateV1) {
     canRestoreOriginal: canRestoreObservedContent(entry.proposed.contentStatus),
     contentChangedFromActual: entry.proposedBodyMode === 'restore-signed' && canRestoreObservedContent(entry.actual.contentStatus),
     actualEnabled: entry.actual.enabled,
-    proposedEnabled: entry.proposed.enabled,
     defaultEnabled: entry.defaultEnabled,
-    switchChangedFromActual: entry.actual.enabled !== entry.proposed.enabled,
   };
 }
 
@@ -561,14 +511,11 @@ export function projectLocalPreviewPackageContentInventoryV1(
   });
 }
 
-/** Whether any package-content workspace value differs from captured actual. */
+/** Whether any package-content workspace restores a body the captured one does not have. */
 export function hasLocalPreviewPackageWorkspaceChangesV1(
   inventory: LocalPreviewPackageContentInventoryV1,
 ): boolean {
-  return inventory.entries.some(({
-    contentChangedFromActual,
-    switchChangedFromActual,
-  }) => contentChangedFromActual || switchChangedFromActual);
+  return inventory.entries.some(({ contentChangedFromActual }) => contentChangedFromActual);
 }
 
 type DetailFieldSource =

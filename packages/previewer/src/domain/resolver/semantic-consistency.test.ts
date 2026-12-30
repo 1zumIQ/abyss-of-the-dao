@@ -81,7 +81,7 @@ async function registryIndex(vector: SolverSemanticVector) {
 
 function previewRequest({ request }: SolverSemanticVector) {
   return localPreviewResolutionRequestSchemaV1.parse({
-    actionId: 'semantic-consistency', sessionRevision: 1, operation: 'reconcile',
+    operation: 'reconcile',
     coreVersion: request.coreVersion,
     packages: request.packages.map(pkg => {
       if (pkg.selection.kind === 'retain-exact') {

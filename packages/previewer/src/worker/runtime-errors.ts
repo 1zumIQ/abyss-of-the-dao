@@ -155,7 +155,6 @@ function classifyWorkshopPreviewWorkerError(
   }
   if (error instanceof LocalPreviewProposalInvariantError) {
     return error.code === 'RESOLUTION_RESULT_INVALID'
-      || error.code === 'ACTION_ID_REUSED'
       ? { category: 'internal', code: 'INTERNAL', stage: null }
       : {
           category: 'action',

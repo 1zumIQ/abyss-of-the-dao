@@ -187,7 +187,6 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
       operation: 'pin',
       version: selectedVersion,
     }]]),
-    sessionRevision: 3,
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,

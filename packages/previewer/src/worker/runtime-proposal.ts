@@ -8,7 +8,6 @@ import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-
 import {
   applyLocalPreviewPackageContentOperationV1,
   localPreviewPackageContentKeyV1,
-  synchronizeLocalPreviewPackageContentSwitchesV1,
   type LocalPreviewPackageContentOperationV1,
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
@@ -19,7 +18,6 @@ import {
   type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewPackageBatchMemberV1,
   type LocalPreviewProposalActionV1,
-  type LocalPreviewProposalSnapshotV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewReleaseDefaultsResultV1,
   type PreparedLocalPreviewProposalActionV1,
@@ -78,7 +76,7 @@ export type ProposalCandidate = EvaluatedProposal & Readonly<{
   switchAction?: LocalPreviewDirectSwitchActionV1;
 }>;
 
-export type ProposalAction = Pick<PreparedLocalPreviewProposalActionV1, 'before' | 'actionId'> & Readonly<{
+export type ProposalAction = Pick<PreparedLocalPreviewProposalActionV1, 'before'> & Readonly<{
   // A batch commits its accepted intents together.
   mutation: Readonly<{
     kind: 'intents';
@@ -312,14 +310,14 @@ export function evaluateProposal(
 /** The plan that stays usable, naming why the automatic draw-list change is not in it. */
 export function withPoolFallback(
   candidate: ProposalCandidate,
-  poolFallback: NonNullable<LocalPreviewProposalSnapshotV1['poolFallback']>,
+  poolFallback: NonNullable<LocalPreviewProposalStateV1['poolFallback']>,
 ): ProposalCandidate {
   return { ...candidate, snapshot: { ...candidate.snapshot, poolFallback } };
 }
 
-/** Commit exactly one chosen result. Switches without a package change keep their small undo record. */
+/** Commit exactly one chosen result. A switch changes the proposal alone, so its undo frame holds nothing else. */
 export function commitWorkshopPreviewProposalAction(
-  { before, actionId, mutation }: ProposalAction,
+  { before, mutation }: ProposalAction,
   candidate: ProposalCandidate,
   previous: WorkshopPreviewWorkerActionCheckpoint,
   target: Pick<WorkshopPreviewPackageIntentContext, 'packageIntents' | 'undo'> & {
@@ -327,20 +325,22 @@ export function commitWorkshopPreviewProposalAction(
   },
 ) {
   const { snapshot, switchAction } = candidate;
+  const proposalState = commitLocalPreviewProposal(before, snapshot);
   if (switchAction) {
-    const owner = 'owner' in switchAction ? switchAction.owner : 'target' in switchAction ? switchAction.target : null;
-    const pkg = owner?.kind === 'package' ? snapshot.packages.find(({ id }) => id === owner.id) : undefined;
-    target.undo.push({ kind: 'switch', previous: pkg ? synchronizePackageContent(target.packageContent, pkg) : null });
-    return { proposalState: commitLocalPreviewProposal(before, actionId, snapshot), evidenceClosure: previous.evidenceClosure };
+    target.undo.push({ kind: 'switch', previousProposal: before });
+    return { proposalState, evidenceClosure: previous.evidenceClosure };
   }
 
-  const evidenceClosure = composeWorkshopPreviewEvidenceClosure(candidate.closure, previous);
-  const changed = mutation.kind === 'intents' || !localPreviewProposalVisibleStateEqualV1(before, snapshot)
-    || !hydratedReleaseDocumentClosuresEquivalentV1(evidenceClosure, previous.evidenceClosure);
+  const composed = composeWorkshopPreviewEvidenceClosure(candidate.closure, previous);
+  const evidenceClosure = hydratedReleaseDocumentClosuresEquivalentV1(composed, previous.evidenceClosure)
+    ? previous.evidenceClosure : composed;
+  const changed = mutation.kind === 'intents' || evidenceClosure !== previous.evidenceClosure
+    || (proposalState !== before && !localPreviewProposalVisibleStateEqualV1(before, proposalState));
   if (changed) {
     const intents = mutation.kind === 'intents' ? mutation.intents : [];
     target.undo.push({
       kind: 'proposal',
+      previousProposal: before,
       previousEvidenceClosure: previous.evidenceClosure,
       previousCore: previous.replacements.core,
       previousPackageContent: previous.packageContent,
@@ -351,23 +351,8 @@ export function commitWorkshopPreviewProposalAction(
       snapshot: previous.snapshot, recognition: previous.recognition, evidenceClosure,
       installedReplacements: previous.replacements.installed,
     });
-    for (const pkg of snapshot.packages) synchronizePackageContent(target.packageContent, pkg);
   }
-  return { proposalState: commitLocalPreviewProposal(before, actionId, snapshot, changed), evidenceClosure };
-}
-
-function synchronizePackageContent(
-  packageContent: Map<string, LocalPreviewPackageContentStateV1>,
-  pkg: LocalPreviewProposalStateV1['packages'][number],
-): readonly [string, LocalPreviewPackageContentStateV1] | null {
-  if (pkg.version === null) return null;
-  const key = localPreviewPackageContentKeyV1(pkg.id, pkg.version);
-  const previous = packageContent.get(key);
-  if (!previous) return null;
-  const next = synchronizeLocalPreviewPackageContentSwitchesV1(previous, pkg.entries);
-  if (next === previous) return null;
-  packageContent.set(key, next);
-  return [key, previous];
+  return { proposalState, evidenceClosure };
 }
 
 export function applyWorkshopPreviewPackageContent(

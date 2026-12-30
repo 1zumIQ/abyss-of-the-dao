@@ -11,17 +11,17 @@ import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
 import { createLocalPreviewDiffV1 } from './diff';
 import {
   LocalPreviewProposalInvariantError,
+  commitLocalPreviewProposal,
   createLocalPreviewProposalStateV1,
   localPreviewEntryGroupMembersV1,
   localPreviewProposalVisibleStateEqualV1,
   rebaseLocalPreviewExactReleaseV1,
   prepareLocalPreviewProposalActionV1,
   selectLocalPreviewActualStateV1,
-  undoLocalPreviewProposalActionV1,
   type LocalPreviewExactReleaseV1,
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalResolutionStateV1,
-  type LocalPreviewProposalSnapshotV1,
+  type LocalPreviewProposalStateV1,
   type LocalPreviewResolverPortV1,
 } from './proposal';
 
@@ -294,24 +294,22 @@ describe('local preview proposal state', () => {
     const first = createLocalPreviewProposalStateV1({ ...card, core });
     expect(first.core?.installedBuiltinDlcs).toEqual([packageId]);
     expect(first.core?.entries.map(entry => entry.enabled)).toEqual([false, true]);
-    const edited = commitDirectSwitch(first, {
-      actionId: 'customize', action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
-        entryId: 'daoyuan.worldbook.faction', enabled: false },
-    });
+    const edited = commitDirectSwitch(first, { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
+      entryId: 'daoyuan.worldbook.faction', enabled: false });
     const off = await commitProposalAction(edited, {
-      actionId: 'remove', action: { kind: 'remove-package', packageId }, ...resolvedPorts([]),
+      action: { kind: 'remove-package', packageId }, ...resolvedPorts([]),
     });
     expect(off.core?.entries.every(entry => !entry.enabled && !entry.editable)).toBe(true);
     const empty = createLocalPreviewProposalStateV1({ ...card, core: { ...core, installedBuiltinDlcs: [] } });
     expect(empty.packages).toEqual([]);
     expect(empty.core?.entries.every(entry => !entry.enabled && !entry.editable)).toBe(true);
     const on = await commitProposalAction(off, {
-      actionId: 'install', action: { kind: 'add-package', packageType: 'dlc', packageId },
+      action: { kind: 'add-package', packageType: 'dlc', packageId },
       ...resolvedPorts([]),
     });
     expect(on.core?.entries).toEqual(edited.core?.entries);
     const installed = await commitProposalAction(empty, {
-      actionId: 'install', action: { kind: 'add-package', packageType: 'dlc', packageId }, ...resolvedPorts([]),
+      action: { kind: 'add-package', packageType: 'dlc', packageId }, ...resolvedPorts([]),
     });
     expect(installed.core?.entries.every(entry => entry.enabled && entry.editable)).toBe(true);
   });
@@ -328,10 +326,10 @@ describe('local preview proposal state', () => {
     } };
     const migrate = (removed: boolean) => commitDirectSwitch(
       createLocalPreviewProposalStateV1({ ...card, core: { ...core, installedBuiltinDlcs: removed ? [] : [packageId] } }),
-      { actionId: 'copy', action: { kind: 'migrate-switches', switches: [
+      { kind: 'migrate-switches', switches: [
         { entryId: 'daoyuan.worldbook.faction', enabled: false },
         { entryId: PEACH_ENTRY_ID, enabled: true },
-      ] } },
+      ] },
     );
     expect(migrate(false).core?.entries.map(entry => entry.enabled)).toEqual([true, false]);
     expect(migrate(true).core?.entries.map(entry => entry.enabled)).toEqual([false, false]);
@@ -345,14 +343,12 @@ describe('local preview proposal state', () => {
       })],
     });
     const before = createLocalPreviewProposalStateV1(observed);
-    const after = await commitProposalAction(before, { actionId: 'retain-unreadable-script',
-      action: { kind: 'repair' }, ...resolvedPorts([]) });
+    const after = await commitProposalAction(before, { action: { kind: 'repair' }, ...resolvedPorts([]) });
     expect(after.core).toMatchObject({
       entries: [{ entryId: 'daoyuan.script.mvu', enabled: null, editable: false }],
     });
-    expect(() => commitDirectSwitch(after, { actionId: 'change-unreadable-script',
-      action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
-        entryId: 'daoyuan.script.mvu', enabled: false } }))
+    expect(() => commitDirectSwitch(after, { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
+      entryId: 'daoyuan.script.mvu', enabled: false }))
       .toThrow(expect.objectContaining({ code: 'ENTRY_NOT_EDITABLE' }));
   });
   it.each([
@@ -433,25 +429,16 @@ describe('local preview proposal state', () => {
       ],
     });
     const before = createLocalPreviewProposalStateV1(partial);
-    const reset = commitDirectSwitch(before, {
-      actionId: 'reset-partial-core',
-      action: { kind: 'reset-node-switch-defaults', target: { kind: 'core', id: 'daoyuan.core' } },
-    });
+    const reset = commitDirectSwitch(before, { kind: 'reset-node-switch-defaults', target: { kind: 'core', id: 'daoyuan.core' } });
     expect(reset.core?.entries).toEqual([
       expect.objectContaining({ entryId: PEACH_ENTRY_ID, enabled: true, editable: true }),
       expect.objectContaining({ entryId: 'daoyuan.character.added_after_install', enabled: null, editable: false }),
     ]);
-    expect(() => commitDirectSwitch(before, {
-      actionId: 'do-not-write-missing-member',
-      action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
-        entryId: 'daoyuan.character.added_after_install', enabled: true },
-    })).toThrow(expect.objectContaining({ code: 'ENTRY_NOT_EDITABLE' }));
+    expect(() => commitDirectSwitch(before, { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
+      entryId: 'daoyuan.character.added_after_install', enabled: true })).toThrow(expect.objectContaining({ code: 'ENTRY_NOT_EDITABLE' }));
     expect(() => commitDirectSwitch(createLocalPreviewProposalStateV1(actual({
       includePackage: false, coreEntries: [],
-    })), {
-      actionId: 'reject-reset-empty-core',
-      action: { kind: 'reset-node-switch-defaults', target: { kind: 'core', id: 'daoyuan.core' } },
-    })).toThrow(expect.objectContaining({ code: 'NODE_NOT_EDITABLE' }));
+    })), { kind: 'reset-node-switch-defaults', target: { kind: 'core', id: 'daoyuan.core' } })).toThrow(expect.objectContaining({ code: 'NODE_NOT_EDITABLE' }));
   });
 
   it('preserves a missing bundled switch as null when its DLC is unselected', () => {
@@ -484,32 +471,22 @@ describe('local preview proposal state', () => {
       { kind: 'select-component', componentId: PEACH_COMPONENT_ID },
       { kind: 'set-component-selection', componentId: PEACH_COMPONENT_ID, selected: false },
     ]) {
-      expect(() => commitDirectSwitch(before, {
-        actionId: 'component-action',
-        action: action as never,
-      })).toThrow(expect.objectContaining({ code: 'ACTION_INVALID' }));
+      expect(() => commitDirectSwitch(before, action as never)).toThrow(expect.objectContaining({ code: 'ACTION_INVALID' }));
     }
   });
 
-  it('changes a built-in switch while preserving resolution and undo', () => {
+  it('changes a built-in switch while preserving resolution', () => {
     const before = createLocalPreviewProposalStateV1(actualWithPeachGroup());
     const result = commitDirectSwitch(before, {
-      actionId: 'disable-peach-entry',
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'core', id: 'daoyuan.core' },
-        entryId: PEACH_ENTRY_ID,
-        enabled: false,
-      },
+      kind: 'set-entry-enabled',
+      owner: { kind: 'core', id: 'daoyuan.core' },
+      entryId: PEACH_ENTRY_ID,
+      enabled: false,
     });
 
     expect(result.resolution).toEqual(before.resolution);
     expect(result.core).toMatchObject({
       entries: [expect.objectContaining({ entryId: PEACH_ENTRY_ID, enabled: false })],
-    });
-    const undone = undoLocalPreviewProposalActionV1(result);
-    expect(undone.core).toMatchObject({
-      entries: [expect.objectContaining({ entryId: PEACH_ENTRY_ID, enabled: true })],
     });
   });
 
@@ -518,23 +495,17 @@ describe('local preview proposal state', () => {
     expect(state.core?.entries.find(({ entryId }) => entryId === 'daoyuan.worldbook.unlocated'))
       .toMatchObject({ editable: false, enabled: null });
     expect(() => commitDirectSwitch(state, {
-      actionId: 'ambiguous-entry',
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'core', id: 'daoyuan.core' },
-        entryId: 'daoyuan.worldbook.unlocated',
-        enabled: false,
-      },
+      kind: 'set-entry-enabled',
+      owner: { kind: 'core', id: 'daoyuan.core' },
+      entryId: 'daoyuan.worldbook.unlocated',
+      enabled: false,
     })).toThrowError(expect.objectContaining({ code: 'ENTRY_NOT_EDITABLE' }));
     // A group whose only member is unavailable has nothing to batch.
-    expect(() => commitDirectSwitch(state, {
-      actionId: 'ambiguous-group',
-      action: { kind: 'apply-entry-group', groupId: 'daoyuan.optional', action: 'enable-all' },
-    })).toThrowError(expect.objectContaining({ code: 'NODE_NOT_EDITABLE' }));
+    expect(() => commitDirectSwitch(state, { kind: 'apply-entry-group', groupId: 'daoyuan.optional', action: 'enable-all' })).toThrowError(expect.objectContaining({ code: 'NODE_NOT_EDITABLE' }));
   });
 
   describe('Entry Group actions', () => {
-    const groupSwitches = (state: LocalPreviewProposalSnapshotV1) => (
+    const groupSwitches = (state: LocalPreviewProposalStateV1) => (
       localPreviewEntryGroupMembersV1(state, XUANTIAN_GROUP_ID)!.map(({ enabled }) => enabled)
     );
     const group = (action: 'enable-all' | 'disable-all' | 'restore-defaults') => ({
@@ -554,22 +525,17 @@ describe('local preview proposal state', () => {
       expect(JSON.stringify(state)).not.toContain('entryGroupSelection');
     });
 
-    it('turns every member on, then off, as ordinary switch edits with one undo frame each', () => {
+    it('turns every member on, then off, as ordinary switch edits', () => {
       const before = createLocalPreviewProposalStateV1(actualWithXuantian());
-      const on = commitDirectSwitch(before, { actionId: 'group-on', action: group('enable-all') });
+      const on = commitDirectSwitch(before, group('enable-all'));
       expect(groupSwitches(on)).toEqual(Array.from({ length: 10 }, () => true));
-      expect(on.undoStack).toHaveLength(1);
       expect(on.resolution).toEqual(before.resolution);
 
-      const off = commitDirectSwitch(on, { actionId: 'group-off', action: group('disable-all') });
+      const off = commitDirectSwitch(on, group('disable-all'));
       expect(groupSwitches(off)).toEqual(Array.from({ length: 10 }, () => false));
-      expect(off.undoStack).toHaveLength(2);
-      expect(undoLocalPreviewProposalActionV1(off).core).toEqual(on.core);
-      expect(undoLocalPreviewProposalActionV1(undoLocalPreviewProposalActionV1(off)).core).toEqual(before.core);
       // The same edits through single switches give the same proposal.
-      const single = XUANTIAN_RESOURCE_IDS.reduce((state, entryId, index) => commitDirectSwitch(state, {
-        actionId: `single-${index}`,
-        action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' }, entryId, enabled: true },
+      const single = XUANTIAN_RESOURCE_IDS.reduce((state, entryId) => commitDirectSwitch(state, {
+        kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' }, entryId, enabled: true,
       }), before);
       expect(single.core).toEqual(on.core);
     });
@@ -579,9 +545,7 @@ describe('local preview proposal state', () => {
         controller: false,
         resources: [true, false, true, false, false, false, false, false, true],
       }));
-      const restored = commitDirectSwitch(edited, {
-        actionId: 'group-defaults', action: group('restore-defaults'),
-      });
+      const restored = commitDirectSwitch(edited, group('restore-defaults'));
       expect(groupSwitches(restored)).toEqual([true, ...Array.from({ length: 9 }, () => false)]);
     });
 
@@ -589,64 +553,46 @@ describe('local preview proposal state', () => {
       const before = createLocalPreviewProposalStateV1(actualWithXuantian());
       // A selected patch turns the first resource's author default on.
       const patched = await commitProposalAction(before, {
-        actionId: 'reconcile-with-patch',
         action: { kind: 'repair' },
         ...resolvedPorts([], [{ entryId: XUANTIAN_RESOURCE_IDS[0]!, defaultEnabled: true }]),
       });
       expect(localPreviewEntryGroupMembersV1(patched, XUANTIAN_GROUP_ID)![1])
         .toMatchObject({ entryId: XUANTIAN_RESOURCE_IDS[0], enabled: false, effectiveDefault: true });
-      const restored = commitDirectSwitch(patched, {
-        actionId: 'group-defaults', action: group('restore-defaults'),
-      });
+      const restored = commitDirectSwitch(patched, group('restore-defaults'));
       expect(groupSwitches(restored)).toEqual([true, true, ...Array.from({ length: 8 }, () => false)]);
       // Removing the patch brings the published default back.
       const unpatched = await commitProposalAction(restored, {
-        actionId: 'reconcile-without-patch', action: { kind: 'repair' }, ...resolvedPorts([]),
+        action: { kind: 'repair' }, ...resolvedPorts([]),
       });
       expect(localPreviewEntryGroupMembersV1(unpatched, XUANTIAN_GROUP_ID)![1])
         .toMatchObject({ enabled: true, effectiveDefault: false });
     });
 
     it('shows one switch for an entry in two groups and edits single members afterwards', () => {
-      const on = commitDirectSwitch(createLocalPreviewProposalStateV1(actualWithXuantian()), {
-        actionId: 'shared-on',
-        action: { kind: 'apply-entry-group', groupId: 'daoyuan.realm.shared', action: 'enable-all' },
-      });
+      const on = commitDirectSwitch(createLocalPreviewProposalStateV1(actualWithXuantian()), { kind: 'apply-entry-group', groupId: 'daoyuan.realm.shared', action: 'enable-all' });
       expect(on.core?.entries.filter(({ entryId }) => entryId === XUANTIAN_RESOURCE_IDS[0])).toEqual([
         expect.objectContaining({ enabled: true }),
       ]);
       expect(groupSwitches(on)).toEqual([true, true, ...Array.from({ length: 8 }, () => false)]);
       const single = commitDirectSwitch(on, {
-        actionId: 'single-off',
-        action: {
-          kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
-          entryId: XUANTIAN_CONTROLLER_ID, enabled: false,
-        },
+        kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
+        entryId: XUANTIAN_CONTROLLER_ID, enabled: false,
       });
       expect(groupSwitches(single)).toEqual([false, true, ...Array.from({ length: 8 }, () => false)]);
     });
 
     it('rejects an unknown group, and any group of an unsupported card, which has no core', () => {
-      expect(() => commitDirectSwitch(createLocalPreviewProposalStateV1(actualWithXuantian()), {
-        actionId: 'unknown-group',
-        action: { kind: 'apply-entry-group', groupId: 'daoyuan.unknown', action: 'enable-all' },
-      })).toThrow(expect.objectContaining({ code: 'NODE_UNKNOWN' }));
-      expect(() => commitDirectSwitch(createLocalPreviewProposalStateV1(unsupportedActual()), {
-        actionId: 'unsupported-group',
-        action: group('enable-all'),
-      })).toThrow(expect.objectContaining({ code: 'NODE_UNKNOWN' }));
+      expect(() => commitDirectSwitch(createLocalPreviewProposalStateV1(actualWithXuantian()), { kind: 'apply-entry-group', groupId: 'daoyuan.unknown', action: 'enable-all' })).toThrow(expect.objectContaining({ code: 'NODE_UNKNOWN' }));
+      expect(() => commitDirectSwitch(createLocalPreviewProposalStateV1(unsupportedActual()), group('enable-all'))).toThrow(expect.objectContaining({ code: 'NODE_UNKNOWN' }));
     });
   });
 
   it('commits explicit switch changes without invoking or impersonating a resolver', () => {
     const before = createLocalPreviewProposalStateV1(actual());
     const disabled = commitDirectSwitch(before, {
-      actionId: 'disable-installed-package',
-      action: {
-        kind: 'set-owner-activation',
-        target: { kind: 'package', id: PACKAGE_ID },
-        enabled: false,
-      },
+      kind: 'set-owner-activation',
+      target: { kind: 'package', id: PACKAGE_ID },
+      enabled: false,
     });
 
     expect(disabled.packages[0]).toMatchObject({
@@ -657,20 +603,15 @@ describe('local preview proposal state', () => {
       ],
     });
     expect(disabled.resolution).toEqual(before.resolution);
-    expect(disabled.sessionRevision).toBe(1);
-    expect(undoLocalPreviewProposalActionV1(disabled).packages).toEqual(before.packages);
   });
 
   it('recomputes proposed Regex execution from the captured host gate', () => {
     const allowed = createLocalPreviewProposalStateV1(actualWithRegexGate(true));
     const enabled = commitDirectSwitch(allowed, {
-      actionId: 'enable-allowed-regex',
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'package', id: PACKAGE_ID },
-        entryId: ENTRY_A,
-        enabled: true,
-      },
+      kind: 'set-entry-enabled',
+      owner: { kind: 'package', id: PACKAGE_ID },
+      entryId: ENTRY_A,
+      enabled: true,
     });
     expect(enabled.packages[0]?.entries.find(({ entryId }) => entryId === ENTRY_A))
       .toMatchObject({ enabled: true, effectiveEnabled: true });
@@ -679,13 +620,10 @@ describe('local preview proposal state', () => {
 
     const denied = createLocalPreviewProposalStateV1(actualWithRegexGate(false));
     const stillDenied = commitDirectSwitch(denied, {
-      actionId: 'enable-denied-regex',
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'package', id: PACKAGE_ID },
-        entryId: ENTRY_A,
-        enabled: true,
-      },
+      kind: 'set-entry-enabled',
+      owner: { kind: 'package', id: PACKAGE_ID },
+      entryId: ENTRY_A,
+      enabled: true,
     });
     expect(stillDenied.packages[0]?.entries.find(({ entryId }) => (
       entryId === ENTRY_A
@@ -698,12 +636,9 @@ describe('local preview proposal state', () => {
   it('keeps switch-default reset separate from owner activation', () => {
     const before = createLocalPreviewProposalStateV1(actual({ entryEnabled: false }));
     const resetEntry = commitDirectSwitch(before, {
-      actionId: 'reset-entry-switch',
-      action: {
-        kind: 'reset-entry-switch-default',
-        owner: { kind: 'package', id: PACKAGE_ID },
-        entryId: ENTRY_A,
-      },
+      kind: 'reset-entry-switch-default',
+      owner: { kind: 'package', id: PACKAGE_ID },
+      entryId: ENTRY_A,
     });
 
     expect(resetEntry.packages[0]?.entries).toEqual([
@@ -712,19 +647,13 @@ describe('local preview proposal state', () => {
     ]);
 
     const disabled = commitDirectSwitch(resetEntry, {
-      actionId: 'disable-before-reset-all',
-      action: {
-        kind: 'set-owner-activation',
-        target: { kind: 'package', id: PACKAGE_ID },
-        enabled: false,
-      },
+      kind: 'set-owner-activation',
+      target: { kind: 'package', id: PACKAGE_ID },
+      enabled: false,
     });
     const resetAll = commitDirectSwitch(disabled, {
-      actionId: 'reset-package-switches',
-      action: {
-        kind: 'reset-node-switch-defaults',
-        target: { kind: 'package', id: PACKAGE_ID },
-      },
+      kind: 'reset-node-switch-defaults',
+      target: { kind: 'package', id: PACKAGE_ID },
     });
     expect(resetAll.packages[0]).toMatchObject({
       entries: [
@@ -738,12 +667,9 @@ describe('local preview proposal state', () => {
     const changed = commitDirectSwitch(
       createLocalPreviewProposalStateV1(unsupportedActual()),
       {
-        actionId: 'unsupported-history-disable',
-        action: {
-          kind: 'set-owner-activation',
-          target: { kind: 'package', id: PACKAGE_ID },
-          enabled: false,
-        },
+        kind: 'set-owner-activation',
+        target: { kind: 'package', id: PACKAGE_ID },
+        enabled: false,
       },
     );
 
@@ -770,12 +696,9 @@ describe('local preview proposal state', () => {
     expect(() => commitDirectSwitch(
       createLocalPreviewProposalStateV1(withoutEntries),
       {
-        actionId: 'unhydrated-disable',
-        action: {
-          kind: 'set-owner-activation',
-          target: { kind: 'package', id: PACKAGE_ID },
-          enabled: false,
-        },
+        kind: 'set-owner-activation',
+        target: { kind: 'package', id: PACKAGE_ID },
+        enabled: false,
       },
     )).toThrowError(expect.objectContaining({ code: 'NODE_NOT_EDITABLE' }));
   });
@@ -795,7 +718,6 @@ describe('local preview proposal state', () => {
     })]);
     expect(state.hardPins).toEqual([]);
     expect(state.hardExclusions).toEqual([]);
-    expect(state.sessionRevision).toBe(0);
   });
 
   it('migrates exact versions by entryId and applies defaults only to new entries', () => {
@@ -856,7 +778,7 @@ describe('local preview proposal state', () => {
     })]);
   });
 
-  it('atomically records user and solver additions and undoes the whole action', async () => {
+  it('records user and solver additions in one action', async () => {
     const before = createLocalPreviewProposalStateV1(actual({
       installationOwnership: 'automatic',
     }));
@@ -867,7 +789,6 @@ describe('local preview proposal state', () => {
       entries: [{ entryId: ENTRY_B, kind: 'worldbook', defaultEnabled: true }],
     });
     const after = await commitProposalAction(before, {
-      actionId: 'select-v2',
       action: pinRelease(release()),
       ...resolvedPorts([dependency, release()]),
     });
@@ -887,14 +808,6 @@ describe('local preview proposal state', () => {
         version: '2.0.0',
       }),
     ]);
-    expect(after.undoStack).toHaveLength(1);
-    expect(undoLocalPreviewProposalActionV1(after)).toMatchObject({
-      packages: before.packages,
-      hardPins: [],
-      hardExclusions: [],
-      sessionRevision: 2,
-      undoStack: [],
-    });
   });
 
   it('does not promote automatic ownership for entry-only changes', () => {
@@ -902,13 +815,10 @@ describe('local preview proposal state', () => {
       installationOwnership: 'automatic',
     }));
     const after = commitDirectSwitch(before, {
-      actionId: 'toggle-automatic-package',
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'package', id: PACKAGE_ID },
-        entryId: ENTRY_A,
-        enabled: true,
-      },
+      kind: 'set-entry-enabled',
+      owner: { kind: 'package', id: PACKAGE_ID },
+      entryId: ENTRY_A,
+      enabled: true,
     });
 
     expect(after.packages[0]).toMatchObject({
@@ -932,7 +842,6 @@ describe('local preview proposal state', () => {
       })),
     };
     const after = await commitProposalAction(before, {
-      actionId: 'remove-actual',
       action: { kind: 'remove-package', packageId: PACKAGE_ID },
       resolver,
       releaseDefaults: resolvedPorts([]).releaseDefaults,
@@ -950,9 +859,6 @@ describe('local preview proposal state', () => {
         allowedVersions: [],
       }],
     });
-    const restored = undoLocalPreviewProposalActionV1(after);
-    expect(restored.packages[0]?.id).toBe(PACKAGE_ID);
-    expect(restored.hardExclusions).toEqual([]);
   });
 
   it('keeps an explicitly added conflicting built-in unsatisfiable', async () => {
@@ -982,7 +888,6 @@ describe('local preview proposal state', () => {
       })),
     };
     const after = await commitProposalAction(before, {
-      actionId: 'add-conflicting-builtin',
       action: { kind: 'add-package', packageId: builtin, packageType: 'dlc' },
       resolver,
       releaseDefaults: resolvedPorts([]).releaseDefaults,
@@ -1029,7 +934,7 @@ describe('local preview proposal state', () => {
     const action = { kind: 'add-package' as const, packageId: injectionId, packageType: 'dlc' as const };
     const direct = { ...before, poolPlan: 'suggested' as const };
     const prepared = await prepareLocalPreviewProposalActionV1(before, {
-      actionId: 'temporary-pool-retry', direct, action, resolver,
+      direct, action, resolver,
     });
 
     expect(resolver.resolve).toHaveBeenCalledTimes(2);
@@ -1045,7 +950,6 @@ describe('local preview proposal state', () => {
       entryEnabled: false,
     }));
     const removed = await commitProposalAction(before, {
-      actionId: 'remove-actual-before-clear',
       action: { kind: 'remove-package', packageId: PACKAGE_ID },
       resolver: {
         resolve: async () => ({
@@ -1076,7 +980,6 @@ describe('local preview proposal state', () => {
     });
 
     const restored = await commitProposalAction(removed, {
-      actionId: 'clear-actual-removal',
       action: {
         kind: 'add-package',
         packageId: PACKAGE_ID,
@@ -1097,13 +1000,12 @@ describe('local preview proposal state', () => {
     });
   });
 
-  it('keeps interleaved edits in strict action order when an uninstall is cleared', async () => {
+  it('keeps an edit made between an uninstall and its clearing', async () => {
     const before = createLocalPreviewProposalStateV1(actual({
       packageVersion: '1.0.0',
       entryEnabled: false,
     }));
     const removed = await commitProposalAction(before, {
-      actionId: 'remove-before-interleaved-edit',
       action: { kind: 'remove-package', packageId: PACKAGE_ID },
       resolver: {
         resolve: async () => ({
@@ -1120,16 +1022,12 @@ describe('local preview proposal state', () => {
       releaseDefaults: resolvedPorts([]).releaseDefaults,
     });
     const edited = commitDirectSwitch(removed, {
-      actionId: 'interleaved-core-switch',
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'core', id: 'daoyuan.core' },
-        entryId: 'daoyuan.worldbook.core',
-        enabled: false,
-      },
+      kind: 'set-entry-enabled',
+      owner: { kind: 'core', id: 'daoyuan.core' },
+      entryId: 'daoyuan.worldbook.core',
+      enabled: false,
     });
     const restored = await commitProposalAction(edited, {
-      actionId: 'clear-after-interleaved-edit',
       action: {
         kind: 'add-package',
         packageId: PACKAGE_ID,
@@ -1155,14 +1053,6 @@ describe('local preview proposal state', () => {
       enabled: false,
     });
     expect(restored.core?.entries[0]?.enabled).toBe(false);
-    const undoClear = undoLocalPreviewProposalActionV1(restored);
-    expect(undoClear.packages).toEqual([]);
-    expect(undoClear.core?.entries[0]?.enabled).toBe(false);
-    const undoEdit = undoLocalPreviewProposalActionV1(undoClear);
-    expect(undoEdit.packages).toEqual([]);
-    expect(undoEdit.core?.entries[0]?.enabled).toBe(true);
-    expect(undoLocalPreviewProposalActionV1(undoEdit).packages)
-      .toEqual(before.packages);
   });
 
   it('rejects duplicate add before the resolver can change an installed version', async () => {
@@ -1170,7 +1060,6 @@ describe('local preview proposal state', () => {
     await expect(commitProposalAction(
       createLocalPreviewProposalStateV1(actual()),
       {
-        actionId: 'duplicate-add',
         action: { kind: 'add-package', packageId: PACKAGE_ID, packageType: 'dlc' },
         resolver: { resolve },
         releaseDefaults: resolvedPorts([]).releaseDefaults,
@@ -1189,7 +1078,6 @@ describe('local preview proposal state', () => {
     const state = await commitProposalAction(
       createLocalPreviewProposalStateV1(actual()),
       {
-        actionId: 'batch',
         action: {
           kind: 'package-batch',
           actions: [
@@ -1205,9 +1093,6 @@ describe('local preview proposal state', () => {
     expect(resolve).toHaveBeenCalledOnce();
     expect(state.packages.map(({ id }) => id)).toEqual([DEPENDENCY_ID]);
     expect(state.hardExclusions).toEqual([PACKAGE_ID]);
-    expect(state.undoStack).toHaveLength(1);
-    expect(undoLocalPreviewProposalActionV1(state).packages.map(({ id }) => id))
-      .toEqual([PACKAGE_ID]);
   });
 
   it('rejects candidate operations for unsupported cards before invoking the resolver', async () => {
@@ -1221,9 +1106,8 @@ describe('local preview proposal state', () => {
       { kind: 'repair' },
     ];
 
-    for (const [index, action] of actions.entries()) {
+    for (const action of actions) {
       await expect(commitProposalAction(state, {
-        actionId: `unsupported-${index}`,
         action,
         resolver: { resolve },
         releaseDefaults: resolvedPorts([]).releaseDefaults,
@@ -1237,7 +1121,6 @@ describe('local preview proposal state', () => {
     const state = await commitProposalAction(
       createLocalPreviewProposalStateV1(actual()),
       {
-        actionId: 'hydrate-incomplete',
         action: pinRelease(target),
         resolver: {
           resolve: async () => ({
@@ -1265,11 +1148,10 @@ describe('local preview proposal state', () => {
     });
   });
 
-  it('merges pre-card package intent on first selection and resets it on replacement', async () => {
+  it('merges pre-card package intent into the selected card', async () => {
     const selected = await commitProposalAction(
       createLocalPreviewProposalStateV1(),
       {
-        actionId: 'preselect',
         action: pinRelease(release()),
         ...resolvedPorts([release()]),
       },
@@ -1284,16 +1166,6 @@ describe('local preview proposal state', () => {
     expect(firstCard.packages[0]?.entries.find(({ entryId }) => entryId === ENTRY_A))
       .toMatchObject({ enabled: false });
     expect(firstCard.hardPins).toEqual([{ packageId: PACKAGE_ID, version: '2.0.0' }]);
-    expect(firstCard.undoStack).toEqual([]);
-
-    const replacement = selectLocalPreviewActualStateV1(
-      firstCard,
-      actual({ includePackage: false }),
-    );
-    expect(replacement.packages).toEqual([]);
-    expect(replacement.hardPins).toEqual([]);
-    expect(replacement.hardExclusions).toEqual([]);
-    expect(replacement.undoStack).toEqual([]);
   });
 
   it('recomputes pre-card Regex intent when Tavern execution gates become known', async () => {
@@ -1306,7 +1178,6 @@ describe('local preview proposal state', () => {
     const selected = await commitProposalAction(
       createLocalPreviewProposalStateV1(),
       {
-        actionId: 'preselect-regex',
         action: pinRelease(dependency),
         ...resolvedPorts([dependency]),
       },
@@ -1327,7 +1198,6 @@ describe('local preview proposal state', () => {
   it('rejects a resolver result that violates a hard exclusion', async () => {
     const state = createLocalPreviewProposalStateV1(actual());
     await expect(commitProposalAction(state, {
-      actionId: 'invalid-readd',
       action: { kind: 'remove-package', packageId: PACKAGE_ID },
       ...resolvedPorts([release({ version: '1.0.0', artifactSha256: HASH_A })]),
     })).rejects.toBeInstanceOf(LocalPreviewProposalInvariantError);
@@ -1343,33 +1213,15 @@ describe('local preview proposal state', () => {
     const withDependency = await commitProposalAction(
       createLocalPreviewProposalStateV1(actual()),
       {
-        actionId: 'add-solver-dependency',
         action: pinRelease(release()),
         ...resolvedPorts([release(), dependency]),
       },
     );
 
     await expect(commitProposalAction(withDependency, {
-      actionId: 'exclude-solver-dependency',
       action: { kind: 'remove-package', packageId: DEPENDENCY_ID },
       ...resolvedPorts([release(), dependency]),
     })).rejects.toMatchObject({ code: 'RESOLUTION_RESULT_INVALID' });
-  });
-
-  it('does not reuse action IDs after an atomic undo', async () => {
-    const state = createLocalPreviewProposalStateV1(actual());
-    const applied = await commitProposalAction(state, {
-      actionId: 'once-only',
-      action: { kind: 'repair' },
-      ...resolvedPorts([release({ version: '1.0.0', artifactSha256: HASH_A })]),
-    });
-    const undone = undoLocalPreviewProposalActionV1(applied);
-
-    await expect(commitProposalAction(undone, {
-      actionId: 'once-only',
-      action: { kind: 'repair' },
-      ...resolvedPorts([release({ version: '1.0.0', artifactSha256: HASH_A })]),
-    })).rejects.toMatchObject({ code: 'ACTION_ID_REUSED' });
   });
 
   it('sends only stable public facts through the resolver port', async () => {
@@ -1384,7 +1236,6 @@ describe('local preview proposal state', () => {
     await commitProposalAction(
       createLocalPreviewProposalStateV1(actual()),
       {
-        actionId: 'repair-1',
         action: { kind: 'repair' },
         resolver: { resolve },
         releaseDefaults: resolvedPorts([exactRelease]).releaseDefaults,
@@ -1393,8 +1244,6 @@ describe('local preview proposal state', () => {
 
     const request = resolve.mock.calls[0]?.[0];
     expect(request).toEqual({
-      actionId: 'repair-1',
-      sessionRevision: 1,
       operation: 'repair',
       coreVersion: '5.2.0',
       packages: [{
@@ -1420,7 +1269,7 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
     pinned?: boolean;
     excluded?: boolean;
     resolution?: LocalPreviewProposalResolutionStateV1;
-  }> = {}): LocalPreviewProposalSnapshotV1 {
+  }> = {}): LocalPreviewProposalStateV1 {
     return deepFreezeLocalPreviewValue({
       actual: null,
       core: {
@@ -1465,7 +1314,7 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
         diagnosticCodes: [],
         incompleteReason: null,
       }),
-    }) as LocalPreviewProposalSnapshotV1;
+    }) as LocalPreviewProposalStateV1;
   }
 
   function unsatisfiableResult(
@@ -1485,6 +1334,14 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
 
   it('treats identical visible state as equal', () => {
     expect(localPreviewProposalVisibleStateEqualV1(snapshot(), snapshot())).toBe(true);
+  });
+
+  it('commits an unchanged proposal as the same object, and a new pool fallback as a change', () => {
+    const before = snapshot();
+    expect(commitLocalPreviewProposal(before, snapshot())).toBe(before);
+    const fallback = { ...snapshot(), poolFallback: { reason: 'resolution-incomplete' as const } };
+    expect(commitLocalPreviewProposal(before, fallback)).toEqual(fallback);
+    expect(commitLocalPreviewProposal(fallback, before)).toBe(before);
   });
 
   it('detects entry switch, pin, exclusion, and package changes', () => {
@@ -1509,7 +1366,7 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
           effectiveEnabled: false,
         })),
       })),
-    }) as LocalPreviewProposalSnapshotV1;
+    }) as LocalPreviewProposalStateV1;
     expect(localPreviewProposalVisibleStateEqualV1(
       snapshot(),
       executionChanged,

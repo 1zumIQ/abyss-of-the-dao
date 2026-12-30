@@ -133,7 +133,6 @@ describe('local preview unified diff', () => {
     const state = await commitProposalAction(
       createLocalPreviewProposalStateV1(actual()),
       {
-        actionId: 'diff-version',
         action: pinRelease(target),
         resolver: {
           resolve: async () => ({
@@ -189,7 +188,6 @@ describe('local preview unified diff', () => {
     const state = await commitProposalAction(
       createLocalPreviewProposalStateV1(actual()),
       {
-        actionId: 'diff-remove',
         action: { kind: 'remove-package', packageId: PACKAGE_ID },
         resolver: {
           resolve: async () => ({

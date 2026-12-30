@@ -28,6 +28,7 @@ import {
   readTavernHelperCharacterScriptCollectionV1,
 } from '@daoyuan/domain/tavern/helper-script';
 import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 import * as z from 'zod';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { parseJsonObjectMember } from '@daoyuan/schema/json-member';
@@ -96,7 +97,7 @@ export type PersistedWorldbookStore = Readonly<{
 }>;
 
 /** An uncached settings read; interrupting it aborts its request. */
-export type PersistedSettingsReader = () => Effect.Effect<unknown, unknown>;
+export type PersistedSettingsReader = () => Effect.Effect<BindingSettings, unknown>;
 
 export type CharacterWorldbookBindings = ReadonlyData<z.output<typeof characterWorldbookBindingsSchema>>;
 
@@ -878,9 +879,10 @@ export function parseCharacterWorldbookBindings(
   return result.data;
 }
 
+/** Without a shared read, a name list decodes the response's names alone and keeps nothing else. */
 export function createPersistedWorldbookStore(
   frame: TavernFrame,
-  readSettings: PersistedSettingsReader = persistedSettingsReader(frame),
+  readSettings: () => Effect.Effect<unknown, unknown> = () => fetchPersistedSettings(frame),
 ): PersistedWorldbookStore {
   return Object.freeze({
     listNames: () => readSettings().pipe(
@@ -1498,22 +1500,36 @@ function decodePersistedWorldbookNames(input: unknown): readonly string[] {
   return Object.freeze([...response.world_names]);
 }
 
-/** One uncached settings read per call. */
-export function persistedSettingsReader(frame: TavernFrame): PersistedSettingsReader {
-  return () => hostCall((signal) => frame.fetchSettings({ signal }));
+export function fetchPersistedSettings(frame: TavernFrame, onResponse?: TavernResponseObserver): Effect.Effect<unknown, unknown> {
+  return hostCall((signal) => frame.fetchSettings({ signal, onResponse }));
 }
 
-/** The two settings fields used by a capture. Keep the already decoded rows
- * and drop the potentially very large settings string and preset arrays.
- * Only this owner constructs the projection. Host JSON still goes through
- * the normal decoders, including the world_names check at list access. */
+/** One uncached settings read per call. */
+export function persistedSettingsReader(frame: TavernFrame): PersistedSettingsReader {
+  return () => Effect.map(fetchPersistedSettings(frame), (response) => new BindingSettings(response));
+}
+
+/**
+ * All the owner keeps of a settings response, whose settings string and
+ * presets can take hundreds of megabytes. Each field is still checked where it
+ * is read, so a damaged settings string leaves the Worldbook names readable.
+ */
 export class BindingSettings {
   readonly world_names: unknown;
-  readonly rows: readonly unknown[];
+  /** The Tauri settings endpoint supplies a revision beside the user settings. */
+  readonly revisionAware: boolean;
+  readonly #rows: Result.Result<readonly unknown[], unknown>;
 
   constructor(response: unknown) {
-    this.world_names = isRecord(response) ? response.world_names : undefined;
-    this.rows = decodePersistedCharLore(response);
+    const fields = isRecord(response) ? response : {};
+    this.world_names = fields.world_names;
+    this.revisionAware = fields.tauritavern_settings_revision != null;
+    this.#rows = Result.try({ try: () => decodePersistedCharLore(response), catch: (error) => error });
+  }
+
+  /** Every saved card's additional Worldbook bindings. */
+  get rows(): readonly unknown[] {
+    return Result.getOrThrowWith(this.#rows, (error) => error);
   }
 }
 
@@ -1528,8 +1544,7 @@ function persistedWorldInfoSettings(settings: string): unknown {
   return member === undefined ? {} : { world_info_settings: member };
 }
 
-export function decodePersistedCharLore(input: unknown): readonly unknown[] {
-  if (input instanceof BindingSettings) return input.rows;
+function decodePersistedCharLore(input: unknown): readonly unknown[] {
   if (!isRecord(input) || typeof input.settings !== 'string') {
     throw new WorkshopTavernHostError('settings-response-invalid', 'SillyTavern settings persistence was not confirmed');
   }
@@ -1546,13 +1561,6 @@ export function decodePersistedCharLore(input: unknown): readonly unknown[] {
     );
   }
   return settingsResult.data.world_info_settings.world_info.charLore ?? [];
-}
-
-export function projectPersistedAdditionalBindings(
-  input: unknown,
-  characterId: string,
-): readonly string[] {
-  return additionalBindingsFromRows(decodePersistedCharLore(input), characterId);
 }
 
 export function additionalBindingsFromRows(charLore: readonly unknown[], characterId: string): readonly string[] {
@@ -1576,12 +1584,12 @@ export function additionalBindingsFromRows(charLore: readonly unknown[], charact
  * key is the one it applies, so a later duplicate links nothing. A record
  * SillyTavern could not read either is skipped.
  */
-export function projectPersistedCharacterLinks(input: unknown): readonly Readonly<{
+export function projectPersistedCharacterLinks(settings: BindingSettings): readonly Readonly<{
   characterKey: string;
   worldbookNames: readonly string[];
 }>[] {
   const seen = new Set<string>();
-  return decodePersistedCharLore(input).flatMap((record) => {
+  return settings.rows.flatMap((record) => {
     if (!isRecord(record) || typeof record.name !== 'string' || seen.has(record.name)) return [];
     seen.add(record.name);
     const binding = persistedCharacterBindingSchema.safeParse(record);

@@ -12,7 +12,6 @@ import {
   createLocalPreviewPackageContentStateV1,
   projectLocalPreviewPackageBodyIntentV1,
   projectLocalPreviewPackageContentInventoryV1,
-  synchronizeLocalPreviewPackageContentSwitchesV1,
   type LocalPreviewPackageContentStateV1,
 } from './package-release-content';
 
@@ -28,8 +27,7 @@ type EntryCase = Readonly<{ kind: EntryKind; body: LocalBody; enabled: boolean; 
 
 type Operation =
   | Readonly<{ kind: 'restore-entry-original'; index: number }>
-  | Readonly<{ kind: 'restore-package-original' }>
-  | Readonly<{ kind: 'synchronize-switches'; enabled: readonly boolean[] }>;
+  | Readonly<{ kind: 'restore-package-original' }>;
 
 function entryId(index: number): string {
   return `entry_018f0000-0000-7000-8000-${String(index + 1).padStart(12, '0')}`;
@@ -116,7 +114,7 @@ function createState(entries: readonly EntryCase[]): LocalPreviewPackageContentS
 }
 
 /** The independent model: one record per entry, updated by the documented operation rules. */
-type ModelEntry = { readonly body: LocalBody; readonly actualEnabled: boolean; restored: boolean; proposedEnabled: boolean };
+type ModelEntry = { readonly body: LocalBody; restored: boolean };
 
 function modelStatus(entry: ModelEntry, side: 'actual' | 'proposed') {
   if (entry.body === 'absent') return 'unverified';
@@ -136,10 +134,6 @@ const scenario = fc.array(entryCase, { minLength: 1, maxLength: 5 }).chain((entr
   operations: fc.array(fc.oneof(
     fc.record({ kind: fc.constant('restore-entry-original' as const), index: fc.nat({ max: entries.length - 1 }) }),
     fc.constant({ kind: 'restore-package-original' as const }),
-    fc.record({
-      kind: fc.constant('synchronize-switches' as const),
-      enabled: fc.array(fc.boolean(), { minLength: entries.length, maxLength: entries.length }),
-    }),
   ), { maxLength: 8 }),
 }));
 
@@ -148,12 +142,6 @@ function apply(state: LocalPreviewPackageContentStateV1, operation: Operation, m
     case 'restore-package-original':
       for (const entry of model) if (modelStatus(entry, 'proposed') === 'modified-package-content') entry.restored = true;
       return applyLocalPreviewPackageContentOperationV1(state, { kind: operation.kind });
-    case 'synchronize-switches':
-      model.forEach((entry, index) => { if (entry.body !== 'absent') entry.proposedEnabled = operation.enabled[index]!; });
-      return synchronizeLocalPreviewPackageContentSwitchesV1(state, model.map((entry, index) => ({
-        entryId: entryId(index),
-        enabled: entry.body === 'absent' ? null : operation.enabled[index]!,
-      })));
     default: {
       const entry = model[operation.index]!;
       const action = () => applyLocalPreviewPackageContentOperationV1(state, { kind: operation.kind, entryId: entryId(operation.index) });
@@ -168,13 +156,11 @@ function apply(state: LocalPreviewPackageContentStateV1, operation: Operation, m
 }
 
 describe('PackageRelease content workspace', () => {
-  it('keeps body and switch changes apart through any sequence of content actions', () => {
+  it('tracks body changes through any sequence of content actions', () => {
     fc.assert(fc.property(scenario, ({ entries, operations }) => {
       const model: ModelEntry[] = entries.map((entry) => ({
         body: entry.body,
-        actualEnabled: entry.enabled,
         restored: false,
-        proposedEnabled: entry.enabled,
       }));
       let state = createState(entries);
       for (const operation of operations) state = apply(state, operation, model);
@@ -184,15 +170,11 @@ describe('PackageRelease content workspace', () => {
         actualContentStatus: entry.actualContentStatus,
         proposedContentStatus: entry.proposedContentStatus,
         contentChangedFromActual: entry.contentChangedFromActual,
-        proposedEnabled: entry.proposedEnabled,
-        switchChangedFromActual: entry.switchChangedFromActual,
       }))).toEqual(model.map((entry) => ({
         actualContentStatus: modelStatus(entry, 'actual'),
         proposedContentStatus: modelStatus(entry, 'proposed'),
         // Only a restored body that differed from the captured one is a body change.
         contentChangedFromActual: entry.restored && entry.body !== 'exact',
-        proposedEnabled: entry.body === 'absent' ? null : entry.proposedEnabled,
-        switchChangedFromActual: entry.body !== 'absent' && entry.proposedEnabled !== entry.actualEnabled,
       })));
 
       // A body intent leaves the Worker only when every captured body revalidates;

@@ -1,3 +1,4 @@
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import type { LocalPreviewGraphViewModelV1, LocalPreviewUnifiedDiffViewModelV1 } from './projection-schema';
 import type {
@@ -6,8 +7,9 @@ import type {
 } from '@daoyuan/previewer/domain';
 import type { LocalPreviewPackageContentInventoryV1 } from '@daoyuan/previewer/domain/package-release-content';
 import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import type { LocalPreviewProposalStateV1, LocalPreviewProposedEntryV1 } from '@daoyuan/previewer/domain/proposal';
 
-import { contentChangedEntries, nodeChange } from './graph';
+import { contentChangedEntries, graphStateIndex, nodeChange } from './graph';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import {
   freezeLocalPreviewViewModel,
@@ -40,6 +42,7 @@ export type LocalPreviewUnifiedEntryDiffGroupV1 = LocalPreviewUnifiedNodeDiffIte
 export type LocalPreviewUnifiedEntryDiffItemV1 = LocalPreviewUnifiedEntryDiffGroupV1['items'][number];
 
 type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
+  state: LocalPreviewProposalStateV1;
   diff: LocalPreviewDiffV1;
   graph?: LocalPreviewGraphViewModelV1 | null;
   registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
@@ -49,6 +52,7 @@ type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
 function entryGroups(
   entries: readonly LocalPreviewEntryDiffV1[],
   contentChanged: LocalPreviewPackageContentInventoryV1['entries'],
+  proposedEntries: readonly LocalPreviewProposedEntryV1[],
 ): readonly LocalPreviewUnifiedEntryDiffGroupV1[] {
   const contentChanges = new Map(contentChanged.map((entry) => [entry.entryId, entry] as const));
   const changed = entries.filter((entry): entry is LocalPreviewEntryDiffV1 & Readonly<{
@@ -57,6 +61,7 @@ function entryGroups(
   const changedByEntryId = new Map(changed.map((entry) => (
     [entry.entryId, entry] as const
   )));
+  const proposed = contentChanges.size > 0 ? workshopEntriesById(proposedEntries) : null;
   for (const content of contentChanges.values()) {
     if (changedByEntryId.has(content.entryId)) continue;
     changedByEntryId.set(content.entryId, {
@@ -64,7 +69,8 @@ function entryGroups(
       kind: content.kind,
       change: 'enabled-changed',
       beforeEnabled: content.actualEnabled,
-      afterEnabled: content.proposedEnabled,
+      // An entry the proposal drops keeps the switch it was captured with.
+      afterEnabled: proposed?.get(content.entryId)?.enabled ?? content.actualEnabled,
     });
   }
   return localPreviewUnifiedEntryDiffGroupOrderV1.flatMap((groupId) => {
@@ -115,7 +121,11 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
       node.afterVersion ?? node.beforeVersion,
       input.registryIndex,
     );
-    const groups = entryGroups(node.entries, contentChanged);
+    const groups = entryGroups(
+      node.entries,
+      contentChanged,
+      graphStateIndex(input.state).proposedPackages.get(node.id)?.entries ?? [],
+    );
     return [{
       nodeId,
       kind: node.kind,

@@ -67,7 +67,6 @@ export const scriptPreviewerKind: PreviewerEntryKind<'script'> = {
   compareContent: compareScriptContent,
   // Detail and explicit restore retain even local data keys the release lacks.
   wholeFields: true,
-  switchField: { key: 'enabled', inverted: false },
   fields: contentFields('script', scriptFields),
   reusesLedgerMetadata: () => true,
 };

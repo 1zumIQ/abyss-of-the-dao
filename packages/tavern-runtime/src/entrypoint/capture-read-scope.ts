@@ -23,7 +23,6 @@ import type {
   TavernResponseObserver,
 } from '../host-operations/tavern-frame';
 import {
-  type BindingSettings,
   sessionWorldbookNamesSchema,
   type PersistedWorldbookStore,
   type PersistedSettingsReader,
@@ -45,7 +44,9 @@ import {
   readTavernHelperScopeScriptIds,
   helperSavesCurrentCard,
   readHelperCharacterKey,
-  projectPersistedAdditionalBindings,
+  additionalBindingsFromRows,
+  fetchPersistedSettings,
+  BindingSettings,
   compareLoadedCharacterScripts,
   sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
@@ -433,7 +434,10 @@ export function createWorkshopReadScope(
   const readSettings: PersistedSettingsReader = () => share(
     'settings',
     bindingSettings ? Effect.succeed(bindingSettings)
-      : track('settings', (onResponse) => hostCall((signal) => frame.fetchSettings({ signal, onResponse }))),
+      : Effect.map(
+          track('settings', (onResponse) => fetchPersistedSettings(frame, onResponse)),
+          (response) => new BindingSettings(response),
+        ),
   );
   // Only the roster and its missing cards share a budget. The current
   // bindings and Worldbook scan between them have their own deadlines.
@@ -735,10 +739,7 @@ const captureWorkshopCharacterBindings = Effect.fn('tavern.capture-character-bin
     primary: readCharacterPrimaryWorldbookFromPayload(persistedCharacter),
     additional: Object.freeze(cloneHostValue(
       frame.window,
-      projectPersistedAdditionalBindings(
-        persistedSettings,
-        initialCharacter.avatar,
-      ),
+      additionalBindingsFromRows(persistedSettings.rows, initialCharacter.avatar),
     )),
   });
   if (!sameHostValue(persistedBindings, finalBindings)) {
