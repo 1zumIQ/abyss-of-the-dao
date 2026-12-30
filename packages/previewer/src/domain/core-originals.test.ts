@@ -381,7 +381,9 @@ describe('historical character-pool injection effects', () => {
 
 describe('the button group the Phone enables at startup', () => {
   const PHONE_ID = 'daoyuan.script.phone';
-  const startupButtons = [{ name: '開啟小手機', visible: true }, { name: '鯨魚娘開關', visible: true }];
+  const open = { name: '開啟小手機', visible: true };
+  const whale = { name: '鯨魚娘開關', visible: true };
+  const startupButtons = [open, whale];
   const started = { button: { enabled: true, buttons: startupButtons } };
 
   /** One shipped script, and how a capture of its edited record compares. */
@@ -414,7 +416,11 @@ describe('the button group the Phone enables at startup', () => {
   it.each<[string, Partial<WorkshopTavernObservedScriptV1>]>([
     ['code', { ...started, content: 'void 0;' }],
     ['export options', { ...started, export_with: { data: false, button: true } }],
-    ['group without the startup buttons', { button: { enabled: true, buttons: startupButtons.slice(1) } }],
+    ['group missing a startup button', { button: { enabled: true, buttons: [whale] } }],
+    ['group with an added button', { button: { enabled: true, buttons: [...startupButtons, { name: 'Manual', visible: true }] } }],
+    ['group with hidden startup buttons', {
+      button: { enabled: true, buttons: startupButtons.map(button => ({ ...button, visible: false })) },
+    }],
   ])('still reads a changed %s as an edit', async (_name, fields) => {
     expect((await shipped('5.5.4')).captured(fields).observe(PHONE_ID)).toBe('modified');
   });
@@ -435,6 +441,10 @@ describe('the button group the Phone enables at startup', () => {
     const exported = { export_with: { data: false, button: true } };
     expect(observe(exported, started)).toBe('runtime-only');
     expect(observe({ content: 'void 0;' }, started)).toBe('modified');
+    // Startup keeps a patch's own buttons, shows its own hidden one and appends the other.
+    const patched = { button: { enabled: false, buttons: [{ ...whale, visible: false }, { name: 'Patch', visible: false }] } };
+    expect(observe(patched, { button: { enabled: true, buttons: [whale, { name: 'Patch', visible: false }, open] } })).toBe('runtime-only');
+    expect(observe(patched, started)).toBe('modified');
     // Startup never turns the group off.
     expect(observe(started, { button: { ...started.button, enabled: false } })).toBe('modified');
   });

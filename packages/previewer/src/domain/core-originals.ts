@@ -4,11 +4,11 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT, workshopCharacterPoolLegacyReplaceStrings,
   workshopCharacterPoolFindRegex,
 } from '@daoyuan/domain/tavern/character-regex-contract';
+import type { WorkshopControlledBody } from '@daoyuan/domain/entry-content';
 import { workshopEntryPatchTargetKey, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 
 import type { CardOriginalsLoadFailureReason } from '@daoyuan/card-data/card-originals';
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
-import { isRecord } from './bounded-json';
 import { capturedDirectoryInjection } from './directory-injection';
 import { matchesInstalledContent, type InstalledContentComparison } from './installed-content';
 import { previewerEntryKind } from './kinds';
@@ -57,7 +57,18 @@ const phoneStartup = {
     'sha256:fabbe1e19b033396c771279d66cd8e09f03030bc2b821944093441674b5e047b',
   ]),
   buttons: ['開啟小手機', '鯨魚娘開關'],
-} as const;
+};
+
+type ScriptBody = WorkshopControlledBody<'script'>;
+
+/** The group startup leaves: listed Phone buttons are shown and missing ones appended. */
+function startedPhoneButton({ buttons }: ScriptBody['button']): ScriptBody['button'] {
+  const listed = new Set(buttons.map(({ name }) => name));
+  return { enabled: true, buttons: [
+    ...buttons.map(button => phoneStartup.buttons.includes(button.name) ? { ...button, visible: true } : button),
+    ...phoneStartup.buttons.filter(name => !listed.has(name)).map(name => ({ name, visible: true })),
+  ] };
+}
 
 /**
  * The pool slots whose capture may hold a historical injection effect: the
@@ -163,20 +174,19 @@ export function createLocalPreviewCoreReplacementSource(
     return poolTemplateBodies(ownerVersion, entryId, base, cardFind).some(body => compare(entryId, body) === 'exact');
   }
   /**
-   * Whether the Phone's startup explains the capture: its group is on and
-   * lists both buttons, even if the player hid one since, `expected` keeps
-   * the original code that does this, and nothing else differs.
+   * Whether the Phone's startup explains the capture: `expected` keeps the
+   * original code, the button group is exactly what startup makes of the
+   * expected one, and nothing else differs.
    */
   function holdsPhoneStartup(entryId: string, expected: WorkshopEntryPatchJson) {
     const entry = definitions.get(entryId);
     const index = bindings.get(entryId)?.sourceIndex;
     if (!entry || index == null || !phoneStartup.originals.has(entry.sourceBinding.contentHash)) return false;
-    const button = snapshot!.projection.scripts[index]?.contentIdentity.value.button;
-    const published = original(entryId);
-    return !!button?.enabled
-      && phoneStartup.buttons.every(name => button.buttons.some(listed => listed.name === name))
-      && isRecord(expected) && isRecord(published) && expected.content === published.content
-      && matchesInstalledContent(compare(entryId, { ...expected, button }));
+    const script = expected as ScriptBody;
+    const button = startedPhoneButton(script.button);
+    return script.content === (original(entryId) as ScriptBody | null)?.content
+      && safeCanonicalJsonEquals(snapshot!.projection.scripts[index]?.contentIdentity.value.button, button)
+      && matchesInstalledContent(compare(entryId, { ...script, button }));
   }
   /** The pool slots that hold a historical injection effect no recorded provider explains. */
   function historicalInjections(): readonly string[] {
