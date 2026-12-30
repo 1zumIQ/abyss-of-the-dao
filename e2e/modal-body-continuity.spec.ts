@@ -3,6 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 const NAME = '林若悠';
 const SEARCHED_GALLERY = `/v55?q=${encodeURIComponent(NAME)}`;
 
+/** A toast is a dialog too, but not a modal one. */
+const MODAL = '[role=dialog][aria-modal=true]';
+
 /** What each painted frame of the open character Modal showed. */
 type ModalFrameSample = Readonly<{ name: string | null; isLoading: boolean; hasBody: boolean; hasMark: boolean }>;
 
@@ -13,11 +16,11 @@ declare global {
 }
 
 async function sampleModalFrames(page: Page) {
-  await page.evaluate(() => {
+  await page.evaluate((modal) => {
     const frames: ModalFrameSample[] = [];
     window.modalFrames = frames;
     const sample = () => {
-      const dialog = document.querySelector('[role=dialog]');
+      const dialog = document.querySelector(modal);
       if (dialog) {
         const body = dialog.querySelector('.c-character-modal__markdown-section > .c-markdown');
         frames.push({
@@ -30,7 +33,7 @@ async function sampleModalFrames(page: Page) {
       requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
-  });
+  }, MODAL);
 }
 
 const openCharacter = (page: Page, name: string) => (
@@ -40,7 +43,7 @@ const openCharacter = (page: Page, name: string) => (
 test('stepping between characters replaces one complete Modal with the next', async ({ page }) => {
   await page.goto('/v55?sort=legacy');
   await page.getByRole('main').getByRole('link').filter({ has: page.locator('img') }).first().click();
-  const dialog = page.getByRole('dialog').and(page.locator(':not([aria-busy])'));
+  const dialog = page.locator(`${MODAL}:not([aria-busy])`);
   await expect(dialog).toBeVisible();
   await sampleModalFrames(page);
 
