@@ -62,19 +62,16 @@
 [data-names='true'] .c-star-chart__name b { text-shadow: 0 0 1px #070b15, 0 0 2px #070b15, 0 0 3px #070b15, 0 0 4px #070b15, 0 0 5px #070b15; }
 
 .c-star-chart__told { display: contents; }
-.c-star-chart__tale { position: absolute; top: 50%; left: clamp(2.5rem, 4.5vw, 4.5rem); width: min(31rem, 31vw); translate: 0 -50%; }
-.c-star-chart__tale h2 { font: 900 min(7rem, 9.4vw) / 1.1 var(--font-serif); white-space: nowrap; animation: c-star-chart-lift 620ms cubic-bezier(0, 0, 0.2, 1) both; }
-.c-star-chart__tale[data-length='4'] h2 { font-size: min(6.5rem, 7.2vw); }
-.c-star-chart__tale[data-length='5'] h2 { font-size: min(5.5rem, 5.8vw); }
-.c-star-chart__tale[data-length='6'] h2 { font-size: min(4.75rem, 4.9vw); }
-.c-star-chart__tale[data-length='7'] h2 { font-size: min(4.125rem, 4.2vw); }
+/* Size the title against its own column. Reserve 6% for tracking on full-width characters. */
+.c-star-chart__tale { position: absolute; top: 50%; container-type: inline-size; left: clamp(2.5rem, 4.5vw, 4.5rem); width: min(31rem, 31vw); translate: 0 -50%; }
+.c-star-chart__tale h2 { font: 900 min(7rem, 9.4vw, 94cqi / var(--letters)) / 1.1 var(--font-serif); text-wrap: balance; animation: c-star-chart-lift 620ms cubic-bezier(0, 0, 0.2, 1) both; }
 .c-star-chart__seat { margin: 0 0 0.75rem; color: var(--map-old-gold); font: 500 1rem / 1.4 var(--font-serif); letter-spacing: 0.2em; animation: c-star-chart-appear 500ms linear 120ms both; }
 .c-star-chart__hint { max-width: 23rem; margin: 1.5rem 0 0; font: 400 1.0625rem / 2 var(--font-serif); letter-spacing: 0.04em; text-wrap: pretty; animation: c-star-chart-lift 620ms cubic-bezier(0, 0, 0.2, 1) 160ms both; }
 .c-world-map .c-star-chart__go { display: flex; align-items: center; gap: 1.25rem; margin-top: 1.5rem; padding: 0.625rem 0; border: 0; border-bottom: 1px solid rgb(247 240 222 / 0.4); background: transparent; color: var(--map-cream); font: 600 1.125rem / 1.4 var(--font-serif); letter-spacing: 0.06em; white-space: nowrap; cursor: pointer; animation: c-star-chart-lift 620ms cubic-bezier(0, 0, 0.2, 1) 260ms both; }
 .c-star-chart__go svg { width: 1.125rem; height: 1.125rem; transition: transform 260ms cubic-bezier(0, 0, 0.2, 1); }
 .c-world-map .c-star-chart__go:hover { border-color: var(--map-accent); color: var(--map-gold); }
 .c-star-chart__go:hover svg { transform: translateX(0.375rem); }
-.c-star-chart__tale:lang(en) h2 { font-size: min(3.75rem, 4.6vw); line-height: 1.12; white-space: normal; text-wrap: balance; }
+.c-star-chart__tale:lang(en) h2 { font-size: min(3.75rem, 4.6vw); line-height: 1.12; }
 .c-star-chart__tale:lang(en) .c-star-chart__seat { letter-spacing: 0.04em; }
 .c-star-chart__tale:lang(en) .c-star-chart__hint { line-height: 1.75; letter-spacing: 0; }
 .c-star-chart__hint[data-met='false'] { color: rgb(247 240 222 / 0.62); }
@@ -107,12 +104,12 @@
 .c-encounter-slip__star > span { position: absolute; border-radius: 50%; }
 .c-encounter-slip__light { top: -0.25rem; left: -0.25rem; width: 0.5rem; height: 0.5rem; background: var(--map-gold); }
 .c-encounter-slip__wave { top: -1.25rem; left: -1.25rem; width: 2.5rem; height: 2.5rem; box-sizing: border-box; border: 1px solid var(--map-gold); }
-.c-encounter-slip__text { position: absolute; inset: 0 1.75rem 0 7.125rem; display: flex; flex-direction: column; justify-content: center; gap: 0.3125rem; white-space: nowrap; }
-.c-encounter-slip__text strong { font: 900 1.5rem / 1.2 var(--font-serif); letter-spacing: 0.06em; }
-.c-encounter-slip__text em { color: var(--map-old-gold); font: normal 500 0.875rem / 1.4 var(--font-serif); letter-spacing: 0.08em; }
+.c-encounter-slip__text { position: absolute; inset: 0 1.75rem 0 7.125rem; container-type: inline-size; display: flex; flex-direction: column; justify-content: center; gap: 0.3125rem; }
+.c-encounter-slip__text strong { font: 900 min(1.5rem, 94cqi / var(--letters)) / 1.2 var(--font-serif); letter-spacing: 0.06em; }
+.c-encounter-slip__text em { color: var(--map-old-gold); font: normal 500 0.875rem / 1.4 var(--font-serif); letter-spacing: 0.08em; white-space: nowrap; }
 .c-encounter-slip:lang(en) { left: calc(50% - 12.5rem); width: 25rem; }
-.c-encounter-slip:lang(en) .c-encounter-slip__text strong { font-size: 1.25rem; letter-spacing: 0; }
-.c-encounter-slip:lang(en) .c-encounter-slip__text em { letter-spacing: 0.01em; }
+.c-encounter-slip:lang(en) .c-encounter-slip__text strong { font-size: clamp(1rem, 175cqi / var(--letters), 1.25rem); line-height: 1.1; letter-spacing: 0; text-wrap: balance; }
+.c-encounter-slip:lang(en) .c-encounter-slip__text em { font-size: min(0.875rem, 6.5cqi); letter-spacing: 0.01em; }
 
 .c-encounter-slip :is(.c-encounter-slip__all, .c-encounter-slip__bar, .c-encounter-slip__light, .c-encounter-slip__wave, .c-encounter-slip__text > *) { will-change: transform, opacity; }
 .c-encounter-slip__all { position: absolute; inset: 0; animation: c-star-chart-rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
@@ -179,7 +176,8 @@
   .c-world-map .c-star-chart__switch { top: 1.25rem; right: 5.25rem; bottom: auto; height: 3.25rem; }
   .c-world-map .c-star-chart__list button[aria-pressed='true'] { color: var(--map-gold); font-weight: 900; }
   .c-star-chart__tale { position: relative; top: auto; left: auto; flex: none; width: auto; translate: none; padding: 1rem 1.25rem max(1.25rem, env(safe-area-inset-bottom)); border-top: 1px solid rgb(247 240 222 / 0.32); background: #0a1019; }
-  .c-star-chart__tale h2, .c-star-chart__tale[data-length] h2 { font-size: 1.875rem; letter-spacing: 0.04em; }
+  .c-star-chart__tale h2 { font-size: min(1.875rem, 94cqi / var(--letters)); letter-spacing: 0.04em; }
+  .c-star-chart__tale:lang(en) h2 { font-size: 1.875rem; }
   .c-star-chart__seat { margin: 0 0 0.25rem; font-size: 0.875rem; }
   .c-star-chart__hint { margin: 0.375rem 0 0; font-size: 1rem; line-height: 1.8; }
   .c-world-map .c-star-chart__go { min-height: 2.75rem; margin-top: 0.375rem; }
@@ -193,7 +191,9 @@
   .c-encounter-slip__sky { width: 5rem; height: 5rem; }
   .c-encounter-slip__bar { left: 2.5rem; }
   .c-encounter-slip__text { inset: 0 1.25rem 0 6rem; }
-  .c-encounter-slip__text strong { font-size: 1.375rem; }
+  .c-encounter-slip__text strong { font-size: min(1.375rem, 94cqi / var(--letters)); }
+  .c-encounter-slip:lang(en) { left: 50%; translate: -50% 0; width: min(25rem, 100% - 1.5rem); }
+  .c-encounter-slip:lang(en) .c-encounter-slip__bar { inset-block: 0.375rem; }
 }
 /* An inscription along the bottom keeps that to itself. */
 @media (max-width: 60rem) { .c-world-map:has(.c-world-map__tale) .c-encounter-slip { top: 5.5rem; bottom: auto; } }
