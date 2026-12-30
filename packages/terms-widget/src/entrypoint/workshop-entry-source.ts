@@ -1,23 +1,56 @@
 import {
   workshopEntryIndexCodecV1,
+  type WorkshopEntryIndexEntryV1,
   type WorkshopEntryIndexEnvelopeV1,
 } from '@daoyuan/domain/entry-index';
+import {
+  decodeWikiPackagePublication,
+  wikiEntryEmbedForRelease,
+  wikiPackagePublicationApiPath,
+} from '@daoyuan/domain/wiki-package-publication';
+import { WORKSHOP_WIKI_VISIBILITY_PATH } from '@daoyuan/content/wiki-dataset/routes';
+import { readWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility-request';
 import {
   workshopExactReleasePagePath,
   workshopModalEntryEmbedPath,
 } from '@daoyuan/content/workshop-identity';
 import type { TermRecord } from '@daoyuan/content/terms/index';
 import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
-import type { HostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
+import { withHostReadDeadline, type HostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index/state-event';
 
 import { TermWidgetFailure } from '../installation/widget-failures';
 import { isAdmissibleDeclaredOrigin } from './embed-origin-policy';
 
+type InstalledEntry = Pick<WorkshopEntryIndexEntryV1, 'packageId' | 'version' | 'entryId'>;
+export type WidgetTermRecord = TermRecord & Readonly<{ workshopEntry?: InstalledEntry }>;
+
 export type WorkshopTermOverlay = Readonly<{
   workshopOrigin: string;
-  records: readonly TermRecord[];
+  records: readonly WidgetTermRecord[];
 }>;
+
+/** Check only the selected package, within the warm frame's lifetime and before loading either document. */
+export function readInstalledEntryWikiEmbed(
+  scope: HostOperationScope,
+  origin: string,
+  { packageId, version, entryId }: InstalledEntry,
+): Promise<string | null> {
+  return withHostReadDeadline(scope, { hostOperation: 'wikiPackagePublication', timeoutMs: 1_500 }, async signal => {
+    const [visible, response] = await Promise.all([
+      readWikiVisibility(origin + WORKSHOP_WIKI_VISIBILITY_PATH, signal),
+      fetch(origin + wikiPackagePublicationApiPath(packageId), { credentials: 'omit', redirect: 'error', signal }),
+    ]);
+    if (!visible || !response.ok) return null;
+    const publication = decodeWikiPackagePublication(packageId, await response.json());
+    return wikiEntryEmbedForRelease(publication, version, entryId);
+  }).catch((error: unknown) => {
+    if (!scope.ended) console.warn('[daoyuan-term-widget] Wiki lookup failed. Opening the release preview.', {
+      reason: error instanceof Error ? error.name : 'unknown',
+    });
+    return null;
+  });
+}
 
 type WorkshopApiCapability = Readonly<{
   identity: object;
@@ -128,8 +161,9 @@ function projectWorkshopTermOverlay(snapshot: WorkshopEntryIndexEnvelopeV1): Wor
   const { workshopOrigin } = snapshot.data;
   return Object.freeze({
     workshopOrigin,
-    records: Object.freeze(snapshot.data.entries.map((entry): TermRecord => {
+    records: Object.freeze(snapshot.data.entries.map((entry): WidgetTermRecord => {
       return Object.freeze({
+        workshopEntry: Object.freeze({ packageId: entry.packageId, version: entry.version, entryId: entry.entryId }),
         id: `workshop:${entry.packageId}:${entry.version}:${entry.entryId}`,
         kind: workshopEntryWikiKind(entry.kind),
         title: entry.displayName,

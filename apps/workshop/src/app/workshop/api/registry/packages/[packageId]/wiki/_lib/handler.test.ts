@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   wikiPackagePublicationApiPath,
   wikiPackagePublicationCodec,
-} from '@/app/workshop/_lib/wiki-package-publication';
+} from '@daoyuan/domain/wiki-package-publication';
 
 import { createWorkshopHeadHandler } from '@/app/workshop/api/_lib/head';
 import { createWikiPackagePublicationHttpHandler } from './handler';
@@ -53,6 +53,7 @@ describe('Wiki package publication HTTP handler', () => {
     const response = await fixture.get(request(path), Promise.resolve({ packageId }));
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
     expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
     expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('public, s-maxage=60');
     expect(response.headers.get('cache-tag')).toBeNull();

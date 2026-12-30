@@ -1,13 +1,11 @@
 'use client';
 
 import * as Effect from 'effect/Effect';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import useSWR from 'swr';
 import * as z from 'zod';
 
 import { useWorkshopWikiVisibility } from '@daoyuan/content/wiki-dataset/visibility';
-import { workshopEntryEmbedPath } from '@daoyuan/content/wiki-dataset/routes';
-import { WORKSHOP_WIKI_ID_PREFIX, workshopEntryId } from '@daoyuan/content/workshop-identity';
 import type { ConsumerEntryEmbedResolver } from '@daoyuan/registry/action-slots';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
@@ -16,10 +14,11 @@ import { createWorkshopDataRetryConfiguration, requestWorkshopData } from '@daoy
 import { useEmbedMode } from '@daoyuan/workshop-client/shell/use-embed-mode';
 
 import {
+  decodeWikiPackagePublication,
+  wikiEntryEmbedForRelease,
   wikiPackagePublicationApiPath,
-  wikiPackagePublicationCodec,
   type WikiPackagePublication,
-} from '@/app/workshop/_lib/wiki-package-publication';
+} from '@daoyuan/domain/wiki-package-publication';
 
 /** Null when the answer cannot be decoded, such as a shared copy in an earlier shape, or names another package. */
 function readWikiPackagePublication(packageId: string): Promise<WikiPackagePublication | null> {
@@ -28,10 +27,7 @@ function readWikiPackagePublication(packageId: string): Promise<WikiPackagePubli
     z.unknown(),
     { subsystem: 'registry', operation: 'get_wiki_package_publication' },
     { cache: 'default', credentials: 'omit' },
-  )), (envelope) => {
-    const decoded = wikiPackagePublicationCodec.safeDecode(envelope);
-    return decoded.success && decoded.data.data.packageId === packageId ? decoded.data.data : null;
-  }));
+  )), (envelope) => decodeWikiPackagePublication(packageId, envelope)));
 }
 
 /**
@@ -62,13 +58,5 @@ export function useWikiPackagePublication(packageId: string): WikiPackagePublica
  */
 export function useWikiEntryEmbed(packageId: string, version: string): ConsumerEntryEmbedResolver {
   const publication = useWikiPackagePublication(packageId);
-  return useMemo(() => {
-    const embeds = new Map((publication?.entries ?? [])
-      .filter((entry) => (entry.contentVersions ?? [entry.version]).includes(version))
-      .map(({ entryId, kind }) => [
-        workshopEntryId(entryId),
-        workshopEntryEmbedPath(kind, `${WORKSHOP_WIKI_ID_PREFIX}${entryId}`),
-      ]));
-    return (entryId) => embeds.get(entryId) ?? null;
-  }, [publication, version]);
+  return useCallback((entryId) => wikiEntryEmbedForRelease(publication, version, entryId), [publication, version]);
 }

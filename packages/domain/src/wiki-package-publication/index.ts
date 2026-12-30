@@ -1,18 +1,17 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import * as z from 'zod';
 
-import { WORKSHOP_UUID_PATTERN } from '@daoyuan/content/workshop-identity';
-import { wikiEntryKindSchema } from '@daoyuan/content/wiki-dataset/identity';
+import { WORKSHOP_UUID_PATTERN, workshopEntryId } from '@daoyuan/content/workshop-identity';
+import { workshopEntryEmbedPath } from '@daoyuan/content/wiki-dataset/routes';
+import { wikiEntryKindSchema, workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 /**
  * Whether the public Wiki lists a package's Dataset, which is when the Wiki
  * serves the package's pages, and the entries it publishes documents for,
  * each with the release version its document was written against and the
- * versions whose entry content is the same. The package page reads it after
- * load, so the stored page never carries it. The Registry knows nothing of
- * the Wiki, so the contract stays with the Workshop composition that links
- * the two.
+ * versions whose entry content is the same. The package page and the Terms
+ * Widget read this separately from the Registry and its long-lived pages.
  *
  * `entries` is part of v1: this lineage had not reached Production when it
  * was added, so its earlier shape was folded into its first version.
@@ -51,4 +50,21 @@ export const wikiPackagePublicationEnvelopeSchemaV1 = wikiPackagePublicationCode
 /** Encodes a package ID the caller has already validated; it does not validate again. */
 export function wikiPackagePublicationApiPath(packageId: string): string {
   return `/workshop/api/registry/packages/${encodeURIComponent(packageId)}/wiki`;
+}
+
+/** A stale, unreadable or misdirected answer grants no Wiki entry point. */
+export function decodeWikiPackagePublication(packageId: string, envelope: unknown): WikiPackagePublication | null {
+  const decoded = wikiPackagePublicationCodec.safeDecode(envelope);
+  return decoded.success && decoded.data.data.packageId === packageId ? decoded.data.data : null;
+}
+
+/** Only the requested entry needs a link. Older v1 answers prove the source version alone. */
+export function wikiEntryEmbedForRelease(
+  publication: WikiPackagePublication | null,
+  version: string,
+  entryId: string,
+): string | null {
+  const entry = publication?.entries.find(candidate => workshopEntryId(candidate.entryId) === entryId);
+  if (!entry || !(entry.contentVersions ?? [entry.version]).includes(version)) return null;
+  return workshopEntryEmbedPath(entry.kind, workshopWikiEntryId(entry.entryId));
 }

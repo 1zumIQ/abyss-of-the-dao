@@ -104,7 +104,8 @@
     "./tavern/replacement-content": "./src/tavern/replacement-content.ts",
     "./tavern/reporting": "./src/tavern/reporting.ts",
     "./tavern/testing/snapshot-writers": "./src/tavern/testing/snapshot-writers.ts",
-    "./tavern/worldbook": "./src/tavern/worldbook.ts"
+    "./tavern/worldbook": "./src/tavern/worldbook.ts",
+    "./wiki-package-publication": "./src/wiki-package-publication/index.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",

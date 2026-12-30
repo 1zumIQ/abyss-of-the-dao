@@ -9,7 +9,7 @@ import {
   wikiPackagePublicationEnvelopeSchemaV1,
   wikiPackagePublicationApiPath,
   type WikiPackagePublication,
-} from '@/app/workshop/_lib/wiki-package-publication';
+} from '@daoyuan/domain/wiki-package-publication';
 import {
   projectWorkshopRegistryHttpError,
   workshopRegistryHttpError,
@@ -86,6 +86,8 @@ export function createWikiPackagePublicationHttpHandler(options: Readonly<{
           {
             status: 200,
             headers: {
+              // The Terms Widget reads this public projection from the Tavern origin.
+              'Access-Control-Allow-Origin': '*',
               'Cache-Control': 'public, max-age=0, must-revalidate',
               ...createWorkshopProviderCacheHeaders(
                 `public, s-maxage=${WIKI_PACKAGE_PUBLICATION_SHARED_MAX_AGE_SECONDS}`,

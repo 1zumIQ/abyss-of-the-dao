@@ -389,6 +389,10 @@ test('Workshop embedded access gate surface completes the term-widget handshake'
   }).toBe(200);
 
   let requestedEmbedPath = '';
+  await page.route(`${workshopOrigin}/api/v1/workshop-wiki/visibility`, route => route.fulfill({ status: 204 }));
+  await page.route(`${workshopOrigin}/workshop/api/registry/packages/*/wiki`, route => route.fulfill({
+    json: { schemaVersion: 1, data: { packageId: workshopPackageId, published: false, entries: [] } },
+  }));
   await page.route(`${workshopOrigin}/workshop/embed/packages/**`, async (route) => {
     const requested = new URL(route.request().url());
     requestedEmbedPath = requested.pathname;

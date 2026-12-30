@@ -55,8 +55,13 @@ export function serveWorkshopWikiBrowsing(
     if (!visibility && !discovery && !workshopPage && !workshopData) return yield* portStep(() => dispatch(request));
 
     const enabled = yield* wikiFlagEnabled(flags, WORKSHOP_BROWSING_FLAG_KEY);
+    if (visibility) {
+      // The Tavern widget can check public visibility without reading a Wiki document.
+      const response = enabled ? visibilityResponse(request, 204) : notFoundResponse();
+      response.headers.set('Access-Control-Allow-Origin', '*');
+      return response;
+    }
     if (!enabled && !discovery) return notFoundResponse();
-    if (visibility) return visibilityResponse(request, 204);
 
     // The two variants have separate Response Store keys. A builtin-only
     // document changes only on the full refresh that a builtin Dataset triggers.

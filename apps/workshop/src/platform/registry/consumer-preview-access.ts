@@ -8,7 +8,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { readWorkshopAccess } from '@/platform/access/policy';
 import type { ArtifactConsumerAuthenticator, ArtifactConsumerResource } from '@daoyuan/registry/server/artifact-consumer-auth';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
-import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
+import { isConsumerPreviewPublic } from './public-cache-policy';
 import { withWorkshopFailureId } from '@daoyuan/workshop-observability/server/reporter';
 import { admitWorkshopSiteRequest } from '@/platform/providers/site-rate-limit';
 
@@ -35,7 +35,7 @@ export const admitPublishedRead = Effect.fn('workshop.registry.admit-published-r
   authorize: ConsumerPreviewAuthorizer,
   refuse: (code: ConsumerPreviewRefusal, status: number) => Response,
 ) {
-  if (readWorkshopRuntimeEnvironment(environment) === 'production') return { publicRead: true } as const;
+  if (isConsumerPreviewPublic(environment)) return { publicRead: true } as const;
   const access = yield* portStep(() => authorize(request, resource, environment));
   switch (access.kind) {
     case 'allowed':

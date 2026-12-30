@@ -9,13 +9,11 @@ import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { workshopModalAssetCodecV4, type WorkshopModalAssetEnvelopeV4 } from '@daoyuan/domain/modal-asset';
-import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { EmbedStatus } from '@daoyuan/modal/embed/ui/status';
 import { Button } from '@daoyuan/ui/button';
 import { CircleAlert, FileQuestion, LockKeyhole } from 'lucide-react';
 import {
   WORKSHOP_OPENING_PRESETS_EMBED_PATH,
-  workshopExactReleasePagePath,
   workshopModalEntryEmbedPath,
 } from '@daoyuan/content/workshop-identity';
 import { WorkshopBrowserAuthProvider, useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
@@ -40,7 +38,8 @@ type PreviewContent =
   | Readonly<{ kind: 'entry'; asset: WorkshopModalAssetEnvelopeV4; Dialog: Effect.Success<typeof entryDialog>['WorkshopModalContent'] }>;
 type PreviewState = PreviewContent & Readonly<{ revision: string; retry: number }>;
 
-type PreviewProps = Readonly<{ entry?: WorkshopModalEntryRouteParams; publicPreview?: boolean }>;
+type PreviewProps = Readonly<{ entry?: WorkshopModalEntryRouteParams; publicPreview?: false }>
+  | Readonly<{ entry?: never; publicPreview?: boolean }>;
 
 const fetchPublicPreview: typeof fetch = (input, init) => fetch(input, {
   ...init, credentials: 'omit', cache: 'default',
@@ -108,11 +107,7 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
   }, [request, canonicalPath, entry, revision, retry]);
 
   const current = state.revision === revision && state.retry === retry ? state : { kind: 'loading' as const };
-  if (current.kind === 'entry') return (
-    <EmbedModalBridge canonicalPath={canonicalPath}>
-      <current.Dialog asset={current.asset} detailHref={workshopExactReleasePagePath(current.asset.data.packageId, current.asset.data.version)} />
-    </EmbedModalBridge>
-  );
+  if (current.kind === 'entry') return <current.Dialog asset={current.asset} />;
   if (current.kind === 'directory') return null;
   const login = !publicPreview && current.kind === 'login';
   return <EmbedStatus
@@ -145,9 +140,9 @@ function AuthorizedPreview({ entry }: PreviewProps) {
   return <ConsumerPreview entry={entry} request={request} sessionRevision={`${snapshot.sessionRevision}:${authorizationId}`} />;
 }
 
-/** Cacheable identity-only shell; content admission remains at the published API. */
-export function WorkshopConsumerPreview({ entry, publicPreview = false }: PreviewProps) {
-  return publicPreview
-    ? <ConsumerPreview entry={entry} publicPreview request={fetchPublicPreview} sessionRevision="published" />
-    : <WorkshopBrowserAuthProvider><AuthorizedPreview entry={entry} /></WorkshopBrowserAuthProvider>;
+/** The opening bridge in every environment and the authenticated entry shell outside Production. */
+export function WorkshopConsumerPreview(props: PreviewProps) {
+  return props.publicPreview
+    ? <ConsumerPreview publicPreview request={fetchPublicPreview} sessionRevision="published" />
+    : <WorkshopBrowserAuthProvider><AuthorizedPreview {...props} /></WorkshopBrowserAuthProvider>;
 }

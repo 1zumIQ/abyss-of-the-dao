@@ -8,6 +8,13 @@ const stored = async () => new Response('stored content', { headers: { 'Cache-Co
 const flags = (value: boolean) => ({ getBooleanValue: async () => value });
 
 describe('public Workshop Wiki browsing', () => {
+  it.each([[true, 204], [false, 404]] as const)('allows a credential-free Tavern visibility check when browsing is %s', async (enabled, status) => {
+    const response = await serveWorkshopWikiBrowsing(request('/api/v1/workshop-wiki/visibility', 'HEAD'), flags(enabled), stored);
+    expect(response.status).toBe(status);
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('prevents downstream caches from retaining an admitted immutable search response', async () => {
     const response = await serveWorkshopWikiBrowsing(request('/api/v1/workshop-search/manifest.json'), flags(true),
       async () => new Response(null, { headers: { 'CDN-Cache-Control': 'public, max-age=31536000, immutable' } }));

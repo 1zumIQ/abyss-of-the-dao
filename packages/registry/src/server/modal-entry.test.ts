@@ -115,7 +115,7 @@ describe('Workshop modal entry projection', () => {
       'available',
       harness.releaseDocuments,
     );
-    const decoded = workshopModalAssetCodecV4.decode(result!.asset).data;
+    const decoded = workshopModalAssetCodecV4.decode(result).data;
     expect(decoded.document.displayName).toBe('云海访客');
     expect(decoded).not.toHaveProperty('entries');
   });
@@ -128,7 +128,7 @@ describe('Workshop modal entry projection', () => {
       entryId,
     }, harness.value);
 
-    const images = workshopModalAssetCodecV4.decode(result!.asset).data.document.images;
+    const images = workshopModalAssetCodecV4.decode(result).data.document.images;
     expect(images[0]).toMatchObject({
       url: workshopModalTestIds.imageUrl,
       width: 800,
@@ -272,7 +272,7 @@ describe('Workshop modal entry projection', () => {
       const entries = [];
       for (const entryId of entryIds) entries.push(await preview.open(entryId));
       expect(preview.fetchReleaseDocumentBytes).toHaveBeenCalledOnce();
-      expect(entries.map((entry) => workshopModalAssetCodecV4.decode(entry!.asset).data))
+      expect(entries.map((entry) => workshopModalAssetCodecV4.decode(entry).data))
         .toEqual(entryIds.map((entryId, index) => expect.objectContaining({
           entryId, entryType: entryTypes[index], document: expect.objectContaining({ displayName: `Entry ${index}` }),
         })));

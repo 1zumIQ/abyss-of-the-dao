@@ -68,28 +68,13 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe('public preview', () => {
-  it('renders a published public entry without credentials or a consumer grant', async () => {
-    const requests: Array<Readonly<{ url: string; init?: RequestInit }>> = [];
-    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      requests.push({ url, init });
-      return Response.json(asset());
-    });
-
-    render(<WorkshopConsumerPreview entry={entry} publicPreview />);
-
-    expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
-    expect(requests).toEqual([{ url: expect.stringContaining('/preview'), init: expect.objectContaining({ credentials: 'omit', cache: 'default' }) }]);
-    expect(auth.state.requests).toEqual([]);
-  });
-});
-
 describe('consumer preview login and request lifecycle', () => {
   it('reads the entry through the download consumer grant, uncached', async () => {
     reply(Response.json(asset()));
 
     render(<WorkshopConsumerPreview entry={entry} />);
 
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-busy', 'true');
     expect(await screen.findByRole('heading', { name: DISPLAY_NAME })).toBeVisible();
     expect(auth.state.requests).toEqual([expect.objectContaining({
       policyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,

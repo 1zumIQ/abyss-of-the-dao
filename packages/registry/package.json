@@ -78,6 +78,7 @@
     "./ui/client/ConsumerRegistryActionsContext": "./src/ui/client/ConsumerRegistryActionsContext.ts",
     "./ui/client/PackageCard": "./src/ui/client/PackageCard.tsx",
     "./ui/client/WorkshopConsumerPreview": "./src/ui/client/WorkshopConsumerPreview.tsx",
+    "./ui/client/WorkshopModalContent": "./src/ui/client/WorkshopModalContent.tsx",
     "./ui/client/WorkshopEntryModalContent": "./src/ui/client/WorkshopEntryModalContent.tsx",
     "./ui/client/directory/ConsumerDirectoryPage": "./src/ui/client/directory/ConsumerDirectoryPage.tsx",
     "./ui/client/directory/ConsumerPackageDirectory": "./src/ui/client/directory/ConsumerPackageDirectory.tsx",

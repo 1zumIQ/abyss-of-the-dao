@@ -50,6 +50,12 @@ export default {
     { id: 'domain.submission.kinds', sourceRoot: 'packages/domain/src/submission/kinds', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
+    'domain.wiki-package-publication': [
+      'content.wiki-dataset',
+      'content.workshop-identity',
+      'domain.mod-content',
+      'schema.versioned-envelope',
+    ],
     'domain.dymod': [
       'domain.registry-limits',
       'schema.base64',

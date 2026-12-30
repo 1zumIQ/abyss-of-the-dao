@@ -1294,6 +1294,7 @@
         "$TURBO_ROOT$/packages/previewer/testing/registry-presentation.ts",
         "$TURBO_ROOT$/packages/previewer/testing/workshop-preview-context.ts",
         "$TURBO_ROOT$/packages/registry/src/ui/registry.css",
+        "$TURBO_ROOT$/packages/registry/testing/modal-asset-fixture.ts",
         "$TURBO_ROOT$/packages/release-presentation/src/ui/client/entry-preview/entry-preview.module.css",
         "$TURBO_ROOT$/packages/release-presentation/src/ui/workshop-modal.css",
         "$TURBO_ROOT$/packages/sharing/src/ui/share-dialog.css",

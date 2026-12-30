@@ -83,6 +83,8 @@ import {
 import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/embed/protocol/theme';
 import {
   attachWorkshopEntrySource,
+  readInstalledEntryWikiEmbed,
+  type WidgetTermRecord,
   type WorkshopTermOverlay,
 } from './workshop-entry-source';
 import {
@@ -192,7 +194,7 @@ type InternalWidgetInstance = WidgetInstance & {
 };
 
 type RegisteredTermRecord = {
-  record: TermRecord;
+  record: WidgetTermRecord;
   safeHref?: string;
   safeEmbedHref?: string;
   source: 'wiki' | 'workshop';
@@ -429,7 +431,10 @@ class DaoModalFrameElement extends HTMLElement {
   private returnFocusElement?: HTMLElement;
   private externalAuthBridge?: ExternalAuthHostBridge;
   private warmSource?: Element;
-  private regionalProbe?: AbortController;
+  private sourceProbe?: HostOperationScope;
+  private workshopEntry?: WidgetTermRecord['workshopEntry'];
+  /** Keep the exact release as the stable warmup key and fallback even when the iframe shows the Wiki. */
+  private wikiSrc?: string;
   /** Timers a trusted load's caller chose; absent when the frame keeps its window's. */
   private timers?: TimerPort;
   private frameLoadTimeout?: { timers: TimerPort; handle: unknown };
@@ -495,7 +500,9 @@ class DaoModalFrameElement extends HTMLElement {
    */
   loadTrusted(
     src: string,
-    options?: { returnFocus?: HTMLElement; readyTimeoutMs?: number; timers?: TimerPort },
+    options?: Pick<TrustedEmbedTarget, 'workshopEntry'> & {
+      returnFocus?: HTMLElement; readyTimeoutMs?: number; timers?: TimerPort;
+    },
   ): boolean {
     const safeSrc = trustedEmbedSrc(src);
     const source = resolveEmbedSource(src, safeSrc);
@@ -510,6 +517,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
     this.timers = options?.timers;
+    this.workshopEntry = options?.workshopEntry;
     this.setIframeCloseSurface(false);
     this.isUpdatingSourceAttribute = true;
     try {
@@ -544,7 +552,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.warmSource = undefined;
     this.removeAttribute('data-frame-warming');
     this.removeAttribute('inert');
-    if (this.regionalProbe) this.render();
+    if (this.sourceProbe) this.render();
     this.syncPresentationState();
     this.syncFrameState();
     if (this.iframeReady && !this.failure) {
@@ -553,20 +561,24 @@ class DaoModalFrameElement extends HTMLElement {
   }
 
   private cancelProbe(): void {
-    this.regionalProbe?.abort();
-    this.regionalProbe = undefined;
+    this.sourceProbe?.end('superseded');
+    this.sourceProbe = undefined;
   }
 
   private startLoad(forceRefresh = false): void {
     this.cancelProbe();
+    this.wikiSrc = undefined;
     const src = trustedEmbedSrc(this.src);
     if (!src || this.failure) {
       this.render();
       return;
     }
     const surface = this.ownerDocument.defaultView ?? window;
-    const origin = new URL(src).origin;
-    const probe = this.regionalProbe = new AbortController();
+    const target = new URL(src);
+    const { origin } = target;
+    const probe = this.sourceProbe = createHostOperationScope({
+      operation: 'term embed lookup', timers: this.timers ?? windowTimers(surface),
+    });
     if (this.isWarming()) {
       this.disposeExternalAuthBridge();
       this.shadowRoot?.replaceChildren();
@@ -576,16 +588,30 @@ class DaoModalFrameElement extends HTMLElement {
     // Only timers the caller chose reach the probe: by default its deadline
     // keeps the owner window's timers, so it outlives this frame.
     const probeOptions = this.timers === undefined ? {} : { timers: this.timers };
-    void probeRegionalAvailability(surface, origin, { signal: probe.signal, forceRefresh, ...probeOptions }).then((state) => {
-      if (probe.signal.aborted) return;
-      this.regionalProbe = undefined;
+    void probeRegionalAvailability(surface, origin, { signal: probe.signal, forceRefresh, ...probeOptions }).then(async (state) => {
+      if (probe.ended) return;
       if (this.isWarming() && (this.warmSource?.isConnected === false || state !== 'available')) {
         removeModalFrameElement(this);
         return;
       }
       // The CDN marker is advisory: an explicit open still asks the main site
       // unless an embed on that origin has received its own regional denial.
-      if (isRegionalDenialConfirmed(surface, origin)) this.failure = 'region-unavailable';
+      if (isRegionalDenialConfirmed(surface, origin)) {
+        this.failure = 'region-unavailable';
+      } else if (this.workshopEntry) {
+        const path = await readInstalledEntryWikiEmbed(probe, origin, this.workshopEntry);
+        if (probe.ended) return;
+        if (this.isWarming() && this.warmSource?.isConnected === false) {
+          removeModalFrameElement(this);
+          return;
+        }
+        if (path) {
+          target.pathname = path;
+          this.wikiSrc = target.href;
+        }
+      }
+      probe.end('completed');
+      this.sourceProbe = undefined;
       this.render();
     });
   }
@@ -630,7 +656,12 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     if (message.type === 'route-change') {
-      this.setIframeCloseSurface(isEmbedCloseSurfaceRoute(message.payload.path));
+      const closeSurface = isEmbedCloseSurfaceRoute(message.payload.path);
+      if (this.wikiSrc && closeSurface) {
+        this.showFallback('embed-error');
+        return;
+      }
+      this.setIframeCloseSurface(closeSurface);
       return;
     }
 
@@ -696,10 +727,18 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
     const regional = this.isLikelyRegionalRedirect(reason);
-    this.failure = regional ? 'region-unavailable' : reason;
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
     this.setIframeCloseSurface(false);
+    if (this.wikiSrc && !regional) {
+      // Publication may change after discovery. Replace the frame once, so
+      // late messages from the Wiki cannot settle the exact release frame.
+      this.wikiSrc = undefined;
+      this.evidence = { loadEventFired: false };
+      this.render();
+      return;
+    }
+    this.failure = regional ? 'region-unavailable' : reason;
     this.render();
     this.logUnavailable(reason, { src: this.src, ...(regional ? { regionalMarker: 'restricted' } : {}) });
   };
@@ -854,13 +893,14 @@ class DaoModalFrameElement extends HTMLElement {
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
     this.timers = undefined;
+    this.workshopEntry = undefined;
     this.setIframeCloseSurface(false);
   }
 
   private resolveFrameState(): EmbedFrameState {
     return resolveEmbedFrameState({
       requestedSrc: this.src,
-      trustedSrc: trustedEmbedSrc(this.src),
+      trustedSrc: trustedEmbedSrc(this.wikiSrc ?? this.src),
       ready: this.iframeReady,
       failure: this.failure,
     });
@@ -957,7 +997,7 @@ class DaoModalFrameElement extends HTMLElement {
     } else {
       this.removeAttribute('inert');
     }
-    const iframeMarkup = !this.regionalProbe && frameState.kind !== 'fallback'
+    const iframeMarkup = !this.sourceProbe && frameState.kind !== 'fallback'
       ? `<iframe class="c-dao-modal-frame__iframe" data-frame-embed title="${escapeHtml(copy.frameLabel)}" src="${escapeHtml(frameState.src)}" allow="${EMBED_IFRAME_ALLOW}" referrerpolicy="no-referrer" sandbox="${EMBED_FRAME_SANDBOX}"${revealIframe ? '' : ' aria-hidden="true" inert tabindex="-1"'}></iframe>`
       : '';
     const loadingMarkup = frameState.kind === 'loading'
@@ -1359,6 +1399,7 @@ const warmedEmbedFrames = new WeakMap<Document, DaoModalFrameElement>();
 
 type TrustedEmbedTarget = {
   embedHref: string;
+  workshopEntry?: WidgetTermRecord['workshopEntry'];
 };
 
 /** Apply host presentation settings before the loading or fallback chrome renders. */
@@ -1384,7 +1425,7 @@ function warmEmbedFrameForRecord(source: Element, target: TrustedEmbedTarget): v
 
   clearWarmedEmbedFrame(doc);
   const frame = createThemedModalFrame(doc);
-  if (!frame.loadTrusted(target.embedHref, frameTimersOptionFor(source))) {
+  if (!frame.loadTrusted(target.embedHref, frameOptionsFor(source, target))) {
     return;
   }
   copyOwnershipAttributes(source, frame);
@@ -1927,7 +1968,7 @@ function stampOneTermElement(termElement: Element, instanceId: string): void {
 
 function registerRecords(
   instanceId: string,
-  records: readonly TermRecord[],
+  records: readonly WidgetTermRecord[],
   source: RegisteredTermRecord['source'],
   linkPolicy: RecordLinkPolicy,
 ): Set<string> {
@@ -1950,7 +1991,7 @@ function registerRecords(
 function replaceRegisteredRecords(
   instance: InternalWidgetInstance,
   wikiRecords: readonly TermRecord[],
-  workshopRecords: readonly TermRecord[],
+  workshopRecords: WorkshopTermOverlay['records'],
   linkPolicy: RecordLinkPolicy,
 ): void {
   for (const key of instance.registryKeys) {
@@ -2115,7 +2156,10 @@ function resolveTrustedPopoverEmbed(
   }
   // Pass the cached host theme to the iframe through query parameters.
   // Prewarming and opening use the same trusted URL.
-  return { embedHref: withEmbedThemeQuery(embedHref, hostThemeObserver.getTheme()) };
+  return {
+    embedHref: withEmbedThemeQuery(embedHref, hostThemeObserver.getTheme()),
+    workshopEntry: registered.record.workshopEntry,
+  };
 }
 
 function lookupRegisteredRecord(
@@ -2164,7 +2208,7 @@ function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLEleme
     frame = createThemedModalFrame(doc);
     if (!frame.loadTrusted(trusted.embedHref, {
       returnFocus: anchor,
-      ...frameTimersOptionFor(popover),
+      ...frameOptionsFor(popover, trusted),
     })) {
       removeTermPopoverSurface(popover);
       return;
@@ -2177,12 +2221,11 @@ function openEmbedFromPopoverRecord(record: TermPopoverRecord, anchor: HTMLEleme
   removeTermPopoverSurface(popover);
 }
 
-/** The timers the caller of the install owning `context` chose, as a frame load option. */
-function frameTimersOptionFor(context: Element): { timers?: TimerPort } {
+function frameOptionsFor(context: Element, { workshopEntry }: TrustedEmbedTarget) {
   const widgetId = context.getAttribute(WIDGET_ID_ATTRIBUTE)
     ?? context.closest(`[${WIDGET_ID_ATTRIBUTE}]`)?.getAttribute(WIDGET_ID_ATTRIBUTE);
   const timers = widgetId ? instances.get(widgetId)?.timers : undefined;
-  return timers === undefined ? {} : { timers };
+  return { timers, workshopEntry };
 }
 
 function removeTransientElements(): void {

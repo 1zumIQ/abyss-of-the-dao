@@ -46,7 +46,7 @@ tags.
 | `/workshop/sitemap.xml` | The directory's whole package list and the publishers it names, from one verified Registry generation. | Public page ISR; Directory. | Workshop page assembly |
 | `/workshop/configurations` | Static local-preview workspace; verified Index, personal data and solving are browser-owned. | Independent shell; no Registry invalidation. | Registry UI; Workshop page assembly |
 | `/workshop/embed/opening-presets` | Static opening-preview bridge; browser loads the published directory and grants. | Independent shell; no Registry invalidation. | Registry UI; Workshop page assembly |
-| `/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]` | Static entry-preview bridge with canonical locator; browser loads entry data. | Independent shell; no Registry invalidation. | Registry UI; Workshop page assembly |
+| `/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]` | Production renders the exact available entry from the verified Registry and ReleaseDocument. Elsewhere the browser loads the entry after authorization. | Production uses public page ISR with package and release availability tags. Preview and development keep an independent shell. | Registry UI; Workshop page assembly |
 
 The sitemap has no locale: each page has one entry per language address. It lists
 the directory, every listed package and their publishers, dated by their latest
@@ -176,7 +176,7 @@ until the original deadline. A hit never restarts the clock.
 
 `packages/registry/src/domain/public-cache-policy.ts` owns the shared lifetime and
 API tag constructor. Write `R = workshop-registry-public:v1:<environment>` in the
-table below. Each published API response retains `R` for an explicit full refresh
+table below. Each published API response and Production entry embed retains `R` for an explicit full refresh
 and also carries only the applicable scoped tags. For scoped pages, the operation
 expands each canonical public path to both internal locale paths, including every
 affected historical release. The installed framework already stores each raw
@@ -189,11 +189,24 @@ The Response Store may keep distinct outer entries for those public URL spelling
 the common tag makes one scoped purge invalidate all of them.
 Those existing page tags and API scope tags are submitted in one awaited provider
 purge, avoiding a separate metadata-shard fanout per locale/history entry. No new
-page tagging mechanism or framework patch is added. A full/unknown-scope fallback
+framework patch is needed. A full/unknown-scope fallback
 uses `revalidatePath` for the sitemap and the `(consumer)/(registry)` layout.
 That layout owns the directory, package and publisher pages, their actions and
 preview dock. The configuration page shares the parent layout's pinned Registry
-and preview session while keeping its own cached shell. Embed shells are independent.
+and preview session while keeping its own cached shell. The opening-presets
+bridge and nonproduction entry shells are independent.
+
+In Production the entry embed and the entry-preview API share the same reader
+and dependency tags. The page adds them to vinext's request tags before
+rendering. The Response Store collects them on both HTML and RSC for either
+locale, including URL aliases. A full refresh reaches the page through `R`.
+Withdrawal and restoration reach all entries through the package tag. Yank
+and restore reach just the named version through release availability.
+A missing entry also carries package history so publication can invalidate
+a prior absence. A verified entry has no dependency on later versions or
+publisher changes. The refresh planner never needs an inventory of entry IDs.
+A failed verification fails the render. No page stores a failed read as a
+successful preview.
 
 | API scope | Tag | Meaning |
 | --- | --- | --- |
@@ -204,7 +217,7 @@ and preview session while keeping its own cached shell. Embed shells are indepen
 | Package | `R:package:<packageId>` | All mutable reads whose visibility depends on that package. |
 | Package summary | `R:package-summary:<packageId>` | Latest-package projection. |
 | Package history | `R:package-history:<packageId>` | Package release-history projection. |
-| Release availability | `R:release-availability:<packageId>:<version>` | Exact overview, relations and preview that change when that release is yanked/restored. |
+| Release availability | `R:release-availability:<packageId>:<version>` | Exact overview, relations, entry-preview JSON and Production entry embeds for the affected release. |
 | Publisher profile | `R:publisher-profile:<publisherId>` | Current publisher detail and responses embedding that profile. |
 | Publisher packages | `R:publisher-packages:<publisherId>` | Publisher package-list queries and pagination. |
 
@@ -228,13 +241,13 @@ rebuilds the plan from the same durable identity. Mutation identity, not a
 
 | Trigger | Affected pages | Affected API dependencies | Retained caches |
 | --- | --- | --- | --- |
-| Release published | Directory; changed package and all its exact-release pages; owning publisher page, and its package/release family when the release converged a publisher name or avatar. | Directory, targets, opening directory, latest summary/history of the package and owning publisher's package list. The publisher profile tag also expires when the name or avatar changed or that change is unknown. | Unchanged sibling package APIs, existing exact-release HTTP bodies, unrelated publisher/package pages and APIs, independent shells, immutable objects and TTL-managed reads. |
+| Release published | Directory, changed package, all its exact-release pages, prior entry misses for the package, owning publisher page, and its package/release family when the release converged a publisher name or avatar. | Directory, targets, opening directory, latest summary/history of the package and owning publisher's package list. The publisher profile tag also expires when the name or avatar changed or that change is unknown. | Unchanged sibling package APIs, existing exact-release HTTP bodies, unrelated publisher/package pages and APIs, independent shells, immutable objects and TTL-managed reads. |
 | Publisher profile changed | Directory, publisher page and, when the profile changed the projected name or avatar, all package/exact-release pages embedding that publisher. | Directory/targets search and summaries containing publisher facts; publisher detail/package lists and latest-package bodies. | Historical exact-release HTTP overview and content partitions; opening directory; entry preview; other publishers. |
-| Package withdrawn/restored | Directory, affected package/exact-release pages and owning publisher aggregate. | Package visibility, directory, targets, opening directory and publisher visibility/package list. | Other package content and unrelated publisher pages; independent shells. |
-| Release yanked/restored | Directory, affected package and its exact-release pages, owning publisher aggregate. | Latest summary/history, target candidates, opening directory, exact availability/relations/entry preview and owner package list. | Other exact-release HTTP content partitions when their bytes and visibility are unchanged; unrelated packages. |
+| Package withdrawn/restored | Directory, affected package and exact-release pages, all its Production entry embeds and owning publisher aggregate. | Package visibility, directory, targets, opening directory and publisher visibility/package list. | Other package content and unrelated publisher pages; independent shells. |
+| Release yanked/restored | Directory, affected package and its exact-release pages, Production embeds of the named version and owning publisher aggregate. | Latest summary/history, target candidates, opening directory, exact availability/relations/entry preview and owner package list. | Other exact-release HTTP content partitions when their bytes and visibility are unchanged; unrelated packages. |
 | CardManifest content changed in an ordinary Registry request | None: page projections do not embed CardManifest or resolved target graphs. | Targets only. | Directory, package/publisher pages and other APIs, including opening directory. |
 | Descriptor-only snapshot renewal | None. | None of the long-lived published projections. Current-pointer TTL/ETag remains independent. | All published projection caches; renewed descriptor references the same Index bytes. |
-| Explicit `card_manifest_reconciliation` deployment/operator request | All mutable Registry pages: directory, package/exact-release pages and publisher pages. | All `R`-tagged published projections, even when reconciliation finds no content drift. | Configuration and embed shells, private APIs/pages, immutable objects and independent TTL reads. |
+| Explicit `card_manifest_reconciliation` deployment/operator request | All mutable Registry pages including Production entry embeds. | All `R`-tagged published projections, even when reconciliation finds no content drift. | Configuration, opening-presets and nonproduction entry shells, private APIs/pages, immutable objects and independent TTL reads. |
 | Unknown scope: a maintenance GET without scope header, an undecodable header (400), a missing, unsucceeded or foreign request, invalid stored scope facts, or a scoped refresh still refused from the sixth delivery | Same explicit mutable Registry full refresh. | All `R`-tagged published projections. | The same independent surfaces above. |
 
 The package and release triggers above refresh the opening directory only when their snapshot pins a different opening-directory object from the snapshot it succeeded. There is one object row per content identity, so equal rows mean equal bytes, and a delayed refresh reads that historical pair, never the latest state. Two snapshots that both pin no directory count as unchanged. A request without both snapshots refreshes it.
@@ -370,7 +383,7 @@ that changed while leaving independent cached responses available.
 
 | Responsibility | Source |
 | --- | --- |
-| Public API lifetime/tag vocabulary and refresh header | [`public-cache-policy.ts`](../../packages/registry/src/domain/public-cache-policy.ts), [`consumer-cache-invalidation.ts`](../../packages/registry/src/domain/consumer-cache-invalidation.ts) |
+| Published projection lifetime, tag vocabulary and refresh header | [`public-cache-policy.ts`](../../packages/registry/src/domain/public-cache-policy.ts), [`consumer-cache-invalidation.ts`](../../packages/registry/src/domain/consumer-cache-invalidation.ts) |
 | SSR package/publisher/directory projection dependencies | [`public-index-query.ts`](../../packages/registry/src/domain/public-index-query.ts), [request-owned page reads](../../apps/workshop/src/app/workshop/_lib/public-registry.ts) |
 | Exact HTTP overview/content projection dependencies | [`public-reader.ts`](../../packages/registry/src/server/materialized/public-reader.ts) |
 | Release mutation and publisher-family convergence | [`index-composer.ts`](../../packages/registry/src/server/publication/index-composer.ts) |

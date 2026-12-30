@@ -2,6 +2,7 @@ import type { WorkspaceFrozenFixtures } from '../../tooling/verification/frozen-
 
 export default {
   codecs: {
+    'packages/domain/src/wiki-package-publication/index.ts': 'Wiki package publication answer v1',
     'packages/domain/src/dymod/key-registry.ts': 'dymod public key registry v1',
     'packages/domain/src/registry/artifact-download-capability.ts': 'download capability v1',
     'packages/domain/src/tavern/contracts.ts':

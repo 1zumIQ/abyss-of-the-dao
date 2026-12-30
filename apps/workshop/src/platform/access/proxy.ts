@@ -84,7 +84,7 @@ export type WorkshopAccessRouteClass =
   | 'registry-public-read'
   | 'registry-artifact-consumer'
   | 'registry-preview-consumer'
-  | 'consumer-preview-shell'
+  | 'consumer-preview-document'
   | 'public-reference-read';
 
 // Keep the published read boundary exact; artifact and future routes are not public by prefix.
@@ -94,8 +94,8 @@ const PUBLIC_REGISTRY_READ_PATH = /^\/workshop\/api\/registry\/(?:downloads\/(?:
 // classification only delegates registered reads; it never trusts auth headers.
 const REGISTRY_ARTIFACT_READ_PATH = /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/artifact$/u;
 
-// These documents contain no projection. Only Production's published APIs are public.
-const CONSUMER_ENTRY_PREVIEW_SHELL_PATH = /^\/workshop\/embed\/packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/?$/u;
+// The entry document carries published content only in Production.
+const CONSUMER_ENTRY_PREVIEW_PATH = /^\/workshop\/embed\/packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/?$/u;
 // The trailing slash matches the Proxy matcher, which skips both spellings.
 const CONSUMER_PREVIEW_READ_PATH = /^\/workshop\/api\/registry\/(?:opening-directory|packages\/[^/]+\/releases\/[^/]+\/entries\/[^/]+\/preview)\/?$/u;
 
@@ -103,10 +103,10 @@ function isPathOrDescendant(pathname: string, root: string): boolean {
   return pathname === root || pathname.startsWith(`${root}/`);
 }
 
-function isConsumerPreviewShell(pathname: string): boolean {
+function isConsumerPreviewDocument(pathname: string): boolean {
   return pathname === WORKSHOP_OPENING_PRESETS_EMBED_PATH
     || pathname === `${WORKSHOP_OPENING_PRESETS_EMBED_PATH}/`
-    || CONSUMER_ENTRY_PREVIEW_SHELL_PATH.test(pathname);
+    || CONSUMER_ENTRY_PREVIEW_PATH.test(pathname);
 }
 
 export function classifyWorkshopAccessRequest(
@@ -152,7 +152,7 @@ export function classifyWorkshopAccessRequest(
     return 'registry-public-read';
   }
   if (method === 'GET' || method === 'HEAD') {
-    if (isConsumerPreviewShell(pathname)) return 'consumer-preview-shell';
+    if (isConsumerPreviewDocument(pathname)) return 'consumer-preview-document';
     if (CONSUMER_PREVIEW_READ_PATH.test(pathname)) return 'registry-preview-consumer';
   }
   if ((method === 'GET' || method === 'HEAD') && REGISTRY_ARTIFACT_READ_PATH.test(pathname)) {
@@ -308,7 +308,7 @@ export function createWorkshopAccessProxy(
       if (!isWorkshopZoneEnabled(environment)) {
         return disabledZoneResponse();
       }
-      if (routeClass === 'consumer-preview-shell') return setHeaders(NextResponse.next(), ACCESS_GATE_VISIBILITY_HEADERS);
+      if (routeClass === 'consumer-preview-document') return setHeaders(NextResponse.next(), ACCESS_GATE_VISIBILITY_HEADERS);
       const databaseConsumer = routeClass === 'registry-artifact-consumer'
         || (routeClass === 'monitoring-machine'
           && request.nextUrl.pathname !== WORKSHOP_HEALTHZ_PATH);
