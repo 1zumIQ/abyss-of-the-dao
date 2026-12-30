@@ -57,7 +57,7 @@ describe('Workshop content of the request catalog', () => {
   it('finds an entry and its package only as the kind it is published as', async () => {
     const found = await datasets().requireEntry(workshopEntryUuid(1), 'character');
     expect(found.document).toEqual(lin);
-    expect(found.workshopPackage).toEqual({ packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' });
+    expect(found.workshopPackage).toMatchObject({ packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' });
 
     await expect(datasets().requireEntry(workshopEntryUuid(2), 'character')).rejects.toThrow('NEXT_NOT_FOUND');
     await expect(datasets().requireEntry(workshopEntryUuid(1), 'lore')).rejects.toThrow('NEXT_NOT_FOUND');

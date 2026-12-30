@@ -39,7 +39,7 @@ describe.each(Object.entries(previews))('%s template Markdown preview', (_name, 
     fold.open = true;
     fireEvent(fold, new Event('toggle'));
 
-    expect(within(fold).getByRole('code').textContent).toBe(code.join(''));
+    expect((await within(fold).findByRole('code')).textContent).toBe(code.join(''));
   });
 
   it('keeps pipes and Markdown punctuation inside inline expressions out of table layout', () => {
