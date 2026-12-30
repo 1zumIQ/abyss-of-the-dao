@@ -74,11 +74,12 @@ A content read that times out or loses its transfer gets one more read in the
 same attempt, through a fresh scope, so every waiting directory shares it. Any
 other failure, and a second one, keeps its outcome and notice. No host event
 follows a host that merely recovers. After the page receives a snapshot, the
-host therefore compares it with the chat content of that session. It requests
-one ordinary refresh of the same target when the content read failed, when the
-snapshot passes the ownership and installation checks that refused the content,
-or when the snapshot holds a Worldbook the content read did not find. Content
-that lacks nothing starts no read.
+host therefore compares it with the chat content of that session, once a content
+read still running has settled. It requests one ordinary refresh of the same
+target when the content read failed, when the snapshot passes the ownership and
+installation checks that refused the content, or when the snapshot holds a
+Worldbook the content read did not find. Content that lacks nothing starts no
+read, and a newer attempt ends the comparison.
 
 ## Host operations entry
 

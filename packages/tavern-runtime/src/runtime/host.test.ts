@@ -2567,6 +2567,34 @@ describe('Workshop Tavern parent host', () => {
     expect(worldbookReads()).toEqual(captured);
   });
 
+  it('filters directories in chat after a Reread during a second read that also times out', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+    const { host, managedName, install, worldbookReads, directories } = await injectedCard();
+    host.hooks.respond = () => {
+      host.hooks.respond = ({ signal }) => {
+        host.hooks.respond = undefined;
+        return new Promise((_, reject) => { signal!.addEventListener('abort', () => { reject(signal!.reason as Error); }); });
+      };
+      return Promise.reject(new TypeError('Failed to fetch'));
+    };
+    const runtime = install();
+    await vi.waitFor(() => expect(worldbookReads()).toEqual([managedName, managedName]));
+    const reread = await openSnapshots(runtime);
+    await expect(reread()).resolves.toMatchObject({ type: 'snapshot' });
+    await expect(reread()).resolves.toMatchObject({ type: 'snapshot' });
+
+    const generation = directories(runtime);
+    host.requests.length = 0;
+    await clock.advance(HOST_READ_TIMEOUT_MS);
+    const { characters } = await generation;
+    expect(characters).toContain('圣女·林雪');
+    expect(characters).not.toContain('桃幽');
+    // Both Rereads share the one read that restores chat.
+    expect(worldbookReads()).toEqual([managedName, 'Primary']);
+    expect(report.mock.calls.map(([{ reason }]) => reason)).toEqual(['host-request-failed', 'host-operation-timeout']);
+  });
+
   it('filters directories in chat after a Reread lists the primary Worldbook missing at first', async () => {
     const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { host, managedName, install, directories } = await injectedCard();

@@ -47,7 +47,7 @@ import {
 import { decodeEmbedRegionUnavailableMessage } from '@daoyuan/embed/protocol/regional-denial';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { getHostLocale } from '@daoyuan/i18n/browser';
-import { passesInstallationChecks, projectWorkshopTavernRuntimeContent, type CaptureRecord } from '../controller/inventory';
+import { passesInstallationChecks, projectWorkshopTavernRuntimeContent } from '../controller/inventory';
 import {
   WorkshopTavernController,
   WorkshopTavernRuntimeEntitiesInvalidError,
@@ -225,8 +225,7 @@ type ContentRuntimeAttempt = Readonly<{
   operation: HostOperationScope;
   /** An attempt that reads content; an invalidation placeholder does not. */
   reads: boolean;
-  /** Null until the attempt settles. */
-  readonly result: ContentRuntimeAttemptResult | null;
+  readonly settled: boolean;
   settle(result: ContentRuntimeAttemptResult): void;
 }>;
 
@@ -1024,7 +1023,7 @@ function enterSessionRecovery(
 
 function createContentRuntimeAttempt(reads = false): ContentRuntimeAttempt {
   const completion = Deferred.makeUnsafe<ContentRuntimeAttemptResult>();
-  let settled: ContentRuntimeAttemptResult | null = null;
+  let settled = false;
   return Object.freeze({
     completion: Deferred.await(completion),
     operation: createHostOperationScope({
@@ -1032,11 +1031,11 @@ function createContentRuntimeAttempt(reads = false): ContentRuntimeAttempt {
       reporter: workshopTavernFailureReporter,
     }),
     reads,
-    get result() { return settled; },
+    get settled() { return settled; },
     settle: (result: ContentRuntimeAttemptResult) => {
+      settled = true;
       // The first result stands.
-      settled ??= result;
-      Deferred.doneUnsafe(completion, Effect.succeed(settled));
+      Deferred.doneUnsafe(completion, Effect.succeed(result));
     },
   });
 }
@@ -1082,7 +1081,7 @@ function beginContentRuntimeAttempt(state: HostState, reads = false): ContentRun
 /** The attempt whose read is still running, which a refresh for the same target joins. */
 function runningContentRead(state: HostState): ContentRuntimeAttempt | null {
   const attempt = state.contentRuntimeAttempt;
-  return attempt.reads && attempt.result === null && !attempt.operation.ended ? attempt : null;
+  return attempt.reads && !attempt.settled && !attempt.operation.ended ? attempt : null;
 }
 
 function stopContentRuntimeRefresh(state: HostState): void {
@@ -1124,24 +1123,33 @@ function requestContentRefresh(state: HostState, target: ContentRefreshTarget): 
   }
 }
 
-/**
- * Whether chat goes without content that this capture shows it can have. No
- * host event follows a host that merely recovers, so the content keeps the
- * outcome of its own read until something asks again.
- */
-function lacksCapturedContent(
-  { result }: ContentRuntimeAttempt,
-  capture: Pick<CaptureRecord, 'state' | 'blocked' | 'snapshot'>,
-): boolean {
-  switch (result?.status) {
+/** What a capture for the page shows chat can have. A wait keeps these facts, not the captured books. */
+type CapturedContent = Readonly<{ passesChecks: boolean; worldbookNames: readonly string[] }>;
+
+function lacksCapturedContent(result: ContentRuntimeAttemptResult, captured: CapturedContent): boolean {
+  switch (result.status) {
     case 'read-failed': return true;
-    case 'invalid': return passesInstallationChecks(capture);
+    case 'invalid': return captured.passesChecks;
     // The Worldbook list did not name every book yet, such as the bound primary one.
-    case 'available': return capture.state.worldbooks.some(({ name }) => !result.worldbookNames.includes(name));
-    // A running read settles with what the host holds now.
+    case 'available': return captured.worldbookNames.some((name) => !result.worldbookNames.includes(name));
     default: return false;
   }
 }
+
+/**
+ * Refreshes chat content that settles without what a capture found. No host
+ * event follows a host that merely recovers, so the content would keep the
+ * outcome of its own read, also of one that began before the capture and
+ * stalls after it. A newer attempt reads for itself and ends the comparison.
+ */
+const restoreCapturedContent = Effect.fn('tavern.runtime.restore-captured-content')(function* (
+  state: HostState,
+  captured: CapturedContent,
+): Effect.fn.Return<void> {
+  const attempt = state.contentRuntimeAttempt;
+  const result = yield* attempt.completion;
+  if (attempt === state.contentRuntimeAttempt && lacksCapturedContent(result, captured)) requestContentRefresh(state, 'same');
+});
 
 function activateBridge(state: HostState, bridge: unknown): void {
   stopContentRuntimeRefresh(state);
@@ -1274,15 +1282,16 @@ const refreshContentRuntime = Effect.fn('tavern.runtime.refresh-content')(functi
     const error = read.failure;
     state.contentRuntime.clear();
     const invalid = error instanceof WorkshopTavernRuntimeEntitiesInvalidError;
+    // The same installation stays invalid on every refresh until the user repairs it.
+    if (invalid) noteDirectories(state, { builtins: new Map(), directories: error.directories });
+    if (invalid && !state.notices.changed('content', { reason: error.reason, ...error.ownership })) operation.end();
+    else operation.fail(error);
+    // Settling comes last: it may start the next attempt at once, which ends this operation as superseded.
     settleContentRuntimeAttempt(
       state,
       attempt,
       Object.freeze({ status: invalid ? 'invalid' : 'read-failed', error }),
     );
-    // The same installation stays invalid on every refresh until the user repairs it.
-    if (invalid) noteDirectories(state, { builtins: new Map(), directories: error.directories });
-    if (invalid && !state.notices.changed('content', { reason: error.reason, ...error.ownership })) operation.end();
-    else operation.fail(error);
     return;
   }
   publishContentRuntime(state, attempt, read.success);
@@ -1393,12 +1402,12 @@ function publishContentRuntime(
   } catch (error) {
     if (attempt !== state.contentRuntimeAttempt) return false;
     state.contentRuntime.clear();
+    operation.fail(error);
     settleContentRuntimeAttempt(
       state,
       attempt,
       Object.freeze({ status: 'invalid', error }),
     );
-    operation.fail(error);
     return false;
   }
 }
@@ -2064,8 +2073,11 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         }
       }),
       onSnapshotCaptured: (capture) => {
-        if (!ownsContent() || !lacksCapturedContent(state.contentRuntimeAttempt, capture)) return;
-        requestContentRefresh(state, 'same');
+        if (!ownsContent()) return;
+        fork(restoreCapturedContent(state, {
+          passesChecks: passesInstallationChecks(capture),
+          worldbookNames: capture.state.worldbooks.map(({ name }) => name),
+        }), { runner: state.runner });
       },
     });
   } catch (error) {
