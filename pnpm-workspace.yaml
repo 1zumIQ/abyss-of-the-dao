@@ -116,7 +116,7 @@ catalog:
   lucide-react: ^0.492.0
   mdast-util-definitions: ^6.0.0
   miniflare: 5.20261208.1
-  minimatch: ^11.0.13
+  minimatch: ^11.0.25
   naga-wasm: 31.1.0
   next: 16.4.6
   next-intl: 4.17.2
