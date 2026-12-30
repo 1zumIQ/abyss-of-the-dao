@@ -137,6 +137,7 @@ function CharacterPortraitMedia({
       key={stateKey}
       label={name}
       groups={groups}
+      openingImageUrl={openingImage?.handoff?.sourceUrl}
       activeGroupId={activePortraitVariant}
       defaultGroupId={effectivePortraitVariant}
       renderImage={renderPortrait}

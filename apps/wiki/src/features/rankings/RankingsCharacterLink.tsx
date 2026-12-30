@@ -28,8 +28,8 @@ export function RankingsCharacterLink({
         openRouteModal({
           targetRoute: resolveRootSlotModalRoute(entry.href),
           targetName: entry.name,
-          portrait: entry.detailPortrait ?? entry.portrait,
-          trigger: entry.detailPortrait ? undefined : event.currentTarget,
+          portrait: entry.portrait,
+          trigger: event.currentTarget,
           backgroundPath,
           context: {
             variant: 'rankings',

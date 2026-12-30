@@ -1,7 +1,7 @@
 import { messages as sharingCopy } from '@daoyuan/sharing/ui/messages';
 import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import type { CharacterRecord, PortraitAsset } from '@daoyuan/content/character/domain/contracts';
@@ -159,6 +159,29 @@ describe('CharacterDetailContent', () => {
     const original = screen.getByRole('img', { name: handoffCharacter.name });
     expect(thumbnail).toHaveAttribute('src', decodedThumbnailUrl);
     expect(original).toHaveAttribute('src', handoffPortrait.url);
+  });
+
+  it('keeps the clicked artwork until the detail portrait loads even with reduced motion', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const thumbnail = '/weekly-small.webp';
+    render(
+      <CharacterDetailContent
+        entry={{ kind: 'builtin', version: 'v51', character: su }}
+        openingImage={{
+          portrait: suSecondDefaultPortrait,
+          handoff: { sourceUrl: suSecondDefaultPortrait.url, resourceUrl: thumbnail },
+        }}
+      />,
+    );
+
+    const opening = screen.getAllByAltText('').find((image) => image.getAttribute('src') === thumbnail);
+    const selected = screen.getByRole('img', { name: su.name });
+    expect(opening).toBeVisible();
+    expect(selected).toHaveAttribute('src', suDefaultPortrait.url);
+
+    await act(async () => { fireEvent.load(selected); });
+    expect(opening).not.toBeInTheDocument();
+    expect(selected).toBeVisible();
   });
 
   it('renders without interaction callbacks for server-wrapper-safe route usage', () => {

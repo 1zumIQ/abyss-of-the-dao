@@ -73,6 +73,8 @@ export type ModalMediaProps<Image extends ModalMediaImage> = {
   groups: readonly ModalMediaGroup<Image>[];
   renderImage(request: ModalMediaRenderRequest<Image>): ReactNode;
   fallback: ReactNode;
+  /** Already displayed by the opener. Never changes the selected image. */
+  openingImageUrl?: string;
   activeGroupId?: string;
   activeIndex?: number;
   defaultGroupId?: string;
@@ -119,6 +121,7 @@ export function ModalMedia<Image extends ModalMediaImage>({
   groups,
   renderImage,
   fallback,
+  openingImageUrl,
   activeGroupId,
   activeIndex,
   defaultGroupId,
@@ -163,11 +166,20 @@ export function ModalMedia<Image extends ModalMediaImage>({
     outgoing?: MediaLayer<Image>;
     presentationReady: boolean;
     originalDeferred: boolean;
-  }>(() => ({
-    current: selectedImage,
-    presentationReady: false,
-    originalDeferred: false,
-  }));
+  }>(() => {
+    // Only carry artwork that is still available in this view.
+    let outgoing: MediaLayer<Image> | undefined;
+    if (selectedImage && openingImageUrl && openingImageUrl !== selectedImage.url) {
+      for (const group of availableGroups) {
+        const image = group.images.find(({ url }) => url === openingImageUrl);
+        if (image) {
+          outgoing = { image, deferOriginal: true };
+          break;
+        }
+      }
+    }
+    return { current: selectedImage, outgoing, presentationReady: false, originalDeferred: false };
+  });
   if (transition.current?.url !== selectedImage?.url) {
     // An interrupted reveal already has pixels. Keep that layer, including
     // its loading policy, until the next selection has pixels of its own.
@@ -393,6 +405,10 @@ export function ModalMedia<Image extends ModalMediaImage>({
 
   useEffect(() => {
     if (!transition.outgoing || !transition.presentationReady) return undefined;
+    if (prefersReducedMotion()) {
+      clearOutgoing();
+      return undefined;
+    }
     transitionFallback.arm(MEDIA_TRANSITION_FALLBACK_MS, clearOutgoing);
     return () => { transitionFallback.clear(); };
   }, [clearOutgoing, transition.outgoing, transition.presentationReady, transitionFallback]);
