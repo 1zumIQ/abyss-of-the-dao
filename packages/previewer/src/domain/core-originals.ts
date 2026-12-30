@@ -4,12 +4,13 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT, workshopCharacterPoolLegacyReplaceStrings,
   workshopCharacterPoolFindRegex,
 } from '@daoyuan/domain/tavern/character-regex-contract';
+import type { WorkshopControlledBody } from '@daoyuan/domain/entry-content';
 import { workshopEntryPatchTargetKey, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 
 import type { CardOriginalsLoadFailureReason } from '@daoyuan/card-data/card-originals';
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import { capturedDirectoryInjection } from './directory-injection';
-import type { InstalledContentComparison } from './installed-content';
+import { matchesInstalledContent, type InstalledContentComparison } from './installed-content';
 import { previewerEntryKind } from './kinds';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopTavernObservableEntryV2 } from '@daoyuan/domain/tavern';
@@ -41,6 +42,32 @@ function poolTemplateBodies(
   if (typeof cardFind === 'string' && cardFind !== finds[0]) finds.push(cardFind);
   return workshopCharacterPoolLegacyReplaceStrings(ownerVersion, slot)
     .flatMap(replaceString => finds.map(findRegex => ({ ...base, findRegex, replaceString })));
+}
+
+/**
+ * The DaoYuan Phone originals whose own startup enables their button group,
+ * by the published hash of the whole script: 5.5.0 to 5.5.4, then 5.5.5 to
+ * 5.5.7. They ship the group disabled and load the Phone's latest release,
+ * which since 1.3.20 lists both buttons and enables the group. 5.4 pins an
+ * older release and 5.6 ships the group enabled, so neither belongs here.
+ */
+const phoneStartup = {
+  originals: new Set<string>([
+    'sha256:da133114c262c934596ec5f0ebc86b49e8573b6d2d908e3447b55d1d4630c608',
+    'sha256:fabbe1e19b033396c771279d66cd8e09f03030bc2b821944093441674b5e047b',
+  ]),
+  buttons: ['開啟小手機', '鯨魚娘開關'],
+};
+
+type ScriptBody = WorkshopControlledBody<'script'>;
+
+/** The group startup leaves: listed Phone buttons are shown and missing ones appended. */
+function startedPhoneButton({ buttons }: ScriptBody['button']): ScriptBody['button'] {
+  const listed = new Set(buttons.map(({ name }) => name));
+  return { enabled: true, buttons: [
+    ...buttons.map(button => phoneStartup.buttons.includes(button.name) ? { ...button, visible: true } : button),
+    ...phoneStartup.buttons.filter(name => !listed.has(name)).map(name => ({ name, visible: true })),
+  ] };
 }
 
 /**
@@ -146,6 +173,21 @@ export function createLocalPreviewCoreReplacementSource(
     const cardFind = card && typeof card === 'object' && !Array.isArray(card) ? card.findRegex : undefined;
     return poolTemplateBodies(ownerVersion, entryId, base, cardFind).some(body => compare(entryId, body) === 'exact');
   }
+  /**
+   * Whether the Phone's startup explains the capture: `expected` keeps the
+   * original code, the button group is exactly what startup makes of the
+   * expected one, and nothing else differs.
+   */
+  function holdsPhoneStartup(entryId: string, expected: WorkshopEntryPatchJson) {
+    const entry = definitions.get(entryId);
+    const index = bindings.get(entryId)?.sourceIndex;
+    if (!entry || index == null || !phoneStartup.originals.has(entry.sourceBinding.contentHash)) return false;
+    const script = expected as ScriptBody;
+    const button = startedPhoneButton(script.button);
+    return script.content === (original(entryId) as ScriptBody | null)?.content
+      && safeCanonicalJsonEquals(snapshot!.projection.scripts[index]?.contentIdentity.value.button, button)
+      && matchesInstalledContent(compare(entryId, { ...script, button }));
+  }
   /** The pool slots that hold a historical injection effect no recorded provider explains. */
   function historicalInjections(): readonly string[] {
     effects ??= Object.freeze(candidates.filter(entryId => holdsPoolTemplate(entryId, version, original(entryId))));
@@ -162,13 +204,16 @@ export function createLocalPreviewCoreReplacementSource(
    * configuration expects of it: the recorded provider result, or the
    * original when no provider is recorded. Injection's reviewed templates
    * in a pool slot are no local edit where a recorded injection declaration
-   * or a historical injection effect explains them. Null when no expected
-   * content is known or its kind cannot compare.
+   * or a historical injection effect explains them, and the button group the
+   * Phone enables at startup is runtime state. Null when no expected content
+   * is known or its kind cannot compare.
    */
   function observe(entryId: string, recorded?: RecordedCoreContent): InstalledContentComparison | null {
     const expected = recorded ? recorded.content : original(entryId);
-    const comparison = expected === null ? null : compare(entryId, expected);
+    if (expected === null) return null;
+    const comparison = compare(entryId, expected);
     if (comparison !== 'modified') return comparison;
+    if (holdsPhoneStartup(entryId, expected)) return 'runtime-only';
     const explained = recorded
       ? declaresInjection(recorded.declarations)
         && holdsPoolTemplate(entryId, recorded.ownerVersion, recorded.content)
