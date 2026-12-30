@@ -152,8 +152,6 @@ function request(options: Readonly<{
   coreVersion?: string;
 }>): LocalPreviewResolutionRequestV1 {
   return {
-    actionId: 'resolve-test',
-    sessionRevision: 1,
     operation: 'reconcile',
     coreVersion: options.withCard === false ? null : options.coreVersion ?? '5.2.0',
     packages: options.packages.map((pkg) => ({
@@ -329,7 +327,7 @@ describe('local PubGrub resolver adapter', () => {
     const start = createLocalPreviewProposalStateV1(actualCard());
 
     const added = await commitProposalAction(start, {
-      actionId: 'add', action: { kind: 'add-package', packageId: A_ID, packageType: 'dlc' }, ...ports,
+      action: { kind: 'add-package', packageId: A_ID, packageType: 'dlc' }, ...ports,
     });
     expect(solved.at(-1)).toMatchObject({ status: 'resolved', loadOrder: [CORE_ID, POOL_ID, A_ID] });
     expect(added.core?.installedBuiltinDlcs).toEqual([POOL_ID]);
@@ -337,7 +335,7 @@ describe('local PubGrub resolver adapter', () => {
     expect(automaticBuiltinDlcs(added.core)).toEqual([POOL_ID]);
 
     const removed = await commitProposalAction(added, {
-      actionId: 'remove', action: { kind: 'remove-package', packageId: A_ID }, ...ports,
+      action: { kind: 'remove-package', packageId: A_ID }, ...ports,
     });
     expect(solved.at(-1)).toMatchObject({ status: 'resolved', loadOrder: [CORE_ID] });
     expect(removed.core?.installedBuiltinDlcs).toEqual([]);
@@ -362,7 +360,7 @@ describe('local PubGrub resolver adapter', () => {
     }]));
 
     const removed = await commitProposalAction(imported, {
-      actionId: 'remove', action: { kind: 'remove-package', packageId: A_ID }, ...ports,
+      action: { kind: 'remove-package', packageId: A_ID }, ...ports,
     });
     expect(removed.packages).toEqual([]);
     expect(removed.core?.installedBuiltinDlcs).toEqual(expected);
@@ -406,21 +404,21 @@ describe('local PubGrub resolver adapter', () => {
     for (let mask = 0; mask < 2 ** bundles.length; mask++) {
       const ids = bundles.filter((_, i) => mask & (1 << i)).map(item => item.packageId).sort();
       const solve = await prepareLocalPreviewProposalActionV1(capture(ids), {
-        actionId: 'repair', resolver: subject, action: { kind: 'repair' },
+        resolver: subject, action: { kind: 'repair' },
       });
       expect(solve.result).toMatchObject({ status: 'resolved', packages: [], loadOrder: [CORE_ID, ...ids] });
     }
     const target = capture([]);
     const add = { kind: 'add-package', packageId: A_ID, packageType: 'dlc' } as const;
     const ordinary = await prepareLocalPreviewProposalActionV1(target, {
-      actionId: 'install', resolver: subject, action: add,
+      resolver: subject, action: add,
     });
     expect(ordinary.result).toMatchObject({
       status: 'unsatisfiable',
       diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_EXCLUSION_REQUIRED'],
     });
     const confirmed = await prepareLocalPreviewProposalActionV1(target, {
-      actionId: 'reinstall', resolver: subject,
+      resolver: subject,
       action: { kind: 'package-batch', actions: [{ ...add, packageId: owner }, add] },
     });
     expect(confirmed.result).toMatchObject({

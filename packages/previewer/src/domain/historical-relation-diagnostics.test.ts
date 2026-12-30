@@ -130,9 +130,6 @@ function proposalState(
       diagnosticCodes: [],
       incompleteReason: null,
     },
-    sessionRevision: 0,
-    usedActionIds: [],
-    undoStack: [],
   }) as LocalPreviewProposalStateV1;
 }
 

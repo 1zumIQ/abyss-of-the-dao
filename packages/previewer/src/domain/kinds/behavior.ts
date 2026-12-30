@@ -104,8 +104,6 @@ export type PreviewerEntryKind<Kind extends WorkshopInstallableEntryKind> = Read
    * the release lacks stay visible and are replaced on restore.
    */
   wholeFields: boolean;
-  /** The local switch field; an inverted field stores `disabled`. */
-  switchField: Readonly<{ key: 'enabled' | 'disabled'; inverted: boolean }>;
   fields: readonly PreviewerContentField[];
   /**
    * The signed entry its release marker proves. A kind without a marker is

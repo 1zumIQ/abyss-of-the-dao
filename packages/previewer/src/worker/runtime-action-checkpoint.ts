@@ -27,6 +27,7 @@ import {
 
 type WorkshopPreviewProposalUndo = Readonly<{
   kind: 'proposal';
+  previousProposal: LocalPreviewProposalStateV1;
   previousCore: WorkshopPreviewReplacementSession['core'];
   previousEvidenceClosure: HydratedReleaseDocumentClosureV1 | null;
   previousPackageContent: readonly (
@@ -52,9 +53,10 @@ type WorkshopPreviewReplacementRestoreUndo = Readonly<{
   previousRestores: ReadonlySet<string>;
 }>;
 
+/** The preview's only undo history: each frame holds what its action replaced. */
 export type WorkshopPreviewWorkerUndo =
   | WorkshopPreviewProposalUndo
-  | Readonly<{ kind: 'switch'; previous: readonly [string, LocalPreviewPackageContentStateV1] | null }>
+  | Readonly<{ kind: 'switch'; previousProposal: LocalPreviewProposalStateV1 }>
   | WorkshopPreviewDirectIntentUndo
   | WorkshopPreviewPackageContentUndo
   | WorkshopPreviewReplacementRestoreUndo;

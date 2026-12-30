@@ -467,7 +467,6 @@ describe('local preview verdict', () => {
     });
 
     const repaired = await commitProposalAction(baseline, {
-      actionId: 'repair-broken-package',
       action: { kind: 'repair' },
       ...resolvedActionPorts([exactRelease()]),
     });
@@ -478,12 +477,10 @@ describe('local preview verdict', () => {
     });
 
     const removed = await commitProposalAction(baseline, {
-      actionId: 'remove-broken-package',
       action: { kind: 'remove-package', packageId: PACKAGE_ID },
       ...resolvedActionPorts([]),
     });
     const replaced = await commitProposalAction(baseline, {
-      actionId: 'replace-broken-package',
       action: pinRelease(exactRelease('2.0.0', HASH_B)),
       ...resolvedActionPorts([exactRelease('2.0.0', HASH_B)]),
     });

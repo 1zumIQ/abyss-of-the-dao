@@ -283,7 +283,6 @@ function removedActualPackageProjection(packageId: string) {
       operation: 'remove',
       version: null,
     }]]),
-    sessionRevision: 1,
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,

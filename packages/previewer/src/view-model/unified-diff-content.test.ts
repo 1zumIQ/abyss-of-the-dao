@@ -5,6 +5,11 @@ import type {
   LocalPreviewPackageContentInventoryV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 
+import {
+  createLocalPreviewProposalStateV1,
+  type LocalPreviewProposalStateV1,
+} from '@daoyuan/previewer/domain/proposal';
+
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 
 const PACKAGE_ID = 'dlc:daoyuan.content_diff';
@@ -46,6 +51,32 @@ function unchangedDiff(): LocalPreviewDiffV1 {
   };
 }
 
+/** A proposal holding the entry with this switch, or none of the package for null. */
+function proposalWithEntry(enabled: boolean | null): LocalPreviewProposalStateV1 {
+  return {
+    ...createLocalPreviewProposalStateV1(),
+    packages: enabled === null ? [] : [{
+      kind: 'package',
+      id: PACKAGE_ID,
+      packageType: 'dlc',
+      version: VERSION,
+      artifactSha256: null,
+      availability: 'available',
+      installationOwnership: 'manual',
+      provenance: 'actual',
+      entries: [{
+        entryId: ENTRY_ID,
+        kind: 'worldbook',
+        enabled,
+        effectiveEnabled: enabled,
+        defaultEnabled: true,
+        editable: true,
+        source: 'actual',
+      }],
+    }],
+  };
+}
+
 function restoredContent(): LocalPreviewPackageContentInventoryV1 {
   return {
     schemaVersion: 1,
@@ -61,9 +92,7 @@ function restoredContent(): LocalPreviewPackageContentInventoryV1 {
       canRestoreOriginal: false,
       contentChangedFromActual: true,
       actualEnabled: true,
-      proposedEnabled: true,
       defaultEnabled: true,
-      switchChangedFromActual: false,
     }],
   };
 }
@@ -71,6 +100,7 @@ function restoredContent(): LocalPreviewPackageContentInventoryV1 {
 describe('local preview unified content diff', () => {
   it('presents a built-in entry an in-place replacement changes as one content adjustment of the core', () => {
     const diff = createLocalPreviewUnifiedDiffViewModelV1({
+      state: createLocalPreviewProposalStateV1(),
       diff: {
         nodes: [{
           kind: 'core',
@@ -122,9 +152,16 @@ describe('local preview unified content diff', () => {
     expect(diff.summary).toMatchObject({ changedNodes: 1, changedEntries: 1 });
   });
 
-  it('shows a content restore as one unified entry adjustment', () => {
+  it.each([
+    { target: 'keeps the entry', proposed: true, afterEnabled: true },
+    { target: 'switched the entry off', proposed: false, afterEnabled: false },
+    { target: 'no longer holds the entry', proposed: null, afterEnabled: true },
+  ])('shows a content restore as one unified entry adjustment when the proposal $target', ({ proposed, afterEnabled }) => {
+    const { nodes, summary } = unchangedDiff();
     const diff = createLocalPreviewUnifiedDiffViewModelV1({
-      diff: unchangedDiff(),
+      state: proposalWithEntry(proposed),
+      // An unauthenticated target release has no entry changes of its own.
+      diff: { nodes: nodes.map((node) => ({ ...node, entries: [] })), summary },
       packageContent: new Map([[
         `${PACKAGE_ID}\u0000${VERSION}`,
         restoredContent(),
@@ -140,7 +177,7 @@ describe('local preview unified content diff', () => {
           items: [{
             entryId: ENTRY_ID,
             beforeEnabled: true,
-            afterEnabled: true,
+            afterEnabled,
             contentChangedFromInstalled: true,
           }],
         }],

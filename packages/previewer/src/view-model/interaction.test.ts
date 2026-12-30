@@ -124,9 +124,7 @@ function contentInventory(): LocalPreviewPackageContentInventoryV1 {
       canRestoreOriginal: true,
       contentChangedFromActual: false,
       actualEnabled: false,
-      proposedEnabled: false,
       defaultEnabled: true,
-      switchChangedFromActual: false,
     }],
   };
 }
@@ -224,12 +222,6 @@ function coreNode(state: LocalPreviewProposalStateV1, readOnly = false, graphVie
     packageContent: new Map(),
     readOnly,
   })('core', CORE_ID)!;
-}
-
-let actionCount = 0;
-function apply(state: LocalPreviewProposalStateV1, action: Parameters<typeof commitDirectSwitch>[1]['action']) {
-  actionCount += 1;
-  return commitDirectSwitch(state, { actionId: `action_${actionCount}`, action });
 }
 
 function poolTarget(fields: Partial<LocalPreviewReplacementTargetViewModel> = {}): LocalPreviewReplacementTargetViewModel {
@@ -609,25 +601,24 @@ describe('local preview interaction projection', () => {
 
     it('turns all on, restores each member’s own default and keeps single-member edits as ordinary switches', () => {
       const baseline = createLocalPreviewProposalStateV1(actualWithCore());
-      const allOn = apply(baseline, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'enable-all' });
+      const allOn = commitDirectSwitch(baseline, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'enable-all' });
       expect(coreNode(allOn).entryGroups[0]).toMatchObject({
         enabledCount: 10,
         canEnableAll: false,
         canDisableAll: true,
         canRestoreDefaults: true,
       });
-      // The batch is ordinary switch edits under one undo frame.
-      expect(allOn.undoStack).toHaveLength(1);
+      // The batch is ordinary switch edits.
       expect(coreNode(allOn).entries.filter(({ enabled }) => enabled.next === true)).toHaveLength(11);
 
       // Restoring defaults enables the controller and leaves the resources off, still readable by EJS.
-      const restored = apply(allOn, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'restore-defaults' });
+      const restored = commitDirectSwitch(allOn, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'restore-defaults' });
       const restoredNode = coreNode(restored);
       expect(restoredNode.entryGroups[0]).toMatchObject({ enabledCount: 1, canRestoreDefaults: false });
       expect(restoredNode.entries.find(({ entryId }) => entryId === CONTROLLER_ENTRY_ID)?.enabled.next).toBe(true);
 
       // Editing one member after a group action changes only that switch.
-      const one = apply(restored, {
+      const one = commitDirectSwitch(restored, {
         kind: 'set-entry-enabled',
         owner: { kind: 'core', id: CORE_ID },
         entryId: RESOURCE_ENTRY_IDS[0]!,
@@ -638,7 +629,7 @@ describe('local preview interaction projection', () => {
       expect(oneNode.entries.filter(({ enabled }) => enabled.next === true).map(({ entryId }) => entryId).sort())
         .toEqual([CONTROLLER_ENTRY_ID, POOL_REGEX_ENTRY_ID, RESOURCE_ENTRY_IDS[0]!].sort());
 
-      const allOff = apply(one, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'disable-all' });
+      const allOff = commitDirectSwitch(one, { kind: 'apply-entry-group', groupId: 'daoyuan.realm.xuantian', action: 'disable-all' });
       expect(coreNode(allOff).entryGroups[0]).toMatchObject({ enabledCount: 0, canDisableAll: false, canEnableAll: true });
       // The Regex outside the group keeps its switch.
       expect(coreNode(allOff).entries.find(({ entryId }) => entryId === POOL_REGEX_ENTRY_ID)?.enabled.next).toBe(true);
@@ -672,7 +663,7 @@ describe('local preview interaction projection', () => {
         expect.objectContaining({ id: 'daoyuan.worldbook.core.mvu', enabledCount: 1, totalCount: 1, canEnableAll: false }),
       ]);
       // A group whose editable members are all on can still turn them off; the unavailable one is never touched.
-      const off = apply(createLocalPreviewProposalStateV1(actualState), {
+      const off = commitDirectSwitch(createLocalPreviewProposalStateV1(actualState), {
         kind: 'apply-entry-group',
         groupId: 'daoyuan.worldbook.core.mvu',
         action: 'disable-all',

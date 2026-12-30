@@ -230,7 +230,7 @@ describe('local preview projection historical diagnostics', () => {
           usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
         },
         packageContent: new Map(), packageIntents: new Map(),
-        sessionRevision: 1, checking: false, readOnly: false,
+        checking: false, readOnly: false,
         tavernInstallationPackageIds: [],
         missingActualReason: 'pending-card-context',
       });
@@ -260,7 +260,7 @@ describe('local preview projection historical diagnostics', () => {
         usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
       },
       packageContent: new Map(), packageIntents: new Map(),
-      sessionRevision: 1, checking: false, readOnly: false,
+      checking: false, readOnly: false,
       tavernInstallationPackageIds: [],
       missingActualReason: 'pending-card-context',
     });
@@ -288,7 +288,7 @@ describe('local preview projection historical diagnostics', () => {
       registryIndex: characterIndex(), actual,
       proposalState: createLocalPreviewProposalStateV1(actual),
       closure: null, packageContent: new Map(), packageIntents: new Map(),
-      sessionRevision: 1, checking: false, readOnly: false,
+      checking: false, readOnly: false,
       tavernInstallationPackageIds: [],
       missingActualReason: 'pending-card-context',
     });
@@ -312,7 +312,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -341,7 +340,6 @@ describe('local preview projection historical diagnostics', () => {
         operation: 'remove',
         version: null,
       }]]),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -419,7 +417,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: true,
       tavernInstallationPackageIds: null,
@@ -483,7 +480,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -577,7 +573,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -616,7 +611,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -654,12 +648,9 @@ describe('local preview projection historical diagnostics', () => {
     const proposalState = commitDirectSwitch(
       createLocalPreviewProposalStateV1(actual),
       {
-        actionId: 'disable-source-package',
-        action: {
-          kind: 'set-owner-activation',
-          target: { kind: 'package', id: SOURCE_ID },
-          enabled: false,
-        },
+        kind: 'set-owner-activation',
+        target: { kind: 'package', id: SOURCE_ID },
+        enabled: false,
       },
     );
 
@@ -670,7 +661,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 2,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -688,7 +678,6 @@ describe('local preview projection historical diagnostics', () => {
       closure: null,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
@@ -755,7 +744,6 @@ describe('local preview projection historical diagnostics', () => {
         operation: 'remove',
         version: null,
       }]]),
-      sessionRevision: 2,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: [],
@@ -794,7 +782,7 @@ describe('local preview projection historical diagnostics', () => {
       },
       packageContent: new Map(),
       packageIntents: new Map([[SOURCE_ID, { operation: 'remove', version: null }]]),
-      sessionRevision: 1, checking: false, readOnly: false,
+      checking: false, readOnly: false,
       tavernInstallationPackageIds: [SOURCE_ID],
       preflightTavernApplyPlan: () => null,
       missingActualReason: 'pending-card-context',
@@ -822,7 +810,6 @@ describe('local preview projection historical diagnostics', () => {
         closure,
         packageContent: new Map(),
         packageIntents: new Map(),
-        sessionRevision: 1,
         checking: false,
         readOnly: false,
         tavernInstallationPackageIds: [],
@@ -917,7 +904,6 @@ describe('local preview projection historical diagnostics', () => {
         operation: 'remove' as const,
         version: null,
       }]]),
-      sessionRevision: 2,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds,
@@ -947,9 +933,7 @@ describe('local preview projection historical diagnostics', () => {
         canRestoreOriginal: false,
         contentChangedFromActual: true,
         actualEnabled: true,
-        proposedEnabled: true,
         defaultEnabled: true,
-        switchChangedFromActual: false,
       }],
     };
     expect(project(
@@ -958,24 +942,6 @@ describe('local preview projection historical diagnostics', () => {
       baseline,
       actual,
       new Map([[`${TARGET_ID}\u00001.0.0`, retainedBodyRestore]]),
-    ).capabilities.tavernApply).toBeNull();
-    const retainedSwitchChange: LocalPreviewPackageContentInventoryV1 = {
-      ...retainedBodyRestore,
-      entries: retainedBodyRestore.entries.map((entry) => ({
-        ...entry,
-        proposedContentStatus: entry.actualContentStatus,
-        canRestoreOriginal: true,
-        contentChangedFromActual: false,
-        proposedEnabled: false,
-        switchChangedFromActual: true,
-      })),
-    };
-    expect(project(
-      SOURCE_ID,
-      [SOURCE_ID, TARGET_ID],
-      baseline,
-      actual,
-      new Map([[`${TARGET_ID}\u00001.0.0`, retainedSwitchChange]]),
     ).capabilities.tavernApply).toBeNull();
 
     const blockedActual = deepFreezeLocalPreviewValue({
@@ -1001,19 +967,15 @@ describe('local preview projection historical diagnostics', () => {
       blockedActual,
     ).capabilities.tavernApply).toBeNull();
 
-    const changed = commitDirectSwitch(baseline, {
-      actionId: 'change-alongside-removal',
-      action: {
+    // A switch change refuses the removal, whether its package leaves or stays.
+    for (const id of [SOURCE_ID, TARGET_ID]) {
+      const changed = commitDirectSwitch(baseline, {
         kind: 'set-owner-activation',
-        target: { kind: 'package', id: SOURCE_ID },
+        target: { kind: 'package', id },
         enabled: false,
-      },
-    });
-    expect(project(
-      SOURCE_ID,
-      [SOURCE_ID, TARGET_ID],
-      changed,
-    ).capabilities.tavernApply).toBeNull();
+      });
+      expect(project(SOURCE_ID, [SOURCE_ID, TARGET_ID], changed).capabilities.tavernApply).toBeNull();
+    }
   });
 });
 
@@ -1036,7 +998,6 @@ describe('local preview projection of historical releases and in-place replaceme
       closure: completeClosure,
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: [],
@@ -1330,7 +1291,6 @@ describe('local preview projection closure counters', () => {
       proposalState: createLocalPreviewProposalStateV1(actual),
       packageContent: new Map(),
       packageIntents: new Map(),
-      sessionRevision: 1,
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,

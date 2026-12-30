@@ -146,7 +146,7 @@ describe('compiled character creator Workshop installation', () => {
     });
     const resolver = createLocalPreviewResolverV1({registryIndex: verifiedIndex, kernel: createJsonLocalPreviewSolverKernelV1({solveJson})});
     const result = await resolver.resolve({
-      actionId: 'install-compiled-creator', sessionRevision: 1, operation: 'reconcile', coreVersion,
+      operation: 'reconcile', coreVersion,
       packages: [{packageId: content.package.id, proposedVersion: '1.0.0', installedPreference: null, hardPin: null, provenance: 'user'}], hardExclusions: [],
     });
     if (result.status !== 'resolved') throw new Error(`Expected installable compiled creator: ${JSON.stringify(result)}`);

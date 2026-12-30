@@ -5,6 +5,7 @@ import {
   evaluateLocalPreviewSelection,
   prepareLocalPreviewProposalActionV1,
   previewDirectSwitch,
+  type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewExactReleaseV1,
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalStateV1,
@@ -37,7 +38,6 @@ export function pinRelease(
 export async function commitProposalAction(
   state: LocalPreviewProposalStateV1,
   { releaseDefaults, ...input }: Readonly<{
-    actionId: string;
     action: LocalPreviewProposalActionV1;
     resolver: LocalPreviewResolverPortV1;
     releaseDefaults: ReleaseDefaultsFixture;
@@ -47,7 +47,7 @@ export async function commitProposalAction(
   const defaults = prepared.result.status === 'resolved'
     ? await releaseDefaults.hydrate(prepared.result.packages)
     : null;
-  return commitLocalPreviewProposal(state, prepared.actionId, evaluateLocalPreviewSelection(prepared,
+  return commitLocalPreviewProposal(state, evaluateLocalPreviewSelection(prepared,
     defaults?.status === 'complete' ? {
       status: 'complete',
       releases: defaults.releases,
@@ -59,7 +59,7 @@ export async function commitProposalAction(
 /** Commits one switch edit, which needs no solve. */
 export function commitDirectSwitch(
   state: LocalPreviewProposalStateV1,
-  input: Parameters<typeof previewDirectSwitch>[1],
+  action: LocalPreviewDirectSwitchActionV1,
 ): LocalPreviewProposalStateV1 {
-  return commitLocalPreviewProposal(state, input.actionId, previewDirectSwitch(state, input));
+  return commitLocalPreviewProposal(state, previewDirectSwitch(state, action));
 }

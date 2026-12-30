@@ -82,7 +82,6 @@ function projectionWithPackageIntents(
     packageIntents: new Map(packageIntents.map(({ packageId, ...intent }) => (
       [packageId, intent] as const
     ))),
-    sessionRevision: 0,
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
@@ -127,7 +126,6 @@ function projectionAdmittingRepair(installed = false): WorkshopPreviewWorkerView
     closure: null,
     packageContent: new Map(),
     packageIntents: new Map(),
-    sessionRevision: 1,
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,

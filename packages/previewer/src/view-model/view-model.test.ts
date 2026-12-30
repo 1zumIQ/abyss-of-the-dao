@@ -176,9 +176,6 @@ function state(): LocalPreviewProposalStateV1 {
         targetVersions: ['1.0.0'],
       }],
     },
-    sessionRevision: 4,
-    usedActionIds: [],
-    undoStack: [],
   }) as LocalPreviewProposalStateV1;
 }
 
@@ -316,9 +313,6 @@ function characterPoolState(withDlc: boolean): LocalPreviewProposalStateV1 {
       diagnosticCodes: [],
       incompleteReason: null,
     },
-    sessionRevision: 0,
-    usedActionIds: [],
-    undoStack: [],
   }) as LocalPreviewProposalStateV1;
 }
 
@@ -434,9 +428,6 @@ function contextState(
       diagnosticCodes: [],
       incompleteReason: null,
     },
-    sessionRevision: 0,
-    usedActionIds: [],
-    undoStack: [],
   }) as LocalPreviewProposalStateV1;
 }
 
@@ -515,7 +506,7 @@ describe('local preview UI view models', () => {
     const baseline = state();
     const diff = createLocalPreviewDiffV1(baseline);
     const graph = projectGraph(baseline, { diff });
-    const unified = createLocalPreviewUnifiedDiffViewModelV1({ diff, graph });
+    const unified = createLocalPreviewUnifiedDiffViewModelV1({ state: baseline, diff, graph });
 
     expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(REMOVED_ID);
     expect(graph.nodes.some(({ kind }) => kind !== 'core' && kind !== 'package')).toBe(false);
@@ -744,9 +735,7 @@ describe('local preview UI view models', () => {
         canRestoreOriginal: true,
         contentChangedFromActual: false,
         actualEnabled: true,
-        proposedEnabled: true,
         defaultEnabled: true,
-        switchChangedFromActual: false,
       }],
     };
     const contentVerdict: LocalPreviewVerdictResultV1 = {
@@ -786,7 +775,7 @@ describe('local preview UI view models', () => {
     const proposal = state();
     const diff = createLocalPreviewDiffV1(proposal);
     const graph = projectGraph(proposal, { diff });
-    const unified = createLocalPreviewUnifiedDiffViewModelV1({ diff, graph });
+    const unified = createLocalPreviewUnifiedDiffViewModelV1({ state: proposal, diff, graph });
     const conflictEdge = graph.edges.find(({ attention }) => attention === 'conflict')!;
     const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
       graph,
@@ -961,6 +950,7 @@ describe('local preview UI view models', () => {
     }
 
     const unified = createLocalPreviewUnifiedDiffViewModelV1({
+      state: proposal,
       diff: createLocalPreviewDiffV1(proposal),
     });
     const changedItems = unified.groups.flatMap(({ items }) => items);
@@ -1105,6 +1095,7 @@ describe('local preview UI view models', () => {
       summary: {},
     } as unknown as ReturnType<typeof createLocalPreviewDiffV1>;
     expect(() => createLocalPreviewUnifiedDiffViewModelV1({
+      state: contextState('pending'),
       diff: oversizedEntryDiff,
     })).toThrowError(LocalPreviewViewModelProfileError);
 
@@ -1145,6 +1136,7 @@ describe('local preview UI view models', () => {
     const registryIndex = verifiedIndex();
     const graph = projectGraph(proposal, { diff, registryIndex });
     const unified = createLocalPreviewUnifiedDiffViewModelV1({
+      state: proposal,
       diff,
       graph,
       registryIndex,

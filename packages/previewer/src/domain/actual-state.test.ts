@@ -31,9 +31,8 @@ import { projectWorkshopDymodRegexObservableV2 } from '@daoyuan/rules/tavern-pro
 import type { LocalPreviewReplacementAnalysis } from './replacements';
 import {
   createLocalPreviewProposalStateV1,
-  hydrateLocalPreviewActualStateV1,
+  selectLocalPreviewActualStateV1,
   localPreviewEntryGroupMembersV1,
-  undoLocalPreviewProposalActionV1,
 } from './proposal';
 import { evaluateLocalPreviewVerdictV1 } from './verdict';
 
@@ -342,25 +341,16 @@ describe('local preview actual state', () => {
       const provisional = createLocalPreviewProposalStateV1(
         createLocalPreviewActualStateV1({ ...input, closure: null }),
       );
-      expect(hydrateLocalPreviewActualStateV1(provisional, actual).packages).toEqual(proposed.packages);
+      expect(selectLocalPreviewActualStateV1(provisional, actual).packages).toEqual(proposed.packages);
       const changed = commitDirectSwitch(proposed, {
-        actionId: 'change-recovered-entry',
-        action: {
-          kind: 'set-entry-enabled', owner: { kind: 'package', id: PACKAGE_ID },
-          entryId: ENTRY_ID, enabled: !defaultEnabled,
-        },
+        kind: 'set-entry-enabled', owner: { kind: 'package', id: PACKAGE_ID },
+        entryId: ENTRY_ID, enabled: !defaultEnabled,
       });
       expect(changed.packages[0]?.entries[0]?.enabled).toBe(!defaultEnabled);
-      expect(undoLocalPreviewProposalActionV1(changed).packages).toEqual(proposed.packages);
       const reset = commitDirectSwitch(changed, {
-        actionId: 'reset-recovered-entry',
-        action: {
-          kind: 'reset-entry-switch-default', owner: { kind: 'package', id: PACKAGE_ID }, entryId: ENTRY_ID,
-        },
+        kind: 'reset-entry-switch-default', owner: { kind: 'package', id: PACKAGE_ID }, entryId: ENTRY_ID,
       });
       expect(reset.packages).toEqual(proposed.packages);
-      expect(undoLocalPreviewProposalActionV1(reset).packages).toEqual(changed.packages);
-      expect(proposed.undoStack).toEqual([]);
       const contradictory = createLocalPreviewActualStateV1({
         ...input,
         closure: inputClosure,
@@ -839,7 +829,6 @@ describe('local preview actual state', () => {
 
     // Removing it lifts the block.
     const removed = await commitProposalAction(proposal, {
-      actionId: 'remove-ineligible',
       action: { kind: 'remove-package', packageId: PACKAGE_ID },
       resolver: { resolve: async () => ({ status: 'resolved', packages: [], diagnosticCodes: [] }) },
       releaseDefaults: { hydrate: async () => ({ status: 'complete', releases: [], coreDefaults: [] }) },
@@ -942,13 +931,9 @@ describe('local preview actual state', () => {
       const imported = createLocalPreviewProposalStateV1(actual);
       const members = (state: typeof imported) => localPreviewEntryGroupMembersV1(state, 'daoyuan.optional');
       expect(members(imported)).toMatchObject([{ enabled: false, effectiveDefault: true }]);
-      const restored = commitDirectSwitch(imported, {
-        actionId: 'group-defaults',
-        action: { kind: 'apply-entry-group', groupId: 'daoyuan.optional', action: 'restore-defaults' },
-      });
+      const restored = commitDirectSwitch(imported, { kind: 'apply-entry-group', groupId: 'daoyuan.optional', action: 'restore-defaults' });
       expect(members(restored)).toMatchObject([{ enabled: true }]);
       const removed = await commitProposalAction(restored, {
-        actionId: 'remove-provider',
         action: { kind: 'remove-package', packageId: PACKAGE_ID },
         resolver: { resolve: async () => ({ status: 'resolved', packages: [], diagnosticCodes: [] }) },
         releaseDefaults: { hydrate: async () => ({ status: 'complete', releases: [], coreDefaults: [] }) },
@@ -1106,11 +1091,8 @@ describe('local preview actual state', () => {
       code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
     }));
     expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({ effect: 'blocking' }));
-    const changed = commitDirectSwitch(createLocalPreviewProposalStateV1(actual), {
-      actionId: 'toggle-without-content-baseline',
-      action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
-        entryId: 'daoyuan.worldbook.core', enabled: true },
-    });
+    const changed = commitDirectSwitch(createLocalPreviewProposalStateV1(actual), { kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
+      entryId: 'daoyuan.worldbook.core', enabled: true });
     expect(changed.core?.entries.find(({ entryId }) => entryId === 'daoyuan.worldbook.core'))
       .toMatchObject({ enabled: true, editable: true });
   });

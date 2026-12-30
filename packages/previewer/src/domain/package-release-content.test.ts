@@ -41,7 +41,6 @@ import {
   projectLocalPreviewPackageContentEntryDetailV1,
   projectLocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentStateV1,
-  synchronizeLocalPreviewPackageContentSwitchesV1,
 } from './package-release-content';
 import type { HydratedReleaseDocumentV1 } from './release-document-closure';
 
@@ -61,10 +60,6 @@ const restoreEntryOriginal = (
 const restoreAllOriginal = (state: LocalPreviewPackageContentStateV1) => (
   applyLocalPreviewPackageContentOperationV1(state, { kind: 'restore-package-original' })
 );
-const enableEntry = (state: LocalPreviewPackageContentStateV1, entryId: string) =>
-  synchronizeLocalPreviewPackageContentSwitchesV1(state, state.entries.map(entry => ({
-    entryId: entry.entryId, enabled: entryId === entry.entryId ? true : entry.proposed.enabled,
-  })));
 
 const PACKAGE_ID = 'dlc:daoyuan.content_fixture';
 const VERSION = '1.2.3';
@@ -187,14 +182,9 @@ function localWorldbook(
   };
 }
 
-function snapshot(options: Readonly<{
-  invalidWorldbookBody?: boolean;
-}> = {}): LocalSnapshotV1 {
+function snapshot(): LocalSnapshotV1 {
   const worldbooks = [
-    localWorldbook(
-      '[DLC][private worldbook marker]',
-      options.invalidWorldbookBody ? { keys: null } : {},
-    ),
+    localWorldbook('[DLC][private worldbook marker]'),
     localWorldbook('[DLC][private character marker]', {
       content: 'Privately modified character body',
     }),
@@ -262,14 +252,6 @@ function createRegexState(
     }]),
     recognition: recognition(),
     release: hydratedRelease(releaseDocument({}, signed)),
-  });
-}
-
-function createInvalidWorldbookState() {
-  return createLocalPreviewPackageContentStateV1({
-    snapshot: snapshot({ invalidWorldbookBody: true }),
-    recognition: recognition(),
-    release: hydratedRelease(),
   });
 }
 
@@ -601,7 +583,6 @@ describe('local PackageRelease controlled content', () => {
     ))!;
 
     expect(restoredEntry.proposed).toMatchObject({
-      enabled: false,
       contentStatus: 'exact',
       raw: {
         id: 991,
@@ -624,87 +605,10 @@ describe('local PackageRelease controlled content', () => {
       .toMatchObject({
         proposedContentStatus: 'exact',
         contentChangedFromActual: true,
-        proposedEnabled: false,
-        switchChangedFromActual: false,
       });
   });
 
-  it('synchronizes a proposed switch independently of restoring a modified body', () => {
-    const before = createState();
-    const reset = enableEntry(
-      before,
-      CHARACTER_ENTRY_ID,
-    );
-    const entry = reset.entries.find(({ entryId }) => entryId === CHARACTER_ENTRY_ID)!;
-
-    expect(entry.proposed).toMatchObject({
-      enabled: true,
-      contentStatus: 'modified',
-      raw: {
-        enabled: true,
-        content: 'Privately modified character body',
-      },
-    });
-    expect(entry.proposedBodyMode).toBe('preserve-current');
-    expect(projectLocalPreviewPackageContentInventoryV1(reset).entries.find(
-      ({ entryId }) => entryId === CHARACTER_ENTRY_ID,
-    )).toMatchObject({
-      contentChangedFromActual: false,
-      switchChangedFromActual: true,
-    });
-
-    const restoredThenReset = enableEntry(
-      restoreEntryOriginal(before, CHARACTER_ENTRY_ID),
-      CHARACTER_ENTRY_ID,
-    );
-    expect(restoredThenReset.entries.find(
-      ({ entryId }) => entryId === CHARACTER_ENTRY_ID,
-    )).toMatchObject({
-      proposedBodyMode: 'restore-signed',
-      proposed: { contentStatus: 'exact', enabled: true },
-    });
-  });
-
-  it('does not infer a body change from switch-only edits to invalid local content', () => {
-    const reset = enableEntry(
-      createInvalidWorldbookState(),
-      WORLDBOOK_ENTRY_ID,
-    );
-    const resetInventory = projectLocalPreviewPackageContentInventoryV1(reset);
-
-    expect(resetInventory.entries.find(
-      ({ entryId }) => entryId === WORLDBOOK_ENTRY_ID,
-    )).toMatchObject({
-      contentChangedFromActual: false,
-      switchChangedFromActual: true,
-    });
-    expect(resetInventory.entries.some(({ contentChangedFromActual }) => contentChangedFromActual)).toBe(false);
-    expect(hasLocalPreviewPackageWorkspaceChangesV1(resetInventory)).toBe(true);
-    expectInvariant(
-      () => projectLocalPreviewPackageBodyIntentV1(reset),
-      'BODY_INTENT_INVALID',
-    );
-
-    const reverted = synchronizeLocalPreviewPackageContentSwitchesV1(reset, [
-      { entryId: WORLDBOOK_ENTRY_ID, enabled: false },
-      { entryId: CHARACTER_ENTRY_ID, enabled: false },
-      { entryId: REGEX_ENTRY_ID, enabled: false },
-    ]);
-    const revertedInventory = projectLocalPreviewPackageContentInventoryV1(reverted);
-    expect(revertedInventory.entries.find(
-      ({ entryId }) => entryId === WORLDBOOK_ENTRY_ID,
-    )).toMatchObject({
-      contentChangedFromActual: false,
-      switchChangedFromActual: false,
-    });
-    expect(hasLocalPreviewPackageWorkspaceChangesV1(revertedInventory)).toBe(false);
-    expectInvariant(
-      () => projectLocalPreviewPackageBodyIntentV1(reverted),
-      'BODY_INTENT_INVALID',
-    );
-  });
-
-  it('restores only modified, readable package bodies and keeps their switches', () => {
+  it('restores only modified, readable package bodies', () => {
     const restored = restoreAllOriginal(createState());
 
     expect(restored.entries.map(({ proposed }) => proposed.contentStatus)).toEqual([
@@ -716,11 +620,6 @@ describe('local PackageRelease controlled content', () => {
       'preserve-current',
       'restore-signed',
       'restore-signed',
-    ]);
-    expect(restored.entries.map(({ proposed }) => proposed.enabled)).toEqual([
-      false,
-      false,
-      false,
     ]);
     expect(restored.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)?.proposed.raw)
       .toMatchObject({
@@ -735,56 +634,6 @@ describe('local PackageRelease controlled content', () => {
       ?.proposed.contentStatus).toBe('exact');
     expect(partial.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)
       ?.proposed.raw).toBeNull();
-  });
-
-  it('synchronizes an exact Proposal switch projection without touching content', () => {
-    const before = restoreEntryOriginal(
-      createState(),
-      REGEX_ENTRY_ID,
-    );
-    const synchronized = synchronizeLocalPreviewPackageContentSwitchesV1(before, [
-      { entryId: REGEX_ENTRY_ID, enabled: true },
-      { entryId: WORLDBOOK_ENTRY_ID, enabled: true },
-      { entryId: CHARACTER_ENTRY_ID, enabled: false },
-    ]);
-
-    expect(synchronized.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)?.proposed)
-      .toMatchObject({
-        enabled: true,
-        contentStatus: 'exact',
-        raw: {
-          disabled: false,
-          replaceString: 'Original replacement',
-        },
-      });
-    expect(synchronized.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)
-      ?.proposedBodyMode).toBe('restore-signed');
-    expect(projectLocalPreviewPackageContentInventoryV1(synchronized).entries.find(
-      ({ entryId }) => entryId === REGEX_ENTRY_ID,
-    )).toMatchObject({ proposedEnabled: true, switchChangedFromActual: true });
-
-    expectInvariant(
-      () => synchronizeLocalPreviewPackageContentSwitchesV1(before, [
-        { entryId: REGEX_ENTRY_ID, enabled: true },
-      ]),
-      'SWITCH_IDENTITY_MISMATCH',
-    );
-    expectInvariant(
-      () => synchronizeLocalPreviewPackageContentSwitchesV1(before, [
-        { entryId: REGEX_ENTRY_ID, enabled: true },
-        { entryId: REGEX_ENTRY_ID, enabled: false },
-        { entryId: CHARACTER_ENTRY_ID, enabled: true },
-      ]),
-      'SWITCH_IDENTITY_MISMATCH',
-    );
-
-    const unavailable = createState(REGEX_ENTRY_ID);
-    const recovered = synchronizeLocalPreviewPackageContentSwitchesV1(
-      unavailable,
-      unavailable.entries.map(({ entryId }) => ({ entryId, enabled: true })),
-    );
-    expect(recovered.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID))
-      .toBe(unavailable.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID));
   });
 
   it('projects a selected entry as a strictly bounded field-level envelope', () => {
@@ -817,9 +666,7 @@ describe('local PackageRelease controlled content', () => {
   it('previews a large field from one bounded encoding without splitting a scalar', () => {
     // 1 MiB of one-, three- and four-byte scalars.
     const body = '中a😃'.repeat(131_072);
-    const state = enableEntry(createRegexState({ replaceString: body, disabled: true }), REGEX_ENTRY_ID);
-    expect(state.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)!.proposed.raw)
-      .toMatchObject({ disabled: false, replaceString: body });
+    const state = createRegexState({ replaceString: body });
     const encode = vi.spyOn(TextEncoder.prototype, 'encode');
     vi.mocked(canonicalizeJson).mockClear();
 
@@ -827,7 +674,7 @@ describe('local PackageRelease controlled content', () => {
 
     expect(encode).not.toHaveBeenCalled();
     encode.mockRestore();
-    // A switch-only proposal keeps the value, which is formatted once.
+    // A proposal that keeps the captured body shares its value, which is formatted once.
     expect(vi.mocked(canonicalizeJson).mock.calls.filter(([value]) => value === body)).toHaveLength(1);
     // The opening quote and 47 repetitions take 377 bytes; the next emoji would end at byte 385.
     const preview = { status: 'value', preview: `"${'中a😃'.repeat(47)}中a`, utf8Bytes: 381, truncated: true };
@@ -1099,16 +946,6 @@ describe('local PackageRelease script content', () => {
     const state = scriptState({ ...edit, data: { round: 9 }, info: 'Started' });
     expect(projectLocalPreviewPackageContentInventoryV1(state).entries[0]).toMatchObject({
       actualContentStatus: 'modified-package-content',
-    });
-  });
-
-  it('keeps the proposed switch in the script record', () => {
-    const state = enableEntry(scriptState({ enabled: false }), SCRIPT_ENTRY_ID);
-    expect(projectLocalPreviewPackageContentInventoryV1(state).entries[0]).toMatchObject({
-      actualEnabled: false,
-      proposedEnabled: true,
-      switchChangedFromActual: true,
-      proposedContentStatus: 'exact',
     });
   });
 });

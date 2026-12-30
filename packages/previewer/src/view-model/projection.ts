@@ -93,7 +93,6 @@ type LocalPreviewProjectionInputV1 = Readonly<{
   closure: HydratedReleaseDocumentClosureV1 | null;
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
   packageIntents: ReadonlyMap<string, NonNullable<LocalPreviewPackageSelectionViewModelV1['intent']>>;
-  sessionRevision: number;
   checking: boolean;
   readOnly: boolean;
   /** Null for ordinary files; an empty array is a real uninstalled Tavern capture. */
@@ -229,7 +228,6 @@ function createDirectProposalState(input: LocalPreviewProjectionInputV1): LocalP
   return deepFreezeLocalPreviewValue({
     ...base,
     ...applyLocalPreviewPackageActionsV1(base, pending),
-    sessionRevision: input.sessionRevision,
   });
 }
 
@@ -555,6 +553,7 @@ function assembleProjection(
     },
     graph,
     diff: createLocalPreviewUnifiedDiffViewModelV1({
+      state,
       diff,
       graph,
       registryIndex,

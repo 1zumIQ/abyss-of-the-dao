@@ -109,7 +109,6 @@ export const regexPreviewerKind: PreviewerEntryKind<'regex'> = {
     schema: regexEntrySchemaV1,
   },
   wholeFields: false,
-  switchField: { key: 'disabled', inverted: true },
   fields: contentFields('regex', regexFields),
   signedMarker: (definition) => ({ kind: 'regex', content: definition.content }),
   core: {
