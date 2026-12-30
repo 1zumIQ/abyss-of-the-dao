@@ -1,5 +1,9 @@
-import { dpopAttemptIdSchema } from './dpop-consumer';
-import { isExternalAuthAttemptId, isExternalAuthEmbedReturnTo } from './external-embed-auth';
+import * as z from 'zod';
+
+import { isExternalAuthEmbedReturnTo } from './return-path';
+
+export const externalAuthAttemptIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/u);
+export const dpopAttemptIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/u);
 
 /** How a system browser starts the OAuth round trip of a bound sign-in attempt. */
 export type AuthAttemptStart =
@@ -48,6 +52,10 @@ export function parseAuthAttemptStart(
     && isExternalAuthAttemptId(attemptId)
     ? { surface: 'embed', mode: 'external', returnTo, attemptId }
     : null;
+}
+
+export function isExternalAuthAttemptId(value: unknown): value is string {
+  return externalAuthAttemptIdSchema.safeParse(value).success;
 }
 
 /** The attempt an exact start URL on `origin` names, or null. */

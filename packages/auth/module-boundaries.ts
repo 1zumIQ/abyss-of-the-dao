@@ -28,15 +28,17 @@ export default {
     },
   ],
   privateAreas: [
+    // What an external Auth host exchanges with its frame. Tavern scripts bundle it, so it imports no other contract.
+    { id: 'shared-auth.external-auth-messages', sourceRoot: 'packages/auth/src/contracts/external-auth', runtimeKind: 'browser-safe' },
     // How both sign-in attempt stores keep and compare their secrets.
     { id: 'shared-auth.wiki-attempt-secret', sourceRoot: 'packages/auth/src/wiki/attempt-secret.ts', runtimeKind: 'server' },
     // How every reader of a signed or sealed token tells its rejection from a fault of this server.
     { id: 'shared-auth.token-rejection', sourceRoot: 'packages/auth/src/token-rejection.ts', runtimeKind: 'server' },
   ],
   allowedEdges: {
-    'shared-auth.contracts': ['monitoring.failure-reference'],
+    'shared-auth.contracts': ['monitoring.failure-reference', 'shared-auth.external-auth-messages'],
     'shared-auth.consumer-subject-config': ['schema.base64', 'schema.runtime-environment', 'shared-auth.session-config'],
-    'shared-auth.external-auth-host': ['shared-auth.contracts', 'embed.host'],
+    'shared-auth.external-auth-host': ['shared-auth.external-auth-messages', 'embed.host'],
     'shared-auth.browser': ['crypto.ed25519', 'crypto.ed25519-keys', 'crypto.errors', 'crypto.native', 'crypto.p256', 'crypto.sha256', 'effect-kit.defect', 'effect-kit.dom', 'effect-kit.failure', 'effect-kit.failure-run', 'effect-kit.run', 'monitoring.request-failure', 'monitoring.request-lifetime', 'shared-auth.contracts', 'effect-kit.ports'],
     'shared-auth.session-server': ['shared-auth.contracts', 'shared-auth.session-config', 'shared-auth.token-rejection', 'effect-kit.ports', 'effect-kit.run'],
     'shared-auth.principal-server': ['shared-auth.contracts', 'shared-auth.session-config', 'shared-auth.session-server', 'effect-kit.ports', 'effect-kit.run'],
@@ -95,6 +97,7 @@ export default {
     'schema-entry-family': [
       'shared-auth.browser',
       'shared-auth.contracts',
+      'shared-auth.external-auth-messages',
       'shared-auth.session-config',
       'shared-auth.session-server',
       'shared-auth.dpop-consumer-server',

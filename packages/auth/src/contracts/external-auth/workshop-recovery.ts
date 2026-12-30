@@ -1,13 +1,12 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import * as z from 'zod';
 
-import { isWorkshopPath } from './discord-navigation';
 import {
   EXTERNAL_AUTH_FRAME_SOURCE,
   EXTERNAL_AUTH_HOST_SOURCE,
   externalAuthBridgeIdSchema,
-  externalAuthEmbedReturnToSchema,
-} from './external-embed-auth';
+} from './messages';
+import { externalAuthEmbedReturnToSchema, isWorkshopPath } from './return-path';
 
 const workshopReturnToSchema = externalAuthEmbedReturnToSchema.refine((value) => {
   const base = 'https://daoyuan.invalid';

@@ -5,6 +5,7 @@ import {
 import type { RuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
 import * as z from 'zod';
+import { dpopAttemptIdSchema } from './external-auth/attempt-start';
 import { daoyuanWikiLegalVersionSchema } from './legal';
 
 export const DPOP_CONSUMER_SCHEMA_VERSION = 2 as const;
@@ -21,7 +22,6 @@ export const consumerPolicyIdSchema = z.enum([
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 ]);
-export const dpopAttemptIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/u);
 export const dpopJwkThumbprintSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
 /** The `jti` of a DPoP proof, which the server accepts once. */
 export const dpopProofIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22,128}$/u);

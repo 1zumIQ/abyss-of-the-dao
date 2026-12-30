@@ -7,8 +7,8 @@ import {
 import {
   EXTERNAL_AUTH_FRAME_SOURCE,
   EXTERNAL_AUTH_HOST_SOURCE,
-} from './external-embed-auth';
-import { workshopAuthRecoveryCodec } from './workshop-auth-recovery';
+} from './messages';
+import { workshopAuthRecoveryCodec } from './workshop-recovery';
 
 const BRIDGE_ID = 'bbbbbbbbbbbbbbbbbbbbbb';
 

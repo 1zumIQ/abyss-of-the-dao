@@ -1,6 +1,7 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import * as z from 'zod';
 
+import { isWorkshopPath } from './external-auth/return-path';
 import {
   daoyuanWikiLegalVersionSchema,
 } from './legal';
@@ -60,10 +61,6 @@ export function normalizeAuthReturnTo(value: unknown): AuthReturnToPath | null {
   } catch {
     return null;
   }
-}
-
-export function isWorkshopPath(pathname: string): boolean {
-  return pathname === '/workshop' || pathname.startsWith('/workshop/');
 }
 
 /** `normalizeAuthReturnTo` for a flow that must return to the Workshop. */
