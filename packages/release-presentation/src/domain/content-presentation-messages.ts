@@ -35,6 +35,9 @@ export const contentPresentationMessages = defineMessages({
     'entry.disabled': 'Disabled', 'entry.runOnEdit': 'When a message is edited',
     'entry.minDepth': 'Minimum depth', 'entry.maxDepth': 'Maximum depth', 'entry.trim': 'Trimmed text',
     'entry.code': 'Code', 'entry.info': 'Author notes', 'entry.buttons': 'Buttons', 'entry.data': 'Script data',
+    'entry.type': 'Type', 'entry.beautyRankings': 'Join beauty rankings', 'entry.automaticEncounters': 'Automatic encounters',
+    'package.version': 'Version', 'package.summary': 'Summary', 'package.tags': 'Tags',
+    'package.openingPresets': 'Opening presets',
     'value.on': 'On', 'value.off': 'Off', 'value.none': 'None',
   },
   zh: {
@@ -71,6 +74,9 @@ export const contentPresentationMessages = defineMessages({
     'entry.disabled': '停用', 'entry.runOnEdit': '编辑消息时',
     'entry.minDepth': '最小深度', 'entry.maxDepth': '最大深度', 'entry.trim': '修剪文本',
     'entry.code': '代码', 'entry.info': '作者备注', 'entry.buttons': '按钮', 'entry.data': '脚本数据',
+    'entry.type': '类型', 'entry.beautyRankings': '加入绝色榜', 'entry.automaticEncounters': '自动遭遇',
+    'package.version': '版本', 'package.summary': '简介', 'package.tags': '标签',
+    'package.openingPresets': '开局预设',
     'value.on': '开启', 'value.off': '关闭', 'value.none': '无',
   },
 });

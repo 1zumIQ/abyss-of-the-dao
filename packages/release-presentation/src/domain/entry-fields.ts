@@ -6,12 +6,15 @@ import { contentPresentationMessages } from './content-presentation-messages';
 import { regexPlacementLabel } from './regex-facts';
 import { worldbookPositionLabels } from './worldbook-positions';
 
-type FieldKey = Extract<keyof typeof contentPresentationMessages.en, `entry.${string}` | `effect.${string}`>;
+type FieldKey = Extract<keyof typeof contentPresentationMessages.en, `entry.${string}` | `effect.${string}` | `package.${string}`>;
 
-/** The fields of every entry kind that readers know by name. Kinds share no path with two meanings. */
+/** The fields of a package and of every entry kind that readers know by name. They share no path with two meanings. */
 const FIELD_KEYS: ReadonlyMap<string, FieldKey> = new Map([
+  ['type', 'entry.type'],
   ['displayName', 'entry.name'],
   ['images', 'entry.images'],
+  ['injection/beautyRankings', 'entry.beautyRankings'],
+  ['injection/automaticEncounters', 'entry.automaticEncounters'],
   ['worldbook/keys', 'entry.keys'],
   ['worldbook/secondary_keys', 'entry.secondaryKeys'],
   ['worldbook/comment', 'entry.comment'],
@@ -43,6 +46,11 @@ const FIELD_KEYS: ReadonlyMap<string, FieldKey> = new Map([
   ['info', 'entry.info'],
   ['button', 'entry.buttons'],
   ['data', 'entry.data'],
+  ['version', 'package.version'],
+  ['summary', 'package.summary'],
+  ['tags', 'package.tags'],
+  ['openingPresets', 'package.openingPresets'],
+  ['ordering', 'package.openingPresets'],
 ]);
 
 type SourceLanguage = 'ejs' | 'javascript' | 'html' | 'json';
@@ -65,6 +73,11 @@ export function entryFieldLabel(pointer: string, locale: Locale): string {
     if (key) return translate(contentPresentationMessages, locale, key);
   }
   return segments.at(-1) ?? '/';
+}
+
+/** Whether readers know the field at this exact path by name. */
+export function isNamedEntryField(pointer: string): boolean {
+  return FIELD_KEYS.has(jsonPointerSegments(pointer).join('/'));
 }
 
 /** How a switch reads. */

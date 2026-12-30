@@ -15,6 +15,7 @@ import {
   reviewSubmissionDetailTransportSchemaV4,
   reviewSubmissionSectionTransportCodec,
   reviewSubmissionSectionTransportSchemaV3,
+  parseReviewDiffChangeSearch,
   reviewDiffDataTransportCodec,
   reviewedEntryContent,
   reviewSubmissionEntryRawTransportCodec,
@@ -449,6 +450,34 @@ describe('current review diff and raw entry envelopes', () => {
         schemaVersion: 2, data: { ...decoded.data, replacements },
       }).success).toBe(false);
     }
+  });
+
+  it('reads a diff without names or conversions, and holds each converted entry once', () => {
+    const { data } = reviewDiffDataTransportCodec.decode(JSON.parse(reviewDiffV2));
+    expect(data).toMatchObject({ entryLabels: {}, conversions: [] });
+    const ids = ['entry_01890d57-02d8-7cc1-98a1-123456789ac1', 'entry_01890d57-02d8-7cc1-98a1-123456789ac2'];
+    const conversion = {
+      beforeType: 'worldbook', afterType: 'character', entryIds: ids,
+      fields: [{ kind: 'varies', pointer: '/content/worldbook/content' }],
+    };
+    const decode = (conversions: readonly unknown[]) => (
+      reviewDiffDataTransportCodec.safeDecode({ schemaVersion: 2, data: { ...data, conversions } }).success
+    );
+    expect(decode([conversion])).toBe(true);
+    expect(decode([conversion, conversion])).toBe(false);
+  });
+
+  it.each([
+    ['section=package', { section: 'package' }],
+    ['path=README.md', { path: 'README.md' }],
+    ['path=assets%2Ftheme.css', { path: 'assets/theme.css' }],
+    [`entryId=${sectionEntryId}`, { entryId: sectionEntryId }],
+    ['', null],
+    ['path=..%2Fsecret', null],
+    ['section=package&path=README.md', null],
+    ['path=README.md&path=README.md', null],
+  ])('reads the diff change query "%s"', (search, query) => {
+    expect(parseReviewDiffChangeSearch(new URLSearchParams(search))).toEqual(query);
   });
 
   it('keeps script raw entries bound to their entry-content version and operation', () => {

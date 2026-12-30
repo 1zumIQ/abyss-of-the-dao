@@ -123,6 +123,10 @@ describe('legacy entry content storage', () => {
     const verified = await verifyLegacyEntryContentRecord(markedContent, recorded, { read }, identify);
     expect(await verified?.read(source)).toMatchObject({ content: regexContent });
     expect(read).toHaveBeenCalledTimes(1);
+    // A release authoring snapshot records its hash alone.
+    const { sha256 } = recorded;
+    expect(await verifyLegacyEntryContentRecord(markedContent, { sha256 }, resolver, identify)).not.toBeNull();
+    expect(await verifyLegacyEntryContentRecord(markedContent, { sha256: 'f'.repeat(64) }, resolver, identify)).toBeNull();
     await expect(verifyLegacyEntryContentRecord(markedContent, recorded, {
       read: async () => ({ contentVersion: 1, type: 'regex', content: { ...regexContent, replaceString: '$2' } }) as never,
     }, identify)).resolves.toBeNull();

@@ -91,7 +91,6 @@ export const messages = defineMessages({
     "reviewqueue.all": "All",
     "reviewqueue.noPendingSubmissions": "No pending submissions.",
     "reviewqueue.openReview": "Open review",
-    "textdiffscopehint.diffsCountChangesInLinesAndContentSizeOnly": "Diffs show only line counts and sizes. Check Markdown and CSS in Submitted content.",
     "typelabels.officialDlc": "DLC",
     "typelabels.communityMod": "MOD"
   },
@@ -185,7 +184,6 @@ export const messages = defineMessages({
     "reviewqueue.all": "全部",
     "reviewqueue.noPendingSubmissions": "暂无待审核提交。",
     "reviewqueue.openReview": "打开审核",
-    "textdiffscopehint.diffsCountChangesInLinesAndContentSizeOnly": "差异仅显示行数和大小，请在提交内容中核对 Markdown 和 CSS。",
     "typelabels.officialDlc": "DLC",
     "typelabels.communityMod": "MOD"
   }

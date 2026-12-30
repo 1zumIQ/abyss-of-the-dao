@@ -266,61 +266,11 @@
   line-height: 1.6;
 }
 
-.c-review-aside {
-  align-content: start;
-}
-
-.c-review-aside .c-stats {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.c-review-aside .c-stat {
-  min-width: 0;
-  padding: var(--space-3);
-}
-
-.c-review-aside .c-stat:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-
-.c-review-aside .c-stat__value {
-  font-size: var(--text-lg);
-  overflow-wrap: anywhere;
-}
-
-.c-review-aside .c-review-section {
-  container-type: inline-size;
-}
-
-#review-section-validation .c-stat {
-  padding-inline: var(--space-2);
-}
-
-#review-section-validation .c-stat:nth-child(3),
-#review-section-validation .c-stat:last-child {
-  grid-column: 1 / -1;
-}
-
-@container (min-width: 17.5rem) {
-  #review-section-validation .c-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  #review-section-validation .c-stat:nth-child(3) {
-    grid-column: auto;
-  }
-}
-
-.c-review-aside .c-review-diff-identity {
-  display: grid;
-  gap: var(--space-2);
-  font-size: var(--text-xs);
-}
-
-.c-review-aside .c-review-diff-identity p {
-  display: grid;
-  gap: var(--space-1);
+.c-review-validation__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
 }
 
 .c-review-publication__footer {
@@ -722,7 +672,8 @@
 
 .c-review-entry__id {
   flex: 1 1 0;
-  min-width: 3ch;
+  /* An ID that would be cut takes the next line, with room for the chevron beside it. */
+  min-width: min(20rem, 100% - 2rem);
   overflow: hidden;
   color: var(--text-faint);
   font-size: var(--text-xs);
@@ -730,18 +681,10 @@
   white-space: nowrap;
 }
 
-/* Submitted content and persistent review workspace entry. */
+/* The report, diff and submitted content. */
 .c-review-main {
   min-width: 0;
   padding-block-end: var(--space-8);
-}
-
-.c-review-workspace__trigger {
-  position: fixed;
-  inset-inline-end: max(var(--workshop-gutter), calc((100vw - var(--admin-layout-max, var(--workshop-max))) / 2));
-  inset-block-end: var(--space-4);
-  z-index: calc(var(--mobile-shell-z) - 1);
-  box-shadow: var(--shadow-lg);
 }
 
 .c-review-workspace__body {
@@ -985,10 +928,5 @@
 @media (max-width: 40rem) {
   .c-review-main {
     padding-block-end: var(--space-12);
-  }
-
-  /* Phones open the workspace from the shell's floating dock instead. */
-  .c-review-workspace__trigger {
-    display: none;
   }
 }

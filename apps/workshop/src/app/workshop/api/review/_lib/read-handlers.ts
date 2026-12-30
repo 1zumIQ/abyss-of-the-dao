@@ -4,10 +4,12 @@ import { entryIdSchema, stylePathSchemaV1 } from '@daoyuan/domain/mod-content/pr
 import {
   authorSubmissionRejectionTransportResponseSchemaV1,
   reviewSubmissionParametersSchema,
+  reviewDiffChangeTransportCodec,
   reviewDiffDataTransportCodec,
   reviewQueueTransportResponseSchemaV1,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
+  parseReviewDiffChangeSearch,
   parseReviewSubmissionSectionSearch,
   WorkshopReviewError,
   WorkshopReviewProtocolSchemaVersion,
@@ -286,6 +288,27 @@ function getDiff(
   }));
 }
 
+function getDiffChange(
+  request: Request,
+  params: Promise<DynamicParameters>,
+): Promise<Response> {
+  return runPromise(Effect.gen(function* () {
+    const parameters = yield* portStep(() => readRoute(params, reviewSubmissionParametersSchema));
+    if (parameters instanceof Response) return parameters;
+    const query = parseReviewDiffChangeSearch(new URL(request.url).searchParams);
+    if (!query) return workshopReviewHttpError('INVALID_REQUEST');
+    return yield* portStep(() => respond(request, 'get_submission_diff_change', () => runPromise(Effect.gen(function* () {
+      const readChange = yield* portStep(() => readAsActor(request, (actor, transaction) => (
+        workshopReviewReadOperations.openDiffChange(actor, transaction, parameters.submissionId, query)
+      )));
+      return workshopValidatedBrowserJsonResponse(
+        reviewDiffChangeTransportCodec.encode(yield* portStep(() => readChange())),
+        { headers: WORKSHOP_API_NO_STORE_HEADERS },
+      );
+    }))));
+  }));
+}
+
 function getRejection(
   request: Request,
   params: Promise<DynamicParameters>,
@@ -322,5 +345,6 @@ export const workshopReviewReadHttpHandlers = Object.freeze({
   getSubmissionEntry,
   getSubmissionStyle,
   getDiff,
+  getDiffChange,
   getRejection,
 });

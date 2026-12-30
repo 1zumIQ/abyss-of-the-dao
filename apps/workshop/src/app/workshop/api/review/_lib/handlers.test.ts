@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   getSubmissionReadme: vi.fn(),
   openSubmissionEntry: vi.fn(),
   getDiff: vi.fn(),
+  openDiffChange: vi.fn(),
   submitDecision: vi.fn(),
   readSubmissionAccess: vi.fn(),
   readSubmissionAsset: vi.fn(),
@@ -78,6 +79,7 @@ vi.mock('@/platform/review/read-runtime', () => ({
     openSubmissionEntry: mocks.openSubmissionEntry,
     getSubmissionStyle: vi.fn(),
     getDiff: mocks.getDiff,
+    openDiffChange: mocks.openDiffChange,
     getRejection: vi.fn(),
   },
 }));
@@ -452,9 +454,24 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     expect(response.status).toBe(200);
-    // A diff without in-place replacements states none.
-    expect(await response.json()).toEqual({ schemaVersion: 2, data: { ...diff, replacements: [] } });
+    // A diff without replacements, names or conversions states none.
+    expect(await response.json()).toEqual({
+      schemaVersion: 2, data: { ...diff, replacements: [], entryLabels: {}, conversions: [] },
+    });
     expect(mocks.getDiff).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
+  });
+
+  it('reads an opened diff change after its transaction', async () => {
+    const change = { kind: 'text' as const, path: 'README.md' as const, before: null, after: '# Snow' };
+    mocks.openDiffChange.mockResolvedValue(async () => change);
+    const path = `/workshop/api/review/submissions/${ids.submissionId}/diff/change`;
+
+    const response = await workshopReviewReadHttpHandlers.getDiffChange(request(`${path}?path=README.md`), submissionParameters());
+    expect(await response.json()).toEqual({ schemaVersion: 1, data: change });
+    expect(mocks.openDiffChange).toHaveBeenCalledWith(actor, transaction, ids.submissionId, { path: 'README.md' });
+
+    const invalid = await workshopReviewReadHttpHandlers.getDiffChange(request(`${path}?path=..%2Fsecret`), submissionParameters());
+    expect(invalid.status).toBe(400);
   });
 
   it('answers a decision with its transport projection and replay status', async () => {

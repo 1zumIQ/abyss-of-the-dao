@@ -51,6 +51,8 @@ import {
 import {
   reviewDiffDataTransportSchemaV2,
   reviewDiffSummarySchemaV1,
+  reviewEntryDiffSchemaV1,
+  reviewJsonValueChangeSchemaV1,
   WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS,
 } from '@daoyuan/domain/content-diff';
 import {
@@ -434,10 +436,27 @@ export const reviewDiffReplacementTransportSchemaV1 = z.object({
 );
 
 /**
+ * Visible entries that changed from one kind to another in the same way: the
+ * same fields, each with its change when every entry made the same one, or
+ * `varies` when the entries differ there.
+ */
+const reviewDiffConversionTransportSchemaV1 = z.object({
+  beforeType: workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  afterType: workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  entryIds: z.array(entryIdSchema).min(2).max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryChanges),
+  fields: z.array(z.discriminatedUnion('kind', [
+    ...reviewJsonValueChangeSchemaV1.options,
+    z.object({ kind: z.literal('varies'), pointer: z.string() }),
+  ])).min(1),
+});
+
+/**
  * Current diff responses admit tagged script entries. Review states which
  * visible entry changes are in-place replacements beside the shared bounded
- * diff. `replacements` was added in place and defaults to none, so pages and
- * servers on either side of the change keep reading each other.
+ * diff, names the visible entries and groups the ones converted alike.
+ * `replacements`, `entryLabels` and `conversions` were added in place and
+ * default to none, so pages and servers on either side of the change keep
+ * reading each other.
  */
 const reviewSubmissionDiffTransportSchemaV2 = z.intersection(
   reviewDiffDataTransportSchemaV2,
@@ -449,6 +468,16 @@ const reviewSubmissionDiffTransportSchemaV2 = z.intersection(
         'Diff replacements must name each entry once',
       )
       .default([]),
+    entryLabels: z.record(entryIdSchema, z.string()).default({}),
+    conversions: z.array(reviewDiffConversionTransportSchemaV1)
+      .refine(
+        (conversions) => {
+          const ids = conversions.flatMap(({ entryIds }) => entryIds);
+          return new Set(ids).size === ids.length;
+        },
+        'Diff conversions must hold each entry once',
+      )
+      .default([]),
   }),
 );
 
@@ -457,7 +486,51 @@ export const reviewDiffDataTransportCodec = createCurrentVersionedEnvelopeCodec(
   dataSchema: reviewSubmissionDiffTransportSchemaV2,
 });
 export type ReviewSubmissionDiffTransport = z.infer<typeof reviewSubmissionDiffTransportSchemaV2>;
+export type ReviewDiffConversionTransportV1 = z.infer<typeof reviewDiffConversionTransportSchemaV1>;
 export type ReviewDiffReplacementTransportV1 = z.infer<typeof reviewDiffReplacementTransportSchemaV1>;
+
+const reviewDiffTextPathSchemaV1 = z.union([z.literal('README.md'), stylePathSchemaV1]);
+
+/** What a reader opens in the diff: the package's fields, one changed entry, or one changed text file. */
+const reviewDiffChangeQuerySchemaV1 = z.union([
+  z.strictObject({ section: z.literal('package') }),
+  z.strictObject({ entryId: entryIdSchema }),
+  z.strictObject({ path: reviewDiffTextPathSchemaV1 }),
+]);
+export type ReviewDiffChangeQueryV1 = z.infer<typeof reviewDiffChangeQuerySchemaV1>;
+
+export function parseReviewDiffChangeSearch(search: URLSearchParams): ReviewDiffChangeQueryV1 | null {
+  if (search.size !== 1) return null;
+  return reviewDiffChangeQuerySchemaV1.safeParse(Object.fromEntries(search)).data ?? null;
+}
+
+/**
+ * What a reader opened, with every value the bounded diff leaves out: the
+ * package's changed fields, an entry's, its Regex/script body included, or
+ * both sides of a text file. `imageLabels` names the images an entry change refers to.
+ */
+export const reviewDiffChangeTransportCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('package'),
+      changes: z.array(reviewJsonValueChangeSchemaV1),
+    }),
+    z.object({
+      kind: z.literal('entry'),
+      contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+      change: reviewEntryDiffSchemaV1,
+      imageLabels: z.record(assetIdSchema, workshopNormalizedLabelSchema),
+    }),
+    z.object({
+      kind: z.literal('text'),
+      path: reviewDiffTextPathSchemaV1,
+      before: normalizedTextSchema.nullable(),
+      after: normalizedTextSchema.nullable(),
+    }),
+  ]),
+});
+export type ReviewDiffChangeTransport = z.infer<typeof reviewDiffChangeTransportCodec.decodedSchema>['data'];
 
 const reviewRelationTransportSchemaV1 = z.object({
   relation: workshopRelationKindSchema,

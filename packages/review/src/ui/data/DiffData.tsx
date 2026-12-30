@@ -6,7 +6,7 @@ import { messages } from './messages';
 import { Button } from '@daoyuan/ui/button';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Maximize2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import type {
   ReviewDiffMetadataTransportV1,
@@ -18,10 +18,9 @@ import {
 } from '@daoyuan/workshop-client/data';
 import {
   ReviewDiffCompact,
+  ReviewDiffCounts,
+  ReviewDiffIdentity,
 } from '@daoyuan/review/ui/client/ReviewDiffCompact';
-import {
-  DiffSummary,
-} from '@daoyuan/review/ui/display/DiffSummary';
 import { ReviewSection } from '@daoyuan/review/ui/display/ReviewSection';
 import {
   ReviewDataFailure,
@@ -46,7 +45,20 @@ function metadataMatches(
     );
 }
 
-/** Version diffs show summaries by default and load complete diffs on expansion using the same compact tabs as VersionSubmissionWorkspace. */
+function DiffSection({ children, metadata }: Readonly<{ children: ReactNode; metadata: ReviewDiffMetadataTransportV1 }>) {
+  const translateCopy = useTranslations(messages);
+  return (
+    <ReviewSection
+      actions={<ReviewDiffIdentity diff={metadata} />}
+      anchorId="review-section-diff"
+      title={translateCopy("reviewdiffdata.versionDiff")}
+    >
+      {children}
+    </ReviewSection>
+  );
+}
+
+/** The version diff states how much changed, and reads the changes when a reviewer opens it. */
 export function DiffData({
   metadata,
   submissionId,
@@ -67,14 +79,14 @@ export function DiffData({
 
   if (!requested) {
     return (
-      <DiffSummary
-        action={(
+      <DiffSection metadata={metadata}>
+        <ReviewDiffCounts diff={metadata} />
+        <div>
           <Button onClick={() => setRequested(true)} type="button" variant="outline">
             <Maximize2 aria-hidden="true" data-icon="inline-start" />
             {translateCopy("reviewdiffdata.viewCompleteDiff")}</Button>
-        )}
-        diff={metadata}
-      />
+        </div>
+      </DiffSection>
     );
   }
 
@@ -97,12 +109,9 @@ export function DiffData({
         onRetry={state.mutate}
         subject={translateCopy("reviewdiffdata.staleSubject")}
       >
-        <ReviewSection
-          anchorId="review-section-diff"
-          title={translateCopy("reviewdiffdata.versionDiff")}
-        >
-          <ReviewDiffCompact diff={state.data} />
-        </ReviewSection>
+        <DiffSection metadata={metadata}>
+          <ReviewDiffCompact diff={state.data} submissionId={submissionId} />
+        </DiffSection>
       </StaleData>
     );
   }
@@ -110,7 +119,7 @@ export function DiffData({
   if (state.error || mismatch) {
     return (
       <>
-        <DiffSummary diff={metadata} />
+        <DiffSection metadata={metadata}><ReviewDiffCounts diff={metadata} /></DiffSection>
         <ReviewDataFailure
           fallbackTitle={translateCopy("reviewerrorview.reviewDataIsTemporarilyUnavailable")}
           contextDescription={translateCopy("reviewerrorview.noSubmissionOrPublicationTaskChangedRetryLaterIf")}
@@ -123,13 +132,13 @@ export function DiffData({
   }
 
   return (
-    <DiffSummary
-      action={(
+    <DiffSection metadata={metadata}>
+      <ReviewDiffCounts diff={metadata} />
+      <div>
         <Button disabled type="button" variant="outline">
           <LoadingIcon data-icon="inline-start" />
           {translateCopy("reviewdiffdata.loading")}</Button>
-      )}
-      diff={metadata}
-    />
+      </div>
+    </DiffSection>
   );
 }

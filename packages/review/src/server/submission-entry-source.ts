@@ -25,8 +25,8 @@ function onlyInline<Entry extends { type: string }>(
 export type ReviewEntryContentResolverFactory = (packageRecordId: string) => EntryContentResolver | Promise<EntryContentResolver>;
 
 /**
- * The native bodies of the named submitted entries, in the form publication
- * compiles from. Inline entries are returned as stored. A Regex/script entry
+ * The native bodies of the named entries of a submission, or of the release it
+ * is compared with, in the form publication compiles from. Inline entries are returned as stored. A Regex/script entry
  * is a resource reference: its resource is read from the submission's own
  * package and verified, and a frozen record whose bodies moved to resources is
  * first checked against its recorded identity. Any failure is a data integrity failure, never a partial
@@ -36,7 +36,7 @@ export const readNativeSubmissionEntries = Effect.fn('review.read-native-submiss
   submission: Readonly<{
     queueItem: Readonly<Pick<ReviewQueueItemV1, 'packageRecordId'>>;
     content: ReviewSubmissionRead['content'];
-    storedContent: ReviewSubmissionRead['storedContent'];
+    storedContent: Readonly<{ envelope: unknown }> & Parameters<typeof verifyLegacyEntryContentRecord>[1];
   }>,
   entryIds: readonly string[],
   entryContent: ReviewEntryContentResolverFactory,

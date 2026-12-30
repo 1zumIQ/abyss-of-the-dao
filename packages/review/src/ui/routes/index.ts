@@ -11,6 +11,7 @@ import {
   reviewSubmissionSectionQuerySchemaV2,
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
+  type ReviewDiffChangeQueryV1,
   type ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
 import {
@@ -125,6 +126,10 @@ export function reviewSubmissionApiPath(submissionId: string): string {
 
 export function reviewSubmissionDiffApiPath(submissionId: string): string {
   return `${reviewSubmissionApiPath(submissionId)}/diff`;
+}
+
+export function reviewSubmissionDiffChangeApiPath(submissionId: string, query: ReviewDiffChangeQueryV1): string {
+  return withSearch(`${reviewSubmissionDiffApiPath(submissionId)}/change`, new URLSearchParams(query));
 }
 
 /** The viewer's presence on a submission page: PUT renews it, DELETE leaves. */

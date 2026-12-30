@@ -531,24 +531,18 @@ describe('SubmissionData frame', () => {
 });
 
 describe('SubmissionData layout', () => {
-  it('places submitted content in the main column and checks, changes and publication in the aside', async () => {
+  it('leads with checks, changes and publication, then the submitted content', async () => {
     serveApprovedSubmission();
     renderSubmission();
     await contentLoaded();
 
-    const aside = await screen.findByRole('complementary');
-    await within(aside).findByRole('region', { name: td('publicationstatus.publicationStatus') });
-    expect(level2Headings(aside)).toEqual([
-      t('reviewvalidationdata.validationReport'),
-      td('reviewdiffsummary.changeSummary'),
-      td('publicationstatus.publicationStatus'),
-    ]);
-    expect(within(aside).getByRole('link', { name: t('reviewsubmissiondata.openSeparatePublicationRecord') }))
+    const publication = await screen.findByRole('region', { name: td('publicationstatus.publicationStatus') });
+    expect(within(publication).getByRole('link', { name: t('reviewsubmissiondata.openSeparatePublicationRecord') }))
       .toHaveAttribute('href', `/workshop/review/publications/${releasePublicationId}`);
-    const mainColumn = screen.getAllByRole('heading', { level: 2 })
-      .filter((heading) => !aside.contains(heading))
-      .map(({ textContent }) => textContent);
-    expect(mainColumn).toEqual([
+    expect(level2Headings(document.body)).toEqual([
+      t('reviewvalidationdata.validationReport'),
+      t('reviewdiffdata.versionDiff'),
+      td('publicationstatus.publicationStatus'),
       t('reviewassetssectiondata.imageAsset'),
       t('reviewreadmesectiondata.releaseDescriptionReadme'),
       t('reviewentriessectiondata.entry'),

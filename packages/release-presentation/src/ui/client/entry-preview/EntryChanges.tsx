@@ -9,62 +9,13 @@ import {
 } from '@daoyuan/domain/entry-patch';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { entryFieldLabel, entryFieldValue } from '@daoyuan/release-presentation/domain/entry-fields';
-import { writtenTextPatchDiff, type TextDiff } from '@daoyuan/release-presentation/domain/text-patch-diff';
+import { writtenTextPatchDiff } from '@daoyuan/release-presentation/domain/text-patch-diff';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
-import { CodeViewer, useSourceFacts } from '@daoyuan/ui/code-viewer';
-import { LineDiff } from '@daoyuan/ui/line-diff';
 import { useMemo, type ReactNode } from 'react';
 
+import { ChangedSource, ChangeList, ChangeRow, TextChangeRow } from './change-rows';
 import { EntryModalFrame, type PreviewFrameProps } from './EntryModalFrame';
 import { EntryBadge, Fact, FactsPanel, Section } from './entry-parts';
-import styles from './entry-preview.module.css';
-
-/** The changed fields of an entry, each a row that names its field. */
-export function ChangeList({ children }: Readonly<{ children: ReactNode }>) {
-  return <ol className={styles.changes}>{children}</ol>;
-}
-
-/** One changed field: its name and path, what happened to it, and below them what is too long to say there. */
-export function ChangeRow({ pointer, value, children }: Readonly<{
-  pointer: string;
-  value: ReactNode;
-  children?: ReactNode;
-}>) {
-  const { locale } = useLocale();
-  return (
-    <li>
-      <div className={styles.changeHead}>
-        <h4>{entryFieldLabel(pointer, locale)}</h4>
-        <code>{pointer || '/'}</code>
-        <span>{value}</span>
-      </div>
-      {children}
-    </li>
-  );
-}
-
-/** A value of a changed field on lines of its own, under the name of the side it is on. */
-export function ChangedSource({ name, value: { language, phrase, source } }: Readonly<{
-  name: string;
-  value: ReturnType<typeof entryFieldValue>;
-}>) {
-  const facts = useSourceFacts(language === 'json' ? 'JSON' : null, source);
-  return source === ''
-    ? <CodeViewer className={styles.code} name={name} source="" copySource={null}><p className={styles.empty}>{phrase}</p></CodeViewer>
-    : <CodeViewer className={styles.code} name={name} meta={facts} source={source} language={language} />;
-}
-
-/** An edited text: how many lines it adds and removes, and the lines themselves. */
-export function TextChangeRow({ diff, pointer }: Readonly<{ diff: TextDiff; pointer: string }>) {
-  return (
-    <ChangeRow
-      pointer={pointer}
-      value={<><span data-tone="added">+{diff.added}</span>{' '}<span data-tone="removed">−{diff.removed}</span></>}
-    >
-      <LineDiff className={styles.diff} rows={diff.rows} />
-    </ChangeRow>
-  );
-}
 
 const TONES: Readonly<Partial<Record<WorkshopEntryPatchOperation['op'], string>>> = { add: 'added', remove: 'removed' };
 
