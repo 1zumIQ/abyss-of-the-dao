@@ -48,6 +48,7 @@ export default {
       'ui.legal-consent',
       'ui.loading-icon',
       'ui.mobile-shell',
+      'ui.page-link',
       'ui.refresh-action-button',
       'ui.return-navigation',
       'ui.route-error',
@@ -65,7 +66,7 @@ export default {
       'monitoring.failure-facts',
       'monitoring.request-failure',
     ],
-    'workshop-client.access-gate': ['i18n.core', 'i18n.react', 'shared-auth.browser', 'ui.button', 'ui.state-panel', 'workshop-client.shell'],
+    'workshop-client.access-gate': ['i18n.core', 'i18n.react', 'shared-auth.browser', 'ui.button', 'ui.document-link', 'ui.state-panel', 'workshop-client.shell'],
     'workshop-client.browser': ['embed.host'],
     'workshop-client.data': [
       'effect-kit.ports',

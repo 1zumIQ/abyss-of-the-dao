@@ -34,7 +34,7 @@ beforeEach(() => {
   window.history.replaceState({}, '', realmEntryPath);
 });
 
-type LorePage = (props: { params: Promise<{ version: string; category: string; entry: string }> }) => Promise<ReactNode>;
+type LorePage = (props: { params: Promise<{ locale: string; version: string; category: string; entry: string }> }) => Promise<ReactNode>;
 
 // The standalone page, the Modal a Lore link intercepts into, and the embed show an entry alike.
 describe.each([
@@ -42,7 +42,7 @@ describe.each([
   { route: 'intercepted Modal', page: ModalLorePage as LorePage, findEntry: () => screen.findByRole('dialog', { name: '境界' }) },
   { route: 'embed', page: LoreEmbedPage as LorePage, findEntry: () => screen.findByRole('dialog', { name: '境界' }) },
 ])('the Lore entry $route route', ({ page, findEntry }) => {
-  const open = (version: string, category = '境界体系', entry = '10-境界') => page({ params: Promise.resolve({ version, category, entry }) });
+  const open = (version: string, category = '境界体系', entry = '10-境界') => page({ params: Promise.resolve({ locale: 'en', version, category, entry }) });
 
   it('shows an entry without its number or an empty keyword set', async () => {
     render(<ModalInteractionProvider>{await open('v51')}</ModalInteractionProvider>);

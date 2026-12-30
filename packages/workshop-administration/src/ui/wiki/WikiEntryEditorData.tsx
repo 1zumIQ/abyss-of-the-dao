@@ -15,6 +15,7 @@ import { selectMessage, type LocalizedText } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
@@ -124,7 +125,7 @@ function EntryStatus({ view, base }: Readonly<{ view: WikiEntryEditorView; base:
           <dd>
             {t(`published.${view.published}`)}
             {showWikiLink && wikiPath !== null ? (
-              <> · <a href={wikiPath} rel="noreferrer" target="_blank">{t('editor.openOnWiki')}</a></>
+              <> · <DocumentLink href={wikiPath} rel="noreferrer" target="_blank">{t('editor.openOnWiki')}</DocumentLink></>
             ) : null}
           </dd>
         </div>

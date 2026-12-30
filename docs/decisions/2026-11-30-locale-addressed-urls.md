@@ -44,19 +44,30 @@ Telegram, Facebook, LINE and others, none of which documents sending a useful
    2026-12-23): unprefixed links led a crawler, which has no preference, from
    every Chinese page to the English site, and left a reader without scripts
    there too. `PageLink` and `DocumentLink` in `@daoyuan/ui` add the prefix,
-   so a link's author still writes the public path and redirects still
-   resolve by preference.
+   so a link's author still writes the public path. Page redirects, search
+   forms and navigations started from code carry it too (amended 2026-12-30),
+   through `redirectInLocale`, `useLocalizedHref` and `usePageRouter`: resolved
+   by preference, `/zh/applause/rankings` led a crawler to the English board.
+   Embedded documents and route modals keep public, unprefixed addresses.
 4. Arriving at an explicit locale URL with no saved preference adopts that
    locale client-side, so the next unprefixed link keeps the language the
    visitor was sent in. A saved preference is never overwritten by a link;
    only an explicit language choice writes it. The server never writes the
-   cookie for an explicit URL, which keeps those responses storable.
+   cookie for an explicit URL, which keeps those responses storable. The page
+   saves the preference as it hydrates, before its links prefetch, because
+   those requests negotiate by it (amended 2026-12-30).
 5. Every indexable page emits a self-referencing canonical, `hreflang`
    alternates for `en`, `zh` and `x-default`, and `og:locale` with
    `og:locale:alternate`. The sitemap lists both language URLs with their
    alternates.
 6. Character share links carry the sharer's locale in their path and record,
    and the share card and its OG image render in that locale.
+
+7. The address follows the language and never decides it in the browser
+   (added 2026-12-30). A page shows the locale its latest render resolved, or
+   the reader's newer choice until a render answers in it. Reading the address
+   first made it a second source: choosing English at a `/zh/...` address
+   showed Chinese again until a second attempt.
 
 ## Consequences
 

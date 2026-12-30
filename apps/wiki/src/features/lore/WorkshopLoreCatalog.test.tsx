@@ -230,7 +230,7 @@ describe('Workshop Lore on the builtin Lore pages', () => {
     searchMocks.search.mockResolvedValue(searchHits());
     window.history.replaceState(null, '', `${prefix}/vws/lore?q=sky`);
     render(
-      <LocaleProvider initialLocale={locale} localeAddress="">
+      <LocaleProvider initialLocale={locale} localizesLinks>
         <CatalogSearchSessionProvider session={searchSession}>
           <MobileShell tabs={[]} title="Wiki" linkComponent={TestLink}>
             <WorkshopLoreCatalog source={source} groups={groups} />

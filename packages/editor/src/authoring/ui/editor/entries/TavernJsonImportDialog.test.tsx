@@ -103,7 +103,7 @@ describe('TavernJsonImportDialog', () => {
       code: 'script_dynamic_import_unsupported',
       textRange: { start: { line: 1, column: 1 } },
     }, locale);
-    const { unmount } = render(<LocaleProvider initialLocale="en"><TavernJsonImportDialog
+    const { unmount } = render(<LocaleProvider><TavernJsonImportDialog
       existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
     /></LocaleProvider>);
     pasteSource();
@@ -236,7 +236,7 @@ describe('TavernJsonImportDialog', () => {
   });
 
   it('names a Regex 正则 in the Chinese review, as its file format does', async () => {
-    const { unmount } = render(<LocaleProvider initialLocale="en"><TavernJsonImportDialog
+    const { unmount } = render(<LocaleProvider><TavernJsonImportDialog
       existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
     /></LocaleProvider>);
     pasteSource();

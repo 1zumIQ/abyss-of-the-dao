@@ -1,7 +1,8 @@
 import { messages } from '@/app/composition/route-messages';
 import { parseLocale, translate } from '@daoyuan/i18n/core';
+import { redirectInLocale } from '@daoyuan/i18n/redirect';
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { PageSources } from '@/app/composition/PageSources';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { normalizeVersionKey, PUBLISHED_VERSION_KEYS, VERSION_LABELS } from '@daoyuan/content/versioning';
@@ -70,7 +71,7 @@ export default function LoreCategoryRoutePage({ params }: { params: Promise<Lore
     const data = yield* portStep(() => wikiCatalog.getLoreCategoryData(version, rawCategory));
     if (!data) notFound();
     if (!isCanonicalLoreCategory(rawCategory, data.category)) {
-      redirect(loreCategoryPath(version, data.category));
+      redirectInLocale(locale, loreCategoryPath(version, data.category));
     }
 
     return (

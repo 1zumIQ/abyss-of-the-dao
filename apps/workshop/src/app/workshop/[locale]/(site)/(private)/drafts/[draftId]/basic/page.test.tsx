@@ -29,7 +29,7 @@ function bundle(authoringMode: WorkshopAuthoringMode, frozen = false) {
   };
 }
 
-const props = { params: Promise.resolve({ draftId }), searchParams: Promise.resolve({}) };
+const props = { params: Promise.resolve({ draftId, locale: 'en' }), searchParams: Promise.resolve({}) };
 
 describe('canonical draft page authoring mode', () => {
   it('keeps ordinary drafts in the full basic editor', async () => {

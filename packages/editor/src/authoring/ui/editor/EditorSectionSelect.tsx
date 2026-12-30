@@ -5,7 +5,8 @@ import { messages } from './messages';
 
 
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@daoyuan/ui/native-select';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { useTransition } from 'react';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -31,7 +32,7 @@ export function EditorSectionSelect({ draftId, groups }: EditorSectionSelectProp
   const { locale } = useLocale();
   groups ??= getEditorSectionGroups(locale);
   const pathname = publicPathname(usePathname() ?? '', '/workshop');
-  const router = useRouter();
+  const router = usePageRouter();
   const prepareProtectedNavigation = useDraftProtectedNavigation();
   const selected = editorSectionFromPathname(pathname).id;
   const [pending, startTransition] = useTransition();

@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import type { Route } from 'next';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { publicPathname } from '@daoyuan/i18n/routing';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type { LoreCategory, LoreIndexEntry } from '@daoyuan/content/lore/domain';
@@ -159,16 +160,15 @@ function workshopLoreEntryIdOf(pathname: string): string | null {
  * a Workshop entry page as a route change.
  */
 export function useOpenWorkshopLoreHref(): (href: string, history: 'push' | 'replace') => void {
-  const router = useRouter();
+  const router = usePageRouter();
   const { localizeHref } = useLocale();
   const pathname = publicPathname(usePathname() ?? '');
   return useCallback((href, history) => {
-    const target = localizeHref(href);
     if (pathname !== workshopListPath('lore')) {
-      router[history](target as Route);
+      router[history](href as Route);
       return;
     }
-    navigateCatalogLocation(target, history);
+    navigateCatalogLocation(localizeHref(href), history);
     window.scrollTo({ top: 0 });
   }, [localizeHref, pathname, router]);
 }

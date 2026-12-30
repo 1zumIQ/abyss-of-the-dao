@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { VERSION_LABELS, normalizeVersionKey } from '@daoyuan/content/versioning';
 import { PageSources } from '@/app/composition/PageSources';
 import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
@@ -7,6 +7,7 @@ import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { localizedPageMetadata } from '@/platform/publishing/server/page-metadata';
 import { parseLocale } from '@daoyuan/i18n/core';
+import { redirectInLocale } from '@daoyuan/i18n/redirect';
 import { characterOgImagePath } from '@daoyuan/sharing/domain';
 import { getCharacterPageRouteData } from '@/shared/catalog/character-detail-projection';
 import { characterEntryBodySource, type CharacterEntry } from '@/features/modal/character/character-entry';
@@ -66,7 +67,7 @@ export default function CharacterPage({ params }: { params: Promise<CharacterPag
     if (!routeData) notFound();
 
     if (!isCanonicalRouteName(rawName, routeData.character.name)) {
-      redirect(characterPath(version, routeData.character.name));
+      redirectInLocale(locale, characterPath(version, routeData.character.name));
     }
 
     const entry: CharacterEntry = { kind: 'builtin', version, character: routeData.character };

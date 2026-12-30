@@ -14,7 +14,7 @@ vi.mock('@/platform/catalog', () => ({ loadPublishedVersionKeys: async () => ['v
 
 async function show(props: ComponentProps<typeof PageSources> & { locale: Locale }) {
   render(
-    <LocaleProvider initialLocale={props.locale} localeAddress="">
+    <LocaleProvider initialLocale={props.locale} localizesLinks>
       {await PageSources(props)}
     </LocaleProvider>,
   );

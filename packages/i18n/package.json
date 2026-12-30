@@ -9,7 +9,8 @@
     "./routing": "./src/routing.ts",
     "./react": "./src/react.tsx",
     "./middleware": "./src/middleware.ts",
-    "./address": "./src/address.tsx"
+    "./address": "./src/address.tsx",
+    "./redirect": "./src/redirect.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",

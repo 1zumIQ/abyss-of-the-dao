@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { translate } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { AppRouterContext, type AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
@@ -48,6 +49,15 @@ describe('HeaderSearch', () => {
     const destination = new URL(push.mock.calls[0]![0] as string, window.location.href);
     expect(destination.pathname).toBe('/workshop');
     expect(Object.fromEntries(destination.searchParams)).toEqual({ query, searchMode: mode });
+  });
+
+  it('submits to the directory address of the language being read', () => {
+    render(
+      <LocaleProvider initialLocale="zh" localizesLinks>
+        <NuqsTestingAdapter><HeaderSearch directory={false} /></NuqsTestingAdapter>
+      </LocaleProvider>,
+    );
+    expect(screen.getByRole('search').getAttribute('action')).toBe('/workshop/zh');
   });
 
   it('searches in the current scope and resets the page position', async () => {

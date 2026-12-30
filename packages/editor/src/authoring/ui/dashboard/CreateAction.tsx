@@ -8,7 +8,7 @@ import { messages } from './messages';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { ChevronDown } from 'lucide-react';
 import type { Route } from 'next';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 
 import { Button } from '@daoyuan/ui/button';
 import { DropdownMenuItem } from '@daoyuan/ui/dropdown-menu';
@@ -57,7 +57,7 @@ export function CreateAction(permissions: CreatePermission) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const options = createOptions(permissions, locale);
-  const router = useRouter();
+  const router = usePageRouter();
 
   if (options.length === 0) return null;
   if (options.length === 1) {
@@ -114,7 +114,7 @@ function CreateDockActionControl(permissions: CreatePermission) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const options = createOptions(permissions, locale);
-  const router = useRouter();
+  const router = usePageRouter();
 
   if (options.length === 0) return null;
   if (options.length === 1) {

@@ -32,13 +32,13 @@ export function generateMetadata({ params }: {
 }
 
 export default function DraftAssetsPage({ params, searchParams }: {
-  params: Promise<{ draftId: string }>;
+  params: Promise<{ draftId: string; locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return runPromise(Effect.gen(function* () {
-    const { draftId } = yield* portStep(() => params);
+    const route = yield* portStep(() => params);
     const navigation = decodeEditorNavigationSearchParams((yield* portStep(() => searchParams)));
-    const bundle = yield* portStep(() => loadEditorPageBundle(draftId, 'assets', navigation.stylePath ?? undefined));
+    const bundle = yield* portStep(() => loadEditorPageBundle(route, 'assets', navigation.stylePath ?? undefined));
     if (!bundle) notFound();
     const { assets } = bundle;
     const selectedAssetId = navigation.assetId

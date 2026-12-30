@@ -154,7 +154,7 @@ describe('useCursorPages', () => {
       initial: { list: null },
       hrefFor: ({ list }) => list ? `/workshop/review?cursor=${list.at}` : '/workshop/review',
     }), {
-      wrapper: ({ children }) => <LocaleProvider initialLocale="zh" localeAddress="/workshop">{children}</LocaleProvider>,
+      wrapper: ({ children }) => <LocaleProvider initialLocale="zh" localizesLinks>{children}</LocaleProvider>,
     });
 
     act(() => result.current.advance('list', firstCursor));

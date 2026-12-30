@@ -18,10 +18,10 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-export default function DraftLayout({ children, params }: { children: ReactNode; params: Promise<{ draftId: string }> }) {
+export default function DraftLayout({ children, params }: { children: ReactNode; params: Promise<{ draftId: string; locale: string }> }) {
   return runPromise(Effect.gen(function* () {
-    const { draftId } = yield* portStep(() => params);
-    const [bundle, scriptEditingEnabled] = yield* Effect.all([portStep(() => loadEditorPageBundle(draftId, 'shell')), portStep(() => readWorkshopEditorScriptAvailability())], { concurrency: 'unbounded' });
+    const route = yield* portStep(() => params);
+    const [bundle, scriptEditingEnabled] = yield* Effect.all([portStep(() => loadEditorPageBundle(route, 'shell')), portStep(() => readWorkshopEditorScriptAvailability())], { concurrency: 'unbounded' });
     if (!bundle) notFound();
     const { editor } = bundle;
     const props = assertWorkshopBrowserJsonSize({ editor });

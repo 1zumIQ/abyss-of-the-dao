@@ -37,16 +37,19 @@ describe('applause rankings landing page', () => {
     expect(metadata.description).toContain('周榜、月榜与年榜');
   });
 
-  it('redirects to the latest weekly board instead of rendering an overview', async () => {
-    await ApplauseRankingsLandingPage();
+  it.each([
+    ['en', '/applause/rankings/weekly/2026-W31'],
+    ['zh', '/zh/applause/rankings/weekly/2026-W31'],
+  ])('redirects a %s reader to the latest weekly board in that language', async (locale, location) => {
+    await ApplauseRankingsLandingPage({ params: Promise.resolve({ locale }) });
 
-    expect(redirectMock).toHaveBeenCalledWith('/applause/rankings/weekly/2026-W31');
+    expect(redirectMock).toHaveBeenCalledWith(location);
   });
 
   it('renders the unavailable state when no closed week exists yet', async () => {
     enumerateWeeklyBoardParamsMock.mockReturnValue([]);
 
-    const markup = await renderToString(await ApplauseRankingsLandingPage());
+    const markup = await renderToString(await ApplauseRankingsLandingPage({ params: Promise.resolve({ locale: 'en' }) }));
 
     expect(redirectMock).not.toHaveBeenCalled();
     expect(markup).toContain('Rankings unavailable');

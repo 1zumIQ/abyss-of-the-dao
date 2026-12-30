@@ -278,7 +278,7 @@ describe('Notification center', () => {
   it.each([false, true])('localizes an active dismissal and a pending Undo result (failed: %s)', async (failed) => {
     server.seed(plainNotice({ title: 'Authored notification' }));
     const restore = server.hold('restore');
-    render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
+    render(<LocaleProvider><Center /></LocaleProvider>);
     await connectInBackground();
     fireEvent.click(await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) }));
     fireEvent.click(await screen.findByRole('button', { name: t('dismiss', { title: 'Authored notification' }) }));
@@ -589,7 +589,7 @@ describe('Notification center', () => {
   it('localizes a new arrival without changing its authored title and opens its detail from the toast action', async () => {
     const fresh = details({ id: notificationIdFixture(66), title: 'Fresh announcement' });
     server.seed(details());
-    render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
+    render(<LocaleProvider><Center /></LocaleProvider>);
     await connectInBackground();
     await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
     // The baseline resolves silently: pre-existing unread items are not arrivals.
@@ -615,7 +615,7 @@ describe('Notification center', () => {
   it('keeps excess arrivals in one summary toast', async () => {
     const arrivals = [1, 2, 3].map((n) => details({ id: notificationIdFixture(70 + n), title: `Arrival ${n}` }));
     server.seed(details());
-    render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
+    render(<LocaleProvider><Center /></LocaleProvider>);
     await connectInBackground();
     await screen.findByRole('button', { name: t('unreadNotifications', { count: '1' }) });
     for (const arrival of arrivals) server.publish(arrival);

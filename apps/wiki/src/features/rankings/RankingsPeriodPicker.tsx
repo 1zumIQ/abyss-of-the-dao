@@ -3,7 +3,7 @@
 import { messages } from "./messages";
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -67,7 +67,7 @@ export function RankingsPeriodPicker({
 }) {
   const t = useTranslations(messages);
   const { locale } = useLocale();
-  const router = useRouter();
+  const router = usePageRouter();
   const labelOf = usePeriodLabels();
   const gridRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);

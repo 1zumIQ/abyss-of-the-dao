@@ -9,7 +9,7 @@ import {
 } from '@daoyuan/ui/dropdown-menu';
 import { ChevronDown } from 'lucide-react';
 import type { Route } from 'next';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { useCallback, useMemo } from 'react';
 
 import {
@@ -140,7 +140,7 @@ export function WikiChipFilter<Value extends string>({
   options: readonly Readonly<{ value: Value; label: string }>[];
   value: Value;
 }>) {
-  const router = useRouter();
+  const router = usePageRouter();
   const current = options.find((option) => option.value === value) ?? options[0];
   return (
     <DropdownMenu>

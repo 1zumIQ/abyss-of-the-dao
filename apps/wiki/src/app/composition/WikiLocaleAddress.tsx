@@ -2,7 +2,6 @@
 
 import { usePathname } from 'next/navigation';
 import { LocaleAddress } from '@daoyuan/i18n/address';
-import type { Locale } from '@daoyuan/i18n/core';
 import { publicPathname } from '@daoyuan/i18n/routing';
 import { useHasRouteModal } from '@/features/modal/navigation/RouteModalCoordinator';
 
@@ -11,8 +10,8 @@ import { useHasRouteModal } from '@/features/modal/navigation/RouteModalCoordina
  * owns it: the modal shows its canonical detail URL over a hidden `/modal/**`
  * route and restores the background address itself when it closes.
  */
-export function WikiLocaleAddress({ locale }: Readonly<{ locale: Locale }>) {
+export function WikiLocaleAddress() {
   const transport = publicPathname(usePathname() ?? '').startsWith('/modal/');
   const modalOwnsAddress = useHasRouteModal();
-  return <LocaleAddress locale={locale} paused={transport || modalOwnsAddress} />;
+  return <LocaleAddress paused={transport || modalOwnsAddress} />;
 }

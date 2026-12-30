@@ -4,7 +4,7 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { withCatalogSearchQuery } from '@/shared/search/search-query';
 import {
   MobileShellChrome,
@@ -111,7 +111,7 @@ export function LoreMobileControls({
   directoryNotice = null,
 }: LoreMobileControlsProps) {
   const t = useTranslations(messages);
-  const router = useRouter();
+  const router = usePageRouter();
   const openWorkshopLoreHref = useOpenWorkshopLoreHref();
   const searchAvailable = useLoreSearchAvailable(source);
   const packageChoice = usePackageChoiceMenuItem(source);
