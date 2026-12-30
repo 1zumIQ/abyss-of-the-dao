@@ -162,6 +162,7 @@ export default {
       'database.workshop.schema',
     ],
     'review.ui.client': [
+      'schema.canonical-json',
       'schema.deep-freeze',
       'schema.json-pointer',
       'domain.dymod',

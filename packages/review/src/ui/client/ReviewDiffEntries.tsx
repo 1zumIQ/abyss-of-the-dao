@@ -46,7 +46,15 @@ function useEntryMeta() {
   const kinds = (before: EntryKind, after: EntryKind) => (
     before === after ? entryKindLabel(after, locale) : `${entryKindLabel(before, locale)} → ${entryKindLabel(after, locale)}`
   );
+  /** Where a moved entry was and is. Moves are relative to the other entries, so its own index can stay the same. */
+  const move = (change: EntryChange | undefined) => {
+    if (change?.kind !== 'changed' || !change.moved) return null;
+    return change.beforeIndex === change.afterIndex
+      ? translateCopy('textchangerow.orderChanged')
+      : translateCopy('entrymeta.position', { value1: String(change.beforeIndex), value2: String(change.afterIndex) });
+  };
   return {
+    move,
     conversionTitle: ({ afterType, beforeType }: Conversion) => kinds(beforeType, afterType),
     conversion: ({ entryIds, fields }: Conversion) => (
       translateCopy('entrymeta.conversion', { value1: String(entryIds.length), value2: fieldCount(fields.length) })
@@ -64,8 +72,7 @@ function useEntryMeta() {
         // The list compares a Regex or script by its resource, so its count is not the count of its fields.
         ...(change.fieldChangeCount > 0 && isWorkshopEntityEntryKind(beforeType) && isWorkshopEntityEntryKind(afterType)
           ? [fieldCount(change.fieldChangeCount)] : []),
-        // Another kind has another order group, so a conversion always moves.
-        ...(change.moved && beforeType === afterType ? [translateCopy('textchangerow.orderChanged')] : []),
+        ...[move(change)].flatMap((moved) => moved ?? []),
       ].join(' · ');
     },
   };
@@ -176,10 +183,10 @@ function RowButton({ children, current, expanded, kind, onOpen }: Readonly<{
   );
 }
 
-function ConversionMembers({ conversion, current, labels, onOpen }: Readonly<{
+function ConversionMembers({ conversion, current, diff, onOpen }: Readonly<{
   conversion: Conversion;
   current: string;
-  labels: ReviewDiffDisplayData['entryLabels'];
+  diff: ReviewDiffDisplayData;
   onOpen(entryId: string): void;
 }>) {
   const meta = useEntryMeta();
@@ -187,13 +194,17 @@ function ConversionMembers({ conversion, current, labels, onOpen }: Readonly<{
   return (
     <>
       <ol aria-label={meta.conversionTitle(conversion)}>
-        {pages.items.map((entryId) => (
-          <li key={entryId}>
-            <RowButton current={entryId === current} onOpen={() => { onOpen(entryId); }}>
-              <span>{labels[entryId] ?? entryId}</span>
-            </RowButton>
-          </li>
-        ))}
+        {pages.items.map((entryId) => {
+          const move = meta.move(diff.entryChanges.find((change) => change.entryId === entryId));
+          return (
+            <li key={entryId}>
+              <RowButton current={entryId === current} onOpen={() => { onOpen(entryId); }}>
+                <span>{diff.entryLabels[entryId] ?? entryId}</span>
+                {move ? <small>{move}</small> : null}
+              </RowButton>
+            </li>
+          );
+        })}
       </ol>
       <ConsumerReleaseInventoryPager {...pages.pager} />
     </>
@@ -265,7 +276,7 @@ export function ReviewDiffEntries({ diff, sides, submissionId }: Readonly<{
                   <small>{meta.conversion(row.conversion)}</small>
                 </RowButton>
                 {expanded.has(row.key) ? (
-                  <ConversionMembers conversion={row.conversion} current={current} labels={diff.entryLabels} onOpen={open} />
+                  <ConversionMembers conversion={row.conversion} current={current} diff={diff} onOpen={open} />
                 ) : null}
               </li>
             ) : (

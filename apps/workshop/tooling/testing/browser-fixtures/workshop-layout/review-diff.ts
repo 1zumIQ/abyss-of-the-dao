@@ -30,7 +30,7 @@ const oldRules = 'entry_01a2b7c4-9e10-7a31-8c02-5d0000000003';
 const stylePath = 'assets/a-very-long-stylesheet-name-for-the-character-card-theme.css';
 
 const converted = {
-  kind: 'changed' as const, beforeType: 'worldbook' as const, afterType: 'character' as const, moved: true,
+  kind: 'changed' as const, beforeType: 'worldbook' as const, afterType: 'character' as const, moved: false,
 };
 const entryChanges: ReviewSubmissionDiffTransport['entryChanges'] = [
   ...people.map(({ entryId }, index) => ({

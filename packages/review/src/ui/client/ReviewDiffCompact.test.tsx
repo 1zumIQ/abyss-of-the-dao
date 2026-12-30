@@ -128,7 +128,7 @@ function entryDiff(entryChanges: Diff['entryChanges'], overrides?: Partial<Diff>
 const added = (index: number): Diff['entryChanges'][number] => ({ kind: 'added', entryId: id(index), afterType: 'worldbook', afterIndex: index });
 const converted = (index: number): Diff['entryChanges'][number] => ({
   kind: 'changed', entryId: id(index), beforeType: 'worldbook', afterType: 'character', beforeIndex: index, afterIndex: index,
-  moved: true, fieldChangeCount: 3, fieldChanges: [], fieldChangesTruncated: true,
+  moved: index === 9, fieldChangeCount: 3, fieldChanges: [], fieldChangesTruncated: true,
 });
 
 /** What the change read answers, by its query. */
@@ -245,6 +245,17 @@ describe('changed entries', () => {
     expect(detail().getByText('+1')).toBeInTheDocument();
   });
 
+  it('states where a moved entry was and is, in the list and beside it', async () => {
+    renderDiff(entryDiff([{
+      kind: 'changed', entryId: id(1), beforeType: 'worldbook', afterType: 'worldbook', beforeIndex: 59, afterIndex: 0,
+      moved: true, fieldChangeCount: 0, fieldChanges: [], fieldChangesTruncated: false,
+    }], { entryLabels: { [id(1)]: 'First' } }));
+    const position = t('entrymeta.position', { value1: '59', value2: '0' });
+    expect(screen.getByRole('button', { name: new RegExp(`First.*${position}`, 'u') })).toBeInTheDocument();
+    expect(detail().getByText(new RegExp(position, 'u'))).toBeInTheDocument();
+    await unreadChange();
+  });
+
   it('folds entries converted alike into one row that opens to each of them', async () => {
     const entryIds = Array.from({ length: 10 }, (_, index) => id(index));
     renderDiff(entryDiff([...entryIds.map((_, index) => converted(index)), added(20)], {
@@ -267,7 +278,8 @@ describe('changed entries', () => {
     const members = within(screen.getByRole('list', { name: conversion }));
     expect(members.getAllByRole('button')).toHaveLength(8);
     fireEvent.click(screen.getByRole('button', { name: nextPage }));
-    expect(members.getByRole('button', { name: 'Person 9' })).toBeInTheDocument();
+    // A conversion can move too; its row says so.
+    expect(members.getByRole('button', { name: new RegExp(`Person 9.*${t('textchangerow.orderChanged')}`, 'u') })).toBeInTheDocument();
 
     fireEvent.click(group);
     expect(group).toHaveAttribute('aria-expanded', 'false');

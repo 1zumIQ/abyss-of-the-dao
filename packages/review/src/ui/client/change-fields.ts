@@ -6,6 +6,7 @@ import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/pa
 import type { WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
 import type { ReviewSubmissionDiffTransport } from '@daoyuan/review/domain';
 import { REVIEW_DIFF_VERSION_POINTER } from '@daoyuan/review/ui/display/diff-counts';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { appendJsonPointer } from '@daoyuan/schema/json-pointer';
 
 type ConversionField = ReviewSubmissionDiffTransport['conversions'][number]['fields'][number];
@@ -49,15 +50,23 @@ function mapSides(
   }
 }
 
+/** Whether an image on both sides has another theme, tags or note, which its label does not show. */
+function editsImage({ before, after }: Extract<ReviewJsonValueChangeV1, { kind: 'changed' }>): boolean {
+  type Image = Readonly<{ assetId: string }>;
+  const [were, are] = [before, after].map((images) => (Array.isArray(images) ? images : []) as Image[]);
+  return were!.some((image) => are!.some(({ assetId }) => assetId === image.assetId)
+    && !are!.some((other) => canonicalJsonEquals(image, other)));
+}
+
 /** Kinds and images by their names instead of their identifiers. */
 function named(change: ReviewJsonValueChangeV1, { imageLabels, locale }: EntryNaming): ReviewJsonValueChangeV1 {
   if (change.pointer === '/type') return mapSides(change, (kind) => entryKindLabel(kind as ReleasePreviewKind, locale));
-  if (change.pointer !== '/images') return change;
+  if (change.pointer !== '/images' || (change.kind === 'changed' && editsImage(change))) return change;
   const labels = mapSides(change, (images) => (Array.isArray(images) ? images : []).map(({ assetId }: { assetId: string }) => (
     imageLabels[assetId] ?? assetId
   )));
-  // The same images with other names, tags or notes: their labels alone would read as no change.
-  return labels.kind === 'changed' && JSON.stringify(labels.before) === JSON.stringify(labels.after) ? change : labels;
+  // Two images can share a label, and swapping them would read as no change.
+  return labels.kind === 'changed' && canonicalJsonEquals(labels.before, labels.after) ? change : labels;
 }
 
 /** A new kind explains the other changes, so it leads them. */
