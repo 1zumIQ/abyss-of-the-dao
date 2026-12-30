@@ -249,7 +249,8 @@ export function frozenRecordIdentityMatches(
  */
 export function verifyLegacyEntryContentRecord(
   stored: unknown,
-  recorded: FrozenRecordIdentity,
+  /** A release authoring snapshot records only its hash. */
+  recorded: Pick<FrozenRecordIdentity, 'sha256'> & Partial<FrozenRecordIdentity>,
   resolver: EntryContentResolver,
   identify: (value: unknown) => FrozenRecordIdentity,
 ): Promise<EntryContentResolver | null> {
@@ -258,7 +259,10 @@ export function verifyLegacyEntryContentRecord(
     if (markers.length === 0) return resolver;
     const resources = new Map<string, EntryContentResourceV1>();
     const actual = identify(yield* reconstructRecord(stored, resolver, resources, markers));
-    if (actual.sha256 !== recorded.sha256 || actual.payloadBytes !== recorded.payloadBytes) return null;
+    if (
+      actual.sha256 !== recorded.sha256
+      || (recorded.payloadBytes !== undefined && actual.payloadBytes !== recorded.payloadBytes)
+    ) return null;
     return {
       read(source) {
         const resource = resources.get(entryContentSourceKey(source));

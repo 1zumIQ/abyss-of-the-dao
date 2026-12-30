@@ -28,6 +28,7 @@ import type {
 import type {
   StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
+import type { ReleaseDiffBaseline } from '@daoyuan/validation/server/release-baseline';
 import type { FrozenPublicationPlan } from '@daoyuan/publication/domain/build-plan';
 import type { PublicationPublicStoreIdentity } from '@daoyuan/publication/domain/shared';
 import type { ApprovalCardManifestRecord } from '@daoyuan/publication/server/approval-catalog';
@@ -171,7 +172,7 @@ export type ReviewBaselinePort<Transaction> = Readonly<{
   readBaseline: (
     transaction: Transaction,
     address: Readonly<{ packageRecordId: string; baseReleaseId: string }>,
-  ) => Promise<StoredSubmissionContentData | null>;
+  ) => Promise<ReleaseDiffBaseline | null>;
 }>;
 
 type ReviewAssetPreviewStream = Readonly<{

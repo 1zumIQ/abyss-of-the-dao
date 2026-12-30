@@ -66,6 +66,7 @@ import { DEFAULT_LOCALE } from '@daoyuan/i18n/core';
 import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { utf8Prefix } from '@daoyuan/schema/text';
 
+import { reviewDiffConversions } from './diff-conversions';
 import type { ReviewSubmissionRead } from './persistence';
 
 const AUTHOR_REJECTION_CAS_DOMAIN = 'daoyuan.workshop.author-rejection-cas.v1\0';
@@ -254,21 +255,37 @@ function replacementSide(
   return entry !== undefined && isWorkshopReplacementEntry(entry) ? { target: { ...entry.target } } : null;
 }
 
+/** The name of a changed entry: its submitted one, or for a removed entry the one it had. A replacement is named by its target. */
+function changedEntryLabel({ baseline, current }: ReviewDiffSides, entryId: string): string {
+  const content = Object.hasOwn(current.entries, entryId) ? current : baseline;
+  const entry = content!.entries[entryId]!;
+  return isWorkshopReplacementEntry(entry) ? entry.target.entryId : workshopEntryLabel(entry);
+}
+
 /**
- * The bounded diff with the visible entry changes that are in-place
- * replacements on either side, read from the two contents it compares.
+ * The bounded diff with what Review adds to its visible entry changes, read
+ * from the two contents it compares: their names, the ones that are in-place
+ * replacements on either side, and the ones converted alike.
  */
 export function projectReviewDiffTransport(
   diff: ReviewDiffDataV1,
   sides: ReviewDiffSides,
 ): ReviewSubmissionDiffTransport {
   const projected = projectReviewDiffDataTransport(diff);
-  const replacements = projected.entryChanges.flatMap(({ entryId }) => {
+  const visible = projected.entryChanges.map(({ entryId }) => entryId);
+  const replacements = visible.flatMap((entryId) => {
     const before = replacementSide(sides.baseline, entryId);
     const after = replacementSide(sides.current, entryId);
     return before === null && after === null ? [] : [{ entryId, before, after }];
   });
-  return { ...projected, replacements };
+  const convertible = new Set(visible);
+  for (const { entryId } of replacements) convertible.delete(entryId);
+  return {
+    ...projected,
+    replacements,
+    entryLabels: Object.fromEntries(visible.map((entryId) => [entryId, changedEntryLabel(sides, entryId)])),
+    conversions: reviewDiffConversions(diff.entryChanges.filter(({ entryId }) => convertible.has(entryId))),
+  };
 }
 
 function projectAsset(asset: ReviewSubmissionDetail['content']['data']['assets'][string]) {

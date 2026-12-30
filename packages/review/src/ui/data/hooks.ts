@@ -7,6 +7,7 @@ import { isRetryableWorkshopDataError, useWorkshopDataCacheEntry, WorkshopDataEr
 import {
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
+  type ReviewDiffChangeQueryV1,
   type ReviewSubmissionSectionQueryV2,
   reviewSubmissionSectionQuerySchemaV2,
 } from '@daoyuan/review/domain';
@@ -19,6 +20,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   getReviewDecisions,
+  getReviewDiffChange,
   getReviewPublication,
   getReviewPublicationOperations,
   getReviewQueue,
@@ -130,6 +132,17 @@ export function useReviewSubmissionDiff(
   >(
     enabled ? reviewDataKeys.submissionDiff(submissionId) : null,
     () => getReviewSubmissionDiff(submissionId),
+  );
+}
+
+/** One change of the diff with all its values, as fixed as the diff it belongs to. */
+export function useReviewDiffChange(submissionId: string, query: ReviewDiffChangeQueryV1) {
+  return useSWRImmutable<
+    Awaited<ReturnType<typeof getReviewDiffChange>>,
+    WorkshopDataError
+  >(
+    reviewDataKeys.submissionDiffChange(submissionId, query),
+    () => getReviewDiffChange(submissionId, query),
   );
 }
 

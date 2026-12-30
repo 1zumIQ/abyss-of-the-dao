@@ -36,6 +36,7 @@
     "./ui/client/entry-preview/RegexEntry": "./src/ui/client/entry-preview/RegexEntry.tsx",
     "./ui/client/entry-preview/ScriptEntry": "./src/ui/client/entry-preview/ScriptEntry.tsx",
     "./ui/client/entry-preview/StyleFileModal": "./src/ui/client/entry-preview/StyleFileModal.tsx",
+    "./ui/client/entry-preview/change-rows": "./src/ui/client/entry-preview/change-rows.tsx",
     "./ui/client/entry-preview/entry-parts": "./src/ui/client/entry-preview/entry-parts.tsx",
     "./ui/release-content.css": "./src/ui/release-content.css",
     "./ui/workshop-modal.css": "./src/ui/workshop-modal.css"

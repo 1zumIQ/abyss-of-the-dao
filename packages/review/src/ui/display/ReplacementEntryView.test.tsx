@@ -108,7 +108,7 @@ describe('in-place replacement', () => {
       status: 'patched', ownerVersion: '5.2.0', original: { ...scriptOriginal, info: 'short' }, result: scriptOriginal,
     })} submissionId={submissionId} />);
 
-    expect(screen.getByText(`${t('replacemententry.changed')}`).parentElement).toHaveTextContent('short → None');
+    expect(screen.getByText(`${t('valuechange.changed')}`).parentElement).toHaveTextContent('short → None');
   });
 
   it('offers the exact notes of a patched script', () => {

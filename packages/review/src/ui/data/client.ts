@@ -3,6 +3,7 @@ import {
   reviewDecisionsResponseSchemaV1,
   reviewPublicationTasksResponseSchemaV1,
   reviewQueueTransportResponseSchemaV1,
+  reviewDiffChangeTransportCodec,
   reviewDiffDataTransportCodec,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionEntryRawTransportCodec,
@@ -10,6 +11,8 @@ import {
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
   type ReviewDecisionsTransportV1,
+  type ReviewDiffChangeQueryV1,
+  type ReviewDiffChangeTransport,
   type ReviewPublicationTasksV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailTransport,
@@ -32,6 +35,7 @@ import {
   reviewPublicationOperationsApiPath,
   reviewQueueApiPath,
   reviewSubmissionDiffApiPath,
+  reviewSubmissionDiffChangeApiPath,
   reviewSubmissionApiPath,
   reviewSubmissionEntryApiPath,
   reviewSubmissionSectionApiPath,
@@ -88,6 +92,20 @@ export function getReviewSubmissionDiff(
       reviewSubmissionDiffApiPath(submissionId),
       reviewDiffDataTransportCodec.decodedSchema,
       { subsystem: 'review', operation: 'get_submission_diff' },
+    ))).data;
+  }));
+}
+
+/** One change of the diff with all its values. */
+export function getReviewDiffChange(
+  submissionId: string,
+  query: ReviewDiffChangeQueryV1,
+): Promise<ReviewDiffChangeTransport> {
+  return runPromise(Effect.gen(function* () {
+    return (yield* awaitPort(requestWorkshopData(
+      reviewSubmissionDiffChangeApiPath(submissionId, query),
+      reviewDiffChangeTransportCodec.decodedSchema,
+      { subsystem: 'review', operation: 'get_submission_diff_change' },
     ))).data;
   }));
 }

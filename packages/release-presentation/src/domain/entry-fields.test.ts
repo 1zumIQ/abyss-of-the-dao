@@ -12,6 +12,8 @@ it.each([
   ['/worldbook/extensions/sticky', 'sticky'],
   ['/content', m('entry.code')],
   ['/markdownOnly', m('effect.display')],
+  ['/injection/automaticEncounters', m('entry.automaticEncounters')],
+  ['/openingPresets/entry/values', m('package.openingPresets')],
   ['', '/'],
 ])('names the field at %s', (pointer, label) => {
   expect(entryFieldLabel(pointer, 'zh')).toBe(label);

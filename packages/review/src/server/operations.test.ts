@@ -18,7 +18,6 @@ import {
 } from '@daoyuan/domain/resolution/contracts';
 import {
   projectValidationSnapshotToSubmissionContent,
-  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   encodeSubmissionContent,
@@ -53,12 +52,14 @@ import {
   type ReviewDecisionAnalysisParticipant,
   type ReviewDecisionAnalysisSubject,
 } from './decision-participant';
+import type { ReleaseDiffBaseline } from '@daoyuan/validation/server/release-baseline';
 import { createWorkshopReviewReadOperations, type ReviewReplacementOriginalReader } from './read-operations';
 import { projectReviewMutationToken } from './transport';
 import {
   createSubmissionOriginals,
   createStoredSubmissionContent,
   createTestEntryContentStore,
+  privateAssetSource,
   createValidScriptValidationDraft,
   createValidValidationSnapshot as createValidDomainValidationSnapshot,
   validationTestIds as domainValidationTestIds,
@@ -376,7 +377,7 @@ function service(
     analysis?: ReviewDecisionAnalysisParticipant<null>;
     entryContent?: ReviewEntryContentResolverFactory;
     replacementOriginals?: ReviewReplacementOriginalReader;
-    baseline?: StoredSubmissionContentData;
+    baseline?: ReleaseDiffBaseline;
   }> = {},
 ) {
   const generated = [
@@ -1384,6 +1385,134 @@ describe('Workshop review reads', () => {
 });
 
 const analysisViewToken = 'opaque_analysis-view_1';
+
+describe('Workshop review of one opened change', () => {
+  const scriptEntryId = domainValidationTestIds.scriptEntryId;
+  const worldbookId = validationTestIds.entryId;
+  const moderator = actor(['moderator']);
+  type Native = Parameters<typeof storedReviewContent>[0];
+
+  function submissionOf(native: Native): ReviewSubmissionRead {
+    const data = storedReviewContent(native);
+    const envelope = { schemaVersion: 4 as const, data };
+    return {
+      ...submissionRead({ baseReleaseId: ids.baseRelease }),
+      content: data,
+      contentEnvelope: envelope,
+      storedContent: storedContentRow(envelope),
+    };
+  }
+
+  function baselineOf(native: Native): ReleaseDiffBaseline {
+    const { content: baselineContent, storedContent: { envelope, sha256 } } = submissionOf(native);
+    return { content: baselineContent, storedContent: { envelope, sha256 } };
+  }
+
+  const withEntries = (native: Native, entries: Readonly<Record<string, unknown>>) => (
+    { ...native, entries: { ...native.entries, ...entries } } as Native
+  );
+  const script = scriptData.entries[scriptEntryId] as Readonly<{ content: Readonly<Record<string, unknown>> }>;
+  const withCode = (code: string) => withEntries(scriptData as never, {
+    [scriptEntryId]: { ...script, content: { ...script.content, content: code } },
+  });
+
+  it('compares a script by its body on both sides, read after the transaction', async () => {
+    const read = vi.fn(entryContentStore.resolver.read);
+    const review = service(persistenceMock(contentReads(submissionOf(withCode('after();')))), {
+      baseline: baselineOf(withCode('before();')), entryContent: () => ({ read }),
+    });
+    const opened = await review.openDiffChange(moderator, null, ids.submission, { entryId: scriptEntryId });
+    expect(read).not.toHaveBeenCalled();
+
+    expect(await opened()).toMatchObject({
+      kind: 'entry',
+      change: { kind: 'changed', fields: [{ kind: 'changed', pointer: '/content/content', before: 'before();', after: 'after();' }] },
+    });
+  });
+
+  it('fails closed when a baseline body does not match the hash its release recorded', async () => {
+    const baseline = baselineOf(withCode('before();'));
+    const { name, enabled, source } = baseline.content.entries[scriptEntryId] as never;
+    const marked = { schemaVersion: 3, data: { entries: { [scriptEntryId]: {
+      type: 'script', content: legacyEntryContentMarker(source, { name, enabled, localId: null }),
+    } } } };
+    const review = service(persistenceMock(contentReads(submissionOf(withCode('after();')))), {
+      baseline: { ...baseline, storedContent: { envelope: marked, sha256: 'f'.repeat(64) } },
+    });
+    await expect((await review.openDiffChange(moderator, null, ids.submission, { entryId: scriptEntryId }))())
+      .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  it('names the images an entry change refers to', async () => {
+    const { assetId } = domainValidationTestIds;
+    const sha256 = 'd'.repeat(64);
+    const asset = { label: 'Snow portrait', path: 'assets/snow.webp', blobId: `sha256:${sha256}`, source: privateAssetSource({ sha256 }) };
+    const entry = content.entries[worldbookId] as Readonly<{ content: Readonly<Record<string, unknown>> }>;
+    const withImages = (images: readonly unknown[]) => withEntries({ ...content, assets: { [assetId]: asset } }, { [worldbookId]: { ...entry, content: { ...entry.content, images } } });
+    const review = service(persistenceMock(contentReads(submissionOf(withImages([{ assetId, theme: 'Snow', tags: [] }])))), {
+      baseline: baselineOf(withImages([])),
+    });
+    expect(await (await review.openDiffChange(moderator, null, ids.submission, { entryId: worldbookId }))())
+      .toMatchObject({ imageLabels: { [assetId]: asset.label } });
+  });
+
+  it('returns package fields and both sides of a text file', async () => {
+    const review = service(persistenceMock(contentReads(submissionOf({ ...content, tags: ['visual'], readme: '# After' }))), {
+      baseline: baselineOf({ ...content, tags: ['story'], readme: '# Before' }),
+    });
+    const open = async (query: Parameters<typeof review.openDiffChange>[3]) => (await review.openDiffChange(moderator, null, ids.submission, query))();
+
+    expect(await open({ section: 'package' })).toEqual({
+      kind: 'package', changes: [{ kind: 'changed', pointer: '/tags', before: ['story'], after: ['visual'] }],
+    });
+    expect(await open({ path: 'README.md' })).toEqual({ kind: 'text', path: 'README.md', before: '# Before', after: '# After' });
+  });
+
+  it('answers an unchanged entry, an unknown file and a hidden submission as not found', async () => {
+    const submission = submissionOf(content);
+    const review = service(persistenceMock(contentReads(submission)), { baseline: baselineOf(content) });
+    const missing = { code: 'SUBMISSION_NOT_FOUND' };
+    await expect((await review.openDiffChange(moderator, null, ids.submission, { entryId: worldbookId }))()).rejects.toMatchObject(missing);
+    await expect(review.openDiffChange(moderator, null, ids.submission, { path: 'assets/none.css' })).rejects.toMatchObject(missing);
+    await expect(review.openDiffChange(actor([]), null, ids.submission, { section: 'package' })).rejects.toMatchObject(missing);
+  });
+
+  it('names every visible entry and folds the ones converted alike', async () => {
+    const native = content.entries[worldbookId] as Readonly<{ content: Readonly<{ worldbook: Readonly<Record<string, unknown>> }> }>;
+    const id = (n: number) => `entry_01890d57-02d8-7cc1-98a1-123456789f0${n}`;
+    const person = (n: number, type: string, body: string, extra = {}) => ({
+      type, operation: 'add',
+      content: { ...native.content, displayName: `Person ${n}`, worldbook: { ...native.content.worldbook, id: n, comment: `Person ${n}`, content: body }, ...extra },
+    });
+    const people = [1, 2, 3];
+    const version = (entries: Readonly<Record<string, unknown>>) => ({
+      ...withEntries(content, entries),
+      ordering: { ...content.ordering, worldbookOrder: [...content.ordering.worldbookOrder, ...people.map(id)] },
+    });
+    const injection = { automaticEncounters: false };
+    const submission = submissionOf(version({
+      [id(1)]: person(1, 'character', 'One.', { injection }),
+      [id(2)]: person(2, 'character', 'Two.', { injection }),
+      // The same kinds, but its body did not change.
+      [id(3)]: person(3, 'character', 'Before 3', { injection }),
+    }));
+    const diff = await service(persistenceMock(contentReads(submission)), {
+      baseline: baselineOf(version(Object.fromEntries(people.map((n) => [id(n), person(n, 'worldbook', `Before ${n}`)])))),
+    }).getDiff(moderator, null, ids.submission);
+
+    expect(diff.entryLabels).toEqual({ [id(1)]: 'Person 1', [id(2)]: 'Person 2', [id(3)]: 'Person 3' });
+    expect(diff.conversions).toEqual([{
+      beforeType: 'worldbook',
+      afterType: 'character',
+      entryIds: [id(1), id(2)],
+      fields: [
+        { kind: 'added', pointer: '/content/injection', after: injection },
+        { kind: 'varies', pointer: '/content/worldbook/content' },
+        { kind: 'changed', pointer: '/type', before: 'worldbook', after: 'character' },
+      ],
+    }]);
+  });
+});
 
 describe('Workshop review decision analysis participant', () => {
   const reviewers = [

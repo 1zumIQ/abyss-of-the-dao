@@ -32,13 +32,16 @@
     "./ui/client/review-workspace": "./src/ui/client/review-workspace.tsx",
     "./ui/data/PublicationData": "./src/ui/data/PublicationData.tsx",
     "./ui/data/QueueData": "./src/ui/data/QueueData.tsx",
+    "./ui/data/DiffData": "./src/ui/data/DiffData.tsx",
     "./ui/data/SubmissionData": "./src/ui/data/SubmissionData.tsx",
+    "./ui/data/ValidationData": "./src/ui/data/ValidationData.tsx",
     "./ui/data/client": "./src/ui/data/client.ts",
     "./ui/data/hooks": "./src/ui/data/hooks.ts",
     "./ui/data/keys": "./src/ui/data/keys.ts",
     "./ui/data/messages": "./src/ui/data/messages.ts",
     "./ui/display/DecisionResult": "./src/ui/display/DecisionResult.tsx",
-    "./ui/display/DiffSummary": "./src/ui/display/DiffSummary.tsx",
+    "./ui/display/diff-counts": "./src/ui/display/diff-counts.ts",
+    "./ui/display/ValueChange": "./src/ui/display/ValueChange.tsx",
     "./ui/display/Hero": "./src/ui/display/Hero.tsx",
     "./ui/display/IndexNav": "./src/ui/display/IndexNav.tsx",
     "./ui/display/InvalidEntryContent": "./src/ui/display/InvalidEntryContent.tsx",
@@ -58,8 +61,7 @@
     "./ui/review.css": "./src/ui/review.css",
     "./ui/routes": "./src/ui/routes/index.ts",
     "./testing/layout-fixtures": "./testing/layout-fixtures.ts",
-    "./testing/messages": "./testing/messages.ts",
-    "./ui/text-diff-scope-hint": "./src/ui/text-diff-scope-hint.tsx"
+    "./testing/messages": "./testing/messages.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",

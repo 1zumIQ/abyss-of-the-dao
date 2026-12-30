@@ -79,7 +79,7 @@ export function readDraftDiff(
         throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID');
       }
       try {
-        baseline = projectSubmissionForReviewDiff(persisted);
+        baseline = projectSubmissionForReviewDiff(persisted.content);
       } catch (cause) {
         throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID', { cause });
       }

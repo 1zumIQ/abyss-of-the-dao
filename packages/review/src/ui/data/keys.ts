@@ -4,6 +4,7 @@ import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
 import type {
   ListReviewDecisionsQueryV1,
   ListReviewQueueQueryV1,
+  ReviewDiffChangeQueryV1,
   ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
 import {
@@ -45,6 +46,9 @@ export const reviewDataKeys = Object.freeze({
   ),
   submissionDiff: (submissionId: string) => (
     ['workshop-data', 'review', 'submission-diff', submissionId] as const
+  ),
+  submissionDiffChange: (submissionId: string, query: ReviewDiffChangeQueryV1) => (
+    ['workshop-data', 'review', 'submission-diff-change', submissionId, ...Object.entries(query).flat()] as const
   ),
   submissionSection: (
     submissionId: string,

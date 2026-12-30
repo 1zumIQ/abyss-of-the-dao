@@ -6,6 +6,7 @@ import {
   reviewDiffScalarText,
 } from '@daoyuan/domain/content-diff';
 import { translate, type Locale } from '@daoyuan/i18n/core';
+import { entryFieldLabel } from '@daoyuan/release-presentation/domain/entry-fields';
 
 import type { WorkshopAuthoringDraftDiffTransport } from '@daoyuan/editor/authoring/domain';
 
@@ -49,20 +50,6 @@ const CATEGORY_LABEL_KEYS = {
   readme: 'releasechanges.readme',
 } as const satisfies Record<ReleaseChangeCategoryId, string>;
 
-/** Work information pointers read by their field name; unknown pointers keep the pointer itself. */
-function packageFieldLabel(pointer: string, locale: Locale): string {
-  const field = pointer.split('/')[1] ?? '';
-  switch (field) {
-    case 'version': return translate(messages, locale, 'releasechanges.fieldVersion');
-    case 'displayName': return translate(messages, locale, 'releasechanges.fieldName');
-    case 'summary': return translate(messages, locale, 'releasechanges.fieldSummary');
-    case 'tags': return translate(messages, locale, 'releasechanges.fieldTags');
-    case 'openingPresets':
-    case 'ordering': return translate(messages, locale, 'releasechanges.fieldOpeningPresets');
-    default: return pointer || '/';
-  }
-}
-
 function byteText(bytes: number, locale: Locale): string {
   return translate(messages, locale, 'releasechanges.bytes', {
     value1: formatBytes(bytes),
@@ -84,7 +71,7 @@ function workRows(diff: Diff, locale: Locale): ReleaseChangeRow[] {
   return ordered.map((change) => ({
     key: `${change.kind}:${change.pointer}`,
     op: change.kind,
-    label: packageFieldLabel(change.pointer, locale),
+    label: entryFieldLabel(change.pointer, locale),
     path: change.pointer || '/',
     // A version reads as the step from the compared release; other fields show their value in this version.
     value: change.kind === 'changed' && change.pointer === '/version'

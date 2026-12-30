@@ -23,6 +23,12 @@ import { and, asc, eq } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
+/** A verified baseline with the snapshot it was decoded from, for readers that open its Regex/script bodies. */
+export type ReleaseDiffBaseline = Readonly<{
+  content: StoredSubmissionContentData;
+  storedContent: Readonly<{ envelope: unknown; sha256: string }>;
+}>;
+
 /**
  * Editor and Review read their comparison baseline from the authoring snapshot of the exact
  * package + release address; Domain verifies the row and decodes its content.
@@ -30,7 +36,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 export const readReleaseDiffBaseline = Effect.fn('validation.read-release-diff-baseline')(function* (
   transaction: WorkshopDatabaseTransaction,
   address: ReleaseBaselineAddress,
-): Effect.fn.Return<StoredSubmissionContentData | null, unknown> {
+): Effect.fn.Return<ReleaseDiffBaseline | null, unknown> {
   const [row] = yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleaseAuthoringSnapshots.releaseId,
     packageRecordId: workshopPackageReleaseLineage.packageRecordId,
@@ -61,7 +67,8 @@ export const readReleaseDiffBaseline = Effect.fn('validation.read-release-diff-b
       address.baseReleaseId,
     ),
   )));
-  return verifiedReleaseBaselineContent(row, address);
+  const content = verifiedReleaseBaselineContent(row, address);
+  return row && content ? { content, storedContent: { envelope: row.snapshotEnvelope, sha256: row.snapshotHash } } : null;
 });
 
 /** A Draft and its admission check inherit exactly the assets of this release. */

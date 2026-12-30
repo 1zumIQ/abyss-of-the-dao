@@ -17,6 +17,7 @@ import { PublicationStatus } from '@daoyuan/review/ui/display/PublicationStatus'
 import { RelationsPanel } from '@daoyuan/review/ui/display/RelationsPanel';
 import { ResolutionEvidence } from '@daoyuan/review/ui/display/ResolutionEvidence';
 import { DecisionResult } from '@daoyuan/review/ui/display/DecisionResult';
+import { reviewDiffCounts } from '@daoyuan/review/ui/display/diff-counts';
 import { Hero } from '@daoyuan/review/ui/display/Hero';
 import { IndexNav } from '@daoyuan/review/ui/display/IndexNav';
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
@@ -29,7 +30,7 @@ import {
   ReviewStaleData,
 } from '@daoyuan/review/ui/client/review-data-failure';
 import { ReviewDecisionForm } from '@daoyuan/review/ui/client/decision-form';
-import { ReviewWorkspace } from '@daoyuan/review/ui/client/review-workspace';
+import { ReviewWorkspace, ReviewWorkspaceButton } from '@daoyuan/review/ui/client/review-workspace';
 import {
   ReviewInlineDataState,
 } from '@daoyuan/review/ui/client/inline-data-state';
@@ -88,7 +89,7 @@ export type ReviewAnalysisSlot = Readonly<{
   refresh: () => Promise<unknown>;
 }>;
 
-/** Review details pair submitted content with validation, diff and publication cards in the release-page sidebar. Decision and dependency tools stay in the right-side workspace. Initial sections reuse prefetched detail; later pages and modal source load on demand. */
+/** Review details lead with the validation report, version diff and publication, then the submitted content, each at full width. Decision and dependency tools stay in the right-side workspace. Initial sections reuse prefetched detail; later pages and modal source load on demand. */
 export function SubmissionData({
   analysis,
   initialSectionQuery,
@@ -286,12 +287,7 @@ export function SubmissionData({
   }
 
   const validationCount = detail.validation.findingCount;
-  const diffSummary = detail.diff.summary;
-  const diffCount = diffSummary.packageFieldChanges
-    + diffSummary.relationChanges
-    + diffSummary.entryChanges
-    + diffSummary.assetChanges
-    + diffSummary.textFileChanges;
+  const diffCount = Object.values(reviewDiffCounts(detail.diff)).reduce((total, count) => total + count, 0);
   const entryLabels = detail.locatorOptions.entries;
   const modalTitle = modalTarget === null
     ? ''
@@ -371,47 +367,43 @@ export function SubmissionData({
             if (publicationId) void publicationState.mutate();
           }}
         >
-          <div className="c-pub-release__layout">
-            <div className="c-pub-release__content c-review-main l-stack l-stack--lg">
-              {detail.contentSummary.assetCount > 0 ? (
-                <AssetsSectionData
-                  submissionId={submission.submissionId}
-                />
-              ) : null}
-              {detail.contentSummary.hasReadme ? (
-                <ReadmeSectionData
-                  submissionId={submission.submissionId}
-                />
-              ) : null}
-              <EntriesSectionData
+          <div className="c-review-main l-stack l-stack--lg">
+            <ValidationData
+              onOpenRelations={openWorkspace}
+              submissionId={submission.submissionId}
+              validation={detail.validation}
+            />
+            <DiffData
+              metadata={detail.diff}
+              submissionId={submission.submissionId}
+            />
+            {publicationDetails}
+            {detail.contentSummary.assetCount > 0 ? (
+              <AssetsSectionData
+                submissionId={submission.submissionId}
+              />
+            ) : null}
+            {detail.contentSummary.hasReadme ? (
+              <ReadmeSectionData
+                submissionId={submission.submissionId}
+              />
+            ) : null}
+            <EntriesSectionData
+              onSelectSection={selectSection}
+              submissionId={submission.submissionId}
+            />
+            {detail.contentSummary.styleCount > 0 ? (
+              <StylesSectionData
                 onSelectSection={selectSection}
                 submissionId={submission.submissionId}
               />
-              {detail.contentSummary.styleCount > 0 ? (
-                <StylesSectionData
-                  onSelectSection={selectSection}
-                  submissionId={submission.submissionId}
-                />
-              ) : null}
-              {detail.contentSummary.openingPresetCount > 0 ? (
-                <OpeningPresetsSectionData
-                  onSelectSection={selectSection}
-                  submissionId={submission.submissionId}
-                />
-              ) : null}
-            </div>
-            <aside className="c-pub-release__sidebar c-review-aside l-stack">
-              <ValidationData
-                onOpenRelations={openWorkspace}
-                submissionId={submission.submissionId}
-                validation={detail.validation}
-              />
-              <DiffData
-                metadata={detail.diff}
+            ) : null}
+            {detail.contentSummary.openingPresetCount > 0 ? (
+              <OpeningPresetsSectionData
+                onSelectSection={selectSection}
                 submissionId={submission.submissionId}
               />
-              {publicationDetails}
-            </aside>
+            ) : null}
           </div>
         </ReviewStaleData>
       </ReviewWorkspace>
@@ -420,6 +412,7 @@ export function SubmissionData({
 
   return (
     <ReviewPage
+      actions={<ReviewWorkspaceButton onOpen={() => { openWorkspace(); }} open={workspaceOpen} />}
       busy={busy}
       crumbs={crumbs}
       lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}

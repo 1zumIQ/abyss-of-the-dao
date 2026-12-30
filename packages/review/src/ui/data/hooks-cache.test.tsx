@@ -121,6 +121,8 @@ const emptyDiff = {
   readmeChange: null,
   styleChanges: [],
   replacements: [],
+  entryLabels: {},
+  conversions: [],
   sections: {
     packageChanges: nothingCut,
     relationChanges: nothingCut,

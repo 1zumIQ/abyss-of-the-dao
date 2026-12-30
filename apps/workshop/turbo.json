@@ -993,6 +993,7 @@
         "src/app/workshop/api/review/submissions/\\[submissionId\\]/assets/\\[assetId\\]/preview/*",
         "src/app/workshop/api/review/submissions/\\[submissionId\\]/decisions/*",
         "src/app/workshop/api/review/submissions/\\[submissionId\\]/diff/*",
+        "src/app/workshop/api/review/submissions/\\[submissionId\\]/diff/change/*",
         "src/app/workshop/api/review/submissions/\\[submissionId\\]/entries/\\[entryId\\]/*",
         "src/app/workshop/api/review/submissions/\\[submissionId\\]/readme/*",
         "src/app/workshop/api/review/submissions/\\[submissionId\\]/script-review/*",

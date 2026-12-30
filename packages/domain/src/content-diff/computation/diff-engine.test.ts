@@ -18,7 +18,13 @@ import {
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
-import { createReviewDiff, createReviewDiffFromProjections, createReviewDiffMetadata } from './diff-engine';
+import {
+  createReviewDiff,
+  createReviewDiffFromProjections,
+  createReviewDiffMetadata,
+  createReviewEntryDiff,
+  createReviewPackageDiff,
+} from './diff-engine';
 import { projectSubmissionForReviewDiff, type ReviewDiffEntryProjectionV1 } from './diff-projection';
 
 const secondEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
@@ -155,7 +161,7 @@ describe('Workshop review diff projection', () => {
       const expected = Object.entries(delta ?? {}).flatMap(([key, value]) =>
         key.startsWith('_') && Array.isArray(value) && value[2] === 3 ? [ids[Number(key.slice(1))]] : []);
       const changes = createReviewDiffFromProjections({ baseline, current }).entryChanges;
-      expect(changes.flatMap((change) => change.kind === 'changed' && change.moved ? [change.entryId] : []))
+      expect(changes.flatMap((change) => change.kind === 'changed' && change.moved ? [change.entryId] : []).sort())
         .toEqual([...new Set(expected)].sort());
     }
     function permute(prefix: number[], rest: number[]) {
@@ -261,6 +267,31 @@ describe('Workshop review diff projection', () => {
     for (const move of moves) {
       expect(move).toMatchObject({ kind: 'changed', beforeType: 'script', fields: [] });
     }
+  });
+
+  it('lists changed entries in package order, then removed ones in the order they had', () => {
+    const base = projectSubmissionForReviewDiff(withReviewContent());
+    const entry = (id: number, order: number, displayName: string) => ({
+      ...base.entries[0]!, entryId: `entry_01890d57-02d8-7cc1-98a1-123456789ac${id}`, order, content: { displayName },
+    });
+    const baseline = { ...base, entries: [9, 5, 1].map((id, order) => entry(id, order, 'Before')) };
+    const current = { ...base, entries: [7, 1].map((id, order) => entry(id, order, 'After')) };
+    const diff = createReviewDiffFromProjections({ baseline, current });
+    expect(diff.entryChanges.map(({ entryId, kind }) => [entryId.at(-1), kind]))
+      .toEqual([['7', 'added'], ['1', 'changed'], ['9', 'removed'], ['5', 'removed']]);
+  });
+
+  it('gives one entry or the package fields the same changes the whole diff has', () => {
+    const baseline = withReviewContent();
+    const current = withReviewContent({ entryContent: 'New first line.', version: '1.1.0', tags: ['story'], includeSecondEntry: false });
+    const diff = createReviewDiff({ baseline, current });
+    expect(diff.entryChanges.map(({ kind }) => kind)).toEqual(['changed', 'removed']);
+    for (const change of diff.entryChanges) {
+      expect(createReviewEntryDiff({ baseline, current }, change.entryId)).toEqual(change);
+    }
+    expect(createReviewEntryDiff({ baseline, current: baseline }, validationTestIds.entryId)).toBeNull();
+    expect(createReviewEntryDiff({ baseline, current }, 'entry_01890d57-02d8-7cc1-98a1-123456789fff')).toBeNull();
+    expect(createReviewPackageDiff({ baseline, current })).toEqual(diff.packageChanges);
   });
 
   it('sorts identity collections without mutating the immutable submission', () => {

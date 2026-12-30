@@ -126,7 +126,7 @@ export const projectedEntrySchemaV1 = z.strictObject({
   content: z.json(),
 });
 
-const reviewEntryDiffSchemaV1 = z.discriminatedUnion('kind', [
+export const reviewEntryDiffSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('added'),
     entryId: entryIdSchema,

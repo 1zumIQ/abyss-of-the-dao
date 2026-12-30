@@ -17,7 +17,9 @@ import type {
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 
 import {
+  projectContentForReviewDiff,
   projectSubmissionForReviewDiff,
+  type ReviewDiffContentSource,
   type ReviewDiffEntryProjectionV1,
   type ReviewDiffProjectionV1,
 } from './diff-projection';
@@ -180,6 +182,27 @@ function publicPackage(value: ReviewDiffProjectionV1['package']) {
   };
 }
 
+function comparePackage(
+  baseline: ReviewDiffProjectionV1 | null,
+  current: ReviewDiffProjectionV1,
+  differ: typeof structuredDiffer,
+) {
+  const compare = (before: object, after: object) => ({ before, after, delta: differ.diff(before, after) as unknown });
+  return {
+    fields: compare(baseline?.package ?? {}, current.package),
+    opening: compare(openingDiffFields(baseline), openingDiffFields(current)),
+  };
+}
+
+function packageFieldChanges({ fields, opening }: ReturnType<typeof comparePackage>): ReviewJsonValueChangeV1[] {
+  return [
+    ...mapStructuredDelta(fields.delta, fields.before, fields.after),
+    ...mapStructuredDelta(opening.delta, opening.before, opening.after).map((change) => ({
+      ...change, pointer: jsonPointerSegments(change.pointer)[0] ?? '',
+    })),
+  ].sort((left, right) => compareUtf16CodeUnits(left.pointer, right.pointer));
+}
+
 function movedIdentityIds<Item extends object>(
   before: readonly Item[],
   after: readonly Item[],
@@ -237,10 +260,12 @@ type EntryComparison = Readonly<{
   delta: ReturnType<typeof structuredDiffer.diff>;
 }>;
 
+/** Changed entries in the current package order, then removed ones in the order they had. */
 function compareEntries(
-  baseline: ReviewDiffProjectionV1 | null,
-  current: ReviewDiffProjectionV1,
+  baseline: Pick<ReviewDiffProjectionV1, 'entries'> | null,
+  current: Pick<ReviewDiffProjectionV1, 'entries'>,
   differ: typeof structuredDiffer,
+  onlyEntryId?: string,
 ): EntryComparison[] {
   const movedIds = movedIdentityIds(
     baseline?.entries ?? [],
@@ -249,10 +274,13 @@ function compareEntries(
   );
   const beforeById = new Map((baseline?.entries ?? []).map((entry) => [entry.entryId, entry]));
   const afterById = new Map(current.entries.map((entry) => [entry.entryId, entry]));
-  const entryIds = new Set([...beforeById.keys(), ...afterById.keys()]);
-  return [...entryIds].sort(compareUtf16CodeUnits).flatMap((entryId): EntryComparison[] => {
+  const entryIds = onlyEntryId === undefined
+    ? new Set([...afterById.keys(), ...beforeById.keys()])
+    : [onlyEntryId];
+  return [...entryIds].flatMap((entryId): EntryComparison[] => {
     const before = beforeById.get(entryId);
     const after = afterById.get(entryId);
+    if (!before && !after) return [];
     if (!before || !after) return [{ entryId, before, after, moved: false, delta: undefined }];
     // An entry that turns from an addition into a replacement, or back,
     // reports that as its own field beside the content change.
@@ -454,25 +482,42 @@ export function createReviewDiffFromProjections(input: Readonly<{
   return calculateReviewDiff(input, true);
 }
 
+/** The package fields of the same comparison, alone. */
+export function createReviewPackageDiff(input: Readonly<{
+  baseline: StoredSubmissionContentData | null;
+  current: StoredSubmissionContentData;
+}>): ReviewJsonValueChangeV1[] {
+  return packageFieldChanges(comparePackage(
+    input.baseline === null ? null : projectSubmissionForReviewDiff(input.baseline),
+    projectSubmissionForReviewDiff(input.current),
+    structuredDiffer,
+  ));
+}
+
+/**
+ * One entry of the same comparison, with every changed value. Null when the
+ * entry is unchanged or in neither content.
+ */
+export function createReviewEntryDiff(input: Readonly<{
+  baseline: ReviewDiffContentSource | null;
+  current: ReviewDiffContentSource;
+}>, entryId: string): ReviewEntryDiffV1 | null {
+  const comparisons = compareEntries(
+    input.baseline === null ? null : projectContentForReviewDiff(input.baseline),
+    projectContentForReviewDiff(input.current),
+    structuredDiffer,
+    entryId,
+  );
+  return entryChanges(comparisons)[0] ?? null;
+}
+
 function calculateReviewDiff({ baseline, current }: Readonly<{
   baseline: ReviewDiffProjectionV1 | null;
   current: ReviewDiffProjectionV1;
 }>, includeDetails: boolean): ReviewDiffDataV1 {
   const differ = includeDetails ? structuredDiffer : overviewDiffer;
-  const packageDelta = differ.diff(baseline?.package ?? {}, current.package);
-  const packageChanges = !includeDetails || packageDelta === undefined
-    ? []
-    : mapStructuredDelta(packageDelta, baseline?.package ?? {}, current.package)
-      .sort((left, right) => compareUtf16CodeUnits(left.pointer, right.pointer));
-  const beforeOpening = openingDiffFields(baseline);
-  const afterOpening = openingDiffFields(current);
-  const openingDelta = differ.diff(beforeOpening, afterOpening);
-  if (includeDetails && openingDelta !== undefined) {
-    packageChanges.push(...mapStructuredDelta(openingDelta, beforeOpening, afterOpening).map((change) => ({
-      ...change, pointer: jsonPointerSegments(change.pointer)[0] ?? '',
-    })));
-    packageChanges.sort((left, right) => compareUtf16CodeUnits(left.pointer, right.pointer));
-  }
+  const packageComparison = comparePackage(baseline, current, differ);
+  const packageChanges = includeDetails ? packageFieldChanges(packageComparison) : [];
   const relations = relationChanges(baseline, current);
   const entryComparisons = compareEntries(baseline, current, differ);
   const entries = includeDetails ? entryChanges(entryComparisons) : [];
@@ -498,7 +543,7 @@ function calculateReviewDiff({ baseline, current }: Readonly<{
     styleChanges: styles,
     summary: {
       packageFieldChanges: includeDetails ? packageChanges.length
-        : countStructuredDelta(packageDelta) + countStructuredDelta(openingDelta),
+        : countStructuredDelta(packageComparison.fields.delta) + countStructuredDelta(packageComparison.opening.delta),
       relationChanges: relations.length,
       entryChanges: entryComparisons.length,
       assetChanges: assets.length,

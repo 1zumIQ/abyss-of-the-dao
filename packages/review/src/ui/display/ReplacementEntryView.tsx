@@ -1,12 +1,12 @@
 'use client';
-import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 import { WORKSHOP_TEXT_POINTER, type WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { Badge } from '@daoyuan/ui/badge';
-import { entryFieldValue } from '@daoyuan/release-presentation/domain/entry-fields';
-import { textDiff, textPatchDiff } from '@daoyuan/release-presentation/domain/text-patch-diff';
-import { BaseVersionFact, ChangedSource, ChangeList, ChangeRow, TextChangeRow } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryChanges';
+import { textPatchDiff } from '@daoyuan/release-presentation/domain/text-patch-diff';
+import { ChangeList, TextChangeRow } from '@daoyuan/release-presentation/ui/client/entry-preview/change-rows';
+import { BaseVersionFact } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryChanges';
 import { Fact, FactsPanel, SourceFold } from '@daoyuan/release-presentation/ui/client/entry-preview/entry-parts';
 
 import type {
@@ -18,49 +18,10 @@ import type {
 import { useMemo } from 'react';
 
 import { reviewEntryKind } from '../kinds';
-import { reviewEffectiveChanges, type ReviewEffectiveChange } from './effective-changes';
+import { reviewEffectiveChanges } from './effective-changes';
 import { formatStructuredValue } from './format';
 import { InvalidEntryContent } from './InvalidEntryContent';
-
-const CHANGE_TONE = {
-  added: 'added',
-  removed: 'removed',
-  changed: undefined,
-} as const satisfies Record<ReviewEffectiveChange['kind'], string | undefined>;
-
-/** The body a text patch edits, as a line diff. */
-function BodyChangeRow({ after, before, pointer }: Readonly<{ after: string; before: string; pointer: string }>) {
-  return <TextChangeRow diff={useMemo(() => textDiff(before, after), [after, before])} pointer={pointer} />;
-}
-
-/** One field the patch changes, from its original value to the patched one. */
-function EffectiveChangeRow({ change }: Readonly<{ change: ReviewEffectiveChange }>) {
-  const translateCopy = useTranslations(messages);
-  const { locale } = useLocale();
-  if (change.kind === 'changed' && change.pointer === WORKSHOP_TEXT_POINTER
-    && typeof change.before === 'string' && typeof change.after === 'string') {
-    return <BodyChangeRow after={change.after} before={change.before} pointer={change.pointer} />;
-  }
-  const before = 'before' in change ? entryFieldValue(change.pointer, change.before, locale) : null;
-  const after = 'after' in change ? entryFieldValue(change.pointer, change.after, locale) : null;
-  const sides = [before, after].flatMap((side) => side ?? []);
-  // A side too long to read inline takes the other one with it, so each stands under its own name.
-  const inline = sides.every(({ phrase }) => phrase !== null);
-  return (
-    <ChangeRow
-      pointer={change.pointer}
-      value={(
-        <>
-          <span data-tone={CHANGE_TONE[change.kind]}>{translateCopy(`replacemententry.${change.kind}`)}</span>
-          {inline ? ` ${sides.map(({ phrase }) => phrase).join(' → ')}` : null}
-        </>
-      )}
-    >
-      {before && !inline ? <ChangedSource name={translateCopy('replacemententry.original')} value={before} /> : null}
-      {after && !inline ? <ChangedSource name={translateCopy('replacemententry.patched')} value={after} /> : null}
-    </ChangeRow>
-  );
-}
+import { ValueChange } from './ValueChange';
 
 function EffectiveChanges({ effect }: Readonly<{ effect: Extract<ReviewReplacementEffectTransport, { status: 'patched' }> }>) {
   const translateCopy = useTranslations(messages);
@@ -78,7 +39,16 @@ function EffectiveChanges({ effect }: Readonly<{ effect: Extract<ReviewReplaceme
       {changes.length === 0 ? (
         <p className="c-empty-note">{translateCopy('replacemententry.noEffectiveChanges')}</p>
       ) : (
-        <ChangeList>{changes.map((change) => <EffectiveChangeRow change={change} key={change.pointer} />)}</ChangeList>
+        <ChangeList>
+          {changes.map((change) => (
+            <ValueChange
+              change={change}
+              diffText={change.pointer === WORKSHOP_TEXT_POINTER}
+              key={change.pointer}
+              sides={{ before: translateCopy('replacemententry.original'), after: translateCopy('replacemententry.patched') }}
+            />
+          ))}
+        </ChangeList>
       )}
     </div>
   );

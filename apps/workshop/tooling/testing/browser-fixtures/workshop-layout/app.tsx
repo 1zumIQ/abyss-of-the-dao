@@ -11,7 +11,6 @@ import { MobileShell } from '@daoyuan/ui/mobile-shell';
 import { AdministrationPage } from '@daoyuan/workshop-administration/ui/admin-page';
 import { ManagementLoading } from '@daoyuan/workshop-administration/ui/management-loading';
 import { listReviewQueueQuerySchemaV1, WorkshopReviewProtocolSchemaVersion } from '@daoyuan/review/domain';
-import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@daoyuan/review/ui/client/ReviewDiffCompact';
 import { ReviewStaleData } from '@daoyuan/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
 import { messages as reviewDataMessages } from '@daoyuan/review/ui/data/messages';
@@ -100,86 +99,6 @@ function Publications() {
   );
 }
 
-const diff: ReviewDiffCompactProps['diff'] = {
-  isInitialRelease: false,
-  baselinePackage: {
-    type: 'mod',
-    id: longPackageId,
-    name: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
-    version: '11.0.1',
-    displayName: 'Snow',
-    publisherId: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
-  },
-  currentPackage: {
-    type: 'mod',
-    id: longPackageId,
-    name: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
-    version: '11.1.1',
-    displayName: 'Snow',
-    publisherId: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
-  },
-  packageChanges: [],
-  relationChanges: [],
-  entryChanges: [],
-  assetChanges: [],
-  readmeChange: {
-    path: 'README.md',
-    kind: 'changed',
-    beforeIndex: 0,
-    afterIndex: 0,
-    moved: false,
-    contentChanged: true,
-    beforeLineCount: 24,
-    afterLineCount: 25,
-    addedLineCount: 2,
-    removedLineCount: 1,
-    beforeByteLength: 1098,
-    afterByteLength: 1125,
-  },
-  styleChanges: [{
-    path: 'styles/a-very-long-stylesheet-name-for-the-character-card-theme.css',
-    kind: 'changed',
-    beforeIndex: 0,
-    afterIndex: 1,
-    moved: true,
-    contentChanged: true,
-    beforeLineCount: 1200,
-    afterLineCount: 1315,
-    addedLineCount: 140,
-    removedLineCount: 25,
-    beforeByteLength: 104_857,
-    afterByteLength: 118_203,
-  }],
-  summary: { packageFieldChanges: 0, relationChanges: 0, entryChanges: 0, assetChanges: 0, textFileChanges: 2 },
-  sections: {
-    packageChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    relationChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    entryChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    entryFieldChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    valueChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    assetChanges: { totalCount: 0, visibleCount: 0, truncated: false },
-    styleChanges: { totalCount: 1, visibleCount: 1, truncated: false },
-  },
-};
-
-/** The review desk embeds the compact diff. */
-function Diffs() {
-  return (
-    <Shell>
-      <div className="l-container l-stack">
-        <section aria-labelledby="review-diff-title" className="c-panel c-review-section">
-          <div className="c-panel__head c-review-section__head">
-            <h2 className="c-panel__title" id="review-diff-title">Review version diff</h2>
-          </div>
-          <div className="c-panel__body c-review-section__body">
-            <ReviewDiffCompact diff={diff} />
-          </div>
-        </section>
-      </div>
-    </Shell>
-  );
-}
-
 const reviewQuery = listReviewQueueQuerySchemaV1.parse({ schemaVersion: WorkshopReviewProtocolSchemaVersion, data: {} });
 const reviewLanes = { waiting: 0, overdue: 0, stale: 0, scripts: 0 };
 
@@ -226,20 +145,8 @@ function ManagementPages() {
 const views: Readonly<Record<string, () => ReactNode>> = {
   'review-feedback': () => <Shell><ReviewFeedbackFixture /></Shell>,
   publications: Publications,
-  diffs: Diffs,
   'review-desk': ManagementPages,
-  'review-submission': () => (
-    <Shell>
-      <ReviewPage
-        lead={translate(reviewDataMessages, locale, "reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
-        title="Snow v5.2.2"
-      >
-        <div className="c-review-detail l-stack l-stack--lg">
-          <ReviewSubmissionFixture />
-        </div>
-      </ReviewPage>
-    </Shell>
-  ),
+  'review-submission': () => <Shell><ReviewSubmissionFixture /></Shell>,
   works: ManagementPages,
   'works-loading': ManagementPages,
 };

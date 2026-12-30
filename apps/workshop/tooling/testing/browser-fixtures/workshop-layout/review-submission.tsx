@@ -2,7 +2,6 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { useCallback, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { SWRConfig, unstable_serialize } from 'swr';
 
-import { Badge } from '@daoyuan/ui/badge';
 import { reviewDataKeys } from '@daoyuan/review/ui/data/keys';
 import type {
   ReviewSubmissionDetailTransport,
@@ -10,20 +9,22 @@ import type {
   ReviewEntrySummaryTransport,
 } from '@daoyuan/review/domain';
 import { messages } from '@daoyuan/review/ui/data/messages';
+import { DiffData } from '@daoyuan/review/ui/data/DiffData';
 import { SubmissionData } from '@daoyuan/review/ui/data/SubmissionData';
+import { ValidationData } from '@daoyuan/review/ui/data/ValidationData';
 import { ReleaseImageGallery } from '@daoyuan/release-presentation/ui/client/ReleaseImageGallery';
 import { SafeReadme } from '@daoyuan/release-presentation/ui/SafeReadme';
 import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { ReviewDecisionForm } from '@daoyuan/review/ui/client/decision-form';
-import { ReviewWorkspace } from '@daoyuan/review/ui/client/review-workspace';
+import { ReviewWorkspace, ReviewWorkspaceButton } from '@daoyuan/review/ui/client/review-workspace';
 import { DecisionResult } from '@daoyuan/review/ui/display/DecisionResult';
-import { DiffSummary } from '@daoyuan/review/ui/display/DiffSummary';
 import { Hero } from '@daoyuan/review/ui/display/Hero';
 import { IndexNav } from '@daoyuan/review/ui/display/IndexNav';
 import { PublicationStatus } from '@daoyuan/review/ui/display/PublicationStatus';
 import { RelationsPanel } from '@daoyuan/review/ui/display/RelationsPanel';
 import { ResolutionEvidence } from '@daoyuan/review/ui/display/ResolutionEvidence';
 import { ReviewSection } from '@daoyuan/review/ui/display/ReviewSection';
+import { ReviewPage } from '@daoyuan/review/ui/review-page';
 import { reviewPublicationPagePath } from '@daoyuan/review/ui/routes';
 import { reviewDependencyFixtures, reviewLinkSummary } from '@daoyuan/review/testing/layout-fixtures';
 import { ScriptReviewAnalysisSection } from '@daoyuan/script-review/ui/AnalysisSection';
@@ -33,6 +34,8 @@ import {
   scriptReviewReportFixtureIds,
   scriptReviewScriptSourceFixtures,
 } from '@daoyuan/script-review/testing/report-fixtures';
+
+import { reviewDiffCache, reviewDiffSummary, reviewValidation } from './review-diff';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const longComments = new URLSearchParams(window.location.search).has('long-comments');
@@ -76,13 +79,7 @@ const diff = {
     publisherId: 'pub_v1_b81c3e2c3f57ad43e9c954cb711d82ba',
   },
   currentPackage: { ...submission, type: 'mod' as const, id: packageId, name: 'pub_v1_b81c3e2c3f57ad43e9c954cb711d82ba', publisherId: 'pub_v1_b81c3e2c3f57ad43e9c954cb711d82ba' },
-  summary: {
-    packageFieldChanges: 1,
-    relationChanges: 0,
-    entryChanges: 27,
-    assetChanges: 0,
-    textFileChanges: 1,
-  },
+  summary: reviewDiffSummary,
 };
 const images = Array.from({ length: new URLSearchParams(window.location.search).has('large-gallery') ? 32 : 8 }, (_, index) => {
   const hue = 215 + index * 17;
@@ -109,11 +106,6 @@ export function ReviewSubmissionFixture() {
     setTargetId(target);
     setOpen(true);
   }, []);
-  const validationLabels = [
-    translateCopy("reviewvalidationdata.error"),
-    translateCopy("reviewvalidationdata.warning"),
-    translateCopy("reviewvalidationdata.information"),
-  ];
   const summary = locale === 'zh'
     ? '包含依赖检查、图片资源、版本说明和审核操作的视觉回归示例。'
     : 'A visual review fixture with dependency evidence, images, release notes, and reviewer actions.';
@@ -149,7 +141,7 @@ export function ReviewSubmissionFixture() {
     releasePublication: { releasePublicationId: publicationId, status: 'succeeded' },
   };
 
-  const content = (decision: ReactNode) => (
+  const workspace = (decision: ReactNode) => (
     <ReviewWorkspace
       analysis={new URLSearchParams(window.location.search).has('scripts') ? (
         <ScriptReviewAnalysisSection
@@ -189,7 +181,7 @@ export function ReviewSubmissionFixture() {
         tags={['story', 'visual']}
       />
       <IndexNav
-        diffCount={29}
+        diffCount={123}
         summary={{
           dependencyCount: 1,
           conflictCount: 0,
@@ -199,75 +191,62 @@ export function ReviewSubmissionFixture() {
           hasReadme: true,
           openingPresetCount: 0,
         }}
-        validationCount={0}
+        validationCount={reviewValidation.findingCount}
       />
-      <div className="c-pub-release__layout">
-        <div className="c-pub-release__content c-review-main l-stack l-stack--lg">
-          <ReviewSection
-            anchorId="review-section-assets"
-            title={translateCopy("reviewassetssectiondata.imageAsset")}
-          >
-            <ReleaseImageGallery images={images} />
-          </ReviewSection>
-          <ReviewSection
-            anchorId="review-section-readme"
-            title={translateCopy("reviewreadmesectiondata.releaseDescriptionReadme")}
-          >
-            <div className="c-pub-readme">
-              <SafeReadme allowedImageUrls={[]} source={readmeSource} />
+      <div className="c-review-main l-stack l-stack--lg">
+        <ValidationData submissionId={submissionId} validation={reviewValidation} />
+        <DiffData metadata={diff} submissionId={submissionId} />
+        {publication ? (
+          <PublicationStatus publication={publication}>
+            <div className="c-review-publication__footer">
+              <p className="c-pub-note">
+                <NavigationLink href={reviewPublicationPagePath(publicationId)}>
+                  {translateCopy("reviewsubmissiondata.openSeparatePublicationRecord")}
+                </NavigationLink>
+              </p>
             </div>
-          </ReviewSection>
-        </div>
-        <aside className="c-pub-release__sidebar c-review-aside l-stack">
-          <ReviewSection
-            actions={<Badge variant="success">{translateCopy("reviewvalidationdata.passed")}</Badge>}
-            anchorId="review-section-validation"
-            title={translateCopy("reviewvalidationdata.validationReport")}
-          >
-            <p className="c-workshop-notice" data-tone="neutral">
-              {translateCopy("reviewvalidationdata.thisReportPreservesValidationResultsAtSubmissionApprovalAnd")}
-            </p>
-            <dl className="c-stats">
-              {validationLabels.map((label) => (
-                <div className="c-stat" key={label}>
-                  <dt className="c-stat__label">{label}</dt>
-                  <dd className="c-stat__value">0</dd>
-                </div>
-              ))}
-              <div className="c-stat">
-                <dt className="c-stat__label">{translateCopy("reviewvalidationdata.ruleSetVersion")}</dt>
-                <dd className="c-stat__value"><code>2026-09-07.v1</code></dd>
-              </div>
-            </dl>
-            <p className="c-empty-note">{translateCopy("reviewvalidationdata.theReportHasNoValidationFindings")}</p>
-          </ReviewSection>
-          <DiffSummary diff={diff} />
-          {publication ? (
-            <PublicationStatus publication={publication}>
-              <div className="c-review-publication__footer">
-                <p className="c-pub-note">
-                  <NavigationLink href={reviewPublicationPagePath(publicationId)}>
-                    {translateCopy("reviewsubmissiondata.openSeparatePublicationRecord")}
-                  </NavigationLink>
-                </p>
-              </div>
-            </PublicationStatus>
-          ) : null}
-        </aside>
+          </PublicationStatus>
+        ) : null}
+        <ReviewSection
+          anchorId="review-section-assets"
+          title={translateCopy("reviewassetssectiondata.imageAsset")}
+        >
+          <ReleaseImageGallery images={images} />
+        </ReviewSection>
+        <ReviewSection
+          anchorId="review-section-readme"
+          title={translateCopy("reviewreadmesectiondata.releaseDescriptionReadme")}
+        >
+          <div className="c-pub-readme">
+            <SafeReadme allowedImageUrls={[]} source={readmeSource} />
+          </div>
+        </ReviewSection>
       </div>
     </ReviewWorkspace>
   );
 
+  const page = (children: ReactNode) => (
+    <SWRConfig value={{ fallback: reviewDiffCache(submissionId, diff), isPaused: () => true, provider: () => new Map() }}>
+      <ReviewPage
+        actions={<ReviewWorkspaceButton onOpen={() => { openWorkspace(); }} open={open} />}
+        lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
+        title="Snow v5.2.2"
+      >
+        <div className="c-review-detail l-stack l-stack--lg">{children}</div>
+      </ReviewPage>
+    </SWRConfig>
+  );
+
   if (publication) {
-    return content(
+    return page(workspace(
       <DecisionResult
         decision={approvedDecision}
         variant="flat"
       />,
-    );
+    ));
   }
 
-  return (
+  return page(
     <ReviewDecisionForm
       locatorOptions={{ entries: [], assets: [], styles: [], relations: { dependency: [], conflict: [] } }}
       mutationToken={mutationToken}
@@ -275,8 +254,8 @@ export function ReviewSubmissionFixture() {
       targetLabel={`Snow v5.2.2 (${packageId}; submission ${submissionId})`}
       variant="flat"
     >
-      {content}
-    </ReviewDecisionForm>
+      {workspace}
+    </ReviewDecisionForm>,
   );
 }
 

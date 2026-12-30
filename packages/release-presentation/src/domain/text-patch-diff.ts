@@ -27,9 +27,22 @@ function counted(lines: readonly LineDiffLine[], rows: readonly LineDiffRow[]): 
   };
 }
 
-/** Two whole texts as a line diff; unchanged runs beyond one line of context collapse. */
-export function textDiff(before: string, after: string): TextDiff {
-  const { lines } = diffTextLines(before, after);
+/** A text that exists on one side only: every line added, or every line removed. */
+function wholeText(text: string, kind: 'ins' | 'del'): readonly LineDiffLine[] {
+  return text.split('\n').map((line, index) => ({
+    kind,
+    number: kind === 'ins' ? index + 1 : null,
+    parts: [{ text: line, marked: false }],
+    block: 0,
+    first: index === 0,
+  }));
+}
+
+/** Two whole texts as a line diff, null where there is none; unchanged runs beyond one line of context collapse. */
+export function textDiff(before: string | null, after: string | null): TextDiff {
+  const lines = before !== null && after !== null ? diffTextLines(before, after).lines
+    : after !== null ? wholeText(after, 'ins')
+      : before !== null ? wholeText(before, 'del') : [];
   return counted(lines, lineDiffRows(lines));
 }
 

@@ -9,7 +9,7 @@ import { translate } from '@daoyuan/i18n/core';
 import { uiMessages } from '@daoyuan/ui/messages';
 
 import { messages } from './messages';
-import { ReviewWorkspace } from './review-workspace';
+import { ReviewWorkspace, ReviewWorkspaceButton } from './review-workspace';
 
 const workspaceName = translate(messages, 'en', 'reviewworkspace.reviewWorkspace');
 const closeName = translate(messages, 'en', 'reviewworkspace.closeReviewWorkspace');
@@ -18,18 +18,21 @@ function WorkspaceHarness({ analysis }: Readonly<{ analysis?: ReactNode }>) {
   const [open, setOpen] = useState(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   return (
-    <ReviewWorkspace
-      analysis={analysis}
-      checks={<section id="review-section-relations">Dependency checks</section>}
-      decision={<section id="review-section-decision">Decision controls</section>}
-      onOpen={() => {}}
-      onOpenChange={setOpen}
-      open={open}
-      returnFocusRef={returnFocusRef}
-      targetId="review-section-decision"
-    >
-      <p>Submission content</p>
-    </ReviewWorkspace>
+    <>
+      <ReviewWorkspaceButton onOpen={() => { setOpen(true); }} open={open} />
+      <ReviewWorkspace
+        analysis={analysis}
+        checks={<section id="review-section-relations">Dependency checks</section>}
+        decision={<section id="review-section-decision">Decision controls</section>}
+        onOpen={() => {}}
+        onOpenChange={setOpen}
+        open={open}
+        returnFocusRef={returnFocusRef}
+        targetId="review-section-decision"
+      >
+        <p>Submission content</p>
+      </ReviewWorkspace>
+    </>
   );
 }
 

@@ -146,7 +146,7 @@ describe('Workshop authoring Draft diff', () => {
       {
         readBaseline: async (_transaction, address) => (
           address.packageRecordId === ids.package && address.baseReleaseId === baseReleaseId
-            ? baseline : null
+            ? { content: baseline, storedContent: { envelope: {}, sha256: '' } } : null
         ),
       },
     );
