@@ -87,7 +87,6 @@
   background: var(--portrait-switch-thumb-bg);
   box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
   transition: transform var(--portrait-switch-position-motion);
-  will-change: transform;
   pointer-events: none;
 }
 
@@ -101,6 +100,7 @@
 }
 
 .c-modal-portrait-switch--dragging .c-modal-portrait-switch__thumb {
+  will-change: transform;
   transition: none;
 }
 

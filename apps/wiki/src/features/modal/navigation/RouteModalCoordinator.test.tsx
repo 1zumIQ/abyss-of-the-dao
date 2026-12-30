@@ -37,12 +37,8 @@ function Probe() {
 
 /** A mounted route modal, as its shell reports itself to the coordinator. */
 function MountedModal() {
-  const { trackMountedRouteModal, completeRouteModalOpen } = useRouteModalActions();
-  useEffect(() => {
-    const untrack = trackMountedRouteModal(TARGET);
-    completeRouteModalOpen(TARGET);
-    return untrack;
-  }, [completeRouteModalOpen, trackMountedRouteModal]);
+  const { trackMountedRouteModal } = useRouteModalActions();
+  useEffect(() => trackMountedRouteModal(TARGET), [trackMountedRouteModal]);
   return null;
 }
 

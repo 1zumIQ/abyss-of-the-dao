@@ -100,7 +100,6 @@ export function useModalRouteSession({
   const interceptLinkedNavigation = useModalInteractionSelector(selectInterceptLinkedNavigation);
   const {
     cancelRouteModalOpen,
-    completeRouteModalOpen,
     isRouteModalOpeningCancelled,
     redirectCancelledRouteModal,
     trackMountedRouteModal,
@@ -146,15 +145,11 @@ export function useModalRouteSession({
     }
 
     closeRequestedRef.current = false;
-    const releaseMountedRouteModal = trackMountedRouteModal(
+    return trackMountedRouteModal(
       modalRouteTarget.href,
       modalRouteTarget.displayPath,
     );
-    completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
-
-    return releaseMountedRouteModal;
   }, [
-    completeRouteModalOpen,
     isOpeningCancelled,
     modalRouteTarget.displayPath,
     modalRouteTarget.href,

@@ -5,6 +5,11 @@
   overflow: hidden;
   border-radius: 0.3125rem;
   background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+/* Adjacent placeholders can breathe on a single compositor layer. */
+.c-skeleton-group,
+.c-skeleton:not(.c-skeleton-group *) {
   animation: c-skeleton-pulse 1.6s var(--ease-in-out) infinite;
 }
 
@@ -15,7 +20,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-skeleton {
+  .c-skeleton-group,
+  .c-skeleton:not(.c-skeleton-group *) {
     animation: none;
   }
 }

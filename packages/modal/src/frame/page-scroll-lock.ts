@@ -127,13 +127,15 @@ export function lockModalPageScroll(): () => void {
 
 export function lockModalPageScrollWithReplayGuard(
   cleanupRef: { current: DeferredModalCleanup | null },
+  ownsScrollLock = true,
 ): () => void {
   const pendingCleanup = cleanupRef.current;
   if (pendingCleanup) {
     cleanupRef.current = null;
     return pendingCleanup.restorePageScroll;
   }
-  return lockModalPageScroll();
+  // A slotted dialog still cancels the replayed focus cleanup. Its slot owns the lock.
+  return ownsScrollLock ? lockModalPageScroll() : () => {};
 }
 
 export function deferModalCleanup(

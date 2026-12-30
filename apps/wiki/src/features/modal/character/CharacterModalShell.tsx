@@ -532,24 +532,25 @@ function CharacterModalShellContent({
       // Menu is in-flow inside the header; stack when title track + actions no longer fit one row.
       const shouldStackHeader =
         menuWidth + headerGap + minimumTitleWidth > header.getBoundingClientRect().width;
-      dialog.dataset.mobileActionFallback = shouldStackHeader ? 'true' : 'false';
-
-      window.requestAnimationFrame(() => {
-        requestLayoutSync();
-      });
+      if (shouldStackHeader === (dialog.dataset.mobileActionFallback === 'true')) return;
+      dialog.dataset.mobileActionFallback = String(shouldStackHeader);
+      // The cover observes summary height and updates its own scroll anchor.
     };
 
-    measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(menu);
-    observer?.observe(summary);
-    window.addEventListener('resize', measure);
+    if (observer) {
+      observer.observe(menu);
+      observer.observe(summary);
+    } else {
+      measure();
+      window.addEventListener('resize', measure);
+    }
     return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
+      if (observer) observer.disconnect();
+      else window.removeEventListener('resize', measure);
       delete dialog.dataset.mobileActionFallback;
     };
-  }, [characterFrameStateKey, dialogRef, isMobileViewport, requestLayoutSync, summaryRef]);
+  }, [characterFrameStateKey, dialogRef, isMobileViewport, summaryRef]);
 
   const handleMobileTouchStart = useCallback((event: TouchEvent) => {
     if (!isMobileViewport) return;

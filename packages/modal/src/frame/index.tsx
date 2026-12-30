@@ -4,7 +4,9 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { modalMessages } from '@daoyuan/modal/messages';
 
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -67,6 +69,32 @@ export type ModalFrameProps = {
   overlay?: ModalFrameOverlayRegistration | null;
 };
 
+const FrameSlot = createContext<{
+  wrapper: RefObject<HTMLDivElement | null>;
+  dismiss: RefObject<(() => void) | null>;
+} | null>(null);
+
+/** Keep one backdrop, scroll lock and sizing wrapper through a route's loading
+ * and ready states. The mounted dialog takes over dismissal from the loader. */
+export function ModalFrameSlot({
+  children, onDismiss, wrapperClassName,
+}: Pick<ModalFrameEnvelopeProps, 'children' | 'onDismiss' | 'wrapperClassName'>) {
+  const wrapper = useRef<HTMLDivElement>(null);
+  const dismiss = useRef<(() => void) | null>(null);
+  const slot = useRef({ wrapper, dismiss }).current;
+  useModalPageScrollLock();
+  return (
+    <ModalFrameEnvelope
+      backdropClassName="c-modal-frame__backdrop--slot"
+      wrapperClassName={wrapperClassName}
+      wrapperRef={wrapper}
+      onDismiss={() => (dismiss.current ?? onDismiss)?.()}
+    >
+      <FrameSlot.Provider value={slot}>{children}</FrameSlot.Provider>
+    </ModalFrameEnvelope>
+  );
+}
+
 export function ModalFrame({
   ariaLabel,
   children,
@@ -93,7 +121,12 @@ export function ModalFrame({
   overlay,
 }: ModalFrameProps) {
   const t = useTranslations(modalMessages);
-  const scopeRef = useRef<HTMLDivElement>(null);
+  const slot = useContext(FrameSlot);
+  const localScope = useRef<HTMLDivElement>(null);
+  const scopeRef = slot?.wrapper ?? localScope;
+  // A slotted dialog joins the existing entrance. After the window the
+  // negative delay puts it past the end of every entrance animation.
+  const [offset] = useState(() => slot ? entranceOffset() ?? MODAL_ENTRANCE_WINDOW_MS : 0);
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   // Overlays stack: the most recently registered one owns focus and Escape.
@@ -118,8 +151,19 @@ export function ModalFrame({
   );
   const requestClose = useCallback(() => onRequestCloseRef.current(), []);
 
+  useLayoutEffect(() => {
+    if (!slot) return;
+    slot.dismiss.current = requestClose;
+    assignRefs(slot.wrapper.current, externalScopeRef);
+    return () => {
+      slot.dismiss.current = null;
+      assignRefs(null, externalScopeRef);
+    };
+  }, [externalScopeRef, requestClose, slot]);
+
   useModalFrameFocusContainment({
     scopeRef,
+    ownsScrollLock: !slot,
     dialogRef,
     closeButtonRef,
     enabled: focusEnabled,
@@ -129,48 +173,54 @@ export function ModalFrame({
 
   const overlayContext = useRef<ModalFrameOverlayContextValue>({ registerOverlay }).current;
 
-  return (
+  const content = (
     <ModalFrameOverlayContext.Provider value={overlayContext}>
-      <ModalFrameEnvelope
-        onDismiss={onRequestClose}
-        backdropClassName={backdropClassName}
-        wrapperClassName={wrapperClassName}
-        wrapperRef={(element) => assignRefs(element, scopeRef, externalScopeRef)}
-      >
-          <section
-            ref={(element) => assignRefs(element, dialogRef, externalDialogRef)}
-            className={joinClassNames('c-modal-frame__dialog', dialogClassName)}
-            style={dialogStyle}
-            role="dialog"
-            aria-modal="true"
-            aria-label={ariaLabel}
-            aria-busy={ariaBusy}
-            aria-owns={dialogAriaOwns}
-            tabIndex={dialogTabIndex}
-          >
-            <div className={joinClassNames('c-modal-frame__controls', controlsClassName)}>
-              {controls}
-              <button
-                ref={(element) => assignRefs(element, closeButtonRef, externalCloseButtonRef)}
-                type="button"
-                className={joinClassNames(
-                  MODAL_FRAME_ACTION_CLASS_NAME,
-                  'c-modal-frame__close',
-                  closeButtonClassName,
-                )}
-                aria-label={closeLabel ?? t('closeDetails')}
-                title={closeTitle}
-                onClick={onRequestClose}
-              >
-                {closeIcon ?? <CloseIcon />}
-              </button>
-            </div>
-            {beforeContent}
-            {children}
-          </section>
-          {outsideDialog}
-      </ModalFrameEnvelope>
+      <FrameSlot.Provider value={null}>
+        <section
+          ref={(element) => assignRefs(element, dialogRef, externalDialogRef)}
+          className={joinClassNames('c-modal-frame__dialog', dialogClassName)}
+          style={offset ? { ...dialogStyle, '--modal-entrance-offset': `-${offset}ms` } as CSSProperties : dialogStyle}
+          role="dialog"
+          aria-modal="true"
+          aria-label={ariaLabel}
+          aria-busy={ariaBusy}
+          aria-owns={dialogAriaOwns}
+          tabIndex={dialogTabIndex}
+        >
+          <div className={joinClassNames('c-modal-frame__controls', controlsClassName)}>
+            {controls}
+            <button
+              ref={(element) => assignRefs(element, closeButtonRef, externalCloseButtonRef)}
+              type="button"
+              className={joinClassNames(
+                MODAL_FRAME_ACTION_CLASS_NAME,
+                'c-modal-frame__close',
+                closeButtonClassName,
+              )}
+              aria-label={closeLabel ?? t('closeDetails')}
+              title={closeTitle}
+              onClick={onRequestClose}
+            >
+              {closeIcon ?? <CloseIcon />}
+            </button>
+          </div>
+          {beforeContent}
+          {children}
+        </section>
+        {outsideDialog}
+      </FrameSlot.Provider>
     </ModalFrameOverlayContext.Provider>
+  );
+  if (slot) return content;
+  return (
+    <ModalFrameEnvelope
+      onDismiss={onRequestClose}
+      backdropClassName={backdropClassName}
+      wrapperClassName={wrapperClassName}
+      wrapperRef={(element) => assignRefs(element, scopeRef, externalScopeRef)}
+    >
+      {content}
+    </ModalFrameEnvelope>
   );
 }
 
@@ -236,23 +286,22 @@ export function ModalFrameEnvelope({
 
 /*
  * A modal session lasts from the first envelope that mounts until the last one unmounts and a frame passes
- * without another. Within it, envelopes replace each other (a skeleton by its entry, prev/next, a linked
- * entry) in the same commit or the next frame. An app's entrance animation reads `data-entering` and runs
- * from the session's start: an envelope that replaces another while the entrance is still under way
- * continues it (a negative `--modal-entrance-offset`), and later ones mark nothing, so the entrance plays
- * once per opening.
+ * without another. A replacement envelope or a new dialog in the same slot continues the entrance
+ * from the session's start using a negative `--modal-entrance-offset`.
  */
 const MODAL_ENTRANCE_WINDOW_MS = 1000;
 let mountedEnvelopes = 0;
 let modalSessionStartedAt: number | null = null;
 let sessionEndFrame = 0;
 
+function entranceOffset(): number | null {
+  if (modalSessionStartedAt === null) return 0;
+  const elapsed = performance.now() - modalSessionStartedAt;
+  return elapsed < MODAL_ENTRANCE_WINDOW_MS ? Math.round(elapsed) : null;
+}
+
 function useModalEntrance(): number | null {
-  const [offset] = useState(() => {
-    if (modalSessionStartedAt === null) return 0;
-    const elapsed = performance.now() - modalSessionStartedAt;
-    return elapsed < MODAL_ENTRANCE_WINDOW_MS ? Math.round(elapsed) : null;
-  });
+  const [offset] = useState(entranceOffset);
   useLayoutEffect(() => {
     mountedEnvelopes += 1;
     modalSessionStartedAt ??= performance.now();
@@ -341,6 +390,7 @@ function composedContains(scope: Element | null, node: Node): boolean {
 }
 
 function useModalFrameFocusContainment({
+  ownsScrollLock,
   scopeRef,
   dialogRef,
   closeButtonRef,
@@ -348,6 +398,7 @@ function useModalFrameFocusContainment({
   getOverlay,
   onRequestClose,
 }: {
+  ownsScrollLock: boolean;
   scopeRef: RefObject<HTMLDivElement | null>;
   dialogRef: RefObject<HTMLElement | null>;
   closeButtonRef: RefObject<HTMLButtonElement | null>;
@@ -363,7 +414,7 @@ function useModalFrameFocusContainment({
     const priorFocus = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
-    const releaseScrollLock = lockModalPageScrollWithReplayGuard(cleanupRef);
+    const releaseScrollLock = lockModalPageScrollWithReplayGuard(cleanupRef, ownsScrollLock);
     // Focusing a newly inserted button forces layout. Let the browser size
     // the dialog first, and leave any intervening focus choice alone.
     const dialog = dialogRef.current;
@@ -427,5 +478,5 @@ function useModalFrameFocusContainment({
         () => focusWithoutPageScroll(priorFocus),
       );
     };
-  }, [closeButtonRef, dialogRef, enabled, getOverlay, onRequestClose, scopeRef]);
+  }, [closeButtonRef, dialogRef, enabled, getOverlay, onRequestClose, ownsScrollLock, scopeRef]);
 }

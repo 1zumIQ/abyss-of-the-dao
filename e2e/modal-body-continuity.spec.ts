@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { serveEmptyWeeklyRankings } from './fixtures/weekly-rankings';
 
 const NAME = '林若悠';
 const SEARCHED_GALLERY = `/v55?q=${encodeURIComponent(NAME)}`;
@@ -38,6 +39,8 @@ const openCharacter = (page: Page, name: string) => (
 );
 
 test('stepping between characters replaces one complete Modal with the next', async ({ page }) => {
+  // A ranking outage opens a separate notice dialog before the first character.
+  await serveEmptyWeeklyRankings(page);
   await page.goto('/v55?sort=legacy');
   await page.getByRole('main').getByRole('link').filter({ has: page.locator('img') }).first().click();
   const dialog = page.getByRole('dialog').and(page.locator(':not([aria-busy])'));
