@@ -1,3 +1,4 @@
+import type { ScopedModalRouteTarget } from './route-types';
 import { publicPathname } from '@daoyuan/i18n/routing';
 import {
   createEnvelopeSchema,
@@ -102,9 +103,6 @@ function buildModalRoutePushPath(path: string): import('next').Route {
   return cleanModalRoutePath(path) as import('next').Route;
 }
 
-export function resolveModalRoute(path: string): {
-  href: import('next').Route;
-  displayPath?: import('next').Route;
-} {
+export function resolveModalRoute(path: string): ScopedModalRouteTarget {
   return { href: buildModalRoutePushPath(path) };
 }

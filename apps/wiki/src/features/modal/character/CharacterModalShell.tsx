@@ -6,7 +6,6 @@ import { Button } from '@daoyuan/ui/button';
 import { getRootFontSize } from '@daoyuan/ui/grid-geometry';
 import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, X } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { ActionDrawer } from '../ActionDrawer';
 import type { VersionKey } from '@daoyuan/content/versioning';
@@ -37,7 +36,6 @@ import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { requestedModalSearch } from '@/features/modal/navigation/modal-history';
 import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
-import { prefetchFullModalRoute } from '@/features/modal/navigation/prefetch';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 import { showsNewestRelease, useWorkshopEntryRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
@@ -213,10 +211,8 @@ function CharacterModalShellContent({
   const character = entry.kind === 'builtin' ? entry.character : undefined;
   const version = entry.kind === 'builtin' ? entry.version : null;
   useApplauseCharacterConsumer(character?.id ?? 0, character !== undefined);
-  const router = useRouter();
   const shareLanding = useModalInteractionSelector(selectShareLanding);
   const characterSequenceEntries = useModalInteractionSelector(selectCharacterSequenceEntries);
-  const routerRef = useRef(router);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const mobileActionMenuRef = useRef<HTMLDivElement>(null);
   const statsTriggerRef = useRef<HTMLButtonElement>(null);
@@ -300,10 +296,6 @@ function CharacterModalShellContent({
   });
 
   useEffect(() => {
-    routerRef.current = router;
-  }, [router]);
-
-  useEffect(() => {
     if (!character) return undefined;
     let cancelled = false;
     const nextState = resolvePortraitState();
@@ -358,7 +350,6 @@ function CharacterModalShellContent({
   }, [clearRouteNavigationTimeout]);
 
   const {
-    resolveModalPath,
     modalNavigationDepth,
     openingImage,
     isOpeningCancelled,
@@ -455,9 +446,8 @@ function CharacterModalShellContent({
     const targetPath = modalCharacterSequencePath(target, sharePortraitVariant);
     if (targetPath === characterRoutePath) return;
 
-    const targetHref = resolveModalPath(targetPath).href;
-    prefetchFullModalRoute(routerRef.current, targetHref);
-  }, [canNavigateCharacters, characterRoutePath, resolveModalPath, sharePortraitVariant]);
+    prefetchLinkedModalRoute(targetPath);
+  }, [canNavigateCharacters, characterRoutePath, prefetchLinkedModalRoute, sharePortraitVariant]);
 
   const prefetchPreviousCharacter = useCallback(() => {
     prefetchAdjacentCharacter(previousCharacter);

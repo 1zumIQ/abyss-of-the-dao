@@ -134,8 +134,6 @@ function SessionProbe({
   return (
     <div>
       <output aria-label="depth">{session.modalNavigationDepth}</output>
-      <output aria-label="href">{session.modalRouteTarget.href}</output>
-      <output aria-label="display">{session.modalRouteTarget.displayPath ?? ''}</output>
       <button type="button" onClick={() => session.pushLinkedModalRoute(linkedPath)}>push qiao</button>
       <button type="button" onClick={() => session.replaceModalRoute(linkedPath)}>replace qiao</button>
       <button

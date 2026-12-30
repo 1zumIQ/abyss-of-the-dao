@@ -13,12 +13,13 @@ import {
   MobileShellTopBarTool,
 } from '@daoyuan/ui/mobile-shell';
 
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { RouteModalCoordinatorStateProvider, useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
 import { WikiMobileShell } from './WikiMobileShell';
 
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v52'));
 const mockOpenSettings = vi.hoisted(() => vi.fn());
 const mockDefaultVersion = vi.hoisted(() => vi.fn(() => 'v52'));
-const mockRouteModalBackgroundPath = vi.hoisted(() => ({ current: null as string | null }));
 const mockPendingHref = vi.hoisted(() => ({
   current: undefined as string | undefined,
 }));
@@ -27,11 +28,6 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   usePathname: () => mockUsePathname(),
 }); });
 
-vi.mock('@/features/modal/navigation/RouteModalCoordinator', () => ({
-  useRouteModalStatus: <S,>(select: (status: { routeModalBackgroundPath: string | null }) => S) => (
-    select({ routeModalBackgroundPath: mockRouteModalBackgroundPath.current })
-  ),
-}));
 vi.mock('@daoyuan/auth/wiki/client', () => ({
   useAuth: () => ({ openSettings: mockOpenSettings }),
 }));
@@ -77,7 +73,6 @@ describe('WikiMobileShell', () => {
   beforeEach(() => {
     setClientLocale('en');
     mockUsePathname.mockReturnValue('/v52');
-    mockRouteModalBackgroundPath.current = null;
     mockDefaultVersion.mockReturnValue('v52');
     mockPendingHref.current = undefined;
     mockOpenSettings.mockClear();
@@ -362,8 +357,26 @@ describe('WikiMobileShell', () => {
     ['/en/vws/lore', '/vws/lore/01a04d3f-43fe-73fc-bd69-390b062cee25', 'Lore', '/vws/characters'],
   ])('names the page a route modal was opened over (%s) while the URL names its target', (background, pathname, tabName, charactersHref) => {
     mockUsePathname.mockReturnValue(pathname);
-    mockRouteModalBackgroundPath.current = background;
-    render(<WikiMobileShell />);
+    function OpenDetail() {
+      const { openRouteModal } = useRouteModalActions();
+      return (
+        <button type="button" onClick={() => openRouteModal({
+          targetRoute: { href: pathname as import('next').Route },
+          backgroundPath: background as import('next').Route,
+          context: {},
+          portrait: undefined,
+        })}>Open detail</button>
+      );
+    }
+    render(
+      <ModalInteractionProvider>
+        <RouteModalCoordinatorStateProvider>
+          <OpenDetail />
+          <WikiMobileShell />
+        </RouteModalCoordinatorStateProvider>
+      </ModalInteractionProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open detail' }));
 
     const tabBar = getTabBar();
     expect(within(tabBar).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
