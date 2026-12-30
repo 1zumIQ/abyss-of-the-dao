@@ -1020,6 +1020,17 @@ describe('Workshop Tavern capture read scope', () => {
     await expect(runPromise(tavern.adapter.scanOwnership())).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
   });
 
+  it('reads names and bindings from one damaged settings response, and fails only the bindings', async () => {
+    const tavern = createTavern({ settings: 'not valid JSON' });
+    const scope = (tavern.bridge.createWorkshopReadScope as () => Readonly<{
+      getWorldbookNames(): Promise<unknown>;
+      getCharWorldbookNames(character: 'current'): Promise<unknown>;
+    }>)();
+    await expect(scope.getCharWorldbookNames('current')).rejects.toMatchObject({ reason: 'settings-json-invalid' });
+    await expect(scope.getWorldbookNames()).resolves.toEqual(['First', 'Second']);
+    expect(tavern.count('settings')).toBe(1);
+  });
+
   it.each([
     [{ name: 'character', extraBooks: null }],
     [{ name: 'character', extraBooks: ['First'] }, { name: 'character', extraBooks: ['Second'] }],
