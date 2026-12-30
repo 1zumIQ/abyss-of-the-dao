@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
+import type { ImageSource } from '@daoyuan/ui/image';
 import { Profiler, useEffect, type ReactNode } from 'react';
 
 import { ModalInteractionProvider, useModalInteractionActions, useModalInteractionSelector } from './ModalInteractionProvider';
 import {
   RouteModalCoordinatorStateProvider,
   useRouteModalActions,
+  useRouteModalHandoff,
   useRouteModalStatus,
 } from './RouteModalCoordinator';
 import { resolveRootSlotModalRoute } from './source-resolvers';
@@ -53,11 +55,11 @@ function renderCoordinator(children: ReactNode = null) {
   );
 }
 
-function open() {
+function open(portrait?: ImageSource) {
   act(() => {
     probe.coordinator!.openRouteModal({
       targetRoute: resolveRootSlotModalRoute(TARGET),
-      portrait: undefined,
+      portrait,
       backgroundPath: '/changelog',
       context: { variant: 'changelog' },
     });
@@ -70,22 +72,28 @@ describe('the page a route modal is open over', () => {
     expect(screen.getByRole('status')).toHaveTextContent('none');
   });
 
-  it('is the opening\'s background from the click until the modal is gone', async () => {
+  it('keeps the ready dialog out of the commit that retires its loader', () => {
+    function ReadyDialog() {
+      const { isOpeningCancelled, openingImage } = useRouteModalHandoff({ href: TARGET });
+      return isOpeningCancelled ? null : <span>{openingImage?.portrait.url}</span>;
+    }
     const view = renderCoordinator();
-    open();
+    open({ url: '/lin.webp', width: 720, height: 1080 });
     expect(screen.getByRole('status')).toHaveTextContent('/changelog');
-
-    // The modal mounts and completes its opening: still the same background.
+    const commits = vi.fn();
     view.rerender(
       <ModalInteractionProvider>
         <RouteModalCoordinatorStateProvider>
           <Probe />
+          <Profiler id="dialog" onRender={commits}><ReadyDialog /></Profiler>
           <MountedModal />
         </RouteModalCoordinatorStateProvider>
       </ModalInteractionProvider>,
     );
     expect(probe.status).toEqual({ opening: false, active: true });
     expect(screen.getByRole('status')).toHaveTextContent('/changelog');
+    expect(screen.getByText('/lin.webp')).toBeInTheDocument();
+    expect(commits).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the localized background in place when the opening is cancelled before navigation', () => {

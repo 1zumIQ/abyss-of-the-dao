@@ -64,7 +64,6 @@ type RouteModalCoordinatorActions = {
   openRouteModal: (input: OpenRouteModalInput) => void;
   cancelRouteModalOpen: () => boolean;
   redirectCancelledRouteModal: (...targets: Array<string | undefined>) => boolean;
-  isRouteModalOpeningCancelled: (...targets: Array<string | undefined>) => boolean;
   trackMountedRouteModal: (...targets: Array<string | undefined>) => () => void;
 };
 
@@ -82,6 +81,7 @@ export type RouteModalStatus = Readonly<{
 
 type CoordinatorSnapshot = Readonly<{
   opening: OpeningRouteModal | null;
+  cancelled: CancelledRouteModal | null;
   activeRouteModalKeys: ReadonlySet<string>;
   openedOverPath: import('next').Route | null;
 }>;
@@ -91,12 +91,12 @@ const noopActions: RouteModalCoordinatorActions = {
   openRouteModal: () => undefined,
   cancelRouteModalOpen: () => false,
   redirectCancelledRouteModal: () => false,
-  isRouteModalOpeningCancelled: () => false,
   trackMountedRouteModal: () => () => undefined,
 };
 
 const EMPTY_SNAPSHOT: CoordinatorSnapshot = {
   opening: null,
+  cancelled: null,
   activeRouteModalKeys: new Set(),
   openedOverPath: null,
 };
@@ -135,7 +135,6 @@ export function RouteModalCoordinatorStateProvider({
   const router = useRouter();
   const { patchModalInteractionState } = useModalInteractionActions();
   const [store] = useState(() => createExternalStore<CoordinatorSnapshot>(EMPTY_SNAPSHOT));
-  const cancelledRef = useRef<CancelledRouteModal | null>(null);
   const pendingPresenceRemovalsRef = useRef(new Map<string, () => void>());
 
   useEffect(() => () => {
@@ -146,17 +145,10 @@ export function RouteModalCoordinatorStateProvider({
   // The background belongs to the modal opened over it: forget it with the modal.
   const updateSnapshot = useCallback((update: (previous: CoordinatorSnapshot) => Partial<CoordinatorSnapshot>) => {
     store.set((previous) => {
-      const patch = update(previous);
-      const opening = patch.opening === undefined ? previous.opening : patch.opening;
-      const activeRouteModalKeys = patch.activeRouteModalKeys ?? previous.activeRouteModalKeys;
-      const next: CoordinatorSnapshot = {
-        opening,
-        activeRouteModalKeys,
-        openedOverPath: opening === null && activeRouteModalKeys.size === 0
-          ? null
-          : patch.openedOverPath === undefined ? previous.openedOverPath : patch.openedOverPath,
-      };
+      const next = { ...previous, ...update(previous) };
+      if (!next.opening && next.activeRouteModalKeys.size === 0) next.openedOverPath = null;
       return next.opening === previous.opening
+        && next.cancelled === previous.cancelled
         && next.activeRouteModalKeys === previous.activeRouteModalKeys
         && next.openedOverPath === previous.openedOverPath
         ? previous
@@ -182,13 +174,12 @@ export function RouteModalCoordinatorStateProvider({
       targetName: input.targetName,
     };
 
-    cancelledRef.current = null;
     // Browser Back can leave the previous modal's close target in session storage.
     clearModalCloseToPath();
     patchModalInteractionState(input.context);
     // Capture the background scroll offset before the route commit can clamp it.
     primeModalPageScrollLock();
-    updateSnapshot(() => ({ opening: nextOpening, openedOverPath: input.backgroundPath }));
+    updateSnapshot(() => ({ opening: nextOpening, cancelled: null, openedOverPath: input.backgroundPath }));
 
     router.push(input.targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
   }, [patchModalInteractionState, router, updateSnapshot]);
@@ -198,13 +189,13 @@ export function RouteModalCoordinatorStateProvider({
     if (!currentOpening) return false;
 
     const navigationIssued = !isSameModalRoute(currentModalAddress(), currentOpening.backgroundPath);
-    cancelledRef.current = {
+    const cancelled = {
       href: currentOpening.href,
       displayPath: currentOpening.displayPath,
       backgroundPath: currentOpening.backgroundPath,
       navigationIssued,
     };
-    updateSnapshot(() => ({ opening: null }));
+    updateSnapshot(() => ({ opening: null, cancelled }));
     if (navigationIssued) {
       router.replace(currentOpening.backgroundPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
     }
@@ -212,18 +203,14 @@ export function RouteModalCoordinatorStateProvider({
   }, [router, store, updateSnapshot]);
 
   const redirectCancelledRouteModal = useCallback<RouteModalCoordinatorActions['redirectCancelledRouteModal']>((...targets) => {
-    const cancelled = cancelledRef.current;
+    const cancelled = store.get().cancelled;
     if (!cancelled || !routeMatches(cancelled, targets)) return false;
     if (cancelled.navigationIssued) return true;
 
-    cancelled.navigationIssued = true;
+    updateSnapshot(() => ({ cancelled: { ...cancelled, navigationIssued: true } }));
     router.replace(cancelled.backgroundPath, MODAL_ROUTE_NAVIGATION_OPTIONS);
     return true;
-  }, [router]);
-
-  const isRouteModalOpeningCancelled = useCallback<RouteModalCoordinatorActions['isRouteModalOpeningCancelled']>((...targets) => (
-    routeMatches(cancelledRef.current, targets)
-  ), []);
+  }, [router, store, updateSnapshot]);
 
   const trackMountedRouteModal = useCallback<RouteModalCoordinatorActions['trackMountedRouteModal']>((...targets) => {
     const presenceKey = routeModalPresenceKey(targets);
@@ -234,14 +221,16 @@ export function RouteModalCoordinatorStateProvider({
 
     // Publish the ready route and retire its loader in one store notification.
     // A late route must not consume a newer opening or its image.
-    const cancelled = routeMatches(cancelledRef.current, targets);
-    if (!cancelled) cancelledRef.current = null;
-    updateSnapshot(({ activeRouteModalKeys, opening }) => ({
-      activeRouteModalKeys: activeRouteModalKeys.has(presenceKey)
-        ? activeRouteModalKeys
-        : new Set(activeRouteModalKeys).add(presenceKey),
-      opening: !cancelled && routeMatches(opening, targets) ? null : opening,
-    }));
+    updateSnapshot(({ activeRouteModalKeys, opening, cancelled }) => {
+      const wasCancelled = routeMatches(cancelled, targets);
+      return {
+        activeRouteModalKeys: activeRouteModalKeys.has(presenceKey)
+          ? activeRouteModalKeys
+          : new Set(activeRouteModalKeys).add(presenceKey),
+        opening: !wasCancelled && routeMatches(opening, targets) ? null : opening,
+        cancelled: wasCancelled ? cancelled : null,
+      };
+    });
 
     return () => {
       const cancelRemoval = afterNextPaint(() => {
@@ -264,12 +253,10 @@ export function RouteModalCoordinatorStateProvider({
       openRouteModal,
       cancelRouteModalOpen,
       redirectCancelledRouteModal,
-      isRouteModalOpeningCancelled,
       trackMountedRouteModal,
     },
   }), [
     cancelRouteModalOpen,
-    isRouteModalOpeningCancelled,
     openRouteModal,
     prefetchRouteModal,
     redirectCancelledRouteModal,
@@ -309,15 +296,28 @@ export function useRouteModalStatus<S>(selector: (status: RouteModalStatus) => S
   return useExternalStoreSelector(store, (snapshot) => selector(statusOf(snapshot)));
 }
 
-const selectOpening = (snapshot: CoordinatorSnapshot) => snapshot.opening;
+/** Only cancellation can invalidate a mounted route. Retiring its loader must
+ * not render the entire dialog again during its first layout. */
+export function useRouteModalHandoff({ href, displayPath }: ScopedModalRouteTarget) {
+  const { store } = useContext(RouteModalCoordinatorContext);
+  const [openingImage] = useState(() => {
+    const { opening } = store.get();
+    return routeMatches(opening, [href, displayPath]) ? opening?.image : undefined;
+  });
+  const isOpeningCancelled = useExternalStoreSelector(store, ({ cancelled }) => (
+    routeMatches(cancelled, [href, displayPath])
+  ));
+  return { openingImage, isOpeningCancelled };
+}
+
 const selectVisibleOpening = (snapshot: CoordinatorSnapshot) => (
   snapshot.activeRouteModalKeys.size === 0 ? snapshot.opening : null
 );
 
 /** Opening data survives the handoff to a mounted route, but its layout view does not. */
-export function useRouteModalOpeningState(scope: 'current' | 'visible' = 'current'): RouteModalOpeningState | null {
+export function useRouteModalOpeningState(): RouteModalOpeningState | null {
   const { actions, store } = useContext(RouteModalCoordinatorContext);
-  const opening = useExternalStoreSelector(store, scope === 'visible' ? selectVisibleOpening : selectOpening);
+  const opening = useExternalStoreSelector(store, selectVisibleOpening);
   const { locale } = useLocale();
   const { cancelRouteModalOpen } = actions;
   return useMemo<RouteModalOpeningState | null>(() => (

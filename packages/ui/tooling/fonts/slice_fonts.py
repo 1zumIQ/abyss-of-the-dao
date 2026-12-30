@@ -137,6 +137,15 @@ def chunks(items, size):
     return [items[index:index + size] for index in range(0, len(items), size)]
 
 
+def order_faces(faces):
+    """Browsers match the last face first. Keep overlapping symbols in source order and Latin last.
+    The ideograph slices are disjoint, so put the most frequent ones closest to the end."""
+    symbols = [rule for name, rule in faces if name in ("symbols", "marks")]
+    ideographs = [rule for name, rule in faces if name not in ("symbols", "marks", "latin")]
+    latin = [rule for name, rule in faces if name == "latin"]
+    return [*symbols, *reversed(ideographs), *latin]
+
+
 def build_family(job):
     (key, family, weights, local, ascent, descent, adjust), tiers = job
     fonts = google_slices(family, weights)
@@ -172,7 +181,7 @@ def build_family(job):
     slices.extend(("rest", ideograph_slice(ideographs, chunk), chunk) for chunk in chunks(rest, SLICE_SIZE))
 
     gallery_text = {ord(character) for tier in tiers if tier["name"] == GALLERY_TIER for character in tier[key]}
-    css, gallery, body_sample, counts = [], [], [], Counter()
+    faces, gallery, body_sample, counts = [], [], [], Counter()
     for name, font, codes in slices:
         counts[name] += 1
         file = f"noto-{key}-sc-{name}-{counts[name]}.woff2"
@@ -182,10 +191,12 @@ def build_family(job):
             body_sample.append(chr(min(codes)))
         if name == "latin" or gallery_text & set(codes):
             gallery.append(file)
-        css.append(
+        faces.append((
+            name,
             f'@font-face{{font-family:"{family}";font-style:normal;font-weight:{weights};font-display:swap;'
             f'src:url("../fonts/{file}?no-inline") format("woff2");unicode-range:{unicode_range(codes)}}}'
-        )
+        ))
+    css = order_faces(faces)
     css.append(
         f'@font-face{{font-family:"{family} Fallback";src:local("{local}");ascent-override:{ascent};'
         f"descent-override:{descent};line-gap-override:0%;size-adjust:{adjust}}}"

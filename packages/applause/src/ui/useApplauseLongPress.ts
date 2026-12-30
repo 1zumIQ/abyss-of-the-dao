@@ -653,7 +653,10 @@ export function useApplauseLongPress({
     stopGesture(stopModeForState(stateRef.current), true);
   }, [stopGesture]);
 
-  useEffect(() => {
+  // Only the button that owns a gesture needs to see input outside it.
+  const listening = holdState !== 'idle';
+  useLayoutEffect(() => {
+    if (!listening) return;
     const stopCurrentGesture = (locked: boolean) => {
       if (stateRef.current === 'idle') return;
       stopGestureRef.current(stopModeForState(stateRef.current), locked);
@@ -718,7 +721,7 @@ export function useApplauseLongPress({
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [ownerId, triggerRef]);
+  }, [listening, ownerId, triggerRef]);
 
   useEffect(() => {
     mountedRef.current = true;

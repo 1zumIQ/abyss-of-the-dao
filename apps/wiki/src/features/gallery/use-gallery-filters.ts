@@ -256,12 +256,14 @@ export function useGalleryFilters({
   const hasFemalePortraits = useMemo(() => characters.some(galleryHasFemalePortrait), [characters]);
   const hasSpecialPortraits = useMemo(() => characters.some(galleryHasSpecialPortrait), [characters]);
 
+  const resetSearch = useMemo(
+    () => buildGalleryFilterBackgroundSearch({ ...effectiveFilters, ...GALLERY_FILTER_RESET }),
+    [effectiveFilters],
+  );
   const resetFilters = useCallback(() => {
-    onResetModalBackgroundFilters?.(
-      buildGalleryFilterBackgroundSearch({ ...effectiveFilters, ...GALLERY_FILTER_RESET }),
-    );
+    onResetModalBackgroundFilters?.(resetSearch);
     void setFilters(GALLERY_FILTER_RESET, { limitUrlUpdates: RESET_QUERY_URL_UPDATES });
-  }, [effectiveFilters, onResetModalBackgroundFilters, setFilters]);
+  }, [onResetModalBackgroundFilters, resetSearch, setFilters]);
 
   return {
     searchable,

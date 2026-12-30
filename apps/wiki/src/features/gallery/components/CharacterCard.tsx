@@ -120,7 +120,7 @@ function CharacterCardComponent({
         prefetch={false}
         onIntent={() => {
           onRouteIntent?.(resolvedRouteTarget);
-          if (onRouteIntent && source.kind === 'builtin') preloadCharacterBodyFonts();
+          if (onRouteIntent && source.kind === 'builtin') preloadCharacterBodyFonts(character.aliases);
         }}
         className="c-character-card__open-btn"
         aria-label={t('viewCharacterDetails', { p0: character.name })}

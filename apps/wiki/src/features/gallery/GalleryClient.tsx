@@ -305,7 +305,10 @@ function GalleryClientContent({
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [mapSize, setMapSize] = useState<MapSize>('folded');
   const mapCoversPage = map !== undefined && mapSize === 'full';
-  const placeNames = [...locationIds].map((id) => map?.placeName(id) ?? componentText('unrecordedPlace'));
+  const placeNames = useMemo(
+    () => [...locationIds].map((id) => map?.placeName(id) ?? componentText('unrecordedPlace')),
+    [componentText, locationIds, map],
+  );
   const filterReturnFocusRef = useRef<(() => void) | null>(null);
   /** Where focus goes after a map that the phone's filter sheet opened: that sheet is gone by then, and a phone draws no folded map. */
   const mapReturnFocusRef = useRef<(() => void) | null>(null);

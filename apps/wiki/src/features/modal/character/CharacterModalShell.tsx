@@ -36,7 +36,6 @@ import { EmbedWikiLink } from '../EmbedWikiLink';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { useModalInteractionSelector, type ModalInteractionState } from '@/features/modal/navigation/ModalInteractionProvider';
 import { requestedModalSearch } from '@/features/modal/navigation/modal-history';
-import { useRouteModalOpeningState } from '@/features/modal/navigation/RouteModalCoordinator';
 import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
 import { prefetchFullModalRoute } from '@/features/modal/navigation/prefetch';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
@@ -217,8 +216,6 @@ function CharacterModalShellContent({
   const router = useRouter();
   const shareLanding = useModalInteractionSelector(selectShareLanding);
   const characterSequenceEntries = useModalInteractionSelector(selectCharacterSequenceEntries);
-  const openingState = useRouteModalOpeningState();
-  const [openingImage] = useState(() => openingState?.image);
   const routerRef = useRef(router);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const mobileActionMenuRef = useRef<HTMLDivElement>(null);
@@ -363,6 +360,7 @@ function CharacterModalShellContent({
   const {
     resolveModalPath,
     modalNavigationDepth,
+    openingImage,
     isOpeningCancelled,
     prefetchLinkedModalRoute,
     pushLinkedModalRoute,

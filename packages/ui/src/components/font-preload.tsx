@@ -6,11 +6,16 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork } from '@daoyuan/effect-kit/run';
 import { CHARACTER_BODY_FONT_SAMPLE, GALLERY_FONTS } from '../fonts/gallery';
 
-/** Activate the common text faces before opening, leaving rarer slices to the body itself. */
-export function preloadCharacterBodyFonts() {
+/** Activate the common body slices and the exact aliases the opening summary will show. */
+export function preloadCharacterBodyFonts(aliases: readonly string[]) {
   if (!document.fonts?.load) return;
+  const sample = CHARACTER_BODY_FONT_SAMPLE + aliases.join('');
   // A failed speculative load still leaves the normal CSS fallback available.
-  fork(portStep(() => document.fonts.load('1em "Noto Sans SC"', CHARACTER_BODY_FONT_SAMPLE)).pipe(Effect.ignore));
+  fork(Effect.all([
+    portStep(() => document.fonts.load('1em "Noto Sans SC"', sample)),
+    // The list marker in markdown.css otherwise swaps fonts after the first list is laid out.
+    portStep(() => document.fonts.load('700 1em "Noto Serif SC"', '✦')),
+  ], { concurrency: 2, discard: true }).pipe(Effect.ignore));
 }
 
 /**

@@ -31,7 +31,7 @@ import type { ScopedModalRouteTarget } from '@/features/modal/navigation/route-t
 import { prefetchFullModalRoute } from "./prefetch";
 import type { ModalSurfaceRouteAdapter } from '@/features/modal/navigation/route-types';
 import { useModalInteractionActions, useModalInteractionSelector, type ModalInteractionState } from "./ModalInteractionProvider";
-import { useRouteModalActions, useRouteModalStatus, type RouteModalStatus } from "./RouteModalCoordinator";
+import { useRouteModalActions, useRouteModalHandoff } from "./RouteModalCoordinator";
 
 const selectCloseToPath = (state: ModalInteractionState) => state.closeToPath;
 const selectCloseStrategy = (state: ModalInteractionState) => state.closeStrategy;
@@ -40,7 +40,6 @@ const selectResolveRoute = (state: ModalInteractionState) => state.resolveRoute;
 const selectSuppressDisplayPathSync = (state: ModalInteractionState) => state.suppressDisplayPathSync;
 const selectShareLanding = (state: ModalInteractionState) => state.shareLanding;
 const selectInterceptLinkedNavigation = (state: ModalInteractionState) => state.interceptLinkedNavigation;
-const selectIsRouteModalOpening = (status: RouteModalStatus) => status.isRouteModalOpening;
 
 export type UseModalRouteSessionInput = {
   /** The builtin version whose Gallery a modal closes to when it has no history to go back to. */
@@ -53,11 +52,10 @@ export type UseModalRouteSessionInput = {
   onBeforeReplace?: () => void;
 };
 
-export type UseModalRouteSessionResult = {
+export type UseModalRouteSessionResult = ReturnType<typeof useRouteModalHandoff> & {
   modalRouteTarget: ScopedModalRouteTarget;
   resolveModalPath: (path: string) => ScopedModalRouteTarget;
   modalNavigationDepth: number;
-  isOpeningCancelled: boolean;
   prefetchLinkedModalRoute: (path: string) => void;
   pushLinkedModalRoute: (path: string) => void;
   replaceModalRoute: (
@@ -100,13 +98,9 @@ export function useModalRouteSession({
   const interceptLinkedNavigation = useModalInteractionSelector(selectInterceptLinkedNavigation);
   const {
     cancelRouteModalOpen,
-    isRouteModalOpeningCancelled,
     redirectCancelledRouteModal,
     trackMountedRouteModal,
   } = useRouteModalActions();
-  // The cancellation read below is a ref; an opening that starts or ends
-  // (a cancel clears it) renders the session again to read it.
-  useRouteModalStatus(selectIsRouteModalOpening);
   const modalNavigationDepthRef = useRef(0);
   const [modalNavigationDepth, setModalNavigationDepth] = useState(0);
   const characterSequenceVersion = sourceSequenceVersion ?? version;
@@ -118,10 +112,7 @@ export function useModalRouteSession({
     routeAdapter?.resolveRoute(canonicalPath) ?? resolveSourceRoute(canonicalPath)
   ), [canonicalPath, resolveSourceRoute, routeAdapter]);
   const modalRouterPath = modalRouteTarget.href;
-  const isOpeningCancelled = isRouteModalOpeningCancelled(
-    modalRouteTarget.href,
-    modalRouteTarget.displayPath,
-  );
+  const { isOpeningCancelled, openingImage } = useRouteModalHandoff(modalRouteTarget);
   const callBeforeClose = useLatestCallback(onBeforeClose);
   const callBeforeReplace = useLatestCallback(onBeforeReplace);
   // One-shot per session: a close stays in progress until the modal unmounts,
@@ -358,6 +349,7 @@ export function useModalRouteSession({
     resolveModalPath: resolveNavigationTarget,
     modalNavigationDepth,
     isOpeningCancelled,
+    openingImage,
     prefetchLinkedModalRoute,
     pushLinkedModalRoute,
     replaceModalRoute,

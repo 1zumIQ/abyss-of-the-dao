@@ -8,7 +8,7 @@ import { CharacterModalLoadingState, LoreModalLoadingState } from '@/features/mo
 /** An optimistic opening and its route share the backdrop and sizing wrapper.
  * A history or share entry without an opening still supplies its own frame. */
 export function RouteModalOpeningView({ children }: { children?: ReactNode }) {
-  const opening = useRouteModalOpeningState('visible');
+  const opening = useRouteModalOpeningState();
   const openedOverPage = useRouteModalStatus((status) => status.routeModalBackgroundPath !== null);
   if (!openedOverPage) return children;
 
