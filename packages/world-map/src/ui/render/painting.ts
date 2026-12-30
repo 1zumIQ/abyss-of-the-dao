@@ -100,7 +100,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
   const pictures = createPictures(device, life);
   const cutouts = createCutouts(device, { grainMap, blank });
   const spotlight = createSpotlight(device, quad, surroundings, still);
-  const living = createLivingLayers(device, surroundings, LAYERS, still, pictures.show);
+  const living = createLivingLayers(device, surroundings, LAYERS, still);
   const palette = { quad, rectangle, surroundings, blank, show: pictures.show };
   const encounters = mountEncounters(cast, device, life, palette, pictures, cutouts, still);
   const signs = createSigns(device, quad, still);
@@ -242,7 +242,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
     pace: encounters.pace,
     prepare(view, on) {
       const ahead = lookAt(view, on);
-      prepared = [...picturesIn(contentsOf(ahead, still, changed)), ...living.pictures(ahead), ...encounters.asleepAt(ahead, changed)];
+      prepared = [...picturesIn(contentsOf(ahead, still, changed)), ...encounters.asleepAt(ahead, changed)];
     },
     abandon() { prepared = []; },
     draw(view, moment) {
@@ -262,7 +262,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
       wanted.push(...ALWAYS, ...tiles);
       encounters.needs(frame, wanted);
       // What moves in a view that a flight only passes would be gone before it has come in.
-      if (!moment.passing) wanted.push(...encounters.asleep(look, changed), ...windows, ...fronts, ...contents.sheets, ...living.pictures(look));
+      if (!moment.passing) wanted.push(...encounters.asleep(look, changed), ...windows, ...fronts, ...contents.sheets);
       if (wanderer) wanted.push(wanderer.picture);
       if (prepared.length) wanted.push(...prepared);
       pictures.want(wanted, now);
@@ -309,6 +309,7 @@ export function createPainting(device: Device, life: Lifetime, still: boolean, c
             warmUp.paint('canvas', draw, now);
             encounters.paint(draw, frame, laid, throughClouds);
             if (wanderer) paintWanderer(draw, frame, wanderer);
+            encounters.weather(draw, frame, living.fall);
             living.weather(draw, frame, encounters.headwind, sweep);
             paintBeacons(draw, frame);
           } });

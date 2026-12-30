@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDecoders, filmed } from '../../../testing/films';
 import { AT_REST } from '../../../testing/frame';
 import { TARGET_IDS, type TargetId } from '../art/encounters';
+import { GHOSTS_PICTURE } from '../art/ghosts';
 import type { Picture } from '../art/index';
 import { changedBy, type ChangeId } from '../art/lands';
 import {
@@ -82,6 +83,16 @@ describe('the wonders', () => {
   });
 
   describe('while they sleep', () => {
+    it('ask for the walkers only in a moving close-up of the bank', () => {
+      const size = { width: 900, height: 600, ratio: 1 };
+      const view = { east: -332, north: -2145, scale: 12 };
+      const moving = begin();
+      expect(moving.asleep(lookAt(view, size), untouched)).toContain(GHOSTS_PICTURE);
+      expect(moving.asleep(lookAt({ ...view, scale: 1 }, size), untouched)).not.toContain(GHOSTS_PICTURE);
+      expect(moving.asleep(lookAt({ ...view, north: -1940 }, size), untouched)).not.toContain(GHOSTS_PICTURE);
+      expect(begin({ still: true }).asleep(lookAt(view, size), untouched)).not.toContain(GHOSTS_PICTURE);
+    });
+
     it.each([
       ['the shadow of the Kun', 'kun', KUN_PICTURES.deep, true], ['the ruins of the city', 'city', CITY_PICTURES.ruins, true],
       ['the monk on the paving', 'monk', MONK_PICTURES.monk, true], ['the rabbit on the gallery', 'rabbit', RABBIT_PICTURE, true],

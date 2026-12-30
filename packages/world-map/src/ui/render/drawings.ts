@@ -15,6 +15,7 @@ import type { Device } from './device';
 import type { Drawing, Encounter } from './encounter';
 import { entriesOf, type Encounters } from './encounters';
 import { createFilms, type Wanted } from './films';
+import type { LivingLayers } from './living-layers';
 import { latest, type Frame, type Look } from './look';
 import type { Needs, Palette } from './painter';
 import type { Pictures } from './pictures';
@@ -48,7 +49,9 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
   }
   const mounted: { [Id in EncounterId]?: Mounted & { painter: ReturnType<Encounters[Id]['mount']> } } =
     Object.fromEntries(there.map((entry) => [entry.id, entry]));
+  const resting = there.flatMap(({ painter }) => painter.asleep ?? []);
   const cut = there.filter(({ painter }) => painter.lay);
+  const weather = there.flatMap(({ painter }) => painter.weather ?? []);
   const preparing = there.filter(({ painter, course }) => course ? !still : painter.needs);
   const figures = there.filter(({ painter }) => painter.under);
   const brushes = there.filter(({ painter }) => painter.brush);
@@ -57,7 +60,7 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
   let [pointed, cameAt]: [string | null, number] = [null, 0];
   const FLAT = { sleeper: BREATHES.untouched, breath: [0, 0, 0], ...swellsOf(undefined) } as const satisfies Moves;
 
-  const asleepAt = (look: Look, changed: Changed): readonly Picture[] => there.flatMap(({ painter }) => painter.asleep?.(look, changed) ?? []);
+  const asleepAt = (look: Look, changed: Changed): readonly Picture[] => resting.flatMap((asleep) => asleep(look, changed));
   const asleepOn = onceForAll((changed) => latest((look: Look) => asleepAt(look, changed)));
   return {
     /** Figures answer in paint order, before the outlines on the ground. */
@@ -165,6 +168,7 @@ export function mountEncounters(encounters: Encounters, device: Device, life: Li
     warmUp,
     ground(draw: Draw, frame: Frame) { for (const { painter } of there) painter.ground?.(draw, frame); },
     paint(draw: Draw, frame: Frame, laid: readonly Laid[] = [], rush = 0) { for (const { painter } of there) painter.paint?.(draw, frame, laid, rush); },
+    weather(draw: Draw, frame: Frame, fall: LivingLayers['fall']) { for (const paint of weather) paint(draw, frame, fall); },
     over(draw: Draw, frame: Frame) { for (const { painter } of there) painter.over?.(draw, frame); },
   };
 }

@@ -1,5 +1,4 @@
 import { LANDS, type Point } from '@daoyuan/world-map/atlas';
-import { GHOSTS_PICTURE } from '../art/ghosts';
 import { REFLECTIONS } from '../art/moons';
 import { markOf, SITES } from '../art/sites';
 import { THREE_SUNS } from '../art/suns';
@@ -375,12 +374,6 @@ export const THUNDER: Storm = {
 export const LAYERS: readonly Living[] = [
   ...Object.values(LIVING).flat(),
   ...Object.entries(PLACE_MOTES).map(([id, motes]): Swarm => ({ kind: 'motes', at: off(id), radius: SITES[id].view[2], ...motes })),
-  // On the near side of the drifting souls of 黄泉冥河引, at the foot of the white lilies on the west bank.
-  {
-    kind: 'ghosts', height: 7.6, picture: GHOSTS_PICTURE,
-    way: [[-306, -2135.8], [-311, -2138], [-318, -2139.7], [-325, -2141.4], [-331, -2143.6], [-337, -2145.7],
-      [-343, -2148.8], [-349, -2152.3], [-352.5, -2155.7], [-358, -2158.2], [-361, -2159]],
-  },
   THUNDER,
 ];
 

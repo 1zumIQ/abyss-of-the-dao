@@ -6,6 +6,7 @@ import type { Course } from '../life/course';
 import type { Drag, Hand, Press, Touch } from '../life/interaction';
 import type { Cutouts, Laid } from './cutouts';
 import type { Device } from './device';
+import type { LivingLayers } from './living-layers';
 import type { Frame, Look } from './look';
 import type { Needs, Palette } from './painter';
 import type { Pipeline } from './pipelines';
@@ -50,6 +51,8 @@ export type Drawing = Readonly<{
   lay?(frame: Frame): Laid | undefined;
   ground?(draw: Draw, frame: Frame): void;
   paint?(draw: Draw, frame: Frame, laid: readonly Laid[], rush: number): void;
+  /** In front of the moving scenery, just before the weather of the surrounding land. */
+  weather?(draw: Draw, frame: Frame, fall: LivingLayers['fall']): void;
   over?(draw: Draw, frame: Frame): void;
   /** Without a tap a figure covers the ground beneath it but offers nothing. */
   under?(spot: Point, room: number): Readonly<{ tap?(clock: number): void }> | undefined;

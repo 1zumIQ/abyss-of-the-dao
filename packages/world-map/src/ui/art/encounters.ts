@@ -59,7 +59,7 @@ export const isTarget = (id: string): id is TargetId => Object.hasOwn(TARGETS, i
 
 /** Paint order. This is also the priority of overlapping figures within a pass. */
 export const ENCOUNTER_IDS = [
-  'dunes', 'practice', 'woodcutter', 'caravan', 'isle', 'peaches', 'market', 'wedding',
-  'peak', 'cranes', 'fishing', 'skiff', 'tails', 'ferry', ...TARGET_IDS,
+  'ghosts', 'dunes', 'practice', 'woodcutter', 'caravan', 'isle', 'peaches', 'market', 'wedding',
+  'peak', 'cranes', 'fishing', 'skiff', 'tails', 'ferry', 'footprints', ...TARGET_IDS,
 ] as const;
 export type EncounterId = typeof ENCOUNTER_IDS[number];

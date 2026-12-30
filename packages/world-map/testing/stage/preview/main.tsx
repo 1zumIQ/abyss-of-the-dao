@@ -2,8 +2,9 @@ import { DEFAULT_LOCALE, localeFromLanguageTag, parseLocale, type Locale } from 
 import { Check, Keyboard, Languages, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { EncounterId } from '../../../src/ui/art/encounters';
 import { descriptions, messages } from './messages';
-import { groups, scenes, thumbnail, type SceneId } from './scenes';
+import { groups, scenes, thumbnail } from './scenes';
 import { Viewer, type Selection } from './viewer';
 import mark from './mark.svg';
 import './style.css';
@@ -11,7 +12,7 @@ import './style.css';
 const query = new URLSearchParams(location.search);
 const first = scenes.find((id) => id === query.get('scene')) ?? scenes[0];
 const artwork = new Map(scenes.map((id) => [id, thumbnail(id)]));
-const filters = ['all', 'wonders', 'encounters', 'details'] as const;
+const filters = ['all', 'wonders', 'encounters'] as const;
 
 function App() {
   const [locale, setLocale] = useState<Locale>(parseLocale(query.get('lang')) ?? localeFromLanguageTag(navigator.language) ?? DEFAULT_LOCALE);
@@ -30,7 +31,7 @@ function App() {
     const { en, zh } = descriptions[id];
     return [id, en.name, en.place, zh.name, zh.place].join(' ').toLowerCase().includes(search.trim().toLowerCase());
   });
-  const select = (id: SceneId) => {
+  const select = (id: EncounterId) => {
     if (recording) return;
     setSelection({ id });
     setDrawer(false);

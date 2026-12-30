@@ -119,7 +119,7 @@ function explore(canvas: HTMLCanvasElement, scene: Scene, life: Lifetime, state:
     read() {
       state.view = map.view;
       state.changed = changesLand(id) && map.changed.has(id);
-      const elapsed = id === 'ghosts' || id === 'footprints' ? undefined : map.awake[id];
+      const elapsed = map.awake[id];
       state.active = elapsed !== undefined;
       state.time = elapsed ?? 0;
     },
