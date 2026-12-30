@@ -1,8 +1,12 @@
 import { bundleBindingsUnchanged } from './bundle-bindings';
 import {
+  WORKSHOP_TAVERN_READBACK_DEPTH,
+  WORKSHOP_TAVERN_DIAGNOSTIC_FIELD_NAME,
   workshopWorldbookTitle,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlan,
+  type WorkshopTavernApplyReadbackSlot,
+  type WorkshopTavernReadbackDifference as ApplyReadbackDifference,
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
@@ -24,6 +28,7 @@ import { workshopTavernCharacterBindingsSchema } from '../adapters';
 import { admitWorkshopTavernSnapshotSize } from './snapshot-admission';
 import { assertWorldbookSourceCoverage, builtinMembership } from './plan-materialization';
 import {
+  WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS,
   createWorkshopTavernControlEntry,
   type WorkshopTavernCharacterBindingV1,
   type WorkshopTavernHostWorldbookEntry,
@@ -122,29 +127,8 @@ export type PreparedRecord = PreparedPlan & Readonly<{
   snapshotLengths: CanonicalJsonStringLengths;
 }>;
 
-/** Console/Sentry-only triage label; the protocol diagnostic stays 'snapshot'. */
-export type ApplyReadbackSlot = 'character-id' | typeof finalReadbackSlotComparisons[number]['slot'];
-
-type ApplyReadbackValueShape =
-  | 'missing'
-  | 'null'
-  | 'boolean'
-  | 'number'
-  | 'string'
-  | 'array'
-  | 'object'
-  | 'other';
-
-/** Console/Sentry-only location of a readback difference; never a compared value. */
-type ApplyReadbackDifference = Readonly<{
-  path: string;
-  observed: ApplyReadbackValueShape;
-  target: ApplyReadbackValueShape;
-  observedLength?: number;
-  targetLength?: number;
-  /** First differing UTF-16 index of two strings; equal lengths prove nothing. */
-  firstDifferenceIndex?: number;
-}>;
+export type ApplyReadbackSlot = Exclude<WorkshopTavernApplyReadbackSlot, 'installations'>;
+type ApplyReadbackValueShape = ApplyReadbackDifference['observed'];
 
 type ApplyReadbackDifferences = Readonly<{
   differences: readonly ApplyReadbackDifference[];
@@ -986,13 +970,9 @@ const finalReadbackSlotComparisons = [
   { slot: 'card-regexes', key: 'cardRegexes' },
   { slot: 'primary-worldbooks', key: 'primaryWorldbooks' },
   { slot: 'replacement-targets', key: 'coreTargets' },
-] as const satisfies readonly { slot: string; key: keyof typeof finalReadbackSlotReaders }[];
+] as const satisfies readonly { slot: Exclude<ApplyReadbackSlot, 'character-id'>; key: keyof typeof finalReadbackSlotReaders }[];
 
 const READBACK_DIFFERENCE_LIMIT = 8;
-const READBACK_DIFFERENCE_DEPTH = 16;
-// Normalized slots carry schema field names, except below a controlled `extra`
-// key, whose value the host persists unchecked: every key there is masked.
-const readbackPathKeyPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u;
 
 function readbackValueShape(
   value: unknown,
@@ -1019,6 +999,7 @@ function isReadbackRecord(value: unknown): value is Readonly<Record<string, unkn
  * reports bounded paths, value shapes and lengths, never compared values.
  */
 function describeReadbackDifferences(
+  slot: ApplyReadbackSlot,
   observed: unknown,
   target: unknown,
 ): ApplyReadbackDifferences {
@@ -1050,7 +1031,15 @@ function describeReadbackDifferences(
         && left[firstDifferenceIndex] === right[firstDifferenceIndex]
       ) firstDifferenceIndex += 1;
     }
+    // A UID pair distinguishes a moved entry from a changed field at the same index.
+    const entry = slot === 'managed-worldbook' ? /^\$\.entries\[(\d+)\]/u.exec(path) : null;
+    const uid = (book: unknown) => {
+      if (!entry || !isReadbackRecord(book) || !Array.isArray(book.entries)) return undefined;
+      const row: unknown = book.entries[Number(entry[1])];
+      return isReadbackRecord(row) && typeof row.uid === 'number' ? row.uid : undefined;
+    };
     differences.push(Object.freeze({
+      ...(entry === null ? {} : { observedUid: uid(observed), targetUid: uid(target) }),
       path,
       observed: readbackValueShape(left, leftPresent),
       target: readbackValueShape(right, rightPresent),
@@ -1072,20 +1061,25 @@ function describeReadbackDifferences(
     if (truncated) return;
     // `===` matches canonical JSON for leaves (-0 equals 0); NaN cannot be canonical.
     if (leftPresent && rightPresent && left === right) return;
-    if (leftPresent && rightPresent && depth < READBACK_DIFFERENCE_DEPTH) {
+    if (leftPresent && rightPresent && depth < WORKSHOP_TAVERN_READBACK_DEPTH) {
       if (Array.isArray(left) && Array.isArray(right)) {
         if (left.length !== right.length) record(path, left, true, right, true);
-        for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
+        for (let index = 0; !truncated && index < Math.min(left.length, right.length); index += 1) {
           visit(`${path}[${index}]`, left[index], true, right[index], true, depth + 1, null, opaque);
         }
         return;
       }
       if (isReadbackRecord(left) && isReadbackRecord(right)) {
+        // Only name Workshop's own extra keys. Everything below them is opaque.
         const childOpaque = opaque || key === 'extra';
         const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort();
         for (const childKey of keys) {
+          if (truncated) break;
+          const named = !opaque && (key === 'extra'
+            ? WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS.some(known => known === childKey)
+            : WORKSHOP_TAVERN_DIAGNOSTIC_FIELD_NAME.test(childKey));
           visit(
-            !opaque && readbackPathKeyPattern.test(childKey) ? `${path}.${childKey}` : `${path}[?]`,
+            named ? `${path}.${childKey}` : `${path}[?]`,
             left[childKey],
             Object.hasOwn(left, childKey),
             right[childKey],
@@ -1155,7 +1149,7 @@ function assertCaptureMatchesState(
       comparisonFailure = error;
     }
     if (!equal) {
-      const located = describeReadbackDifferences(observed, target);
+      const located = describeReadbackDifferences(slot, observed, target);
       const first = located.differences[0];
       const location = first === undefined ? '' : ` (first difference at ${first.path})`;
       const mismatch = new WorkshopTavernApplyReadbackMismatchError(

@@ -215,6 +215,7 @@ export const tavernActionMessages = defineMessages({
     'writeTarget.managed-worldbook': 'Workshop worldbook',
     'writeTarget.character-binding': 'character worldbook binding',
     'writeTarget.worldbook-deletion': 'Workshop worldbook deletion',
+    'writeTarget.global-reset': 'global Workshop reset',
   },
   zh: {
     'failed': '{action}失败：{message}',
@@ -411,6 +412,7 @@ export const tavernActionMessages = defineMessages({
     'writeTarget.managed-worldbook': '工坊世界书',
     'writeTarget.character-binding': '角色世界书绑定',
     'writeTarget.worldbook-deletion': '删除工坊世界书',
+    'writeTarget.global-reset': '全局重置工坊安装',
   },
 });
 

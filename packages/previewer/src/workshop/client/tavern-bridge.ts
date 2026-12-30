@@ -190,6 +190,7 @@ type ModalControl = Readonly<{
 type PendingAction = {
   readonly kind: WorkshopTavernBridgeOperation;
   timer: Fiber.Fiber<void> | null;
+  dispatchMs?: number;
   /** What the caller awaits; work that must follow its settlement waits for it. */
   outcome?: Promise<unknown>;
   /** Resolves the caller with `message` when it is this command's own reply; null when it is not. */
@@ -548,6 +549,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         undefined,
         {
           stage: 'bridge-response',
+          dispatchMs: current.dispatchMs,
           durationMs: Math.max(0, Math.round(timers.now() - startedAt)),
           budgetMs: WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
         },
@@ -601,6 +603,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       } else {
         active.port.postMessage(message);
       }
+      if (!isMutationPending(pending)) pending.dispatchMs = Math.max(0, Math.round(timers.now() - startedAt));
     } catch (cause) {
       delivery?.onNotDelivered?.();
       settlePending(actionId, pending, (current) => {

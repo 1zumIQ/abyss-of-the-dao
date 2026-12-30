@@ -609,6 +609,7 @@ describe('Workshop Tavern controller character scripts', () => {
           reason: outcome === 'http-error' ? 'host-http-error' : 'readback-mismatch',
         },
         evidence: {
+          ...(outcome === 'ignore' ? { hostCheck: { status: 'recorded', checkpoint: 'script-persistence' } } : {}),
           persistence: {
             writes: [{ target: 'character-scripts', outcome: 'unknown' }],
           },
@@ -726,7 +727,15 @@ describe('Workshop Tavern controller character scripts', () => {
 
     const { terminal, reported } = await applyPrepared(harness, prepared.previewId, 'action_scripts_unreadable_01');
 
-    expect(terminal).toMatchObject(unsynchronized);
+    expect(terminal).toMatchObject({
+      ...unsynchronized,
+      evidence: {
+        hostCheck: {
+          status: 'recorded', checkpoint: 'script-comparison',
+          comparison: { loaded: 'invalid', storedItemCount: 2 },
+        },
+      },
+    });
     expect(reported).toMatchObject({
       message: expect.stringContaining('unreadable'),
       evidence: { kind: 'script-synchronization', loaded: 'invalid', storedItemCount: 2 },

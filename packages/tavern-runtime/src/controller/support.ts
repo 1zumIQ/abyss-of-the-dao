@@ -3,6 +3,7 @@ import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import type {
+  CharacterScriptSynchronization,
   WorkshopTavernApplyPlan,
   WorkshopTavernPlanReleaseV1,
   WorkshopTavernFailureDiagnostic,
@@ -15,7 +16,6 @@ import * as Effect from 'effect/Effect';
 
 import {
   controlEntryKindOf,
-  type CharacterScriptSynchronization,
   type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
 } from '../domain';

@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 
+import type { WorkshopTavernApplyWrite as ApplyWriteRecord } from '@daoyuan/domain/tavern';
 import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopTavernWriteResult } from '../adapters';
@@ -11,8 +12,6 @@ import { withHostWriteDeadline } from '../host-operations/deadline';
 import { HOST_WRITE_TIMEOUT_MS } from '../host-operations/errors';
 import type { HostOperationScope } from '../host-operations/scope';
 import { hostCall, kernelTask } from '../shared/host-effect';
-
-import type { ApplyWriteRecord, ApplyWriteTarget } from './failure-diagnostic';
 
 /**
  * The host writes of one mutation, in order. Each write first rechecks that
@@ -45,7 +44,7 @@ export function createApplyWriter(
     }
   };
   const write = (
-    target: ApplyWriteTarget,
+    target: ApplyWriteRecord['target'],
     operation: (assertCanSubmit: () => void) => Effect.Effect<WorkshopTavernWriteResult, unknown>,
   ): Effect.Effect<void, unknown> => Effect.suspend(() => {
     const startedAt = timers.now();

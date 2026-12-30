@@ -278,6 +278,20 @@ describe('Tavern Sentry reporter', () => {
     expect(JSON.stringify(unnamed?.tags)).not.toContain('Private');
   });
 
+  it('indexes the controller confirmation checkpoint as a label without free text', async () => {
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    for (const checkpoint of ['script-helper', 'Private Character']) {
+      send(reporter, 'prepared apply', new Error('Script activation failed'), undefined, {
+        hostCheck: { status: 'recorded', checkpoint },
+      });
+    }
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(2));
+    const [named, unnamed] = delivery.envelopes.map(envelope => sentSentryEvent(envelope));
+    expect(named?.tags?.['workshop.checkpoint']).toBe('script-helper');
+    expect(unnamed?.tags).not.toHaveProperty('workshop.checkpoint');
+  });
+
   it('keeps host and browser context ahead of a large failing entry on the serialized wire', async () => {
     vi.stubGlobal('SillyTavern', undefined);
     vi.stubGlobal('TavernHelper', {

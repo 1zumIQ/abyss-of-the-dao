@@ -4760,8 +4760,9 @@ describe('Workshop Tavern controller', () => {
       type: 'failure',
       code: 'partial-apply',
       partial: true,
-      // The page receives the same completion, not a generic partial flag.
+      // The requested upgrade and the write outcome are independent.
       evidence: {
+        changes: { kind: 'apply', added: 0, removed: 0, updated: 1 },
         persistence: {
           status: 'recorded',
           completion: 'partial-unknown',
@@ -4783,7 +4784,10 @@ describe('Workshop Tavern controller', () => {
       actionId: 'action_apply_split_recovery_partial_01',
       diagnostics: expect.objectContaining({
         persistence: {
+          status: 'recorded',
           completion: 'partial-unknown',
+          confirmedWriteCount: 1,
+          omittedWriteCount: 0,
           writes: [
             { target: 'character-regexes', outcome: 'confirmed', elapsedMs: expect.any(Number) },
             { target: 'managed-worldbook', outcome: 'unknown', elapsedMs: expect.any(Number) },
@@ -5081,6 +5085,7 @@ describe('Workshop Tavern controller', () => {
           type: 'failure', actionId, code: 'partial-apply', partial: true,
           diagnostic: { stage: 'apply-write', field: 'worldbook', reason: 'host-operation-timeout' },
           evidence: {
+            hostCheck: { status: 'recorded', checkpoint: 'write-timeout', elapsedMs: 60_000, deadlineMs: 60_000 },
             // Virtual timers run each timer at its due time: 60 000 ms shows the deadline did not fire earlier.
             persistence: { completion: 'unknown', writes: [{ target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 60_000 }] },
             verification: { status: 'not-reached' },
@@ -5886,6 +5891,14 @@ describe('Workshop Tavern controller', () => {
       evidence: {
         persistence: { status: 'recorded', completion: 'confirmed' },
         verification: { status: 'mismatch', slot: 'managed-worldbook' },
+        changes: { kind: 'apply', added: 1, removed: 0, updated: 0 },
+        readback: {
+          status: 'recorded',
+          firstDifference: {
+            path: '$.entries[0].content', firstDifferenceIndex: 0,
+            observedUid: expect.any(Number), targetUid: expect.any(Number),
+          },
+        },
       },
     });
     expect(failureReports).toHaveLength(1);
@@ -5954,6 +5967,8 @@ describe('Workshop Tavern controller', () => {
     });
     const reported = failureReports[0]?.error;
     const masked = { path: '$.entries[0].extra.daoyuanWorkshopEntry[?][?]', observed: 'string', target: 'missing' };
+    expect(harness.emitted.at(-1)).toMatchObject({ evidence: { readback: { firstDifference: masked } } });
+    expect(JSON.stringify(harness.emitted.at(-1))).not.toContain('AliceSecretLore');
     expect(reported).toMatchObject({
       slot: 'managed-worldbook',
       differences: Array.from({ length: 8 }, () => masked),
@@ -6212,6 +6227,33 @@ describe('Workshop Tavern controller', () => {
     expect(adapter.state.bindings.additional).toEqual([]);
     expect(adapter.state.worldbooks).toHaveLength(1);
     expect(reportedOperations()).toContain('prepared apply');
+  });
+
+  it('keeps the exhausted settings receipt deadline in the host report when the page requires a positive budget', async () => {
+    const { adapter, harness, applyMessage } = await prepareApply();
+    const rebind = adapter.rebindCurrentCharacter.bind(adapter);
+    adapter.rebindCurrentCharacter = (...args) => fromAsync(async () => {
+      await runPromise(rebind(...args));
+      // The binding readback used the whole budget before the native save receipt arrived.
+      throw new WorkshopTavernAdapterError(
+        { stage: 'apply-write', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
+        { cause: Object.assign(new Error(), { hostOperation: 'waitForSettingsReceipt', timeoutMs: 0, elapsedMs: 1 }) },
+      );
+    });
+
+    await harness.send(applyMessage('action_binding_receipt_timeout'));
+
+    expect(failureReports.at(-1)?.diagnostics).toMatchObject({
+      hostRead: { status: 'timed-out', operation: 'waitForSettingsReceipt', deadlineMs: 0, elapsedMs: 1 },
+      outcome: 'unknown',
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure', code: 'partial-apply',
+      evidence: {
+        hostRead: { status: 'omitted', reason: 'schema-invalid' },
+        persistence: { completion: 'partial-unknown' },
+      },
+    });
   });
 
   it('keeps the actual write stage when a later operation was not submitted', async () => {

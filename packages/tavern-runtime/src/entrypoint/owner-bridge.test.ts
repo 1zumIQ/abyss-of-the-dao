@@ -2740,7 +2740,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(await outcome).toMatchObject({
       submission: 'not-submitted',
       diagnostic: { stage: 'apply-write', field: 'worldbook-entry', reason: 'host-operation-timeout' },
-      cause: { cause: { hostOperation: 'readWorkshopWorldbookSnapshot', worldbookName: 'Managed', timeoutMs: HOST_READ_TIMEOUT_MS } },
+      cause: { cause: {
+        hostOperation: 'readWorkshopWorldbookSnapshot', worldbookName: 'Managed', timeoutMs: HOST_READ_TIMEOUT_MS,
+        reads: { requests: [{ endpoint: 'settings', phase: 'awaiting-response', elapsedMs: HOST_READ_TIMEOUT_MS }], omittedCount: 0 },
+      } },
     });
     expect(host.requests[0]?.signal?.aborted).toBe(true);
     answerSettings();
@@ -3716,6 +3719,32 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     expect(readHostFailureEvidence(failure)).toMatchObject({ hostOperation: 'refreshCharacterEditor', hostPhase: 'editor-unavailable' });
     expect(host.merges).toEqual([]);
     expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
+  });
+
+  it('identifies a stalled character read after a script removal without submitting the removal again', async () => {
+    const { host, adapter } = scriptBridge();
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
+    let confirming: AbortSignal | null | undefined;
+    host.server.afterMerge = () => {
+      vi.spyOn(host.window, 'fetch').mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+        confirming = init?.signal;
+        confirming?.addEventListener('abort', () => reject(confirming?.reason), { once: true });
+      }));
+    };
+    const result = runPromise(adapter.mutateCharacterScripts({
+      target: capture.target, expectedRawTrees: capture.rawTrees, removals: [scriptId], updates: [],
+    })).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(confirming).toBeTruthy());
+    clock.advance(HOST_READ_TIMEOUT_MS);
+
+    const failure = await result;
+    expect(failure).toMatchObject({ submission: 'unknown', diagnostic: { reason: 'host-operation-timeout' } });
+    expect(readHostFailureEvidence(failure)).toMatchObject({
+      hostOperation: 'readPersistedCharacter',
+      reads: [{ endpoint: 'character', phase: 'awaiting-response', elapsedMs: HOST_READ_TIMEOUT_MS }],
+    });
+    expect(confirming?.aborted).toBe(true);
+    expect(host.merges).toHaveLength(1);
   });
 
   /** Stores a disabled script, then lets the write deadline refuse Helper activation. */

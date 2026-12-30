@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT,
+  type WorkshopTavernApplyWrite as ApplyWriteRecord,
+} from '@daoyuan/domain/tavern';
 import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 
 import { WorkshopTavernAdapterError, WorkshopTavernMutationConflictError } from '../adapters';
@@ -10,8 +13,7 @@ import {
   applyPersistenceEvidence,
   safeFailureDiagnostic,
   WorkshopTavernFinalSessionInvalidatedError,
-  wireFailureEvidence,
-  type ApplyWriteRecord,
+  failureEvidence,
 } from './failure-diagnostic';
 import { WorkshopTavernApplyReadbackMismatchError } from './readback';
 import { WorkshopTavernTargetMaterializationError } from './support';
@@ -40,14 +42,16 @@ describe('wire failure diagnostic', () => {
   });
 });
 
-describe('wire failure evidence', () => {
+describe('Tavern failure evidence', () => {
   it('keeps the terminal write and the full confirmed count when writes exceed the limit', () => {
     const writes: ApplyWriteRecord[] = [
       ...Array.from({ length: 17 }, () => ({ target: 'primary-worldbook' as const, outcome: 'confirmed' as const, elapsedMs: 1 })),
       { target: 'managed-worldbook', outcome: 'conflict-not-applied', elapsedMs: 2 },
     ];
-    const { persistence } = wireFailureEvidence({ persistence: applyPersistenceEvidence(writes, false) });
+    const { diagnostics, wire } = failureEvidence({ persistence: applyPersistenceEvidence(writes, false) });
+    const { persistence } = wire;
 
+    expect(diagnostics.persistence).toEqual(persistence);
     expect(persistence).toMatchObject({
       status: 'recorded',
       completion: 'partial-confirmed',
@@ -81,7 +85,7 @@ describe('wire failure evidence', () => {
     },
   );
 
-  it('reports a streamed Worldbook body to the page as the reading phase it already decodes', () => {
+  it('keeps streamed body progress and parse times without forwarding response headers', () => {
     const error = Object.assign(new Error('timed out'), {
       hostOperation: 'getWorldbook',
       timeoutMs: 30_000,
@@ -101,17 +105,38 @@ describe('wire failure evidence', () => {
       },
     });
 
-    // The wire rows are strict, so extra body fields would drop the whole section.
-    expect(wireFailureEvidence({ error }).hostRead).toEqual({
+    const { diagnostics, wire } = failureEvidence({ error });
+    expect(diagnostics.hostRead).toEqual(wire.hostRead);
+    expect(wire.hostRead).toEqual({
       status: 'timed-out',
       operation: 'getWorldbook',
       elapsedMs: 30_005,
       deadlineMs: 30_000,
       requests: [
-        { endpoint: 'worldbook', phase: 'reading-body', elapsedMs: 30_005, responseMs: 6_526 },
-        { endpoint: 'settings', phase: 'settled', elapsedMs: 120 },
+        {
+          endpoint: 'worldbook', phase: 'downloading-body', elapsedMs: 30_005, responseMs: 6_526,
+          declaredBytes: 5_000_000, receivedBytes: 1_200_000, lastChunkMs: 9_000,
+        },
+        { endpoint: 'settings', phase: 'settled', elapsedMs: 120, parsedMs: 120, downloadedMs: 100 },
       ],
       omittedRequestCount: 0,
+    });
+  });
+
+  it('separates untimed editor checks from failed host reads across adapter wrappers', () => {
+    const cause = Object.assign(new Error(), { hostOperation: 'refreshCharacterEditor', hostPhase: 'card-json' });
+    expect(failureEvidence({ error: new TypeError('wrapped', { cause }) }).wire).toEqual({
+      hostCheck: { status: 'recorded', operation: 'refreshCharacterEditor', checkpoint: 'card-json' },
+    });
+  });
+
+  it('keeps the confirmation checkpoint and any submitted write independent', () => {
+    const error = Object.assign(new Error(), { unconfirmed: 'script-loaded' });
+    expect(failureEvidence({
+      error, persistence: applyPersistenceEvidence([{ target: 'character-scripts', outcome: 'unknown', elapsedMs: 5 }], false),
+    }).wire).toMatchObject({
+      hostCheck: { status: 'recorded', checkpoint: 'script-loaded' },
+      persistence: { status: 'recorded', completion: 'unknown' },
     });
   });
 
@@ -122,7 +147,7 @@ describe('wire failure evidence', () => {
     for (let index = 0; index < REPORTED_FAILURE_LIMITS.causes; index += 1) {
       error = new Error(`wrapper ${index}`, { cause: error });
     }
-    expect(wireFailureEvidence({ error }).hostRead).toMatchObject({ status: 'timed-out', operation: 'getWorldbook' });
-    expect(wireFailureEvidence({ error: new Error('beyond', { cause: error }) }).hostRead).toBeUndefined();
+    expect(failureEvidence({ error }).wire.hostRead).toMatchObject({ status: 'timed-out', operation: 'getWorldbook' });
+    expect(failureEvidence({ error: new Error('beyond', { cause: error }) }).wire.hostRead).toBeUndefined();
   });
 });
