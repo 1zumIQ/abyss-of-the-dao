@@ -219,17 +219,15 @@ function LoreModalShellContent({
           label={entry.title}
           groups={imageGroups}
           renderImage={(request) => <WikiModalMediaImage request={request} />}
-          renderControls={imageGroups[0] && imageGroups[0].images.length > 1
-            ? (controls) => (
-                <ModalPortraitControls
-                  controls={controls}
-                  isMobileViewport={isMobileViewport}
-                  renderPreviewImage={(request) => (
-                    <WikiModalPortraitPreviewImage request={request} />
-                  )}
-                />
-              )
-            : undefined}
+          renderControls={(controls) => (
+            <ModalPortraitControls
+              controls={controls}
+              isMobileViewport={isMobileViewport}
+              renderPreviewImage={(request) => (
+                <WikiModalPortraitPreviewImage request={request} />
+              )}
+            />
+          )}
           warmImages={(images) => prefetchWikiModalImageThumbnails(images, getImageRequest)}
           fallback={artworkFallback}
         />

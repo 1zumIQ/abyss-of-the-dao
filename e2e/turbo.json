@@ -482,6 +482,7 @@
         "fixtures/copy.ts",
         "modal-portrait-switch.spec.ts",
         "fixtures/settle.ts",
+        "fixtures/weekly-rankings.ts",
         "fixtures/modal-layout-client.tsx",
         "fixtures/modal-layout-server.ts",
         "fixtures/modal-layout-ssr.tsx",

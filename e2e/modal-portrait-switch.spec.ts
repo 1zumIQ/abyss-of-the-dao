@@ -2,6 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startBrowserResourceProbe, writeBenchmark, type BenchmarkMetric } from '@daoyuan/config/testing/benchmark';
 import { catalogAssetOrigin } from './fixtures/catalog-asset-origin-address';
 import { nextFrames, waitForSettledPage } from './fixtures/settle';
+import { serveEmptyWeeklyRankings } from './fixtures/weekly-rankings';
+import { messages as applauseMessages } from '@daoyuan/applause/ui/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { translate } from '@daoyuan/i18n/core';
 import { wikiGallery, wikiGalleryState, wikiModal } from './fixtures/app-copy';
@@ -22,15 +24,16 @@ async function openTargetModal(
   page: Page,
   viewport = MOBILE_VIEWPORT,
   targetName = TARGET_NAME,
+  version = 'v53',
 ): Promise<Locator> {
   await page.setViewportSize(viewport);
-  await page.goto('/v53');
+  await page.goto(`/${version}`);
   const searchButton = page.getByRole('button', { name: wikiGallery('searchCharacters') });
   const searchbox = page.getByRole('searchbox', { name: wikiGallery('searchCharacters') });
   await searchButton.or(searchbox).first().waitFor({ state: 'visible' });
   if (await searchButton.isVisible()) await searchButton.click();
   await searchbox.fill(targetName);
-  await page.waitForURL(`**/v53?q=${encodeURIComponent(targetName)}`);
+  await page.waitForURL(`**/${version}?q=${encodeURIComponent(targetName)}`);
 
   const card = page.getByTestId(`character-card-${targetName}`);
   await expect(card).toBeVisible({ timeout: 20_000 });
@@ -395,6 +398,40 @@ test('portrait reading keeps both gutters on a short mobile viewport', async ({ 
     const { top, bottom } = element.getBoundingClientRect();
     return Math.min(top, innerHeight - bottom);
   })).toBeGreaterThanOrEqual(11);
+});
+
+test('a long portrait set stops before the like button', async ({ page }) => {
+  // This version carries 18 portraits in the default group, more than the row holds.
+  const dialog = await openTargetModal(page, { width: 1_200, height: 900 }, TARGET_NAME, 'v57');
+  const portraitGroup = dialog.getByRole('group', { name: 'Switch portrait' });
+  await expect(portraitGroup.getByRole('button', {
+    name: translate(modalMessages, 'en', 'showLaterNumbers'),
+  })).toBeVisible();
+  await waitForSettledPage(page);
+
+  const controls = await readBox(portraitGroup, 'portrait controls');
+  const like = await readBox(dialog.getByRole('button', {
+    name: translate(applauseMessages, 'en', 'applaudCharacter', { p0: TARGET_NAME }),
+  }), 'like button');
+  expect(controls.x + controls.width).toBeLessThanOrEqual(like.x);
+});
+
+test('a long portrait set leaves the like button tappable on a short collapsed cover', async ({ page }) => {
+  // Without applause data the button is disabled and receives no press.
+  await serveEmptyWeeklyRankings(page);
+  const dialog = await openTargetModal(page, { width: 375, height: 667 }, TARGET_NAME, 'v57');
+  const expand = page.getByRole('button', { name: wikiModal('expandDetails') });
+  await expand.click();
+  await expect(expand).toBeHidden();
+  await waitForSettledPage(page);
+
+  // A trial click only checks that the control's centre receives the press.
+  await dialog.getByRole('button', {
+    name: translate(applauseMessages, 'en', 'applaudCharacter', { p0: TARGET_NAME }),
+  }).click({ trial: true });
+  await dialog.getByRole('group', { name: 'Switch portrait' }).getByRole('button', {
+    name: translate(modalMessages, 'en', 'showLaterNumbers'),
+  }).click({ trial: true });
 });
 
 test('vertical portrait controls stay usable after collapse and touch drag', async ({ page }) => {

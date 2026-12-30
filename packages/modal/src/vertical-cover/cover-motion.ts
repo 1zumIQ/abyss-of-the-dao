@@ -31,7 +31,7 @@ export function ignoreCancelledMotion<A>(motion: Effect.Effect<A, unknown>): Eff
 export function captureCoverLayout(dialog: HTMLElement): CoverLayout {
   const nodes = [
     ...frameChildren(dialog),
-    ...dialog.querySelectorAll<HTMLElement>('.c-modal-portrait-controls > *, .c-modal-portrait-preview'),
+    ...dialog.querySelectorAll<HTMLElement>('.c-modal-media__controls > *'),
   ];
   return {
     frame: dialog.getBoundingClientRect(),

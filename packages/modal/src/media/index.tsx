@@ -596,7 +596,12 @@ export function ModalMedia<Image extends ModalMediaImage>({
         )}
       </div>
 
-      {customControls}
+      {customControls || action ? (
+        <div className="c-modal-media__controls">
+          {customControls}
+          {action ? <div className="c-modal-media__action">{action}</div> : null}
+        </div>
+      ) : null}
       {!renderControls && availableGroups.length > 1 ? (
         <div className="c-modal-media__groups" role="group" aria-label={t('imageGroups')}>
           {availableGroups.map((group) => (
@@ -646,7 +651,6 @@ export function ModalMedia<Image extends ModalMediaImage>({
           </button>
         </div>
       ) : null}
-      {action}
 
       {previewOpen && selectedImage && typeof document !== 'undefined'
         ? createPortal(
