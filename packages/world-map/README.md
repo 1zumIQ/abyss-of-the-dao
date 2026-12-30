@@ -906,7 +906,7 @@ is woven again: sea and sky first, then bare land that takes its ink, then the n
 - [`life/stay.ts`](src/ui/life/stay.ts) says how the reader stands with the login: free, entering, held or leaving. The encounter
   owns that for as long as the map is open and tells the page every change. The page then shuts every way out: the close button,
   Escape, the minimap and the button that shows the characters. It leaves the browser's own navigation alone. A try to leave
-  lights the hairline in the seal, sends a spark towards the rift and says where to look.
+  lights the hairline in the seal and sends a spark towards the rift.
 - A course that `covers` the map takes no input until it is over, not even the rest of the tap that began it. On a minimap it waits
   until the page has given it the whole screen. Unseen, the camera goes to the view with which the map opens. While the white hides the
   map (`hides` in [`render/link.ts`](src/ui/render/link.ts)) none of it is painted. That begins again a moment before the login folds, so that
