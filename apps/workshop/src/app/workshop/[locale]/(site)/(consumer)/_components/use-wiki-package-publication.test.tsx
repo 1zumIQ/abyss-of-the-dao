@@ -14,7 +14,7 @@ import {
   wikiPackagePublicationApiPath,
   wikiPackagePublicationCodec,
   type WikiPackagePublication,
-} from '@/app/workshop/_lib/wiki-package-publication';
+} from '@daoyuan/domain/wiki-package-publication';
 import { PackageWikiLink } from './PackageWikiLink';
 import { useWikiEntryEmbed } from './use-wiki-package-publication';
 

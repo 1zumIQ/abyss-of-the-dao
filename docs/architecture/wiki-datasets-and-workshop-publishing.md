@@ -315,7 +315,9 @@ the Lore directory.
 A closed or unavailable flag returns an uncached 404. The two public sitemaps
 and `/md` then serve their builtin-only copies. Clients check
 `HEAD /api/v1/workshop-wiki/visibility` before showing a Wiki entry point.
-A 204 reveals it. Workshop package pages otherwise use their raw entry previews.
+A 204 reveals it. Workshop package pages and the Terms Widget otherwise use
+the exact release preview. The visibility check and the public package
+publication answer allow credential-free cross-origin reads from Tavern.
 Generation and publication have their own controls.
 
 Both lists are the Wiki's own pages with another source, not separate
@@ -376,7 +378,9 @@ entry preview, rendered from the Workshop modal asset, is only the remainder:
 - **Workshop shows the Wiki's entry** wherever the entry has a public Wiki
   document: its package and release pages open the Wiki's embed of
   `/vws/characters/<entryId>` or `/vws/lore/<entryId>` through the
-  existing embed protocol, and no longer render that entry themselves.
+  existing embed protocol. The Terms Widget uses that same entry embed
+  for installed releases. Both consumers use the [same rule](../../packages/domain/src/wiki-package-publication/index.ts)
+  to check the entry against the source release and its content-equivalent versions.
 
 Workshop keeps a raw preview only where no public Wiki document can exist:
 an entry kind the Wiki does not publish, a release whose entry content differs

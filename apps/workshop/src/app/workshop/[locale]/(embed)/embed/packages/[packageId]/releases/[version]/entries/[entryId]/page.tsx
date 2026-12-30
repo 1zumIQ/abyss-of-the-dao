@@ -7,7 +7,11 @@ import { messages } from '@/app/workshop/_lib/application-messages';
 import { notFound } from 'next/navigation';
 import { decodeWorkshopPreviewRouteParams, type WorkshopModalEntryRouteParams } from '@daoyuan/registry/domain/preview-route';
 import { WorkshopConsumerPreview } from '@daoyuan/registry/ui/client/WorkshopConsumerPreview';
-import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
+import { WorkshopModalContent } from '@daoyuan/registry/ui/client/WorkshopModalContent';
+import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
+import { requireWorkshopZone } from '@/app/workshop/_lib/private-page-loader';
+import { loadWorkshopModalEntry } from '@/platform/registry/materialized-runtime';
+import { isConsumerPreviewPublic, tagEntryPreviewPage } from '@/platform/registry/public-cache-policy';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -29,8 +33,14 @@ export default function WorkshopModalEntryEmbedPage({ params }: Readonly<{
   params: Promise<WorkshopModalEntryRouteParams>;
 }>) {
   return runPromise(Effect.gen(function* () {
-    const entry = decodeWorkshopPreviewRouteParams((yield* portStep(() => params)));
+    requireWorkshopZone();
+    const entry = decodeWorkshopPreviewRouteParams(yield* portStep(() => params));
     if (!entry) notFound();
-    return <WorkshopConsumerPreview entry={entry} publicPreview={readWorkshopRuntimeEnvironment() === 'production'} />;
+    if (!isConsumerPreviewPublic()) return <WorkshopConsumerPreview entry={entry} />;
+
+    const asset = yield* portStep(() => loadWorkshopModalEntry(entry));
+    tagEntryPreviewPage(entry, asset !== null);
+    if (!asset) notFound();
+    return <WorkshopModalContent asset={assertWorkshopBrowserJsonSize(asset)} />;
   }));
 }

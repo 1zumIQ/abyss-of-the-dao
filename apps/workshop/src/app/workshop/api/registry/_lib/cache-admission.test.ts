@@ -80,7 +80,7 @@ describe('published Registry final CDN responses', () => {
       type: 'workshop', ...params, entryType: 'character', document: createWorkshopModalTestDocument(),
     });
     const authorize = vi.fn();
-    const entryHandler = createWorkshopEntryPreviewHttpHandler({ environment: production, authorize, loadEntry: async () => ({ ...params, asset }) });
+    const entryHandler = createWorkshopEntryPreviewHttpHandler({ environment: production, authorize, loadEntry: async () => asset });
     const handler = kind === 'directory'
       ? createWorkshopOpeningDirectoryHttpHandler({ environment: production, authorize, loadDirectory: async () => '{"published":true}' })
       : (request: Request) => entryHandler(request, params);
@@ -173,7 +173,7 @@ describe('published Registry final CDN responses', () => {
     for (const allowed of [false, true]) {
       const authorize = async () => ({ kind: allowed ? 'allowed' as const : 'unauthenticated' as const });
       const loadDirectory = vi.fn(async () => '{"protected":"directory"}');
-      const loadEntry = vi.fn(async () => ({ ...params, asset }));
+      const loadEntry = vi.fn(async () => asset);
       const entryHandler = createWorkshopEntryPreviewHttpHandler({ environment, authorize, loadEntry });
       const handler = kind === 'directory'
         ? createWorkshopOpeningDirectoryHttpHandler({ environment, authorize, loadDirectory })

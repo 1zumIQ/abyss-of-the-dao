@@ -26,6 +26,16 @@ Each entry maps to `id = workshop:${packageId}:${version}:${entryId}`. Character
 
 Merge overlay and Wiki into one synchronous matcher. Replace that matcher and streaming-tail capabilities on the existing controller, then refresh once. Keep one observer, streaming controller, event bridge, custom-element owner, popover and modal. Registry replacement updates/removes metadata and closes stale popovers/warmed frames. DOM equivalence includes ordered candidate IDs so alternative-only changes reconcile correctly.
 
+Only a frame warmup or open checks the selected package. It reads Wiki
+visibility and the public Workshop package publication in parallel from the
+admitted origin, without credentials, under one 1.5 second deadline. The
+[shared resolver](../../../packages/domain/src/wiki-package-publication/index.ts)
+uses the same entry ID and content versions as independent package pages.
+A match replaces only the path of the themed iframe URL. The installed release
+remains the warmup key and the fallback if discovery fails, the Wiki reports a
+missing page or error, or the frame never becomes ready. Replacing the iframe
+drops messages from the previous window. Closing the frame cancels discovery.
+
 ## Embedded access gate
 
 Denied exact Workshop embed documents render a dedicated gate using the same `EmbedModalBridge`. It sends ready/route-change before presenting unauthenticated, denied or provider-unavailable outcomes. Login/account switching reuses the bound BrowserAuth sign-in and refreshes the original safe URL after session changes; unavailable offers honest same-URL retry. Ordinary pages retain their ordinary gate. Preserve auth, cookies, CSP, sandbox, origin checks, noindex and integrity/withdrawn-release 404 behavior.

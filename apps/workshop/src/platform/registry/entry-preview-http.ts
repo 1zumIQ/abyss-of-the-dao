@@ -17,7 +17,7 @@ import {
 import { loadWorkshopModalEntry } from './materialized-runtime';
 import { isWorkshopZoneEnabled } from '@daoyuan/schema/workshop-runtime-environment';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
-import { publicRegistryReadHeaders } from './public-cache-policy';
+import { entryPreviewScopes, publicRegistryReadHeaders } from './public-cache-policy';
 
 export function createWorkshopEntryPreviewHttpHandler(dependencies: Readonly<{
   environment?: Readonly<Record<string, string | undefined>>;
@@ -41,18 +41,17 @@ export function createWorkshopEntryPreviewHttpHandler(dependencies: Readonly<{
         (_code, status) => empty(status),
       );
       if (admission instanceof Response) return admission;
-      const entry = yield* portStep(() => (dependencies.loadEntry ?? loadWorkshopModalEntry)(identity));
-      if (!entry) return empty(404);
+      const asset = yield* portStep(() => (dependencies.loadEntry ?? loadWorkshopModalEntry)(identity));
+      if (!asset) return empty(404);
       // Only current, available public Registry/ReleaseDocument bytes reach this
       // projection. Draft/review content and artifact download grants are separate.
-      const responseHeaders = admission.publicRead ? publicRegistryReadHeaders(environment, [
-        { kind: 'package', packageId: identity.packageId },
-        { kind: 'release-availability', packageId: identity.packageId, version: identity.version },
-      ]) : privateConsumerReadHeaders();
+      const responseHeaders = admission.publicRead
+        ? publicRegistryReadHeaders(environment, entryPreviewScopes(identity))
+        : privateConsumerReadHeaders();
       // The modal projection encodes its asset through the validating codec.
       return request.method === 'HEAD'
         ? new Response(null, { headers: responseHeaders })
-        : workshopValidatedBrowserJsonResponse(entry.asset, { headers: responseHeaders });
+        : workshopValidatedBrowserJsonResponse(asset, { headers: responseHeaders });
     }).pipe(
       // Any failure of the access check or the read, thrown or raised, is reported once and answers an empty 503.
       failWithRecordedDefects,

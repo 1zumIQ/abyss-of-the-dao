@@ -15,7 +15,7 @@ const asset = workshopModalAssetCodecV4.encode({ type: 'workshop', ...params, en
 describe('authenticated entry preview HTTP', () => {
   it.each(['GET', 'HEAD'])('reads only the published Production projection anonymously with %s', async method => {
     const authorize = vi.fn();
-    const loadEntry = vi.fn(async () => ({ ...params, asset }));
+    const loadEntry = vi.fn(async () => asset);
     const response = await createWorkshopEntryPreviewHttpHandler({
       environment: { ...environment, DAOYUAN_ENVIRONMENT: 'production' }, authorize, loadEntry,
     })(new Request(`https://daoyuan.example${pathname}`, { method, headers: { Cookie: 'untrusted=ignored' } }), params);
@@ -42,7 +42,7 @@ describe('authenticated entry preview HTTP', () => {
     expect(await response.text()).not.toContain('private provider detail');
   });
   it.each(['GET', 'HEAD'])('authenticates %s before reading the exact projection', async method => {
-    const loadEntry = vi.fn(async () => ({ ...params, asset }));
+    const loadEntry = vi.fn(async () => asset);
     const authorize = vi.fn(async () => ({ kind: 'allowed' as const }));
     const response = await createWorkshopEntryPreviewHttpHandler({ environment, authorize, loadEntry })(new Request(`https://daoyuan.example${pathname}`, { method }), params);
     expect(response.status).toBe(200);
@@ -56,7 +56,7 @@ describe('authenticated entry preview HTTP', () => {
   });
   it('sends the validated projection with the same bytes the schema-parsing encoder sent', async () => {
     const response = await createWorkshopEntryPreviewHttpHandler({
-      environment, authorize: async () => ({ kind: 'allowed' }), loadEntry: async () => ({ ...params, asset }),
+      environment, authorize: async () => ({ kind: 'allowed' }), loadEntry: async () => asset,
     })(new Request(`https://daoyuan.example${pathname}`), params);
     const expected = JSON.stringify(workshopModalAssetCodecV4.persistedSchema.parse(asset));
     expect(await response.text()).toBe(expected);

@@ -28,7 +28,7 @@ function WorkshopDetailAction({ detailHref, className }: Readonly<{ detailHref: 
 
 /** A released character or worldbook entry, as the package page and the embed both show it. */
 export function WorkshopEntryModalContent({ asset, detailHref, imagesByUrl, onRequestClose, work }: Readonly<{
-  /** Validated by whoever read it: the embed page from HTTP, the release session in the page. */
+  /** Validated at the Registry projection, HTTP or release session boundary. */
   asset: WorkshopModalAssetEnvelopeV4;
   /** The release's page, for a preview outside it. */
   detailHref?: string;

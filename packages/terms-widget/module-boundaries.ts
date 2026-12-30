@@ -11,6 +11,7 @@ export default {
       'embed.host',
       'domain.entry-content.facts',
       'domain.entry-index',
+      'domain.wiki-package-publication',
       'content.terms.domain',
       'content.terms.index',
       'term-popover.element',

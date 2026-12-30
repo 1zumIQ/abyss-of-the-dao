@@ -335,7 +335,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/authoring-guide.md', 'GET', 'public-reference-read'],
     ['/workshop/mvu-fields.md', 'GET', 'public-reference-read'],
     ['/workshop/sitemap.xml', 'GET', 'public-reference-read'],
-    ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'consumer-preview-shell'],
+    ['/workshop/embed/packages/example/releases/1.0.0/entries/example', 'GET', 'consumer-preview-document'],
     ['/workshop/api/admin/packages', 'POST', 'user'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET', 'registry-artifact-consumer'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD', 'registry-artifact-consumer'],
@@ -973,7 +973,7 @@ describe('anonymous published Registry reads', () => {
 describe('authenticated preview ingress', () => {
   const preview = '/workshop/api/registry/packages/dlc%3Adaoyuan.example/releases/1.0.0/entries/entry_01890d57-02d8-7cc1-98a1-123456789abc/preview';
   const consumerPaths = [preview, '/workshop/api/registry/opening-directory'];
-  const embedShells = ['/workshop/embed/opening-presets', '/workshop/embed/packages/example/releases/1.0.0/entries/example'];
+  const embedDocuments = ['/workshop/embed/opening-presets', '/workshop/embed/packages/example/releases/1.0.0/entries/example'];
 
   it.each(consumerPaths.flatMap((path) => ['GET', 'HEAD'].map((method) => [path, method] as const)))(
     'delegates %s %s to consumer authorization',
@@ -998,7 +998,7 @@ describe('authenticated preview ingress', () => {
     expect(classifyWorkshopAccessRequest(`${path}/private`, 'GET')).toBe('user');
   });
 
-  it.each(embedShells)('serves a public identity-only shell at %s', async path => {
+  it.each(embedDocuments)('admits anonymous requests for the embed document at %s', async path => {
     const gate = accessProxy({ kind: 'unauthenticated' });
     const response = await gate.proxy(workshopRequest(path));
     expect(response.headers.get('x-middleware-next')).toBe('1');
@@ -1007,7 +1007,7 @@ describe('authenticated preview ingress', () => {
     expect(gate.readAccess).not.toHaveBeenCalled();
   });
 
-  it.each(embedShells)('keeps the identity-only shell at %s closed when the zone is disabled', async path => {
+  it.each(embedDocuments)('keeps the embed document at %s closed when the zone is disabled', async path => {
     const readAccess = vi.fn(async (): Promise<WorkshopAccessResult> => ({ kind: 'unauthenticated' }));
     const disabled = createWorkshopAccessProxy({ readAccess, environment: {} });
     expect((await disabled(workshopRequest(path))).status).toBe(404);

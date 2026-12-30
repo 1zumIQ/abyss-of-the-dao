@@ -25,13 +25,6 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-type WorkshopModalEntryProjection = Readonly<{
-  asset: WorkshopModalAssetEnvelopeV4;
-  packageId: string;
-  version: string;
-  entryId: string;
-}>;
-
 export type WorkshopModalEntryDependencies = Readonly<{
   loadSnapshot: () => Promise<MaterializedRegistrySnapshot>;
   getRuntime: () => Pick<WorkshopMaterializedRegistryRuntime, 'fetchReleaseDocumentBytes' | 'releaseDocuments'>;
@@ -52,7 +45,7 @@ const isMissingRelease = (error: unknown): error is WorkshopRegistryError => (
 const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
   identities: WorkshopPreviewEntryIdentity,
   dependencies: WorkshopModalEntryDependencies,
-): Effect.fn.Return<WorkshopModalEntryProjection | null, unknown> {
+): Effect.fn.Return<WorkshopModalAssetEnvelopeV4 | null, unknown> {
   return yield* Effect.gen(function* () {
     const snapshot = yield* portStep(() => dependencies.loadSnapshot());
     const now = dependencies.now ?? Date.now;
@@ -75,16 +68,17 @@ const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
     // Only Worldbook and Character additions have a modal asset; a replacement has no body.
     if (!entry || isWorkshopReplacementEntry(entry) || !isWorkshopEntityEntry(entry)) return null;
 
-    return Object.freeze({
-      ...identities,
-      asset: projectWorkshopModalAsset(
-        new ReleaseImagesByUrl(projectOrderedReleaseAssets(snapshot.descriptor.contentBaseUrl, verified.document)),
-        identities.packageId,
-        identities.version,
-        entry,
-        identities.entryId,
-      ),
-    });
+    // A text-only entry needs no dimensions, even in a release with many images.
+    const images = entry.content.images.length === 0
+      ? []
+      : projectOrderedReleaseAssets(snapshot.descriptor.contentBaseUrl, verified.document);
+    return projectWorkshopModalAsset(
+      new ReleaseImagesByUrl(images),
+      identities.packageId,
+      identities.version,
+      entry,
+      identities.entryId,
+    );
   }).pipe(
     // A package or release the current Index no longer has is a missing modal, not a failure.
     Effect.catchIf(isMissingRelease, () => Effect.succeed(null)),
@@ -95,6 +89,6 @@ const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
 export function loadWorkshopModalEntryWithDependencies(
   params: WorkshopPreviewEntryIdentity,
   dependencies: WorkshopModalEntryDependencies,
-): Promise<WorkshopModalEntryProjection | null> {
+): Promise<WorkshopModalAssetEnvelopeV4 | null> {
   return runPromise(loadModalEntry(params, dependencies));
 }

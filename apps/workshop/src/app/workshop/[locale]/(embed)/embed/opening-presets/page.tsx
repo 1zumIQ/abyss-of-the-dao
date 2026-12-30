@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { messages } from '@/app/workshop/_lib/application-messages';
 
 import { WorkshopConsumerPreview } from '@daoyuan/registry/ui/client/WorkshopConsumerPreview';
-import { readWorkshopRuntimeEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
+import { isConsumerPreviewPublic } from '@/platform/registry/public-cache-policy';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -22,5 +22,5 @@ export function generateMetadata({ params }: {
 }
 
 export default function OpeningPresetsBridgePage() {
-  return <WorkshopConsumerPreview publicPreview={readWorkshopRuntimeEnvironment() === 'production'} />;
+  return <WorkshopConsumerPreview publicPreview={isConsumerPreviewPublic()} />;
 }

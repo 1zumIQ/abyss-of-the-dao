@@ -12,6 +12,7 @@ import {
   createEmbedCloseRequestMessage,
   createEmbedErrorMessage,
   createEmbedFocusRequestMessage,
+  createEmbedRouteChangeMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/embed/protocol/messages';
 import { createWorkshopEntryIndexV1 } from '@daoyuan/domain/entry-index';
@@ -70,6 +71,24 @@ const termIndex: LegacyTermIndexV2 = {
 const workshopPackageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
 const workshopCharacterEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const replacementWorkshopCharacterEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
+const workshopEmbed = `${termIndex.appOrigin}/workshop/embed/packages/${encodeURIComponent(workshopPackageId)}`
+  + `/releases/1.2.3/entries/${workshopCharacterEntryId}?theme=dark`;
+const publishedCharacterId = '01890d57-02d8-7cc1-98a1-123456789abc';
+
+function servePublishedEntry({ version = '1.2.3', visibility = 204 } = {}) {
+  const publication = `${termIndex.appOrigin}/workshop/api/registry/packages/${encodeURIComponent(workshopPackageId)}/wiki`;
+  stubFetch(async (input, init) => {
+    if (init?.credentials !== 'omit') return new Response(null, { status: 403 });
+    if (input === `${termIndex.appOrigin}/api/v1/workshop-wiki/visibility` && init.method === 'HEAD') {
+      return new Response(null, { status: visibility });
+    }
+    if (input !== publication) return new Response(null, { status: 404 });
+    return Response.json({ schemaVersion: 1, data: {
+      packageId: workshopPackageId, published: true,
+      entries: [{ entryId: publishedCharacterId, kind: 'character', version: '1.0.0', contentVersions: ['1.0.0', version] }],
+    } });
+  });
+}
 
 function workshopEntrySnapshot(
   revision: number,
@@ -531,10 +550,58 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(alternatives[1]).toHaveAttribute('aria-current', 'false');
 
     popoverRoot.querySelector<HTMLButtonElement>('button[aria-label="Explore lore"]')!.click();
-    expect((await findDetailIframe()).getAttribute('src')).toBe(
-        `https://daoyuan.mayuworld.com/workshop/embed/packages/${encodeURIComponent(workshopPackageId)}`
-        + `/releases/1.2.3/entries/${workshopCharacterEntryId}?theme=dark`,
-      );
+    expect((await findDetailIframe()).src).toBe(workshopEmbed);
+  });
+
+  it('reuses the Wiki frame warmed for equivalent installed content and falls back if the document disappears', async () => {
+    publishWorkshopApi(async () => workshopEntrySnapshot(1, '林雪'));
+    await installWidget();
+    await workshopTermApplied();
+    servePublishedEntry();
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    const wiki = await findDetailIframe();
+    expect(wiki.src).toBe(`${termIndex.appOrigin}/embed/vws/characters/${publishedCharacterId}?theme=dark`);
+    popoverView().getByRole('button', { name: exploreLore }).click();
+    expect(await findDetailIframe()).toBe(wiki);
+
+    const source = stubIframeWindow(wiki);
+    window.dispatchEvent(new MessageEvent('message', {
+      source, origin: termIndex.appOrigin, data: encodeDaoyuanEmbedMessage(createEmbedRouteChangeMessage('/embed/not-found')),
+    }));
+    const exact = await findDetailIframe();
+    expect(exact.src).toBe(workshopEmbed);
+    window.dispatchEvent(new MessageEvent('message', {
+      source, origin: termIndex.appOrigin, data: encodeDaoyuanEmbedMessage(createEmbedErrorMessage('Old Wiki frame')),
+    }));
+    expect(await findDetailIframe()).toBe(exact);
+  });
+
+  it.each([
+    ['the installed content differs', { version: '1.2.4' }],
+    ['Wiki browsing is closed', { visibility: 404 }],
+  ] as const)('opens the installed version when %s', async (_reason, options) => {
+    publishWorkshopApi(async () => workshopEntrySnapshot(1, '林雪'));
+    await installWidget();
+    await workshopTermApplied();
+    servePublishedEntry(options);
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    popoverView().getByRole('button', { name: exploreLore }).click();
+    expect((await findDetailIframe()).src).toBe(workshopEmbed);
+  });
+
+  it('cancels a stalled Wiki lookup and opens the exact entry instead', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const clock = createVirtualTimers();
+    publishWorkshopApi(async () => workshopEntrySnapshot(1, '林雪'));
+    await installWidget({ timers: clock.port });
+    await workshopTermApplied();
+    const pending = stubPendingFetch();
+    document.querySelector<HTMLElement>('dao-term')!.click();
+    popoverView().getByRole('button', { name: exploreLore }).click();
+    await vi.waitFor(() => expect(pending.length).toBeGreaterThan(0));
+    clock.advance(1_500);
+    expect((await findDetailIframe()).src).toBe(workshopEmbed);
+    expect(pending.every(({ signal }) => signal.aborted)).toBe(true);
   });
 
   it('keeps the current surfaces for the same revision and closes mutable surfaces before replacement', async () => {

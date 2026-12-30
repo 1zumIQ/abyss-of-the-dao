@@ -25,7 +25,7 @@ const READ_ONLY_CLASSES = new Set<WorkshopAccessRouteClass>([
   'registry-public-read',
   'registry-preview-consumer',
   'registry-artifact-consumer',
-  'consumer-preview-shell',
+  'consumer-preview-document',
   'public-reference-read',
 ]);
 
