@@ -130,7 +130,7 @@ export * from './discovery';
 // independently deployed Workshop and Scripts applications.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION = 3 as const;
-export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 14 as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 13 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 7 as const;
 /** The last snapshot Envelope that captured a component selection. */
 const WORKSHOP_TAVERN_COMPONENT_SNAPSHOT_SCHEMA_VERSION = 6 as const;
@@ -2885,17 +2885,8 @@ export const workshopTavernHostMessageDataSchemaV8 = z.discriminatedUnion('type'
   }),
 ]);
 
-/** Host v13 adds the refusing owner's origin and checkpoint and final readback facts to failure evidence; v9-v12 decode unchanged. */
+/** Host v13 adds refusal and readback evidence, unreachable originals and reset gaps. */
 export const workshopTavernHostMessageDataSchemaV9 = z.discriminatedUnion('type', [
-  ...workshopTavernHostNonFailureMessagesV3,
-  workshopTavernHostFailureMessageSchemaV1.extend({
-    diagnostic: workshopTavernFailureDiagnosticSchemaV7.optional(),
-    evidence: workshopTavernFailureEvidenceSchemaV4.nullable(),
-  }),
-]);
-
-/** Host v14 adds what a prepared reset leaves out and the unreachable-original reason; v9-v13 decode unchanged. */
-export const workshopTavernHostMessageDataSchemaV10 = z.discriminatedUnion('type', [
   ...workshopTavernHostNonFailureMessagesV4,
   workshopTavernHostFailureMessageSchemaV1.extend({
     diagnostic: workshopTavernFailureDiagnosticSchemaV8.optional(),
@@ -3099,12 +3090,8 @@ const workshopTavernHostMessageEnvelopeSchemaV12 = createEnvelopeSchema(
   workshopTavernHostMessageDataSchemaV8,
 );
 const workshopTavernHostMessageEnvelopeSchemaV13 = createEnvelopeSchema(
-  13,
-  workshopTavernHostMessageDataSchemaV9,
-);
-const workshopTavernHostMessageEnvelopeSchemaV14 = createEnvelopeSchema(
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-  workshopTavernHostMessageDataSchemaV10,
+  workshopTavernHostMessageDataSchemaV9,
 );
 
 /**
@@ -3113,14 +3100,13 @@ const workshopTavernHostMessageEnvelopeSchemaV14 = createEnvelopeSchema(
  * but a failure that names its write conflict, which needs v10, a script
  * namesake or cache-conflict differences, which need v11, or a failure that
  * names an in-place replacement, which requires v12. An inspection with
- * native migration switch choices also requires v12. A refusal whose owner
- * named its origin and checkpoint, or a failed final readback that names its
- * blocking notices or its first read, requires v13. A prepared reset that
- * leaves something out, or an original that could not be reached, requires v14.
+ * native migration switch choices also requires v12. A message needs v13
+ * when it names the refusing guard, explains a failed final readback,
+ * reports an unreachable original or lists gaps in a prepared reset.
  */
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-  dataSchema: workshopTavernHostMessageDataSchemaV10,
+  dataSchema: workshopTavernHostMessageDataSchemaV9,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
@@ -3135,15 +3121,13 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernHostMessageEnvelopeSchemaV11,
     workshopTavernHostMessageEnvelopeSchemaV12,
     workshopTavernHostMessageEnvelopeSchemaV13,
-    workshopTavernHostMessageEnvelopeSchemaV14,
   ]),
   // A v1-v7 host could not send failure evidence: unavailable, never empty.
-  // V8-v13 vocabulary and evidence are subsets of v14's; a v8-v12 refusal
-  // names no origin, which readers report as unavailable.
+  // V8-v12 failures fit v13 and leave the refusal origin unavailable.
   migrate: (persisted): WorkshopTavernHostMessage => {
     if (
       persisted.schemaVersion === 8 || persisted.schemaVersion === 9 || persisted.schemaVersion === 10
-      || persisted.schemaVersion === 11 || persisted.schemaVersion === 12 || persisted.schemaVersion === 13
+      || persisted.schemaVersion === 11 || persisted.schemaVersion === 12
     ) return persisted.data;
     const data = persisted.data;
     return data.type === 'failure' ? { ...data, evidence: null } : data;
@@ -3163,10 +3147,6 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   }, {
     schemaVersion: 12,
     envelopeSchema: workshopTavernHostMessageEnvelopeSchemaV12,
-    lower: (message: WorkshopTavernHostMessage) => message,
-  }, {
-    schemaVersion: 13,
-    envelopeSchema: workshopTavernHostMessageEnvelopeSchemaV13,
     lower: (message: WorkshopTavernHostMessage) => message,
   }],
 });
@@ -3263,7 +3243,7 @@ export type WorkshopTavernFrameMessageV3 = z.infer<
 >;
 export type WorkshopTavernFrameMessage = WorkshopTavernFrameMessageV3;
 export type WorkshopTavernHostMessage = z.infer<
-  typeof workshopTavernHostMessageDataSchemaV10
+  typeof workshopTavernHostMessageDataSchemaV9
 >;
 
 /**

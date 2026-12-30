@@ -262,7 +262,7 @@ export const workshopTavernFailureDiagnosticSchemaV7 = z.strictObject({
 });
 
 /**
- * Host v14 separates an original the host could not download or verify from
+ * Host v13 separates an original the host could not download or verify from
  * one that does not exist: the first can succeed on a later attempt.
  */
 export const workshopTavernFailureDiagnosticSchemaV8 = workshopTavernFailureDiagnosticSchemaV7.extend({

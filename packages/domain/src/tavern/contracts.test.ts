@@ -483,7 +483,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }))).toContainEqual(zodIssue(['diagnostics', 0, 'code'], 'invalid_format'));
   });
 
-  it('writes host messages down to V9 while reading the V1-V14 envelopes', () => {
+  it('writes host messages down to V9 while reading the V1-V13 envelopes', () => {
     const data = {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -497,22 +497,22 @@ describe('Workshop Tavern protocol codecs', () => {
     const current = workshopTavernHostMessageCodec.encode(data);
 
     // Wire contract: the host message envelope version.
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(14);
-    // A message without a v10-v14 reason or section stays readable by shipped v9 pages.
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(13);
+    // A message without a v10-v13 reason or section stays readable by shipped v9 pages.
     expect(current.schemaVersion).toBe(9);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14]) {
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13]) {
       expect(workshopTavernHostMessageCodec.decode({
         schemaVersion,
         data,
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 15,
+      schemaVersion: 14,
       data,
     }).success).toBe(false);
   });
 
-  it('writes host V14 only for a reset that leaves something out or an unreachable original', () => {
+  it('uses host V13 for reset gaps and unreachable originals while complete resets stay at V12', () => {
     const base = { source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce, actionId: 'action_0123456789' };
     const reset = {
       ...base,
@@ -536,10 +536,9 @@ describe('Workshop Tavern protocol codecs', () => {
     };
     for (const data of [incomplete, failure]) {
       const encoded = workshopTavernHostMessageCodec.encode(data);
-      expect(encoded.schemaVersion).toBe(14);
+      expect(encoded.schemaVersion).toBe(13);
       expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual(data);
-      // Shipped v13 schemas are strict and would reject both.
-      expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 13, data }).success).toBe(false);
+      expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 12, data }).success).toBe(false);
     }
     // A complete plan keeps the wire format shipped pages read.
     expect(workshopTavernHostMessageCodec.encode(reset).schemaVersion).toBe(12);
