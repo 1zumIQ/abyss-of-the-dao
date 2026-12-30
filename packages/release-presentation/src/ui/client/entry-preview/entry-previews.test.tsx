@@ -315,6 +315,18 @@ describe('a preview of a change', () => {
     expect(replaced).toHaveTextContent(`${t('change_replace')} 120`);
   });
 
+  it('says which list item each copy and move takes', () => {
+    renderChange({ edits: { patch: [
+      { op: 'copy', from: '/worldbook/keys/0', path: '/worldbook/keys/-' },
+      { op: 'copy', from: '/worldbook/keys/1', path: '/worldbook/keys/-' },
+      { op: 'move', from: '/worldbook/keys/2', path: '/worldbook/keys/0' },
+    ] } });
+
+    for (const from of ['/worldbook/keys/0', '/worldbook/keys/1', '/worldbook/keys/2']) {
+      expect(screen.getAllByRole('listitem').filter((row) => row.textContent!.endsWith(from))).toHaveLength(1);
+    }
+  });
+
   it('has the name of its target when the page knows it', () => {
     renderChange({ targetName: 'Snow field' });
 

@@ -79,7 +79,7 @@ function OperationRow({ operation }: Readonly<{ operation: WorkshopEntryPatchOpe
       value={(
         <>
           <span data-tone={TONES[operation.op]}>{t(`change_${operation.op}`)}</span>
-          {'from' in operation ? <> {entryFieldLabel(operation.from, locale)}</> : null}
+          {'from' in operation ? <> {entryFieldLabel(operation.from, locale)} <code>{operation.from}</code></> : null}
           {value?.phrase ? <> {value.phrase}</> : null}
         </>
       )}
