@@ -5,7 +5,8 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { CONSUMER_RELEASE_STYLE_PAGE_ITEMS } from '@daoyuan/registry/domain/release-content-pages';
 import type { ConsumerReleaseStylePageV1 } from '@daoyuan/registry/domain/release-document-presentation';
-import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
+import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
+import { formatBytes } from '@daoyuan/ui/format-bytes';
 import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseEntryButton';
 import { ConsumerReleaseInventoryPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseInventoryPager';
 
@@ -33,7 +34,7 @@ export function StylesSection({
       aria-labelledby={`${regionId}-styles-title`}
     >
       <div className="c-pub-showcase__head">
-        <h2 id={`${regionId}-styles-title`}>{t("styles")}</h2>
+        <h2 id={`${regionId}-styles-title`}>{entryKindLabel('style', locale)}</h2>
         <span className="c-pub-showcase__count">{t("total")} {page.totalCount} {t("items")}</span>
       </div>
       <ol className="c-pub-entry-list" aria-busy={pendingDetail}>

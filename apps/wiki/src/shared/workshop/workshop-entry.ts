@@ -1,4 +1,4 @@
-import type { WikiDatasetEntrySummary, WikiEntryDocument } from '@daoyuan/content/wiki-dataset';
+import type { WikiDatasetEntrySummary, WikiEntryDocument, WikiPackageCover } from '@daoyuan/content/wiki-dataset';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { workshopEntryPath, type WikiCitedEntryLink } from '@daoyuan/content/wiki-dataset/routes';
@@ -14,6 +14,8 @@ type WorkshopPackageEntry = ReadonlyData<
 export type WorkshopEntryView<Kind extends WikiEntryKind = WikiEntryKind> = Readonly<{
   packageId: string;
   packageTitle: string;
+  /** Absent for a package whose latest release has no image. */
+  packageCover?: WikiPackageCover;
   document: Extract<WikiEntryDocument, { kind: Kind }>;
   /** The package's other entries, whose titles and aliases the body links. */
   packageEntries: readonly WorkshopPackageEntry[];

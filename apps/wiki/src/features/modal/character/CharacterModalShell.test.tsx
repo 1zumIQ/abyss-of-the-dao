@@ -496,11 +496,11 @@ describe('CharacterModalShell', () => {
     const dialog = screen.getByRole('dialog', { name: '林若悠' });
     const more = within(dialog).getByRole('button', { name: wikiModal('moreActions') });
     expect(within(dialog).getByRole('button', { name: "Applaud 林若悠" })).toBeInTheDocument();
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
     if (surface === 'embed') {
       expect(within(dialog).getByRole('link', { name: wikiModal('openInWiki') })).toHaveAttribute('href', linPath());
     }
-    fireEvent.click(more);
-    expect(more).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(within(dialog).getByRole('button', { name: prefs('favoriteCharacter', { p0: '林若悠' }) }));
     expect(within(dialog).getByRole('button', { name: prefs('unfavoriteCharacter', { p0: '林若悠' }) })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(document, { key: 'Escape' });

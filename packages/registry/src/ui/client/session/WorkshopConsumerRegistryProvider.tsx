@@ -202,6 +202,7 @@ implements Omit<WorkshopConsumerRegistrySessionPort, 'cardManifest'> {
       query: (query) => this.#ensureSession().consumerRegistry.query(query),
       collection: (scope) => this.#ensureSession().consumerRegistry.collection(scope),
       packageCover: (packageId) => this.#ensureSession().consumerRegistry.packageCover(packageId),
+      packageName: (packageId) => this.#ensureSession().consumerRegistry.packageName(packageId),
     });
   }
 

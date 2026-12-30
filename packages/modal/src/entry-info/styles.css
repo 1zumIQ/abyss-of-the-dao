@@ -1,0 +1,320 @@
+/*
+ * An entry's details: the card its info action opens. A header with the
+ * Workshop origin, the description, the work as a tile, the release on one
+ * line, then further sections. Labels sit apart from their values, so a label
+ * never wraps in any language. The card is never taller than the room beside
+ * its button: long content scrolls inside it, by wheel, touch or the focus
+ * moving through its links.
+ */
+.c-entry-info {
+  /* Above the frame it opens over and, in an app that ranks the frame lower, above that app's drawers. */
+  z-index: max(calc(var(--z-backdrop, 1000) + 40), calc(var(--z-modal, 50) + 40));
+  display: grid;
+  gap: 0.875rem;
+  inline-size: 21rem;
+  max-block-size: var(--radix-popover-content-available-height, calc(100dvh - 1.5rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+  padding: 1rem;
+  border-color: var(--line);
+  border-radius: 0.875rem;
+  background: var(--popover);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+
+.c-entry-info a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.c-entry-info__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.c-entry-info__title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.c-entry-info__origin {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  block-size: 1.375rem;
+  padding-inline: 0.5rem;
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-full);
+  color: var(--code-tag);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.c-entry-info__origin::before {
+  content: "";
+  inline-size: 0.3125rem;
+  block-size: 0.3125rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.c-entry-info__parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  margin: 0;
+}
+
+.c-entry-info__parts dt {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.c-entry-info__parts dd {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.c-entry-info__description dd {
+  margin-block-start: 0.25rem;
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* The work: its cover, its label over its name, and room for one icon link. */
+.c-entry-info__work {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) 2rem;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0.125rem;
+  padding: 0.5rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.625rem;
+  background: var(--panel-soft);
+}
+
+.c-entry-info__cover {
+  position: relative;
+  display: grid;
+  grid-column: 1;
+  grid-row: 1 / 3;
+  place-items: center;
+  inline-size: 3rem;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: 0.375rem;
+  background: var(--entry-cover-tone);
+  color: var(--entry-cover-ink);
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.c-entry-info__cover img {
+  object-fit: cover;
+}
+
+.c-entry-info__work dt {
+  grid-column: 2;
+  align-self: end;
+}
+
+.c-entry-info__work dd {
+  display: contents;
+}
+
+/* The padding keeps a linked name's focus outline inside the clipped line. */
+.c-entry-info__work-name {
+  grid-column: 2;
+  align-self: start;
+  overflow: hidden;
+  margin: -0.25rem;
+  padding: 0.25rem;
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-entry-info__work-name a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 160ms var(--ease-standard);
+}
+
+.c-entry-info__work-action {
+  grid-column: 3;
+  grid-row: 1 / 3;
+}
+
+.c-entry-info__work-action a {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  transition:
+    color 160ms var(--ease-standard),
+    background-color 160ms var(--ease-standard),
+    transform 160ms var(--ease-out);
+}
+
+.c-entry-info__work-action svg {
+  inline-size: 0.9375rem;
+  block-size: 0.9375rem;
+}
+
+.c-entry-info__work-action a:active {
+  transform: scale(var(--press-scale-icon));
+}
+
+.c-entry-info__release {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-inline: 0.125rem;
+}
+
+.c-entry-info__parts .c-entry-info__release dt {
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+}
+
+.c-entry-info__version {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--gold-softer);
+  color: var(--code-tag);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-entry-info__section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block-start: 0.875rem;
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.c-entry-info__section dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.c-entry-info__section dt[data-count]::after {
+  content: attr(data-count);
+  min-inline-size: 1.125rem;
+  padding-inline: 0.3125rem;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.125rem;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.c-entry-info__section dd {
+  display: contents;
+}
+
+/* The action shares the label's line without making it taller. */
+.c-entry-info__section-action {
+  margin-block: -0.375rem;
+}
+
+.c-entry-info__section-content {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-entry-info__section:has(> dd > .c-entry-info__section-action) {
+  row-gap: 0.125rem;
+}
+
+.c-entry-info__section ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A chip never outgrows the card: a title too long for one line wraps inside it, whole. */
+.c-entry-info__section li {
+  max-inline-size: 100%;
+}
+
+.c-entry-info__section li a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 1.75rem;
+  max-inline-size: 100%;
+  padding: 0.25rem 0.625rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.4375rem;
+  line-height: 1.4;
+  transition: border-color 160ms var(--ease-standard), color 160ms var(--ease-standard);
+}
+
+.c-entry-info__section li a span {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .c-entry-info a:hover {
+    color: var(--gold-bright);
+  }
+
+  .c-entry-info__work-action a:hover {
+    background: var(--gold-softer);
+  }
+
+  .c-entry-info__section li a:hover {
+    border-color: var(--line-gold);
+  }
+}
+
+.c-entry-info a:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}

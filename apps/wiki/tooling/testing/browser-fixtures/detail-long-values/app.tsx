@@ -14,7 +14,7 @@ import type { CharacterEntry } from '@/features/modal/character/character-entry'
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 
 /**
- * A Workshop character in the character Modal, with its Source information
+ * A Workshop character in the character Modal, with its entry info
  * action where the desktop Modal places it. The spec supplies the entry's
  * text (schema-checked there) before the page loads, so one page serves every
  * case. A followed link is recorded, not navigated.

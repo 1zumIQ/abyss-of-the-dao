@@ -13,7 +13,7 @@ import {
 import { useReleaseDocumentController } from './use-release-document-controller';
 
 // The style dialog's code cannot be fetched, as after a deploy replaced its chunk.
-vi.mock('./StyleModal', () => { throw new TypeError('Failed to fetch dynamically imported module'); });
+vi.mock('@daoyuan/release-presentation/ui/client/entry-preview/StyleFileModal', () => { throw new TypeError('Failed to fetch dynamically imported module'); });
 
 const packageId = 'dlc:daoyuan.styled';
 const version = '1.0.0';
@@ -29,9 +29,7 @@ const overview: ConsumerReleaseContentV1 = {
 const releaseContent: WorkshopConsumerRegistryContextValue['releaseContent'] = {
   matchesEntries: vi.fn(),
   open: async () => overview,
-  query: async () => ({ kind: 'style-detail', projection: {
-    packageId, version, path, page: { offset: 0, source: 'a{}', totalLength: 3, totalByteLength: 3, nextOffset: null },
-  } }),
+  query: async () => ({ kind: 'style-detail', projection: { path, css: 'a{}' } }),
 };
 
 function Session({ children }: Readonly<{ children: ReactNode }>) {

@@ -6,10 +6,17 @@
   --lore-pad: 2.5rem;
   --lore-media: 20rem;
   --lore-media-collapsed: 8.5rem;
+  --lore-end: 2rem;
+  --code-viewer-end: var(--lore-end);
   inline-size: min(52rem, calc(100vw - 3rem));
   block-size: auto;
   max-block-size: min(calc(100dvh - 3rem), 47.5rem);
   background: var(--modal-canvas, var(--panel-strong));
+}
+
+.c-modal-frame__dialog.c-lore--code {
+  inline-size: min(64rem, calc(100vw - 3rem));
+  max-block-size: min(calc(100dvh - 3rem), 52rem);
 }
 
 /* Entrance, once per opening (ModalFrameEnvelope marks it): the dialog rises and settles, the backdrop fades. */
@@ -89,6 +96,12 @@
   }
 }
 
+/* A control whose card or menu is open. */
+.c-lore .c-lore__control:is([data-state="open"], .is-open) {
+  border-color: color-mix(in srgb, var(--gold-bright) 60%, transparent);
+  color: var(--gold-bright);
+}
+
 .c-lore .c-lore__control:active:not(:disabled) {
   transform: scale(0.92);
 }
@@ -150,7 +163,7 @@
   position: relative;
   flex: 1 1 auto;
   min-block-size: 0;
-  padding: 0 var(--lore-pad) 2rem;
+  padding: 0 var(--lore-pad) var(--lore-end);
   overflow-y: auto;
   scrollbar-gutter: auto;
   scrollbar-width: none;
@@ -317,7 +330,13 @@
     --lore-pad: 1.25rem;
     --lore-media: 12.75rem;
     --lore-media-collapsed: 6.5rem;
+    --lore-end: 1.25rem;
     inline-size: min(calc(100vw - 1.25rem), 24rem);
+    max-block-size: calc(100dvh - 1.25rem);
+  }
+
+  .c-modal-frame__dialog.c-lore--code {
+    inline-size: calc(100vw - 1.25rem);
     max-block-size: calc(100dvh - 1.25rem);
   }
 
@@ -332,10 +351,6 @@
 
   .c-lore__media-fallback {
     font-size: 2.25rem;
-  }
-
-  .c-lore__content {
-    padding-block-end: 1.25rem;
   }
 
   .c-lore__header {

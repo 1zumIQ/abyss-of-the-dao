@@ -13,7 +13,7 @@ import { createWorkshopModalTestDocument, workshopModalTestIds } from '../../../
 
 import { ReleaseView } from '../../../src/ui/client/release/ReleaseView';
 import { WorkshopConsumerRegistryContext, type WorkshopConsumerRegistryContextValue } from '../../../src/ui/client/session/WorkshopConsumerRegistryContext';
-import { coreDependencies, coverUrl, fixtureInstallLabel, isCoreDependencyRange, summaries } from './values';
+import { coreDependencies, coverUrl, fixtureInstallLabel, isCoreDependencyRange, summaries, textAfterImage } from './values';
 
 const parameters = new URLSearchParams(window.location.search);
 const range = parameters.get('range');
@@ -68,7 +68,7 @@ const registry: WorkshopConsumerRegistryContextValue = {
   status: 'ready',
   failureReason: null,
   registrySnapshotSource: 'current',
-  consumerRegistry: { query: unavailable, collection: () => [], packageCover: () => null },
+  consumerRegistry: { query: unavailable, collection: () => [], packageCover: () => null, packageName: () => null },
   releaseContent: {
     open: async () => content,
     matchesEntries: async () => true,
@@ -76,7 +76,7 @@ const registry: WorkshopConsumerRegistryContextValue = {
       if (view.kind !== 'entry-detail' || view.entryId !== entryId) return unavailable();
       const document = createWorkshopModalTestDocument();
       if (parameters.has('image')) {
-        document.worldbook.content += `\n\n![附图](${workshopModalTestIds.imageUrl})`;
+        document.worldbook.content += `\n\n![附图](${workshopModalTestIds.imageUrl})\n\n${textAfterImage}`;
       }
       const imagesByUrl = new ReleaseImagesByUrl([{ ...content.assets.items[0]!, url: workshopModalTestIds.imageUrl }]);
       const asset = workshopModalAssetCodecV4.encode({

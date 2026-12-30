@@ -10,6 +10,7 @@ import { EmbedFrameHost, type EmbedUnavailableReason } from '@daoyuan/modal/embe
 import { ModalFrameEnvelope, useModalSurface } from '@daoyuan/modal/frame';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import type { ConsumerEntryEmbedResolver } from '@daoyuan/registry/action-slots';
+import type { PublicThumbnailV1 } from '@daoyuan/registry/domain/contracts';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
@@ -63,6 +64,8 @@ function PreviewLoading({ onCancel }: Readonly<{ onCancel(): void }>) {
 interface ReleaseShowcaseProps {
   packageId: string;
   packageName?: string;
+  /** The cover the page shows. */
+  packageCover: PublicThumbnailV1 | null;
   presetOnly?: boolean;
   version: string;
   /** Section anchor prefix for hero content chips; generate one internally when omitted. */
@@ -74,6 +77,7 @@ interface ReleaseShowcaseProps {
  * in place; expired snapshots require refresh.
  */
 export function ReleaseShowcase({
+  packageCover,
   packageId,
   packageName = packageId,
   presetOnly = false,
@@ -93,14 +97,12 @@ export function ReleaseShowcase({
   const [unembeddable, setUnembeddable] = useState<ReadonlySet<string>>(() => new Set());
   const {
     assetSlots,
-    entryDetailOffsets,
     loadState,
     overview,
     pendingViews,
     readmeOffsets,
     readmePage,
     preview,
-    styleDetailOffsets,
     viewFailure,
     entryPage,
     stylePage,
@@ -122,8 +124,7 @@ export function ReleaseShowcase({
       controller.showEntryDetail(entryId);
       return;
     }
-    controller.hideEntryDetail();
-    controller.hideStyleDetail();
+    controller.hidePreview();
     setEmbeddedEntry({ entryId, label: entry.label, path });
   };
   const showUnembeddableEntry = (entryId: string, reason: EmbedUnavailableReason): void => {
@@ -135,9 +136,7 @@ export function ReleaseShowcase({
     controller.showEntryDetail(entryId);
   };
 
-  // Paging keeps the current dialog mounted until the next page is accepted.
-  const cancelOpening = pendingViews.has('entry-detail') ? controller.hideEntryDetail
-    : pendingViews.has('style-detail') ? controller.hideStyleDetail : null;
+  const opening = pendingViews.has('entry-detail') || pendingViews.has('style-detail');
 
   const requestedRef = useRef(false);
   useEffect(() => {
@@ -238,25 +237,13 @@ export function ReleaseShowcase({
           presetOnly={presetOnly}
           pending={pendingViews.has('entry-detail')}
           regionId={regionId}
-          onDetailShow={(entryId) => controller.showEntryDetail(entryId, 0, 'opening-presets')}
+          onDetailShow={(entryId) => controller.showEntryDetail(entryId, 'opening-presets')}
         />
       ) : null}
 
       {/* Mount preview dialogs at the showcase root. Transformed sections would become containing blocks for their fixed descendants. */}
-      {!preview && cancelOpening ? <PreviewLoading onCancel={cancelOpening} /> : null}
-      {preview?.kind === 'entry-detail' ? (
-        <preview.EntryModal
-          detail={preview.projection}
-          detailOffsetCount={entryDetailOffsets.length}
-          entryLabel={entryPage?.items.find(
-            (entry) => entry.entryId === preview.projection.entryId,
-          )?.label}
-          pending={pendingViews.has('entry-detail')}
-          onClose={controller.hideEntryDetail}
-          onPrevious={controller.showPreviousEntryDetail}
-          onNext={controller.showNextEntryDetail}
-        />
-      ) : null}
+      {opening ? <PreviewLoading onCancel={controller.hidePreview} /> : null}
+      {preview?.({ work: { packageId, name: packageName, version, cover: packageCover }, onClose: controller.hidePreview })}
 
       {embeddedEntry ? (
         <EmbedFrameHost
@@ -269,16 +256,6 @@ export function ReleaseShowcase({
         />
       ) : null}
 
-      {preview?.kind === 'style-detail' ? (
-        <preview.StyleModal
-          detail={preview.projection}
-          detailOffsetCount={styleDetailOffsets.length}
-          pending={pendingViews.has('style-detail')}
-          onClose={controller.hideStyleDetail}
-          onPrevious={controller.showPreviousStyleDetail}
-          onNext={controller.showNextStyleDetail}
-        />
-      ) : null}
     </div>
   );
 }

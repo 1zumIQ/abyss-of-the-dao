@@ -17,10 +17,10 @@ import type {
   ConsumerReleaseAssetPageV1,
   ConsumerReleaseContentV1,
   ConsumerReleaseContentViewV1,
-  ConsumerReleaseEntryDetailPageV1,
+  ConsumerReleaseEntryDetail,
   ConsumerReleaseEntryPageV1,
   ConsumerReleaseReadmePageV1,
-  ConsumerReleaseStyleDetailPageV1,
+  ConsumerReleaseStyleDetail,
   ConsumerReleaseStylePageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
 import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
@@ -96,7 +96,7 @@ export class WorkshopConsumerRegistryQueryError extends Error {
     readonly workerCode: WorkshopConsumerRegistryErrorCodeV1,
     options?: ErrorOptions,
     readonly diagnostic?: Readonly<{
-      queryKind: WorkshopConsumerRegistryQueryV1['kind'] | 'collection' | 'package-cover';
+      queryKind: WorkshopConsumerRegistryQueryV1['kind'] | 'collection' | 'package-cover' | 'package-name';
       packageCount?: number;
       cardManifestCount?: number;
       indexBytes?: number;
@@ -117,6 +117,7 @@ export type WorkshopConsumerRegistryClient = Readonly<{
    */
   collection(scope: ConsumerCollectionScope): readonly ConsumerDirectoryItemV1[];
   packageCover(packageId: string): PublicThumbnailV1 | null;
+  packageName(packageId: string): string | null;
 }>;
 
 export type WorkshopConsumerReleaseContentViewResultV1 =
@@ -126,11 +127,11 @@ export type WorkshopConsumerReleaseContentViewResultV1 =
   | Readonly<{ kind: 'styles'; projection: ConsumerReleaseStylePageV1 }>
   | Readonly<{
     kind: 'entry-detail';
-    projection: ConsumerReleaseEntryDetailPageV1;
+    projection: ConsumerReleaseEntryDetail;
   }>
   | Readonly<{
     kind: 'style-detail';
-    projection: ConsumerReleaseStyleDetailPageV1;
+    projection: ConsumerReleaseStyleDetail;
   }>;
 
 export type WorkshopConsumerReleaseContentRequestOptions = Readonly<{

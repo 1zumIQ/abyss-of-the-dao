@@ -432,6 +432,8 @@ export type PublicIndexQuery = Readonly<{
   getConsumerCollection: (scope: ConsumerCollectionScope) => readonly ConsumerDirectoryItemV1[];
   /** The cover the directory shows for a package; null without one, or when the directory does not list it. */
   getPackageCover: (packageId: string) => PublicThumbnailV1 | null;
+  /** The name the directory shows for a package; null when it does not list it. */
+  getPackageName: (packageId: string) => string | null;
   /** Neither page is validated or copied here; `consumerPackagePageCodec` and `consumerExactReleasePageCodec` do both. */
   getConsumerPackagePage: (packageId: string) => ConsumerPackagePageV1;
   getConsumerExactReleasePage: (
@@ -871,6 +873,12 @@ export function createPublicIndexQuery(
     return workshopPackage;
   };
 
+  /** The release the directory shows for a package. */
+  const directoryRelease = (rawPackageId: string) => {
+    const workshopPackage = findVisiblePackage(index, rawPackageId);
+    return workshopPackage && registryVisibleRelease(workshopPackage);
+  };
+
   const requirePublisher = (rawPublisherId: string): PublicPublisherDetailV1 => {
     const publisherId = parsePublisherId(rawPublisherId);
     const publisher = getPublisher(publisherId);
@@ -1107,9 +1115,12 @@ export function createPublicIndexQuery(
     },
 
     getPackageCover(rawPackageId) {
-      const workshopPackage = findVisiblePackage(index, rawPackageId);
-      const release = workshopPackage && registryVisibleRelease(workshopPackage);
+      const release = directoryRelease(rawPackageId);
       return release ? publicThumbnail(release.thumbnail, authenticatedContentBaseUrl) : null;
+    },
+
+    getPackageName(rawPackageId) {
+      return directoryRelease(rawPackageId)?.displayName ?? null;
     },
 
     getConsumerPackagePage(rawPackageId) {

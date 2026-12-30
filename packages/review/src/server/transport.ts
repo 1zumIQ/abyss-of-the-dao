@@ -62,9 +62,10 @@ import {
   WORKSHOP_REVIEW_INELIGIBLE_RELEASE_MAX_ITEMS,
 } from '@daoyuan/review/domain';
 
+import { DEFAULT_LOCALE } from '@daoyuan/i18n/core';
+import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { utf8Prefix } from '@daoyuan/schema/text';
 
-import { reviewEntryKindLabel } from '../ui/kinds/labels';
 import type { ReviewSubmissionRead } from './persistence';
 
 const AUTHOR_REJECTION_CAS_DOMAIN = 'daoyuan.workshop.author-rejection-cas.v1\0';
@@ -336,7 +337,7 @@ function locatorOptions(detail: Pick<ReviewSubmissionDetail, 'content'>) {
   return {
     entries: orderedEntryIds.slice(0, limit).flatMap((entryId) => {
       const entry = content.entries[entryId];
-      return entry ? [{ id: entryId, label: `${reviewEntryKindLabel(entry.type)} · ${entryId}` }] : [];
+      return entry ? [{ id: entryId, label: `${entryKindLabel(entry.type, DEFAULT_LOCALE)} · ${entryId}` }] : [];
     }),
     assets: assets.slice(0, limit).map(([assetId, asset]) => ({
       id: assetId,

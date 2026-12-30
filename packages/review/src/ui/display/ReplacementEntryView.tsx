@@ -1,10 +1,13 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 import { WORKSHOP_TEXT_POINTER, type WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { Badge } from '@daoyuan/ui/badge';
-import { LineDiff } from '@daoyuan/ui/line-diff';
+import { entryFieldValue } from '@daoyuan/release-presentation/domain/entry-fields';
+import { textDiff, textPatchDiff } from '@daoyuan/release-presentation/domain/text-patch-diff';
+import { BaseVersionFact, ChangedSource, ChangeList, ChangeRow, TextChangeRow } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryChanges';
+import { Fact, FactsPanel, SourceFold } from '@daoyuan/release-presentation/ui/client/entry-preview/entry-parts';
 
 import type {
   ReviewReplacementEffectTransport,
@@ -12,55 +15,56 @@ import type {
   ReviewReplacementFailureTransport,
 } from '@daoyuan/review/domain';
 
-import { reviewSubmissionEntryApiPath } from '@daoyuan/review/ui/routes';
+import { useMemo } from 'react';
 
 import { reviewEntryKind } from '../kinds';
 import { reviewEffectiveChanges, type ReviewEffectiveChange } from './effective-changes';
 import { formatStructuredValue } from './format';
-import { reviewLineDiff, reviewTextPatchDiff } from './text-patch-diff';
+import { InvalidEntryContent } from './InvalidEntryContent';
 
-/** Text reads as itself; every other value as JSON. */
-function formatEffectiveValue(value: unknown): string {
-  return typeof value === 'string' ? value : formatStructuredValue(value);
+const CHANGE_TONE = {
+  added: 'added',
+  removed: 'removed',
+  changed: undefined,
+} as const satisfies Record<ReviewEffectiveChange['kind'], string | undefined>;
+
+/** The body a text patch edits, as a line diff. */
+function BodyChangeRow({ after, before, pointer }: Readonly<{ after: string; before: string; pointer: string }>) {
+  return <TextChangeRow diff={useMemo(() => textDiff(before, after), [after, before])} pointer={pointer} />;
 }
 
-const CHANGE_BADGE_VARIANT = {
-  added: 'success',
-  removed: 'destructive',
-  changed: 'outline',
-} as const satisfies Record<ReviewEffectiveChange['kind'], string>;
-
-/** The body a text patch edits reads as a line diff; every other value as itself, before and after. */
-function EffectiveValues({ change }: Readonly<{ change: ReviewEffectiveChange }>) {
+/** One field the patch changes, from its original value to the patched one. */
+function EffectiveChangeRow({ change }: Readonly<{ change: ReviewEffectiveChange }>) {
   const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   if (change.kind === 'changed' && change.pointer === WORKSHOP_TEXT_POINTER
     && typeof change.before === 'string' && typeof change.after === 'string') {
-    return <LineDiff rows={reviewLineDiff(change.before, change.after).rows} />;
+    return <BodyChangeRow after={change.after} before={change.before} pointer={change.pointer} />;
   }
+  const before = 'before' in change ? entryFieldValue(change.pointer, change.before, locale) : null;
+  const after = 'after' in change ? entryFieldValue(change.pointer, change.after, locale) : null;
+  const sides = [before, after].flatMap((side) => side ?? []);
+  // A side too long to read inline takes the other one with it, so each stands under its own name.
+  const inline = sides.every(({ phrase }) => phrase !== null);
   return (
-    <>
-      {'before' in change ? (
-        <pre aria-label={translateCopy('replacemententry.original')} className="c-review-source">
-          <code>{formatEffectiveValue(change.before)}</code>
-        </pre>
-      ) : null}
-      {'after' in change ? (
-        <pre aria-label={translateCopy('replacemententry.patched')} className="c-review-source">
-          <code>{formatEffectiveValue(change.after)}</code>
-        </pre>
-      ) : null}
-    </>
+    <ChangeRow
+      pointer={change.pointer}
+      value={(
+        <>
+          <span data-tone={CHANGE_TONE[change.kind]}>{translateCopy(`replacemententry.${change.kind}`)}</span>
+          {inline ? ` ${sides.map(({ phrase }) => phrase).join(' → ')}` : null}
+        </>
+      )}
+    >
+      {before && !inline ? <ChangedSource name={translateCopy('replacemententry.original')} value={before} /> : null}
+      {after && !inline ? <ChangedSource name={translateCopy('replacemententry.patched')} value={after} /> : null}
+    </ChangeRow>
   );
 }
 
 function EffectiveChanges({ effect }: Readonly<{ effect: Extract<ReviewReplacementEffectTransport, { status: 'patched' }> }>) {
   const translateCopy = useTranslations(messages);
-  const changes = reviewEffectiveChanges(effect.original, effect.result);
-  const changeLabels: Readonly<Record<ReviewEffectiveChange['kind'], string>> = {
-    added: translateCopy('replacemententry.added'),
-    removed: translateCopy('replacemententry.removed'),
-    changed: translateCopy('replacemententry.changed'),
-  };
+  const changes = useMemo(() => reviewEffectiveChanges(effect.original, effect.result), [effect]);
   return (
     <div className="c-review-subsection">
       <div className="c-review-subsection__head">
@@ -74,15 +78,7 @@ function EffectiveChanges({ effect }: Readonly<{ effect: Extract<ReviewReplaceme
       {changes.length === 0 ? (
         <p className="c-empty-note">{translateCopy('replacemententry.noEffectiveChanges')}</p>
       ) : (
-        <ol className="c-review-list">
-          {changes.map((change) => (
-            <li className="c-review-list__row" key={change.pointer}>
-              <Badge variant={CHANGE_BADGE_VARIANT[change.kind]}>{changeLabels[change.kind]}</Badge>
-              <code className="c-mono">{change.pointer || '/'}</code>
-              <EffectiveValues change={change} />
-            </li>
-          ))}
-        </ol>
+        <ChangeList>{changes.map((change) => <EffectiveChangeRow change={change} key={change.pointer} />)}</ChangeList>
       )}
     </div>
   );
@@ -98,25 +94,12 @@ function PatchedEntry({
   submissionId: string;
 }>) {
   const translateCopy = useTranslations(messages);
-  const detail = reviewEntryKind(entry.type).detail(
-    { entryId: entry.entryId, operation: entry.operation, content: result },
-    submissionId,
-  );
   return (
     <div className="c-review-subsection">
       <div className="c-review-subsection__head">
         <h3>{translateCopy('replacemententry.patchedEntry')}</h3>
       </div>
-      {detail ?? (
-        <>
-          <p className="c-workshop-notice" data-tone="warning">
-            {translateCopy('reviewentryview.theEntryDoesNotMatchTheCurrentStructureShowing')}
-          </p>
-          <pre className="c-review-source">
-            <code>{formatStructuredValue(result)}</code>
-          </pre>
-        </>
-      )}
+      {reviewEntryKind(entry.type).patched(result, entry.entryId, submissionId) ?? <InvalidEntryContent content={result} />}
     </div>
   );
 }
@@ -178,7 +161,10 @@ function BodyEdit({
 }>) {
   const translateCopy = useTranslations(messages);
   const version = textPatch.baseVersion;
-  const diff = reviewTextPatchDiff(textPatch, effect.status === 'patch-invalid' ? effect : undefined);
+  const diff = useMemo(
+    () => textPatchDiff(textPatch, effect.status === 'patch-invalid' ? effect : undefined),
+    [effect, textPatch],
+  );
   const note = diff.status === 'applied'
     ? translateCopy('replacemententry.bodyEditApplied', { version })
     : effect.status === 'original-unavailable'
@@ -190,12 +176,9 @@ function BodyEdit({
     <div className="c-review-subsection">
       <div className="c-review-subsection__head">
         <h3>{translateCopy('replacemententry.bodyEdit')}</h3>
-        <Badge variant="outline">
-          {translateCopy('replacemententry.lineCounts', { added: String(diff.added), removed: String(diff.removed) })}
-        </Badge>
       </div>
       <p className="c-review-subsection__note">{note}</p>
-      <LineDiff rows={diff.rows} />
+      <ChangeList><TextChangeRow diff={diff} pointer={WORKSHOP_TEXT_POINTER} /></ChangeList>
     </div>
   );
 }
@@ -218,40 +201,19 @@ export function ReplacementEntryView({
   const textPatch = 'textPatch' in entry ? entry.textPatch : undefined;
   return (
     <>
-      <dl className="c-facts">
-        <div className="c-facts__row">
-          <dt>{translateCopy('replacemententry.operation')}</dt>
-          <dd><Badge variant="outline">{translateCopy('replacemententry.inPlaceReplacement')}</Badge></dd>
-        </div>
-        <div className="c-facts__row">
-          <dt>{translateCopy('replacemententry.targetOwner')}</dt>
-          <dd><code className="c-mono">{entry.target.packageId}</code></dd>
-        </div>
-        <div className="c-facts__row">
-          <dt>{translateCopy('replacemententry.targetEntry')}</dt>
-          <dd><code className="c-mono">{entry.target.entryId}</code></dd>
-        </div>
-        <div className="c-facts__row">
-          <dt>{translateCopy('replacemententry.originalVersion')}</dt>
-          <dd>
-            {effect.status === 'original-unavailable'
-              ? translateCopy('replacemententry.unavailable')
-              : <code className="c-mono">{effect.ownerVersion}</code>}
-          </dd>
-        </div>
+      <FactsPanel columns={3}>
+        <Fact label={translateCopy('replacemententry.targetOwner')}>{entry.target.packageId}</Fact>
+        <Fact label={translateCopy('replacemententry.targetEntry')} span={2}>{entry.target.entryId}</Fact>
+        <Fact label={translateCopy('replacemententry.originalVersion')}>
+          {effect.status === 'original-unavailable' ? translateCopy('replacemententry.unavailable') : effect.ownerVersion}
+        </Fact>
         {textPatch && (effect.status === 'original-unavailable' || effect.ownerVersion !== textPatch.baseVersion) ? (
-          <div className="c-facts__row">
-            <dt>{translateCopy('replacemententry.editedFrom')}</dt>
-            <dd><code className="c-mono">{textPatch.baseVersion}</code></dd>
-          </div>
+          <BaseVersionFact textPatch={textPatch} />
         ) : null}
         {textPatch ? (
-          <div className="c-facts__row">
-            <dt>{translateCopy('replacemententry.originalBodyHash')}</dt>
-            <dd><code className="c-mono">{shortHash(textPatch.baseHash)}</code></dd>
-          </div>
+          <Fact label={translateCopy('replacemententry.originalBodyHash')}>{shortHash(textPatch.baseHash)}</Fact>
         ) : null}
-      </dl>
+      </FactsPanel>
 
       {effect.status === 'original-unavailable' ? (
         <p className="c-workshop-notice" data-tone="warning" role="status">
@@ -268,46 +230,29 @@ export function ReplacementEntryView({
 
       {textPatch && effect.status !== 'patched' ? <BodyEdit effect={effect} textPatch={textPatch} /> : null}
       {textPatch ? (
-        <details className="c-disclosure c-disclosure--boxed">
-          <summary>{translateCopy('replacemententry.signedTextPatch')}</summary>
-          <div className="c-disclosure__body">
-            <code>{textPatch.baseHash}</code>
-            <pre className="c-review-source"><code>{textPatch.diff}</code></pre>
-          </div>
-        </details>
+        <SourceFold
+          name={translateCopy('replacemententry.signedTextPatch')}
+          format="Diff"
+          source={`${textPatch.baseHash}\n${textPatch.diff}`}
+        />
       ) : null}
       {entry.patch ? (
-        <details className="c-disclosure c-disclosure--boxed" open={effect.status !== 'patched'}>
-          <summary>
-            {entry.patch.length === 1
-              ? translateCopy('replacemententry.patchOne')
-              : translateCopy('replacemententry.patch', { value1: String(entry.patch.length) })}
-          </summary>
-          <div className="c-disclosure__body">
-            <pre className="c-review-source">
-              <code>{formatStructuredValue(entry.patch)}</code>
-            </pre>
-          </div>
-        </details>
+        <SourceFold
+          name={entry.patch.length === 1
+            ? translateCopy('replacemententry.patchOne')
+            : translateCopy('replacemententry.patch', { value1: String(entry.patch.length) })}
+          source={formatStructuredValue(entry.patch)}
+          format="JSON"
+          open={effect.status !== 'patched'}
+        />
       ) : null}
       {effect.status === 'original-unavailable' ? null : (
-        <details className="c-disclosure c-disclosure--boxed">
-          <summary>{translateCopy('replacemententry.originalJson')}</summary>
-          <div className="c-disclosure__body">
-            <pre className="c-review-source">
-              <code>{formatStructuredValue(effect.original)}</code>
-            </pre>
-          </div>
-        </details>
+        <SourceFold
+          name={translateCopy('replacemententry.originalJson')}
+          source={formatStructuredValue(effect.original)}
+          format="JSON"
+        />
       )}
-      <div>
-        <a
-          href={reviewSubmissionEntryApiPath(submissionId, entry.entryId)}
-          rel="noopener"
-          target="_blank"
-        >
-          {translateCopy('reviewentryview.openCompleteEntryJson')}</a>
-      </div>
     </>
   );
 }

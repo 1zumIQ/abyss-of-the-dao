@@ -1,11 +1,7 @@
 'use client';
 
 import { ChevronDown, ChevronUp, FileCode2, WrapText } from 'lucide-react';
-import * as Effect from 'effect/Effect';
-import { Fragment, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-
-import { portStep } from '@daoyuan/effect-kit/ports';
-import { useScopedEffect } from '@daoyuan/effect-kit/react';
+import { Fragment, useId, useMemo, useState, type CSSProperties } from 'react';
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { DeferredMarkdown } from '@daoyuan/release-presentation/ui/DeferredMarkdown';
@@ -25,10 +21,11 @@ import {
   CodeBlockCopyButton,
   CodeBlockHeader,
   CodeBlockLine,
+  CodeBlockLineParts,
   CodeBlockTitle,
-  CodeBlockToken,
+  useCodeTokens,
+  type CodeTokenLines,
 } from '@daoyuan/ui/code-block';
-import type { CodeBlockHighlightToken } from '@daoyuan/ui/code-block-highlighter';
 
 import { scriptReviewMessages } from './messages';
 import { NO_IMAGES, RISK_BADGES, ScriptIdentity } from './ReportParts';
@@ -42,70 +39,10 @@ function hunkLines(hunk: ScriptReviewCodeHunk) {
   return hunk.segments.flatMap(({ lines }) => lines);
 }
 
-/** Untrusted text as escaped React text, each hidden character as a visible marker. */
-function MarkedText({ text }: Readonly<{ text: ScriptReviewMarkedText }>) {
-  return text.segments.map((segment, index) => (
-    // Segments never reorder, so their position is their identity.
-    segment.hidden ? <mark className="c-script-review-hidden" key={index}>{segment.text}</mark> : <span key={index}>{segment.text}</span>
-  ));
-}
-
-/**
- * A line in its token colors. The marked text stays what is shown: tokens only
- * color it, a marker keeps its own style, and tokens that do not add up to the
- * line leave it plain.
- */
-function HighlightedLine({ text, tokens }: Readonly<{
-  text: ScriptReviewMarkedText;
-  tokens: readonly CodeBlockHighlightToken[] | undefined;
-}>) {
-  if (tokens === undefined || tokens.map(({ content }) => content).join('') !== markedPlainText(text)) {
-    return <MarkedText text={text} />;
-  }
-  const nodes: ReactNode[] = [];
-  let tokenIndex = 0;
-  let tokenOffset = 0;
-  text.segments.forEach((segment, segmentIndex) => {
-    if (segment.hidden) nodes.push(<mark className="c-script-review-hidden" key={segmentIndex}>{segment.text}</mark>);
-    let position = 0;
-    while (position < segment.text.length) {
-      const token = tokens[tokenIndex]!;
-      const length = Math.min(segment.text.length - position, token.content.length - tokenOffset);
-      if (!segment.hidden) {
-        nodes.push(
-          <CodeBlockToken key={`${segmentIndex}:${position}`} style={token.style}>
-            {segment.text.slice(position, position + length)}
-          </CodeBlockToken>,
-        );
-      }
-      position += length;
-      tokenOffset += length;
-      if (tokenOffset === token.content.length) {
-        tokenIndex += 1;
-        tokenOffset = 0;
-      }
-    }
-  });
-  return nodes;
-}
-
-/** Colors arrive after the first paint, from a highlighter loaded only when a report shows code. */
-function useHighlightTokens(code: string): readonly (readonly CodeBlockHighlightToken[])[] | null {
-  const [highlighted, setHighlighted] = useState<Readonly<{
-    code: string;
-    tokens: readonly (readonly CodeBlockHighlightToken[])[] | null;
-  }> | null>(null);
-  // A newer code or an unmount interrupts the load, so no stale colors land.
-  useScopedEffect(() => Effect.gen(function* () {
-    const { highlightJavaScriptTokens } = yield* portStep(() => import('@daoyuan/ui/code-block-highlighter'));
-    const tokens = yield* highlightJavaScriptTokens(code);
-    setHighlighted({ code, tokens });
-  }).pipe(
-    // Colors are optional: plain text is a complete presentation of the code,
-    // so a highlighter that cannot load or tokenize it only leaves a console record.
-    Effect.catch((error) => Effect.sync(() => { console.warn('Code highlighting is unavailable.', error); })),
-  ), [code]);
-  return highlighted?.code === code ? highlighted.tokens : null;
+/** Untrusted text as escaped React text: in its token colors where it has them, each hidden character as a visible marker. */
+function MarkedText({ text, tokens }: Readonly<{ text: ScriptReviewMarkedText; tokens?: CodeTokenLines[number] }>) {
+  const parts = text.segments.map((segment) => ({ text: segment.text, mark: segment.hidden }));
+  return <CodeBlockLineParts markClassName="c-script-review-hidden" parts={parts} tokens={tokens} />;
 }
 
 /**
@@ -141,7 +78,7 @@ function InlineComment({ attemptId, comment }: Readonly<{ attemptId: string; com
 /** A hunk's code, colored as one text so tokens spanning its comments stay whole. */
 function CodeHunk({ attemptId, hunk, wrap }: Readonly<{ attemptId: string; hunk: ScriptReviewCodeHunk; wrap: boolean }>) {
   const code = hunkLines(hunk).map(({ text }) => markedPlainText(text)).join('\n');
-  const tokens = useHighlightTokens(code);
+  const tokens = useCodeTokens(code, 'javascript');
   let lineIndex = 0;
   return (
     <>
@@ -164,7 +101,7 @@ function CodeHunk({ attemptId, hunk, wrap }: Readonly<{ attemptId: string; hunk:
                   key={number}
                   variant={risk === null ? 'default' : 'highlighted'}
                 >
-                  {markedPlainText(text) === '' ? null : <HighlightedLine text={text} tokens={lineTokens} />}
+                  {markedPlainText(text) === '' ? null : <MarkedText text={text} tokens={lineTokens} />}
                 </CodeBlockLine>
               );
             })}

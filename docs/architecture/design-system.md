@@ -196,9 +196,9 @@ Collapsible groups use `<details class="c-disclosure">`: one chevron summary tha
 target height, and the mobile control height in mobile layouts. `c-disclosure--boxed` frames a group
 that stands alone, such as a card manifest Entry Group or an entry's raw JSON; the plain one separates
 groups inside a form. Opening moves the content in; a group rendered open stays still, and closing is immediate.
-`c-disclosure__body` holds the content with the frame's padding. Compact
-"details" links inside content views (`c-pub-entry-detail__settings`) stay with the release-content
-views in `@daoyuan/release-presentation`, which Registry's release pages and Review share.
+`c-disclosure__body` holds the content with the frame's padding. A group in an entry preview states what
+it holds beside its name before it opens; that `Fold` stays with the previews in
+`@daoyuan/release-presentation/ui/client/entry-preview`, which Registry's release pages and Review share.
 
 ## Status tones
 
@@ -221,8 +221,8 @@ availability, finding severity) to neutral variants. The current
 `@daoyuan/workshop-client/static-ui` badge tones are a migration source for those mappings;
 UI owns the variants themselves, not a shared business-policy catalog. Pages reuse
 the owning mapping instead of choosing a variant independently: Review owns the decision tone
-used by its hero and decision card, Release Presentation owns the entry flags (enabled, recursion)
-shared by Registry's release views and Review, and Administration owns account status.
+used by its hero and decision card, Release Presentation owns the badges of an entry preview (its kind
+and switch) shared by Registry's release views and Review, and Administration owns account status.
 
 ## Workshop page anatomy
 

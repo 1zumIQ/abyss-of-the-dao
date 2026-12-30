@@ -1,4 +1,6 @@
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/layout';
+import { modalMessages as sharedModalMessages } from '@daoyuan/modal/messages';
 import type { WikiShare } from '@daoyuan/sharing/domain';
 import { act, fireEvent, render as renderElement, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -35,6 +37,7 @@ const tc = catalog(characterMessages);
 const tm = catalog(modalMessages);
 const tp = catalog(pageMessages);
 const tw = catalog(workshopMessages);
+const ts = catalog(sharedModalMessages);
 
 const router = vi.hoisted(() => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
 
@@ -116,15 +119,17 @@ function factValue(container: HTMLElement, label: string) {
 
 /**
  * The provenance is no part of the facts: the entry's info action opens it,
- * in a popover outside the container.
+ * in a popover outside the container. A Modal keeps the description there
+ * too; a page shows it itself.
  */
-function expectProvenance(container: HTMLElement, newTab: boolean) {
-  expect(factLabels(container)).not.toContain(tw('package'));
-  fireEvent.click(within(container).getAllByRole('button', { name: tw('entryInfo') })[0]);
-  const info = screen.getByRole('dialog', { name: tw('entryInfo') });
-  expect(factLabels(info)).toEqual([tw('package'), tw('sourceRelease')]);
-  expect(factValue(info, tw('package'))).toHaveTextContent('Template Characters');
-  expect(factValue(info, tw('sourceRelease'))).toHaveTextContent('1.2.0');
+async function expectProvenance(container: HTMLElement, { newTab, description }: { newTab: boolean; description: string | null }) {
+  expect(factLabels(container)).not.toContain(ts('entryWork'));
+  await act(async () => { fireEvent.click(within(container).getByRole('button', { name: ts('entryInfo') })); });
+  const info = screen.getByRole('dialog', { name: ts('entryInfo') });
+  expect(factLabels(info)).toEqual([...(description ? [ts('entryDescription')] : []), ts('entryWork'), ts('entryRelease')]);
+  if (description) expect(factValue(info, ts('entryDescription'))).toHaveTextContent(description);
+  expect(factValue(info, ts('entryWork'))).toHaveTextContent('Template Characters');
+  expect(factValue(info, ts('entryRelease'))).toHaveTextContent('1.2.0');
   const packageLink = within(info).getByRole('link', { name: 'Template Characters' });
   const workshopLink = within(info).getByRole('link', { name: tw('openInWorkshop') });
   expect(packageLink).toHaveAttribute('href', packageListHref);
@@ -174,7 +179,7 @@ describe('the character Modal of a Workshop character', () => {
     expect(factValue(dialog, tc('affiliation'))).toHaveTextContent('Sky Sect');
     expect(factValue(dialog, tc('realm'))).toHaveTextContent('Golden Core');
     expect(factValue(dialog, tc('gender'))).toHaveTextContent('女');
-    expectProvenance(dialog, false);
+    await expectProvenance(dialog, { newTab: false, description: lin.summary });
     // The published body keeps its own heading, even when it repeats the entry title.
     expect(within(dialog).getAllByRole('heading', { name: 'Lin' })).toHaveLength(2);
     expect(within(dialog).getByText('guards')).toBeInTheDocument();
@@ -336,7 +341,22 @@ describe('the character Modal of a Workshop character', () => {
     const dialog = screen.getByRole('dialog', { name: 'Lin' });
     expect(within(dialog).getAllByRole('link', { name: tm('openInWiki') })[0])
       .toHaveAttribute('href', `/vws/characters/${workshopEntryUuid(1)}`);
-    expectProvenance(dialog, true);
+    await expectProvenance(dialog, { newTab: true, description: lin.summary });
+  });
+
+  it('keeps its info beside the menu of further actions on a phone', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === MOBILE_MODAL_QUERY, media: query, addEventListener: () => undefined, removeEventListener: () => undefined,
+    }));
+    await renderModal('embed');
+
+    const dialog = screen.getByRole('dialog', { name: 'Lin' });
+    expect(within(dialog).getByRole('button', { name: ts('entryInfo') })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('link', { name: tm('openInWiki') })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: tm('moreActions') }));
+    expect(within(dialog).getByRole('link', { name: tm('openInWiki') })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: tm('share') })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: translate(preferenceMessages, 'en', 'favoriteCharacter', { p0: 'Lin' }) })).toBeInTheDocument();
   });
 });
 
@@ -353,7 +373,7 @@ describe('the character page of a Workshop character', () => {
     expect(within(page).getByRole('button', { name: tc('copyAlias', { p0: 'Little Lin' }) })).toBeInTheDocument();
     expect(within(page).getByText(tp('unknownWorld'))).toBeInTheDocument();
     expect(factLabels(page)).toEqual([tc('aliases'), tc('world'), tc('affiliation'), tc('realm'), tc('gender')]);
-    expectProvenance(page, false);
+    await expectProvenance(page, { newTab: false, description: null });
     expect(within(page).getByText('guards')).toBeInTheDocument();
   });
 

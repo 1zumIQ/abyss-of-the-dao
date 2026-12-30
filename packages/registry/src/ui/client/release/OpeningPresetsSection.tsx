@@ -1,6 +1,7 @@
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
+import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { ConsumerReleaseEntryButton } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseEntryButton';
 import type { ConsumerReleaseContentV1 } from '@daoyuan/registry/domain/release-document-presentation';
 
@@ -15,10 +16,11 @@ export function OpeningPresetsSection({
   onDetailShow(entryId: string): void;
 }>) {
   const t = useTranslations(registryMessages);
+  const { locale } = useLocale();
   return (
     <section className="c-pub-showcase__section" id={`${regionId}-opening`} aria-labelledby={`${regionId}-opening-title`}>
       <div className="c-pub-showcase__head">
-        <h2 id={`${regionId}-opening-title`}>{t("opening_presets")}</h2>
+        <h2 id={`${regionId}-opening-title`}>{entryKindLabel('openingPreset', locale)}</h2>
         <span className="c-pub-showcase__count">{t("total")} {presets.length} {t("items")}</span>
       </div>
       <p className="c-pub-note">{t("openingPresetSelection", { value1: packageName })}</p>

@@ -16,6 +16,8 @@ export const modalMessages = defineMessages({
     switchMale: 'Show default portrait', useFemale: 'Use female portrait',
     switchSpecial: 'Show special portrait', switchDefault: 'Show default portrait',
     useSpecial: 'Use special portrait',
+    entryInfo: 'Entry info', entryOrigin: 'Workshop', entryDescription: 'Summary',
+    entryWork: 'Work', entryRelease: 'Release',
   },
   zh: {
     closePreview: '关闭预览', closeDetails: '关闭详情', readBody: '阅读正文',
@@ -30,5 +32,7 @@ export const modalMessages = defineMessages({
     specialGroup: '特殊', switchFemale: '显示女版立绘', switchMale: '显示默认立绘',
     useFemale: '使用女版立绘', switchSpecial: '显示特殊立绘', switchDefault: '显示默认立绘',
     useSpecial: '使用特殊立绘',
+    entryInfo: '条目信息', entryOrigin: '工坊', entryDescription: '简介',
+    entryWork: '作品', entryRelease: '版本',
   },
 });

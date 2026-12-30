@@ -52,7 +52,7 @@ export async function startModalLayoutServer() {
     const stylesheet = url.searchParams.get('stylesheet') === 'wiki' ? 'wiki' : 'workshop';
     const html = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
       + `<title>Workshop modal layout fixture</title><link rel="stylesheet" href="/modal-layout-${stylesheet}.css">`
-      + '<div id="root"></div><script type="module" src="/modal-layout-client.js"></script>';
+      + '<link rel="stylesheet" href="/modal-layout-client.css"><div id="root"></div><script type="module" src="/modal-layout-client.js"></script>';
     response.writeHead(200, { 'Content-Type': `${path.endsWith('.css') ? 'text/css' : path.endsWith('.js') ? 'text/javascript' : 'text/html'}; charset=utf-8` });
     const pending = path === '/ssr'
       ? '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'

@@ -8,6 +8,7 @@ import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { decodeIframeToParentEmbedMessage } from '@daoyuan/embed/protocol/messages';
 import { modalMessages } from '@daoyuan/modal/messages';
 import { registryMessages } from '@daoyuan/registry/messages';
+import { entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 
 import {
   createWorkshopModalTestDocument,
@@ -90,7 +91,7 @@ describe('WorkshopModalContent', () => {
       render(<WorkshopModalContent asset={asset('character')} />);
 
       expect(screen.getByRole('dialog', { name: DISPLAY_NAME })).toBeInTheDocument();
-      expect(screen.getByText(t('character'))).toBeInTheDocument();
+      expect(screen.getByText(entryKindLabel('character', 'en'))).toBeInTheDocument();
       expect(await screen.findByRole('heading', { name: BODY_HEADING })).toBeInTheDocument();
       expect(screen.getByRole('img', { name: '云海立绘' })).toHaveAttribute('src', workshopModalTestIds.imageUrl);
     });
@@ -177,7 +178,7 @@ describe('WorkshopModalContent', () => {
       render(<WorkshopModalContent asset={asset('worldbook', themedImages)} />);
 
       expect(screen.getByRole('dialog', { name: DISPLAY_NAME })).toBeInTheDocument();
-      expect(screen.getByText(t('worldbook'))).toBeInTheDocument();
+      expect(screen.getByText(entryKindLabel('worldbook', 'en'))).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: t('view_this_version_in_workshop_opens_in_a_new_window') }))
         .not.toBeInTheDocument();
     });

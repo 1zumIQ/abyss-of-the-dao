@@ -1,7 +1,9 @@
 'use client';
 
+import { useTranslations } from '@daoyuan/i18n/react';
+import { modalMessages } from '@daoyuan/modal/messages';
 import { cn } from '@daoyuan/ui/cn';
-import { WorkshopSummaryFact } from '@/shared/workshop/WorkshopSummaryFact';
+import { CollapsibleText } from '@/shared/character/CollapsibleText';
 
 import { LoreKeywordSet } from './LoreKeywordSet';
 import { loreEntryView, type LoreEntrySource } from './lore-source';
@@ -19,6 +21,7 @@ export function LoreEntryFacts({
   source: LoreEntrySource;
   className?: string;
 }) {
+  const t = useTranslations(modalMessages);
   const { keys, title } = loreEntryView(source);
   const summary = source.kind === 'workshop' ? source.workshop.document.summary : '';
   // An entry with neither keywords nor a summary shows no facts at all.
@@ -28,7 +31,10 @@ export function LoreEntryFacts({
       {keys.length ? <LoreKeywordSet keys={keys} title={title} /> : null}
       {summary ? (
         <dl className="c-info-grid c-lore-facts__summary">
-          <WorkshopSummaryFact summary={summary} />
+          <div className="c-info-grid__alias">
+            <dt>{t('entryDescription')}</dt>
+            <dd><CollapsibleText key={summary} text={summary} /></dd>
+          </div>
         </dl>
       ) : null}
     </div>

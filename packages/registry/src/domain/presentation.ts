@@ -1,10 +1,9 @@
 import type { WorkshopRelationKind } from '@daoyuan/domain/mod-content/primitives';
-import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 
 import { interpretReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 import type { ConsumerExactReleaseV1 } from './public-index-query';
 import type { Route } from 'next';
-import { registryPresentationMessages } from './translations';
 import {
   workshopExactReleasePagePath,
   workshopPackageLocalNameOf,
@@ -12,7 +11,7 @@ import {
   workshopPackageTypeOf,
 } from '@daoyuan/content/workshop-identity';
 
-import type { PackageListQueryScopeV1, PublicReleaseEntry } from './contracts';
+import type { PackageListQueryScopeV1 } from './contracts';
 import {
   workshopPublisherPagePath,
 } from './routes';
@@ -109,28 +108,4 @@ export function publisherInitial(displayName: string): string {
  */
 export function replacementTargetOwnerLabel(packageId: string): string {
   return workshopPackageTypeOf(packageId) === undefined ? packageId : workshopPackageLocalNameOf(packageId);
-}
-
-/** Entry kind labels are keyed by the kind itself. */
-export function entryKindLabelForLocale(kind: PublicReleaseEntry['kind'], locale: Locale = DEFAULT_LOCALE): string {
-  return translate(registryPresentationMessages, locale, kind);
-}
-
-/** Worldbook insertion-position labels for extensions.position 0–7. */
-export function worldbookPositionLabelsForLocale(locale: Locale = DEFAULT_LOCALE) {
-  return [
-    'position_0', 'position_1', 'position_2', 'position_3',
-    'position_4', 'position_5', 'position_6', 'position_7',
-  ].map((key) => translate(registryPresentationMessages, locale, key as keyof typeof registryPresentationMessages.en));
-}
-
-/** Regex placement labels for placement 1, 2, 3, 5, and 6. */
-export function regexPlacementLabelsForLocale(locale: Locale = DEFAULT_LOCALE): Readonly<Record<number, string>> {
-  return {
-    1: translate(registryPresentationMessages, locale, 'placement_1'),
-    2: translate(registryPresentationMessages, locale, 'placement_2'),
-    3: translate(registryPresentationMessages, locale, 'placement_3'),
-    5: translate(registryPresentationMessages, locale, 'placement_5'),
-    6: translate(registryPresentationMessages, locale, 'placement_6'),
-  };
 }

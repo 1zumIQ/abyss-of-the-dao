@@ -10,7 +10,7 @@ import {
   type WikiEntryDocument,
   type WikiWorkshopCharacterIndex,
   type WikiWorkshopLoreIndex,
-  type WikiWorkshopPackage,
+  type WikiWorkshopPresentation,
 } from '@daoyuan/content/wiki-dataset';
 import { workshopWikiDatasetId, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { parseWorkshopEntrySegment } from '@daoyuan/content/wiki-dataset/routes';
@@ -28,7 +28,7 @@ import { notFoundOutsideRouteDomain } from './response-cache';
 
 export type WorkshopEntrySubject<Kind extends WikiEntryKind = WikiEntryKind> = Readonly<{
   /** The presentation of the entry's Dataset. */
-  workshopPackage: WikiWorkshopPackage;
+  workshopPackage: WikiWorkshopPresentation;
   document: Extract<WikiEntryDocument, { kind: Kind }>;
 }>;
 
@@ -97,13 +97,13 @@ export type WorkshopDatasets = Readonly<{
   findIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null>;
 }>;
 
-function packageOf(dataset: PinnedWikiDataset): WikiWorkshopPackage {
+function packageOf(dataset: PinnedWikiDataset): WikiWorkshopPresentation {
   const { presentation } = dataset;
   if (presentation.kind !== 'workshop' || workshopWikiDatasetId(presentation.packageId) !== dataset.datasetId) {
     const key = wikiDatasetKeys.dataset(dataset.manifestRevision);
     throw new WikiDatasetUnavailableError(`${key} is not the Workshop Dataset ${dataset.datasetId}`, { key, reason: 'mismatched' });
   }
-  return Object.freeze({ packageId: presentation.packageId, title: presentation.title });
+  return presentation;
 }
 
 function indexOf<Kind extends WikiEntryKind>(catalog: PinnedWikiCatalog, kind: Kind): Promise<WorkshopIndex<Kind> | null> {

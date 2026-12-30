@@ -1,29 +1,27 @@
 import type { ReactElement } from 'react';
 
-import type { ReviewAddedEntryRawTransport, ReviewReplacementEntryRawTransport } from '@daoyuan/review/domain';
-
-/**
- * An entry body a kind presents: an addition's submitted body, or the result
- * an in-place replacement's patch makes of its target's original.
- */
-type ReviewEntryBody = ReviewAddedEntryRawTransport
-  | (Pick<ReviewReplacementEntryRawTransport, 'entryId' | 'operation'> & Readonly<{ content: unknown }>);
+import type { PreviewFrameProps } from '@daoyuan/release-presentation/ui/client/entry-preview/EntryModalFrame';
+import type { ReviewAddedEntryRawTransport } from '@daoyuan/review/domain';
 
 export type ReviewEntryModalProps = Readonly<{
+  /** The frame every preview shares, with this page's links. */
+  frame: PreviewFrameProps;
   raw: ReviewAddedEntryRawTransport;
   submissionId: string;
   /** assetId → review preview dimensions from the asset section summary. */
   assetPreviewById: ReadonlyMap<string, { width: number; height: number }>;
-  onClose(): void;
 }>;
 
 /**
- * How Review presents one entry kind. Renderers parse the body against the
- * kind's released schema and return null when it does not match, so the
- * caller shows the raw JSON fallback instead. A patched result may also hold
- * the target's published images, which `detail` names without loading them.
+ * How Review presents one entry kind. Both read the content by the kind's
+ * schema and return null when it does not match.
  */
 export type ReviewEntryKind = Readonly<{
-  detail(entry: ReviewEntryBody, submissionId: string): ReactElement | null;
+  /**
+   * What a replacement's patch makes of its target, inside the preview of the replacement. It may hold the
+   * target's published images, which are named without loading them.
+   */
+  patched(content: unknown, entryId: string, submissionId: string): ReactElement | null;
+  /** The preview of an addition. */
   modal(props: ReviewEntryModalProps): ReactElement | null;
 }>;

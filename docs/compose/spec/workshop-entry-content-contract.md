@@ -179,8 +179,8 @@ Every per-kind branch site falls into one of two kinds of change:
 | --- | --- | --- |
 | Rules | `rules/src/entry/kinds` (`rules.entry.kinds`), `rulesEntryKind`; `tavern-projection/kinds` (`rules.tavern-projection.kinds`), `rulesTavernProjection`; `tavern-apply/kinds` (`rules.tavern-apply.kinds`), `rulesTavernApplyKind` | Released-content parse, Tavern projections, signed-document checks, name/recursion findings (script code findings stay outside the table, in `script-code-findings.ts`, so the browser loads it without the JavaScript parser), character-injection requirement; installability preparation and findings; marker sources |
 | Editor | `editor/src/domain/kinds` (`editor.domain.kinds`), `editorEntryKind`; `authoring/ui/editor/entries/kinds` (`editor.authoring.ui.editor.entries.kinds`), `editorEntryForm`; its `presentation.ts`, `entryTypeLabel` | Script-editing availability, label limit, new-entry template, Tavern JSON import adapters, summaries, derived fields, WebMCP script fragment and reorder note, Quick Character guard; client type label, placeholder, header action, form, dependency notice, field IDs |
-| Review | `review/src/ui/kinds` (`review.ui.kinds`), `reviewEntryKind`; `labels.ts` (`review.ui.kinds.labels`, browser-safe), `reviewEntryKindLabel` | Label (shared with the server locators), entry detail, entry modal (null falls back to raw JSON) |
-| Registry | `registry/src/ui/client/release/kinds` (`registry.ui.client.release.kinds`), `registryEntryKind` | Source modal, modal asset layout |
+| Review | `review/src/ui/kinds` (`review.ui.kinds`), `reviewEntryKind` | Patched entry detail, entry modal (null falls back to raw JSON) |
+| Release presentation | `release-presentation/src/ui/client/entry-preview` (`release-presentation.ui.client.entry-preview`); `release-presentation/src/domain/entry-kinds.ts`, `entryKindLabel` | The preview of each kind, its body, icon and label, and the group order, shared by Registry and Review |
 | Previewer | `previewer/src/domain/kinds` (`previewer.domain.kinds`), `previewerEntryKind` | Body, controlled fields, Tavern observable, normalization, switch field, detail fields, signed marker, Ledger metadata reuse, installed source; titles come from EC `workshopEntryLabel` |
 | Tavern Runtime | `tavern-runtime/src/controller/kinds` (`tavern-runtime.controller.kinds`), `tavernRuntimeEntryKind`, keyed by the host-ABI plan kind | Failure scope, Ledger and marker source materialization, target materialization |
 | Domain submission | `domain/src/submission/kinds` (`domain.submission.kinds`), `submissionReleasedEntry` | Draft → submitted form |
@@ -307,7 +307,8 @@ counts as gates. All five rules are blocking since M5a.
    reaching their own targets); Rules `rules.entry.kinds`,
    `rules.tavern-projection.kinds`, `rules.tavern-apply.kinds`; Editor
    `editor.domain.kinds`, `editor.authoring.ui.editor.entries.kinds`; Review
-   `review.ui.kinds`, `review.ui.kinds.labels`; Registry `registry.ui.client.release.kinds`; Previewer
+   `review.ui.kinds`, `review.ui.kinds.labels`; Release presentation
+   `release-presentation.ui.client.entry-preview`; Registry `registry.ui.client.release.kinds`; Previewer
    `previewer.domain.kinds`; Tavern Runtime `tavern-runtime.controller.kinds`.
    `validate:module-boundaries` reports any other importer
    (`disallowed-entry-edge`), which covers every frozen contract module.

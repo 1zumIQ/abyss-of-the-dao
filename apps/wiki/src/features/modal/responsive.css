@@ -4,7 +4,7 @@
     /* Deliberately fixed at 1.875rem: these header controls are exempt from the
        mobile touch target floor (--touch-target-min-size) that the shared toast,
        dialog and modal-frame controls use. This size also sets the header track
-       height and the action drawer offset, and at 2.5rem or at the touch floor
+       height, and at 2.5rem or at the touch floor
        the controls crowd the compact mobile header. */
     --modal-mobile-action-size: 1.875rem;
     /* Keep header track / chips / action buttons on one shared vertical band. */
@@ -92,46 +92,9 @@
     --icon-button-icon-size: 1rem;
   }
 
-  .c-character-modal__mobile-action-drawer {
-    position: relative;
-    display: flex;
-    align-items: center;
-    height: var(--modal-mobile-action-size);
-  }
-
-  .c-character-modal__action-drawer {
-    position: absolute;
-    right: 0;
-    top: calc(var(--modal-mobile-action-size) + var(--modal-mobile-action-gap));
-    bottom: auto;
-    z-index: var(--z-modal-drawer);
-    display: flex;
-    flex-direction: column;
-    gap: var(--modal-mobile-action-gap);
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(-0.5rem) scale(0.94);
-    transform-origin: top center;
-    transition:
-      opacity 0.16s ease,
-      transform 0.18s var(--ease-out);
-  }
-
-  .c-character-modal__action-drawer[data-open="true"] {
-    opacity: 1;
-    pointer-events: auto;
-    transform: translateY(0) scale(1);
-  }
-
   .c-character-modal__control-btn {
     --icon-button-size: var(--modal-mobile-action-size);
     --icon-button-icon-size: 1rem;
-  }
-
-  .c-character-modal__action-drawer[data-open="true"] .c-icon-button,
-  .c-character-modal__action-drawer[data-open="true"] .c-favorite-button,
-  .c-character-modal__action-drawer-trigger.is-open {
-    box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
   }
 
   .c-character-modal__absolute-controls {

@@ -1,6 +1,6 @@
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { markdownMessages } from './messages';
-import type { PhrasingContent, Root, Text } from 'mdast';
+import type { PhrasingContent, Root } from 'mdast';
 import type { Plugin } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
 import type { CatalogTermLink } from '@daoyuan/content/terms/domain';
@@ -8,6 +8,7 @@ import {
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
 } from '@daoyuan/content/terms/domain';
+import type { TemplateInlineBranch } from '@daoyuan/content/template-markdown';
 import { linkResolvedTerms } from '@daoyuan/content/terms/markdown-text';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { findSearchHighlightRanges } from '@daoyuan/search/query';
@@ -151,18 +152,24 @@ function isHighlightParent(node: unknown, types: ReadonlySet<string>): node is H
   return typeof candidate.type === 'string' && types.has(candidate.type) && Array.isArray(candidate.children);
 }
 
+/** A node of its own: later plugins write to each piece's data. */
+function copyNode<Node extends PhrasingContent>(node: Node): Node {
+  return node.data ? { ...node, data: structuredClone(node.data) } : { ...node };
+}
+
 function clonePhrasingNode(node: PhrasingContent): PhrasingContent {
   if ('children' in node && Array.isArray(node.children)) {
     return {
-      ...node,
+      ...copyNode(node),
       children: node.children.map((child) => clonePhrasingNode(child as PhrasingContent)),
     } as PhrasingContent;
   }
-  return { ...node };
+  return copyNode(node);
 }
 
 function phrasingText(node: PhrasingContent): string {
   if (node.type === 'text' || node.type === 'inlineCode') return node.value;
+  if (node.type === 'templateInlineTag') return node.text;
   if (node.type === 'break') return '\n';
   if ('children' in node && Array.isArray(node.children)) {
     return node.children.map((child) => phrasingText(child as PhrasingContent)).join('');
@@ -175,6 +182,7 @@ type PhrasingLengths = Map<PhrasingContent, number>;
 
 function phrasingLength(node: PhrasingContent, lengths: PhrasingLengths): number {
   if (node.type === 'text' || node.type === 'inlineCode') return node.value.length;
+  if (node.type === 'templateInlineTag') return node.text.length;
   if (node.type === 'break') return 1;
   if ('children' in node && Array.isArray(node.children)) {
     let length = lengths.get(node);
@@ -202,6 +210,17 @@ function rangeOwnsOffset(offset: number, start: number, end: number, edges: Rang
     : start < offset && offset < end;
 }
 
+/** A container with only some of its content. A condition's label and tags stay with the pieces that hold its ends. */
+function containerPiece(node: PhrasingContent, children: PhrasingContent[], startsInside: boolean, endsInside: boolean): PhrasingContent {
+  const piece = { ...copyNode(node), children } as PhrasingContent | TemplateInlineBranch;
+  if (piece.type === 'templateInlineBranch' && startsInside) {
+    piece.tag = '';
+    piece.data.hProperties = {};
+  }
+  if (piece.type === 'templateInlineCondition' && endsInside) piece.end = '';
+  return piece as PhrasingContent;
+}
+
 /** The part of `node`, which starts at `nodeStart`, inside `[start, end]`; offsets are the segment's. */
 function slicePhrasingNode(
   node: PhrasingContent,
@@ -225,10 +244,13 @@ function slicePhrasingNode(
     const children: PhrasingContent[] = [];
     appendPhrasingRange(children, node.children as PhrasingContent[], nodeStart, start, end, edges, lengths);
     if (children.length === 0) return null;
-    return { ...node, children } as PhrasingContent;
+    return containerPiece(node, children, from > 0, to < nodeEnd - nodeStart);
   }
 
   if (from >= to) return null;
+
+  // A tag is one mark, whole in the range that reaches it first.
+  if (node.type === 'templateInlineTag') return from === 0 ? copyNode(node) : null;
 
   if (node.type === 'text') {
     return { ...node, value: node.value.slice(from, to) };
@@ -314,9 +336,7 @@ function wrapHighlightRanges(
     appendPhrasingRange(parts, children, 0, rangeStart, start, 'closed', lengths);
     const highlighted: PhrasingContent[] = [];
     appendPhrasingRange(highlighted, children, 0, start, end, 'open', lengths);
-    parts.push(createNode(highlighted.length > 0
-      ? highlighted
-      : [{ type: 'text', value: text.slice(start, end) } satisfies Text]));
+    if (highlighted.length > 0) parts.push(createNode(highlighted));
     rangeStart = end;
   }
 

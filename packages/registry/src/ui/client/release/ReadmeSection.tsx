@@ -12,8 +12,8 @@ import type {
   ConsumerReleaseContentV1,
   ConsumerReleaseReadmePageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
-import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
-import { ConsumerReleaseTextPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextFragment';
+import { formatBytes } from '@daoyuan/ui/format-bytes';
+import { ConsumerReleaseTextPager } from '@daoyuan/release-presentation/ui/client/ConsumerReleaseTextPager';
 
 const SafeReadme = dynamic(() => (
   import('@daoyuan/release-presentation/ui/SafeReadme').then((module) => (

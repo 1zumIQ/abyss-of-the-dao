@@ -94,7 +94,7 @@ export const registry: WorkshopConsumerRegistryContextValue = {
       return { kind: 'exact-release', projection: releasePage.data };
     },
     collection: () => directoryPage.items,
-    packageCover: () => null,
+    packageCover: () => null, packageName: () => null,
   },
   releaseContent: {
     matchesEntries: unavailable,

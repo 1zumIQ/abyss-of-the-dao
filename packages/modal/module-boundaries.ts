@@ -19,6 +19,7 @@ export default {
     'modal.embed.ui.status': ['modal.embed.ui.modal-bridge', 'modal.frame', 'ui.state-panel'],
     'modal.embed.ui.theme-bootstrap': ['embed.protocol'],
     'modal.entry': ['modal.layout', 'modal.frame', 'modal.media', 'modal.vertical-cover', 'modal.messages'],
+    'modal.entry-info': ['modal.frame', 'modal.messages', 'ui.button', 'ui.image-client', 'ui.package-cover-tone', 'ui.popover'],
     'modal.frame': ['modal.escape', 'modal.messages'],
     'modal.lore': ['modal.frame', 'modal.messages', 'modal.cover-motion', 'effect-kit.run', 'ui.reduced-motion', 'ui.use-media-query'],
     'modal.media': ['effect-kit.react', 'modal.frame', 'modal.layout', 'modal.messages', 'ui.reduced-motion'],
@@ -27,7 +28,7 @@ export default {
   },
   entryFamilies: {
     'i18n-core-entry-family': ['modal.messages', 'modal.portrait-controls'],
-    'i18n-react-entry-family': ['modal.entry', 'modal.frame', 'modal.lore', 'modal.media', 'modal.portrait-controls'],
+    'i18n-react-entry-family': ['modal.entry', 'modal.entry-info', 'modal.frame', 'modal.lore', 'modal.media', 'modal.portrait-controls'],
   },
   strictSourceRoots: ['packages/modal/src'],
 } satisfies WorkspaceBoundaries;

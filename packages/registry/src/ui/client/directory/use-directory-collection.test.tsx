@@ -88,7 +88,7 @@ describe('directory collection', () => {
           if (!items) throw registryQueryFailure();
           return items;
         },
-        packageCover: vi.fn(),
+        packageCover: vi.fn(), packageName: vi.fn(),
       },
       releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
       retry: vi.fn(),

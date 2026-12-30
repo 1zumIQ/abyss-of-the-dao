@@ -604,14 +604,15 @@ test('mobile cover motion stays composited and responds to interrupted touch ges
       if (!node) throw new Error('Missing readable scroll container');
       node.scrollTop = 0;
     });
-    const bodyBox = (await body.boundingBox())!;
+    // The title is on the card from the first frame; the body can still be below the card's moving edge.
+    const titleBox = (await dialog.getByRole('heading', { name, exact: true }).boundingBox())!;
     await session.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
-      touchPoints: [{ x: bodyBox.x + bodyBox.width / 2, y: bodyBox.y + bodyBox.height / 2 }],
+      touchPoints: [{ x: titleBox.x + titleBox.width / 2, y: titleBox.y + titleBox.height / 2 }],
     });
     await session.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
-      touchPoints: [{ x: bodyBox.x + bodyBox.width / 2, y: bodyBox.y + bodyBox.height / 2 + 80 }],
+      touchPoints: [{ x: titleBox.x + titleBox.width / 2, y: titleBox.y + titleBox.height / 2 + 80 }],
     });
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(body, 'a fresh pull at the top can reverse the running animation').toBeHidden();

@@ -16,7 +16,7 @@ import {
 import type { Route } from 'next';
 import { useContext, useId, type ReactNode } from 'react';
 
-import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
+import { formatBytes } from '@daoyuan/ui/format-bytes';
 import { formatPublishedDate, interpretedReleaseTarget } from '@daoyuan/registry/domain/presentation';
 import type {
   ConsumerExactReleaseV1,
@@ -24,6 +24,7 @@ import type {
 } from '@daoyuan/registry/domain/public-index-query';
 import { InPageAnchor } from '@daoyuan/ui/in-page-anchor';
 import { Notice } from '@daoyuan/ui/notice';
+import { ENTRY_KIND_ORDER, entryKindLabel } from '@daoyuan/release-presentation/domain/entry-kinds';
 import { PackageTypeBadge } from '@daoyuan/release-presentation/ui/PackageTypeBadge';
 import { PackageDownloadCount } from '@daoyuan/registry/ui/PackageDownloadCount';
 import { PackageTags } from '@daoyuan/release-presentation/ui/PackageTags';
@@ -34,7 +35,6 @@ import { ReleaseHistory } from '@daoyuan/registry/ui/ReleaseHistory';
 
 import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
 import { ConsumerBackLink } from '../ConsumerBackLink';
-import { REGISTRY_ENTRY_GROUP_ORDER } from './kinds/order';
 import { ReleaseShowcase } from './ReleaseShowcase';
 import { PackageHeroCover } from '../PackageCardMedia';
 import { PACKAGE_COVER_UNAVAILABLE, type PackageCoverState } from '../use-package-cover';
@@ -127,7 +127,7 @@ export function ReleaseView({
   const regionId = `release-showcase-${useId().replaceAll(':', '')}`;
   const openingPresetCount = release.contentCounts.openingPresets ?? 0;
   const presetOnly = openingPresetCount > 0
-    && REGISTRY_ENTRY_GROUP_ORDER.every((kind) => release.contentCounts[kind] === 0);
+    && ENTRY_KIND_ORDER.every((kind) => release.contentCounts[kind] === 0);
   const contentIndex = ([
     {
       label: t("image_assets"),
@@ -136,37 +136,37 @@ export function ReleaseView({
       icon: Images,
     },
     {
-      label: t("worldbook"),
+      label: entryKindLabel('worldbook', locale),
       count: release.contentCounts.worldbook,
       anchor: 'entries',
       icon: BookOpen,
     },
     {
-      label: t("character"),
+      label: entryKindLabel('character', locale),
       count: release.contentCounts.character,
       anchor: 'entries',
       icon: UserRound,
     },
     {
-      label: t("regex"),
+      label: entryKindLabel('regex', locale),
       count: release.contentCounts.regex,
       anchor: 'entries',
       icon: Braces,
     },
     {
-      label: t("script"),
+      label: entryKindLabel('script', locale),
       count: release.contentCounts.script,
       anchor: 'entries',
       icon: FileCode,
     },
     {
-      label: t("styles"),
+      label: entryKindLabel('style', locale),
       count: release.contentCounts.styles,
       anchor: 'styles',
       icon: Paintbrush,
     },
     {
-      label: t("opening_presets"),
+      label: entryKindLabel('openingPreset', locale),
       count: openingPresetCount,
       anchor: 'opening',
       icon: Library,
@@ -262,6 +262,7 @@ export function ReleaseView({
             key={`${release.packageId}@${release.version}`}
             packageId={release.packageId}
             packageName={release.displayName}
+            packageCover={cover.status === 'ready' ? cover.thumbnail : null}
             presetOnly={presetOnly}
             version={release.version}
             regionId={regionId}

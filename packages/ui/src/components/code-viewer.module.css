@@ -1,0 +1,255 @@
+/* A scrolling surface sets --code-viewer-start to the height of what it keeps over its top edge, and
+   --code-viewer-end to its own bottom padding, so the head and the foot stay whole and in view. */
+.viewer {
+  position: relative;
+  scroll-margin-block-start: var(--code-viewer-start, 0rem);
+  min-inline-size: 0;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.head,
+.foot {
+  position: sticky;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding: 0.25rem 0.375rem 0.25rem 1rem;
+  background: var(--panel-soft);
+}
+
+.head {
+  inset-block-start: var(--code-viewer-start, 0rem);
+  gap: 0.625rem;
+  border-block-end: 0.0625rem solid var(--line);
+  border-radius: calc(var(--radius-md) - 0.0625rem) calc(var(--radius-md) - 0.0625rem) 0 0;
+}
+
+.foot {
+  inset-block-end: calc(-1 * var(--code-viewer-end, 0rem));
+  gap: 0.75rem;
+  border-block-start: 0.0625rem solid var(--line);
+  border-radius: 0 0 calc(var(--radius-md) - 0.0625rem) calc(var(--radius-md) - 0.0625rem);
+  font-size: var(--text-sm);
+}
+
+.name {
+  flex: none;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.meta {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.position {
+  flex: 1;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.position strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.tools .tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  inline-size: auto;
+  min-inline-size: 2rem;
+  block-size: 2rem;
+  min-block-size: 0;
+  padding-inline: 0.5rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
+}
+
+.tools .tool:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.tools .tool[aria-pressed='true'] {
+  color: var(--code-tag);
+}
+
+.tools .tool[data-outcome='copied'] {
+  color: var(--success);
+}
+
+.tools .tool[data-outcome='failed'] {
+  color: var(--error);
+}
+
+.tools .tool:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tools .tool:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--text);
+  }
+}
+
+.tool svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.lines {
+  margin: 0;
+  padding: 0.625rem 0;
+  overflow-x: auto;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+  tab-size: 2;
+}
+
+.lines[data-wrap] {
+  overflow-x: visible;
+}
+
+.lines:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
+}
+
+.lines code {
+  display: block;
+  inline-size: max-content;
+  min-inline-size: 100%;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.lines[data-wrap] code {
+  inline-size: auto;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 3.5rem max-content;
+  counter-increment: line;
+}
+
+.lines[data-wrap] .line {
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+}
+
+.line::before {
+  padding-inline-end: 1rem;
+  color: var(--text-faint);
+  content: counter(line);
+  font-size: var(--text-xs);
+  line-height: 1.3406rem;
+  text-align: end;
+  user-select: none;
+}
+
+@supports (content: counter(line) / '') {
+  .line::before {
+    content: counter(line) / '';
+  }
+}
+
+.mark {
+  padding: 0.0625rem 0.1875rem;
+  border-radius: 0.1875rem;
+  background: var(--gold-soft);
+  color: var(--code-tag);
+  font-weight: 600;
+}
+
+.line > span {
+  min-block-size: 1.65em;
+  padding-inline-end: 1rem;
+  white-space: pre;
+}
+
+.lines[data-wrap] .line > span {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 47.99rem) {
+  .head,
+  .foot {
+    padding-inline-start: 0.75rem;
+  }
+
+  .tools .tool {
+    min-inline-size: var(--control-block-size-mobile);
+    block-size: var(--control-block-size-mobile);
+  }
+
+  .head .tool > span:not([aria-hidden]) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .lines {
+    font-size: var(--text-xs);
+  }
+
+  .line,
+  .lines[data-wrap] .line {
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+  }
+
+  .lines:not([data-wrap]) .line {
+    grid-template-columns: 2.5rem max-content;
+  }
+
+  .line::before {
+    padding-inline-end: 0.625rem;
+    font-size: 0.6875rem;
+    line-height: 1.2375rem;
+  }
+
+  .line > span {
+    padding-inline-end: 0.75rem;
+  }
+}

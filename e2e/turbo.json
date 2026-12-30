@@ -126,7 +126,9 @@
         "$TURBO_ROOT$/apps/workshop/src/platform/providers/cloudflare/**",
         "$TURBO_ROOT$/packages/ui/package.json",
         "$TURBO_ROOT$/packages/ui/src/**/*.{ts,tsx}",
+        "$TURBO_ROOT$/packages/ui/src/components/code-viewer.module.css",
         "$TURBO_ROOT$/packages/ui/src/components/template-markdown.module.css",
+        "$TURBO_ROOT$/packages/ui/src/components/template-source.module.css",
         "$TURBO_ROOT$/pnpm-lock.yaml",
         "!$TURBO_ROOT$/apps/*/src/**/*.test.*",
         "!$TURBO_ROOT$/packages/ui/src/**/*.test.*"

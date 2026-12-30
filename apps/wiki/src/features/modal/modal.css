@@ -585,10 +585,6 @@ button.c-version-track__node:focus-visible,
   display: none;
 }
 
-.c-character-modal__action-drawer {
-  display: none;
-}
-
 .c-embed-modal__wiki-link {
   flex: 0 0 auto;
   text-decoration: none;
@@ -635,7 +631,22 @@ button.c-version-track__node:focus-visible,
   overflow: visible;
 }
 
+/* A phone's further actions: a column of controls that drops below its button. */
+.c-action-drawer {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+}
+
 .c-action-drawer__panel {
+  position: absolute;
+  inset-block-start: calc(100% + 0.375rem);
+  inset-inline-end: 0;
+  z-index: var(--z-modal-drawer);
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  transform-origin: top center;
   opacity: 0;
   pointer-events: none;
   transform: translateY(-0.5rem) scale(0.94);
@@ -650,6 +661,12 @@ button.c-version-track__node:focus-visible,
   transform: translateY(0) scale(1);
 }
 
+.c-action-drawer__panel[data-open="true"] .c-icon-button,
+.c-action-drawer__panel[data-open="true"] .c-favorite-button,
+.c-action-drawer__trigger.is-open {
+  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color) 50%, transparent);
+}
+
 .c-action-drawer__trigger {
   position: relative;
   overflow: hidden;
@@ -657,6 +674,7 @@ button.c-version-track__node:focus-visible,
 
 .c-action-drawer__icon {
   position: absolute;
+  inset: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;

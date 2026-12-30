@@ -1,5 +1,6 @@
 'use client';
 
+import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import type { WorkshopModalAssetEnvelopeV4 } from '@daoyuan/domain/modal-asset';
 import {
   postEmbedClose,
@@ -11,16 +12,18 @@ type WorkshopModalContentProps = Readonly<{
   detailHref?: string;
 }>;
 
-/** Workshop-only projection over the shared entry layout and embed close path. */
+/** The embed's entry: it closes through its host, and knows the work by its ID alone. */
 export function WorkshopModalContent({
   asset,
   detailHref,
 }: WorkshopModalContentProps) {
+  const { packageId, version } = asset.data;
   return (
     <WorkshopEntryModalContent
       asset={asset}
       detailHref={detailHref}
       onRequestClose={postEmbedClose}
+      work={{ packageId, version, name: workshopPackageLocalNameOf(packageId), cover: null }}
     />
   );
 }

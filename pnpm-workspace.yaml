@@ -58,6 +58,7 @@ catalog:
   '@vue/compiler-sfc': 3.5.47
   '@vitejs/plugin-rsc': 0.5.41
   '@types/ejs': ^3.1.5
+  '@types/js-beautify': ^1.14.3
   '@types/mdast': ^4.0.4
   '@types/node': ^24.19.5
   '@types/jsdom': 30.0.0
@@ -107,6 +108,7 @@ catalog:
   ipaddr.js: ^2.5.0
   jsdom: ^29.1.1
   jose: ^6.3.1
+  js-beautify: ^2.0.3
   jsonc-parser: ^3.3.1
   jscpd: ^5.4.3
   jsondiffpatch: 0.7.7
@@ -192,6 +194,12 @@ overrides:
   # dependencies they add Babel to Next.js peer resolution, splitting `next`.
   'agents>@babel/plugin-proposal-decorators': '-'
   'agents>@rolldown/plugin-babel': '-'
+  # Only js-beautify's command line loads these; the browser formatter needs none.
+  'js-beautify>config-chain': '-'
+  'js-beautify>editorconfig': '-'
+  'js-beautify>glob': '-'
+  'js-beautify>js-cookie': '-'
+  'js-beautify>nopt': '-'
 
 peerDependencyRules:
   allowedVersions:

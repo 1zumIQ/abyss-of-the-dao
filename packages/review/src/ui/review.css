@@ -568,28 +568,6 @@
   overflow-wrap: anywhere;
 }
 
-.c-review-list__row .c-line-diff {
-  grid-column: 1 / -1;
-}
-
-/* Read-only source and structured data. */
-.c-review-source {
-  width: 100%;
-  max-height: min(44dvh, 32rem);
-  margin: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: var(--space-3) var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  color: var(--text);
-  font: var(--text-xs)/1.6 var(--font-mono);
-  tab-size: 2;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 /* Diff summary. */
 .c-review-diff-identity {
   display: flex;
@@ -1012,9 +990,5 @@
   /* Phones open the workspace from the shell's floating dock instead. */
   .c-review-workspace__trigger {
     display: none;
-  }
-
-  .c-review-source {
-    max-height: min(40dvh, 24rem);
   }
 }

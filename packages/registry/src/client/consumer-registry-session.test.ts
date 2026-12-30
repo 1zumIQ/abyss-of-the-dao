@@ -87,6 +87,7 @@ describe('WorkshopConsumerRegistrySession', () => {
 
     expect(session.consumerRegistry.collection(everything)).toEqual([]);
     expect(session.consumerRegistry.packageCover('dlc:daoyuan.missing')).toBeNull();
+    expect(session.consumerRegistry.packageName('dlc:daoyuan.missing')).toBeNull();
     expect(console.error).not.toHaveBeenCalled();
   });
 

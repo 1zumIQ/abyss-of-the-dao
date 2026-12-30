@@ -1,17 +1,15 @@
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 
 import type { ReviewEntryKind } from './behavior';
-import { characterReviewKind } from './character';
+import { entityReviewKind } from './entity';
 import { regexReviewKind } from './regex';
 import { scriptReviewKind } from './script';
-import { worldbookReviewKind } from './worldbook';
 
 export type { ReviewEntryKind } from './behavior';
 
-/** Per-kind entry labels, detail views and modals. */
 const REVIEW_ENTRY_KINDS = {
-  worldbook: worldbookReviewKind,
-  character: characterReviewKind,
+  worldbook: entityReviewKind('worldbook'),
+  character: entityReviewKind('character'),
   regex: regexReviewKind,
   script: scriptReviewKind,
 } satisfies Record<WorkshopEntryKind, ReviewEntryKind>;

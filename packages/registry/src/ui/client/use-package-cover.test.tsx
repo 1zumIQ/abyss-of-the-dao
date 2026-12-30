@@ -35,7 +35,7 @@ function renderCover(
     status,
     failureReason: null,
     registrySnapshotSource: status === 'ready' ? 'current' : null,
-    consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover },
+    consumerRegistry: { query: vi.fn(), collection: vi.fn(), packageCover, packageName: vi.fn() },
     releaseContent: { matchesEntries: vi.fn(), open: vi.fn(), query: vi.fn() },
     retry: vi.fn(),
     copyPinnedBytesForPreview: vi.fn(),

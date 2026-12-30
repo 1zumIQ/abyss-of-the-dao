@@ -11,6 +11,8 @@
     "./embed/ui/status.css": "./src/embed/ui/status/status.css",
     "./embed/ui/theme-bootstrap": "./src/embed/ui/embed-theme-bootstrap.tsx",
     "./entry": "./src/entry/index.tsx",
+    "./entry-info": "./src/entry-info/index.tsx",
+    "./entry-info.css": "./src/entry-info/styles.css",
     "./escape": "./src/escape/index.ts",
     "./frame": "./src/frame/index.tsx",
     "./frame/after-next-paint": "./src/frame/after-next-paint.ts",
