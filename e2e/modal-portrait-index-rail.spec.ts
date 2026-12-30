@@ -209,6 +209,43 @@ test('a touch drag along a scrolling rail selects past its visible end and shows
   await expectShownInSwitch(selected, group);
 });
 
+test('paging a horizontal rail never cuts a number at its ends', async ({ page }) => {
+  const portraits = 15;
+  const group = await openPortraitSet(page, layouts[1].viewport, portraits);
+  const step = (key: 'showEarlierNumbers' | 'showLaterNumbers') => (
+    group.getByRole('button', { name: t(key), exact: true })
+  );
+  const readCutNumbers = async () => {
+    const earlier = await readBox(step('showEarlierNumbers'));
+    const later = await readBox(step('showLaterNumbers'));
+    const boxes = await Promise.all(Array.from({ length: portraits }, (_, index) => readBox(numbered(group, index + 1))));
+    // A hidden number's blank edge may reach the pill's padding; its digits never do.
+    const straddles = (box: Box, edge: number) => box.x < edge - 4 && box.x + box.width > edge + 4;
+    return boxes.flatMap((box, index) => (
+      straddles(box, earlier.x + earlier.width) || straddles(box, later.x) ? [index + 1] : []
+    ));
+  };
+
+  await expect(numbered(group, portraits)).not.toBeInViewport();
+  expect(await readCutNumbers()).toEqual([]);
+  await stepUntilShown('mouse', group, numbered(group, portraits));
+  await expect.poll(readCutNumbers).toEqual([]);
+});
+
+test('a browser without CSS round() still pages a horizontal rail to its last control', async ({ page }) => {
+  await page.route('**/*.css*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replaceAll('round(', 'unsupported-round(') });
+  });
+  const portraits = 18;
+  const group = await openPortraitSet(page, layouts[1].viewport, portraits);
+  const last = numbered(group, portraits);
+
+  await expect(last).not.toBeInViewport();
+  await stepUntilShown('mouse', group, last);
+  await expectShownInSwitch(last, group);
+});
+
 test('a mouse wheel over a horizontal rail scrolls it to the last control', async ({ page }) => {
   const group = await openPortraitSet(page, layouts[1].viewport, LARGE_SET);
   const last = numbered(group, LARGE_SET);

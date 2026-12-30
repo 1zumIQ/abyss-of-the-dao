@@ -171,7 +171,7 @@ function renderGallery(options: {
         </NuqsAdapter>
       </ToastProvider>
     </WikiCatalogDataProvider>,
-    { wrapper: ({ children }) => <LocaleProvider initialLocale="en">{children}</LocaleProvider> },
+    { wrapper: ({ children }) => <LocaleProvider>{children}</LocaleProvider> },
   );
 }
 

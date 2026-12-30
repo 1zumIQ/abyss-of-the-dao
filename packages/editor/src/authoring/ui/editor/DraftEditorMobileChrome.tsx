@@ -6,7 +6,8 @@ import { messages } from './messages';
 
 import { ArrowLeft, Check } from 'lucide-react';
 import type { Route } from 'next';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { useMemo } from 'react';
 
 import {
@@ -43,17 +44,16 @@ export function DraftEditorMobileChrome({
   const { locale, localizeHref } = useLocale();
   const sectionGroups = useMemo(() => groups ?? getEditorSectionGroups(locale), [groups, locale]);
   const pathname = publicPathname(usePathname() ?? '', '/workshop');
-  const router = useRouter();
+  const router = usePageRouter();
   const prepareProtectedNavigation = useDraftProtectedNavigation();
   const selectedSection = editorSectionFromPathname(pathname).id;
 
   const menu = useMemo<MobileShellMenuRegistration>(() => {
     const navigate = (href: Route) => runPromise(Effect.gen(function* () {
       if (!(yield* awaitPort(prepareProtectedNavigation()))) return;
-      const target = localizeHref(href) as Route;
-      if (href === authoringDashboardPath && traverseToEarlierEntry(target)) return;
-      router.prefetch(target);
-      router.push(target);
+      if (href === authoringDashboardPath && traverseToEarlierEntry(localizeHref(href))) return;
+      router.prefetch(href);
+      router.push(href);
     }));
 
     return {

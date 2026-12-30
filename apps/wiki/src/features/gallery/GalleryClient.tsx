@@ -9,7 +9,7 @@ import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Route } from 'next';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useQueryState } from 'nuqs';
 import {
   ArrowUpRight,
@@ -21,6 +21,7 @@ import {
 import { DocumentLink } from '@daoyuan/ui/document-link';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { GalleryFontPreload } from '@daoyuan/ui/font-preload';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { REVEAL_STATE_CLASS, useRevealPhase } from '@daoyuan/ui/reveal';
 import { GALLERY_REVEAL_WINDOW_MS } from '@/features/gallery/components/gallery-reveal';
@@ -164,7 +165,7 @@ function GalleryClientContent({
   const applauseStore = useApplauseStore();
   const { openSettings } = useAuth();
   const { showToast } = useToast();
-  const router = useRouter();
+  const router = usePageRouter();
   const pathname = publicPathname(usePathname() ?? '');
   const [fromHome, setFromHome] = useQueryState('fromHome');
   const { patchModalInteractionState } = useModalInteractionActions();

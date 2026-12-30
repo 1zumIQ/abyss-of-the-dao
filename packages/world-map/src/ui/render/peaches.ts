@@ -2,9 +2,9 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { BEND, footAt, lastPetal, LAST_STEP, lowerPath, peachesAt, REST, ROUND, type Traveller } from '../life/peaches';
 import { chance, mix, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
-import type { Device, Mesh } from './device';
 import type { Drawing } from './encounter';
-import type { Draw, DrawCall } from './recorder';
+import type { Palette } from './painter';
+import type { Draw } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
 const VERMILION = { dark: 0x622238, shade: 0x9e2f3c, silk: 0xdc493b, light: 0xff9172, lining: 0xffded0 };
@@ -197,7 +197,7 @@ function together(brush: Brush, { hands, scale, shown }: Traveller) {
 }
 
 /** Stay for the start, then allow the reader to follow the couple up the slope. */
-export function createPeaches(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh, textures: DrawCall<'peaches'>['textures']) {
+export function createPeaches({ device, quad, surroundings: textures, discover }: Palette) {
   const [east, north] = BEND;
   const grove: Extent = [east - 31, north - 13, east + 24, north + 20];
   const watch = watchPath(BEND, grove, REST, () => device.ready('peaches', 'peachMist'), { every: ROUND });
@@ -207,7 +207,11 @@ export function createPeaches(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh
   return {
     paint(draw: Draw, frame: WalkFrame) {
       const seen = watch(frame);
-      if (!seen || seen.time > LAST_STEP) return;
+      if (!seen) return;
+      if (seen.time > LAST_STEP) {
+        discover();
+        return;
+      }
       const { time: t, amount } = seen;
       const { look } = frame;
       brush ??= createBrush(device, 384);

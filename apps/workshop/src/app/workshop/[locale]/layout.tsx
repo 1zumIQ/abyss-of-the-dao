@@ -1,3 +1,4 @@
+import { LocaleAddress, RouteLocaleProvider } from '@daoyuan/i18n/address';
 import { parseLocale, SUPPORTED_LOCALES, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -10,7 +11,6 @@ import { THEME_STORAGE_KEY, ThemeProvider } from '@daoyuan/ui/theme';
 import { EmbedThemeBootstrap } from '@daoyuan/modal/embed/ui/theme-bootstrap';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
-import { WorkshopLocaleProvider } from '@/app/workshop/_components/WorkshopLocaleProvider';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import {
   readWorkshopRuntimeEnvironment,
@@ -62,14 +62,15 @@ export default function WorkshopRootLayout({ children, params }: Readonly<{
               content: translate(messages, locale, 'entrance.stage.content'),
             }}
           />
-          <WorkshopLocaleProvider initialLocale={locale}>
+          <RouteLocaleProvider initialLocale={locale}>
+            <LocaleAddress basePath="/workshop" />
             <ThemeProvider>
               <NuqsAdapter>
                 {children}
                 <ScrollToTopOnNavigation />
               </NuqsAdapter>
             </ThemeProvider>
-          </WorkshopLocaleProvider>
+          </RouteLocaleProvider>
         </body>
       </html>
     );

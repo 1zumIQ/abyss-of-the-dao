@@ -168,19 +168,15 @@ function CharacterPortraitMedia({
           onPortraitVariantChange?.(variant);
         }
       }}
-      renderControls={(controls) => {
-        const showControls = controls.groups.length > 1
-          || (controls.groups[0]?.images.length ?? 0) > 1;
-        return showControls ? (
-          <ModalPortraitControls
-            controls={controls}
-            isMobileViewport={isMobileViewport}
-            renderPreviewImage={(request) => (
-              <WikiModalPortraitPreviewImage request={request} />
-            )}
-          />
-        ) : null;
-      }}
+      renderControls={(controls) => (
+        <ModalPortraitControls
+          controls={controls}
+          isMobileViewport={isMobileViewport}
+          renderPreviewImage={(request) => (
+            <WikiModalPortraitPreviewImage request={request} />
+          )}
+        />
+      )}
     />
   );
 }

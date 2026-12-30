@@ -149,7 +149,7 @@ describe('ScriptReviewReportCleanupSection', () => {
         schemaVersion: 1,
         data: { code: 'CLEANUP_STATE_CONFLICT', message: 'Private cleanup diagnostic' },
       }), { status: 409, headers: { 'X-Workshop-Failure-Id': failureId } }));
-      render(<LocaleProvider initialLocale="en"><DiagnosticsUploadAvailability available={canReport}>
+      render(<LocaleProvider><DiagnosticsUploadAvailability available={canReport}>
         <ScriptReviewReportCleanupSection items={[item]} onReadModelChanged={onReadModelChanged} />
       </DiagnosticsUploadAvailability></LocaleProvider>);
       await retry();
@@ -231,7 +231,7 @@ describe('ScriptReviewReportCleanupSection', () => {
         schemaVersion: 1,
         data: { code: 'SERVICE_UNAVAILABLE', message: 'Private cleanup diagnostic' },
       }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } }));
-      render(<LocaleProvider initialLocale="en"><DiagnosticsUploadAvailability available>
+      render(<LocaleProvider><DiagnosticsUploadAvailability available>
         <ScriptReviewReportCleanupSection items={[item]} />
       </DiagnosticsUploadAvailability></LocaleProvider>);
       await retry();
@@ -369,7 +369,7 @@ describe('cleanup item owners', () => {
   });
 
   it('names the item in the viewer\'s language', () => {
-    render(<LocaleProvider initialLocale="en"><UploadCleanupSection items={[upload]} /></LocaleProvider>);
+    render(<LocaleProvider><UploadCleanupSection items={[upload]} /></LocaleProvider>);
     act(() => { setClientLocale('zh'); });
 
     expect(within(uploadRow()).getByText(tZh('cleanupkind.upload'))).toBeInTheDocument();

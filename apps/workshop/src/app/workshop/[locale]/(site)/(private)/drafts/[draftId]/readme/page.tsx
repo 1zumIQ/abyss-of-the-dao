@@ -32,13 +32,13 @@ export function generateMetadata({ params }: {
 }
 
 export default function DraftReadmePage({ params, searchParams }: {
-  params: Promise<{ draftId: string }>;
+  params: Promise<{ draftId: string; locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return runPromise(Effect.gen(function* () {
-    const { draftId } = yield* portStep(() => params);
+    const route = yield* portStep(() => params);
     const navigation = decodeEditorNavigationSearchParams((yield* portStep(() => searchParams)));
-    const bundle = yield* portStep(() => loadEditorPageBundle(draftId, 'readme'));
+    const bundle = yield* portStep(() => loadEditorPageBundle(route, 'readme'));
     if (!bundle) notFound();
     const props = assertWorkshopBrowserJsonSize({
       initial: bundle.readme,

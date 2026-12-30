@@ -66,7 +66,7 @@ describe('Workshop draft editor page failure reporting', () => {
     );
     operations.read.mockRejectedValue(error);
 
-    await expect(loadEditorPageBundle('draft-id', 'basic')).rejects.toBe(error);
+    await expect(loadEditorPageBundle({ draftId: 'draft-id', locale: 'en' }, 'basic')).rejects.toBe(error);
     expect(reports).toMatchObject([{
       boundary: 'next-request', subsystem: 'authoring', operation: 'read_draft_editor_basic',
       routeType: 'render', method: 'GET',
@@ -88,7 +88,7 @@ describe('Workshop draft editor page failure reporting', () => {
       return [shell];
     });
 
-    await expect(loadEditorPageBundle('draft-id', 'shell')).resolves.toBe(shell);
+    await expect(loadEditorPageBundle({ draftId: 'draft-id', locale: 'en' }, 'shell')).resolves.toBe(shell);
     expect(reports).toMatchObject([{
       boundary: 'next-request', subsystem: 'authoring', operation: 'read_editor_validation_evidence',
       routeType: 'render', method: 'GET',
@@ -102,7 +102,7 @@ describe('Workshop draft editor page failure reporting', () => {
     recordFailurePhase(error, 'profile_prepare', 3);
     operations.identity.mockRejectedValue(error);
 
-    await expect(loadEditorPageBundle('draft-id', 'shell')).rejects.toBe(error);
+    await expect(loadEditorPageBundle({ draftId: 'draft-id', locale: 'en' }, 'shell')).rejects.toBe(error);
     expect(reports[0]?.error).toMatchObject({
       phase: 'profile_prepare', classification: 'network_connection', code: 'ECONNRESET',
     });
@@ -113,7 +113,7 @@ describe('Workshop draft editor page failure reporting', () => {
     const withDatabase = createWorkshopDatabaseExecutor(() => { throw lostSocket(); });
     operations.identity.mockImplementation(() => withDatabase(async () => null as never));
 
-    await expect(loadEditorPageBundle('draft-id', 'shell')).rejects.toMatchObject({ cause: lostSocket() });
+    await expect(loadEditorPageBundle({ draftId: 'draft-id', locale: 'en' }, 'shell')).rejects.toMatchObject({ cause: lostSocket() });
     const response = await respondAuthoringRead(
       'get_editor_shell',
       new Request('https://example.test/workshop/api/drafts/draft-id/editor'),
@@ -137,20 +137,20 @@ describe('Workshop draft editor page failure reporting', () => {
     'leaves framework navigation control flow unreported %#', async (navigate) => {
       operations.read.mockImplementation(async () => navigate());
 
-      await expect(loadEditorPageBundle('draft-id', 'basic')).rejects.toBeDefined();
+      await expect(loadEditorPageBundle({ draftId: 'draft-id', locale: 'en' }, 'basic')).rejects.toBeDefined();
       expect(reports).toEqual([]);
     },
   );
 
   it('returns an inaccessible draft without reporting a failure', async () => {
-    await expect(loadEditorPageBundle('draft-id', 'basic')).resolves.toBeNull();
+    await expect(loadEditorPageBundle({ draftId: 'draft-id', locale: 'en' }, 'basic')).resolves.toBeNull();
     expect(reports).toEqual([]);
   });
 });
 
 describe('Workshop draft editor authoring-mode redirect', () => {
-  const draftId = '01890d57-02d8-7cc1-98a1-123456789a01';
-  const basicPath = `/workshop/drafts/${draftId}/basic`;
+  const route = { draftId: '01890d57-02d8-7cc1-98a1-123456789a01', locale: 'zh' };
+  const basicPath = `/workshop/zh/drafts/${route.draftId}/basic`;
 
   function readsRedirect(redirectSection: WorkshopDraftEditorSection | null) {
     operations.read.mockImplementation(async (_transaction, _actor, _draftId, pages) => pages.map(page => (
@@ -161,21 +161,21 @@ describe('Workshop draft editor authoring-mode redirect', () => {
   it.each(['basic', 'entries', 'opening-presets', 'readme', 'assets', 'relations', 'shell'] as const)(
     'opens the %s page the draft shows', async (section) => {
       readsRedirect(null);
-      await expect(loadEditorPageBundle(draftId, section)).resolves.toMatchObject({ section });
+      await expect(loadEditorPageBundle(route, section)).resolves.toMatchObject({ section });
     },
   );
 
   it('sends a page the draft does not show to the section Editor names', async () => {
     readsRedirect('basic');
-    await expect(loadEditorPageBundle(draftId, 'readme'))
+    await expect(loadEditorPageBundle(route, 'readme'))
       .rejects.toMatchObject({ digest: `NEXT_REDIRECT;replace;${basicPath};307;` });
-    await expect(loadEditorPageBundle(draftId, 'shell')).resolves.toMatchObject({ section: 'shell' });
+    await expect(loadEditorPageBundle(route, 'shell')).resolves.toMatchObject({ section: 'shell' });
   });
 
   it('keeps single-valued link parameters on the redirect', async () => {
     readsRedirect('basic');
     const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
-    await expect(loadEditorPageBundle(draftId, 'entries', entryId, {
+    await expect(loadEditorPageBundle(route, 'entries', entryId, {
       entry: entryId, focus: '/content/worldbook/content', line: '2', column: '1', tag: ['a', 'b'],
     })).rejects.toMatchObject({
       digest: `NEXT_REDIRECT;replace;${basicPath}?entry=${entryId}&focus=%2Fcontent%2Fworldbook%2Fcontent&line=2&column=1;307;`,

@@ -21,6 +21,9 @@ export function lampAt(index: number, quiet: number, clock: number) {
 
 /** Only after the last lamp is back do footsteps begin. */
 export const FIRST_STEP = 3.2;
+/** The mouse is down, and later it offers its acorn at the counter. */
+const [COMES_DOWN, OFFERS] = [2.65, .8];
+export const FIRST_GUEST = FIRST_STEP + COMES_DOWN + OFFERS;
 const PORTERS = [
   { leaves: 0, span: 9, pace: 9.5, stride: 4.9, stop: 8.9, pause: .65 },
   { leaves: 2.1, span: 8.1, pace: 9.9, stride: 4.2, stop: 3.4, pause: .55 },
@@ -41,10 +44,10 @@ function stepAt([x, y]: Point, size: number, step: number, row: number, column: 
 
 /** The mouse comes down from within, offers an acorn at the counter and bows. */
 function mouseAt(age: number) {
-  const down = Math.min(1, age / 2.65);
+  const down = Math.min(1, age / COMES_DOWN);
   if (down < 1) return stepAt(alongCurve(stairs, down), 5.8, down * 5, POSES.mouse, Math.floor(down * 20) % 4, smooth(down / .24));
-  const offer = (age - 2.65) % 5;
-  const column = offer < .8 ? 0 : offer < 1.22 ? 1 : offer < 3.1 ? 2 : offer < 3.85 ? 3 : 0;
+  const offer = (age - COMES_DOWN) % 5;
+  const column = offer < OFFERS ? 0 : offer < 1.22 ? 1 : offer < 3.1 ? 2 : offer < 3.85 ? 3 : 0;
   return stepAt(STEPS[STEPS.length - 1], 5.8, 0, POSES.offer, column, 1);
 }
 

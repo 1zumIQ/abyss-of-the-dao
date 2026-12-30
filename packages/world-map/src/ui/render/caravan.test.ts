@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { createPalette } from '../../../testing/palette';
 import { atPass } from '../art/caravan';
 import { caravanAt } from '../life/caravan';
 import { createCaravan } from './caravan';
@@ -17,8 +18,7 @@ it('trades the two positions and keeps the camels eastbound and their shadow wes
 });
 
 it('takes a tap only on visible shadow ink in the last painted frame', () => {
-  const texture = { release() {} };
-  const caravan = createCaravan({ mesh: () => ({ kind: 'mesh' }), ready: () => true }, { scene: texture, grainMap: texture, air: texture, front: texture });
+  const caravan = createCaravan(createPalette());
   const paint = (clock: number, scale = 16) => {
     const look = lookAt({ east: -1587, north: 106.4, scale }, { width: 1032, height: 444, ratio: 1 });
     caravan.paint(() => {}, { look, clock, passing: false, moving: false });

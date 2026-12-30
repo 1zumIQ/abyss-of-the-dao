@@ -1,16 +1,17 @@
 import type { Hand } from '../life/interaction';
 import { presence } from '../life/living';
 import { createTenthTail, GROVE, MIST, MIST_READS, unfurl } from '../life/tails';
-import type { Device, Mesh } from './device';
+import type { Mesh } from './device';
 import type { Drawing } from './encounter';
 import type { Frame } from './look';
 import { gridOf, joined } from './meshes';
-import type { Draw, DrawCall } from './recorder';
+import type { Palette } from './painter';
+import type { Draw } from './recorder';
 import { inSight } from './walkers';
 
 /** The same strip carries the nine tails behind the trees and the one the hand draws out of the mist. */
-export function createTails(device: Pick<Device, 'mesh' | 'ready'>, textures: DrawCall<'tails'>['textures']) {
-  const tenth = createTenthTail();
+export function createTails({ device, surroundings: textures, discover }: Palette) {
+  const tenth = createTenthTail(discover);
   let mesh: Mesh | undefined;
   let began: number | undefined;
   return {
@@ -24,6 +25,7 @@ export function createTails(device: Pick<Device, 'mesh' | 'ready'>, textures: Dr
       const amount = inSight(frame, MIST, MIST_READS);
       if (!amount) {
         began = undefined;
+        tenth.forget();
         return;
       }
       if (!device.ready('tails')) return;

@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { useCallback, useRef } from 'react';
 import { useSWRConfig } from 'swr';
 import { v7 as uuidV7 } from 'uuid';
@@ -15,7 +15,7 @@ type CreatedDraft = Readonly<{ draftId: string }>;
 
 /** Opens the trusted editor route after a package command creates a Draft. */
 export function useOpenCreatedDraft() {
-  const router = useRouter();
+  const router = usePageRouter();
   const { mutate } = useSWRConfig();
   const creationRequest = useRef<Readonly<{
     identity: string;

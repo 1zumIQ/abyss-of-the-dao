@@ -3,9 +3,8 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';
-import { PageLink } from '@daoyuan/ui/page-link';
+import { PageLink, usePageRouter } from '@daoyuan/ui/page-link';
 import { returnToEarlierEntry } from '@daoyuan/ui/return-navigation';
-import { useRouter } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Flame, Moon } from 'lucide-react';
 
 import { versionPath } from '@daoyuan/content/versioning';
@@ -31,7 +30,7 @@ const LATEST_BOARDS = [
 /** Registers the mobile-shell top bar title, its back button and the board quick-navigation menu. */
 export function RankingsMobileChrome({ periods }: { periods: ApplauseBoardPeriodArchive }) {
   const t = useTranslations(messages);
-  const router = useRouter();
+  const router = usePageRouter();
   const { defaultVersion } = useUserPreferences();
 
   const periodItems = LATEST_BOARDS.flatMap(({ kind, label, icon }): MobileShellMenuItem[] => {

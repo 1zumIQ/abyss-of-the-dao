@@ -44,7 +44,7 @@ describe('the login behind the rift', () => {
         if ('width' in source && source.width === 777) sheets.add(texture);
         return texture;
       },
-    }, life.current, false, cast);
+    }, life.current, false, cast, () => {});
     painting.resize(SIZE, { resting: 1, moving: 1 });
     cast.link.inscribe({ sheet: new Bitmap(777), lines: new Map([['language', '简体中文'], ['destination', '玄天界']]), cells: new Map(['language', 'destination'].map((said) => [said, { x: 0, y: 0, width: 200, height: 50 }])) });
     let now = 0;

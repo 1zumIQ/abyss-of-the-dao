@@ -28,6 +28,8 @@ export function createDunes() {
   const profile = new Float32Array(BANKS * 4);
   let hand: Hand | undefined;
   let awake = false;
+  /** Whether the sand is open far enough to see what lies under it. */
+  let bared = false;
 
   function part(x: number, y: number, strength: number, wind: number, clock: number) {
     const here = banks[Math.round((x + HALF) / STEP)];
@@ -82,10 +84,11 @@ export function createDunes() {
       const wind = (dx - dy * .3) / length;
       for (let i = 0; i <= steps; i++) part(mix(x, u, i / steps) - STAR[0], mix(y, v, i / steps) - STAR[1], strength, wind, clock);
     },
+    get bared() { return bared; },
     /** South and north edges, the travel of the grains (out to 1, back to 2) and the stroke along the slope. */
     at(clock: number, seconds: number) {
       if (!awake) return undefined;
-      awake = false;
+      awake = bared = false;
       const follow = 1 - Math.exp(-seconds * 13);
       const linger = hand ? smooth(1.22 - Math.hypot(hand.tip[0] - STAR[0], hand.tip[1] - STAR[1]) / 29) : 0;
       for (const [i, bank] of banks.entries()) {
@@ -111,6 +114,7 @@ export function createDunes() {
         profile[at + 2] = Math.min(1, (clock - bank.since) / .74) + back;
         profile[at + 3] = bank.wind;
         if (back < 1 || width > .01) awake = true;
+        bared ||= width > 1.5;
       }
       return awake ? profile : undefined;
     },

@@ -1,7 +1,8 @@
 import { messages } from '@/app/composition/route-messages';
 import { parseLocale, translate } from '@daoyuan/i18n/core';
+import { redirectInLocale } from '@daoyuan/i18n/redirect';
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { PageSources } from '@/app/composition/PageSources';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { loreEntryBodySource } from '@/features/lore/lore-entry';
@@ -75,7 +76,7 @@ export default function LoreEntryRoutePage({ params }: { params: Promise<LoreEnt
     ], { concurrency: 'unbounded' });
     if (!data) notFound();
     if (!isCanonicalLoreCategory(rawCategory, data.category) || !isCanonicalLoreEntrySlug(rawEntry, data.entry)) {
-      redirect(loreEntryPath(version, data.entry));
+      redirectInLocale(locale, loreEntryPath(version, data.entry));
     }
 
     const source = { kind: 'builtin', version, entry: data.entry } as const;

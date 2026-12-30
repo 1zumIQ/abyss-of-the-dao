@@ -3,10 +3,10 @@ import { setLine } from '../art/login-type';
 import { ANSWER, clearedAt, createBars, FOUND, foundAt, HEART, LOGIN_TIME, panelAt, REACH, ROW, stageAt, titleAt, travelled } from '../life/login';
 import { mix, part, smooth } from '../math';
 import type { Legend } from '../stage/contract';
-import { atOnce, type Device, type Texture } from './device';
-import type { Encounter } from './encounter';
+import { atOnce, type Texture } from './device';
 import type { Look } from './look';
 import { QUAD, WHOLE } from './meshes';
+import type { Palette } from './painter';
 import type { Draw } from './recorder';
 
 const { senses, language, agrees, folds, ends } = LOGIN_TIME;
@@ -45,7 +45,7 @@ export const LOGIN_PIPELINES = ['loginBars', 'loginDiscs', 'loginPlates', 'legen
  * Draws the login over the whole canvas, from the title at the end of the rift until all of it has folded into one level line. Nothing of it was ever painted: bars, rings, plates and letters are worked out for every
  * frame from the seconds since the title stands and the shape of the canvas.
  */
-export function createLoginPicture({ mesh, quad, surroundings, device }: Pick<Parameters<Encounter['mount']>[0], 'mesh' | 'quad' | 'surroundings'> & Readonly<{ device: Pick<Device, 'texture'> }>) {
+export function createLoginPicture({ mesh, quad, surroundings, device }: Pick<Palette, 'mesh' | 'quad' | 'surroundings' | 'device'>) {
   const corners = { row: 'corner', data: QUAD } as const;
   const [whole, bars, discs, plates, letters] = [
     mesh({ row: 'corner', data: WHOLE }), mesh(corners, { row: 'bar', data: createBars() }), mesh(corners, { row: 'disc' }), mesh(corners, { row: 'plate' }), mesh(corners, { row: 'letter' }),

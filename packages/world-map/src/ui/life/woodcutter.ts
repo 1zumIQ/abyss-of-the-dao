@@ -33,6 +33,8 @@ function foot(step: number, side: number) {
 }
 
 export const STRIKE = 14.04;
+/** He has his load on his back again and leaves the sword behind. */
+export const LEAVES = 17.5;
 const STONE: Point = [-2.93, -.35];
 const LENGTH = 3.38;
 /** Once the point bites, all the movement is about the same place in the ground. */
@@ -82,7 +84,7 @@ const POSTURE = [
   [12.33, .09, 16, 3, -.19], [12.94, .1, 22, 1, -.16], [13.37, .02, 15, 4, -.06],
   [13.77, .06, 19, 17, -.12], [14.13, .57, 29, 19, .06], [14.37, .47, 27, 16, -.15],
   [14.77, .36, 35, 22, -.24], [15.24, .12, 17, 5, -.32], [15.72, .52, 30, 22, -.25],
-  [16.01, .01, 23, 12, .41], [16.25, .16, 16, 5, .18], [16.57, .04, 18, 9, .1], [17.5, 0, 18, 9, 0],
+  [16.01, .01, 23, 12, .41], [16.25, .16, 16, 5, .18], [16.57, .04, 18, 9, .1], [LEAVES, 0, 18, 9, 0],
 ];
 
 export function woodcutterAt(t: number) {

@@ -6,9 +6,10 @@ import type { Piece } from '../life/movement';
 import { mix, smooth } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Laid } from './cutouts';
-import type { Device, Mesh } from './device';
+import type { Mesh } from './device';
 import type { Drawing } from './encounter';
-import type { Draw, DrawCall } from './recorder';
+import type { Palette } from './painter';
+import type { Draw } from './recorder';
 import { inSight, type WalkFrame } from './walkers';
 
 type Turn = ReturnType<typeof turnAbout>;
@@ -118,7 +119,7 @@ function lantern(stroke: Stroke, at: Turn, { lift, crossing }: Fall) {
   stroke(root, root, .23, .23, 0xeaffff, lift);
 }
 
-export function createFallingIsle(device: Pick<Device, 'mesh' | 'ready'>, quad: Mesh, textures: DrawCall<'rift'>['textures']) {
+export function createFallingIsle({ device, quad, surroundings: textures, discover }: Palette) {
   const [east, north] = PERCH;
   const [wide, high] = [17, 10];
   const pit: Extent = [east + SPRAY[0] - wide, north + LIP[1] - high, east + LIP[0] + wide, north + SPRAY[1] + high];
@@ -142,7 +143,8 @@ export function createFallingIsle(device: Pick<Device, 'mesh' | 'ready'>, quad: 
       rock ??= device.mesh({ row: 'shard' });
       const age = clock - begun;
       const pose = fallAt(age);
-      const { island: { x, y, roll, pitch }, crossing } = pose;
+      const { island: { x, y, roll, pitch }, crossing, caught } = pose;
+      if (caught) discover();
       const at = turnAbout(x, y, roll, pitch);
       const amount = near * stone.settled * smooth(age / .56);
       const stream = stones(pose, at, clock);

@@ -47,17 +47,20 @@ function steps(stride: number, progress: number, dx: number, dy: number, lift: n
   });
 }
 
-export function createPeak() {
+export function createPeak(discover: () => void) {
   let drags = 0;
   let [x, y] = [0, 0];
   let began = 0;
   let behind = -Infinity;
-  let startled: Readonly<{ at: number; from: Pose }> | undefined;
+  /** `seen` as long as nobody has lost sight of it on the way. */
+  let startled: Readonly<{ at: number; from: Pose }> & { seen: boolean } | undefined;
 
-  function at(clock: number, held = false): Peak | undefined {
+  function at(clock: number, held = false, seen = true): Peak | undefined {
     if (startled) {
+      startled.seen &&= seen;
       const t = clock - startled.at;
       if (t >= OUT) {
+        if (startled.seen) discover();
         startled = undefined;
         return undefined;
       }
@@ -103,7 +106,7 @@ export function createPeak() {
     },
     tap(clock: number) {
       if (startled) return;
-      startled = { at: clock, from: at(clock) ?? REST };
+      startled = { at: clock, from: at(clock) ?? REST, seen: true };
       behind = -Infinity;
     },
     at,

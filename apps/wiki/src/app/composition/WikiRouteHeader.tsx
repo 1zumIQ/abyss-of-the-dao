@@ -2,7 +2,7 @@
 
 import { publicPathname } from '@daoyuan/i18n/routing';
 
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocalizedHref, useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 
@@ -60,6 +60,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
   // Rankings are a view of the gallery: they follow the reader's gallery version.
   const isRankings = section === 'rankings';
   const version = (isRankings ? preferences?.defaultVersion : undefined) ?? routeVersion ?? preferredVersion;
+  const searchAction = useLocalizedHref(versionPath(version)) as Route;
   const pathname = publicPathname(usePathname() ?? '');
   const [collapsed, setCollapsed] = useSidebarState(false);
   const hasSidebar = section === 'lore' || section === 'fortune';
@@ -116,7 +117,7 @@ export function WikiRouteHeader({ version: routeVersion, section, breadcrumbs: p
           </nav>
         </TopbarMenu>
         {versionControl}
-        <Form action={versionPath(version) as Route} prefetch={false} className="c-topbar__search" role="search">
+        <Form action={searchAction} prefetch={false} className="c-topbar__search" role="search">
           {searchLead ?? <Search aria-hidden="true" />}
           {/* Pages without a directory sidebar name the search by its subject alone. */}
           <input type="search" name={CATALOG_SEARCH_QUERY_PARAM} aria-label={t('searchCharacters')}

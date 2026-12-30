@@ -1,6 +1,6 @@
-import type { Point } from '@daoyuan/world-map/atlas';
+import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { isTarget, TARGETS, type EncounterId, type TargetId } from '../art/encounters';
-import { middleOf } from '../art/ground';
+import { around, middleOf } from '../art/ground';
 import { closestAt } from '../art/index';
 import { LINK } from '../art/link';
 import { changedBy, changesLand, landAfter, landOf } from '../art/lands';
@@ -11,7 +11,7 @@ import type { Encounter } from '../render/encounter';
 import { createEncounters, entriesOf } from '../render/encounters';
 import { groundOf, type View } from '../render/look';
 import type { Painting } from '../render/painting';
-import { FINGER_ROOM, landAt, paintedAt, targetAt } from './bounds';
+import { FINGER_ROOM, landAt, paintedAt, sightOf, targetAt } from './bounds';
 import type { Camera } from './camera';
 
 /** So many seconds after what the camera shows has come to a stop, because something of it is still on its way, the map answers as always until it goes on. */
@@ -32,8 +32,15 @@ export type Hit = Readonly<{
   grasp?(): void;
 }>;
 
-/** Play optional courses on the shared camera. The encounter owns the meaning of a tap, stroke or pause. */
-export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly TargetId[] = [], stay?: Stay) {
+/** Play optional courses on the shared camera. The encounter owns the meaning of a tap, stroke or pause. `onFind` hears of each once, as soon as it is found. */
+export function createEncounterRuntime(camera: Camera, onFind: (id: EncounterId) => void, fallbackWoken: readonly TargetId[] = [], stay?: Stay) {
+  const found = new Set<EncounterId>();
+  /** May hear of the same encounter in every frame. */
+  const discover = (id: EncounterId) => {
+    if (found.has(id)) return;
+    found.add(id);
+    onFind(id);
+  };
   const encounters = createEncounters(stay);
   const { link: login } = encounters;
   const all: Readonly<Record<EncounterId, Encounter>> = encounters;
@@ -93,6 +100,9 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
 
   return {
     encounters,
+    discover, drop,
+    /** The ground that brings the reader to where an encounter can be met. */
+    sightOf: (id: EncounterId): Extent => isTarget(id) ? sightOf(id) : around(encounters[id].sight),
     get awake() { return awake; },
     get pressed() { return pressed; },
     get changed() { return changed; },
@@ -165,19 +175,20 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
       if (hit && awake[hit.id] === undefined && painting.able(hit.id)) play(hit.id, hit.spot, hit.part, hand.clock, now);
     },
     letGo,
-    /** Lets time go by for those for which it does. What covers the map waits until it has the `whole` screen. */
-    pass(seconds: number, paceOf: (id: EncounterId) => Pace, pointed: string | null, whole = true) {
+    /** Lets time go by for those for which it does. What covers the map waits until somebody attends to that. */
+    pass(seconds: number, paceOf: (id: EncounterId) => Pace, pointed: string | null, attended = true) {
       if (awake === ASLEEP) return;
       let next: CourseTimes | undefined;
       for (const { id, course } of courses) {
         const since = awake[id];
         if (since === undefined) continue;
-        if (course.visible && watched?.id !== id && !course.visible(groundOf(camera.view, camera.size), camera.view.scale)) {
+        // A map that only shrinks or is covered takes nobody away from it.
+        if (course.visible && watched?.id !== id && !course.visible(groundOf(camera.view, camera.size), camera.view.scale) && attended) {
           course.end?.(since, false);
           continue;
         }
         const land = landOf(changed, id);
-        const pace = whole || course.covers === undefined ? paceOf(id) : 'waits';
+        const pace = attended || course.covers === undefined ? paceOf(id) : 'waits';
         const elapsed = pace === 'goes' ? since + seconds : since;
         const then = course.pauseAt ? Math.min(elapsed, course.pauseAt()) : elapsed;
         if (watched?.id === id) {
@@ -195,6 +206,7 @@ export function createEncounterRuntime(camera: Camera, fallbackWoken: readonly T
         course.update?.(then, pointed === id);
         if (pace !== 'ends' && then < course.lasts(land)) (next ??= {})[id] = then;
         else {
+          if (pace !== 'ends' && (course.discovered?.() ?? true)) discover(id);
           course.end?.(since, pace !== 'ends');
           if (then > 0) changed = landAfter(changed, id);
         }

@@ -45,19 +45,18 @@
 }
 
 /* Reuse the gallery applause capsule with a modal-only action-size variant. */
-.c-character-modal__media > .c-character-applause-pill--modal {
-  /* Share one media-action frame with the portrait controls across breakpoints. */
+.c-character-modal__media .c-character-applause-pill--modal {
+  /* The media's control row places the capsule; the modal's header controls size it. */
   --character-card-applause-button-size: var(--modal-header-control-size, 2.125rem);
   --character-card-applause-icon-size: var(--modal-header-control-icon-size, 1.25rem);
   --character-card-rank-badge-size: calc(var(--character-card-applause-button-size) - 0.25rem);
-  right: var(--portrait-control-edge-inset);
-  bottom: var(--modal-header-controls-offset, 1.125rem);
-  z-index: var(--z-modal-absolute);
+  position: relative;
+  inset: auto;
   block-size: var(--modal-header-control-size, 2.125rem);
   min-block-size: var(--modal-header-control-size, 2.125rem);
 }
 
-.c-character-modal__media > .c-character-applause-pill--modal[data-has-rank="true"] {
+.c-character-modal__media .c-character-applause-pill--modal[data-has-rank="true"] {
   padding-block: 0;
   border: 0;
   box-shadow:

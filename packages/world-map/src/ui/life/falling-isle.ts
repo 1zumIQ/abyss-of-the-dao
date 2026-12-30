@@ -4,6 +4,8 @@ import { chance, sample, smooth, TURN } from '../math';
 
 export const ROUND = 9.6;
 const THROUGH = 3.9;
+/** The current has it, and it hangs still in the spray. */
+const CAUGHT = 6.52;
 const DEGREE = TURN / 360;
 
 /** A single unbroken fall. The last key is one turn and one fold below the first.
@@ -16,7 +18,7 @@ const FALL = [
   ...[
     [4.25, .41, 4.28, -102, 42], [4.55, .54, -1.93, -35, 31],
     [4.79, .37, -3.51, -1, 18], [5.07, .08, -1.88, 11, 16],
-    [5.62, -.29, .89, -4, 26], [6.52, -.21, -.14, 1, 22],
+    [5.62, -.29, .89, -4, 26], [CAUGHT, -.21, -.14, 1, 22],
     [7.66, .12, -.66, .8, 23], [ROUND, 0, 0, 0, 23],
   ].map(([t, x, y, roll, pitch]) => [t, x - STEP[0], y - STEP[1], roll + 360, pitch]),
 ];
@@ -52,7 +54,7 @@ export function fallAt(age: number) {
     - .33 * smooth((time - 4.76) / .38) * smooth((5.72 - time) / .52);
   const lift = smooth((time - 1.02) / .8) * smooth((2.26 - time) / .19)
     + smooth((time - 4.49) / .28) * smooth((5.87 - time) / .93);
-  return { island, chips, hurry, lift, crossing: time - THROUGH };
+  return { island, chips, hurry, lift, crossing: time - THROUGH, caught: time > CAUGHT };
 }
 
 /** Roll about the falling centre. Pitch brings the back of the ledge into view and foreshortens the lamp. */

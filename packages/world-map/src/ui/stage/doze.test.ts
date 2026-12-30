@@ -28,9 +28,9 @@ afterEach(() => {
 /** Opens the map. Its stage keeps its size, whatever screen it is on. */
 function open() {
   const map = runMap({ canvas: {} as OffscreenCanvas, still: false }, {
-    onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress() {}, onStay() {},
+    onReady() {}, onStill() {}, onBare() {}, onSight() {}, onSpots() {}, onOpen() {}, onPress() {}, onStay() {}, onFind() {}, onShowing() {},
   }, life.current);
-  const arrange = (ratio: number) => { map.arrange({ size: { width: 800, height: 500 }, ratio, overlays: { mini: false, tools: [], tale: null }, labels: new Map(), course: null }); };
+  const arrange = (ratio: number) => { map.arrange({ size: { width: 800, height: 500 }, ratio, overlays: { mini: false, tools: [], tale: null, chart: false }, labels: new Map(), course: null }); };
   arrange(1);
   return { map, arrange };
 }

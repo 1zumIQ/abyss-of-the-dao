@@ -63,11 +63,15 @@ function inMist(x: number, y: number) {
 }
 
 /** A drag keeps the same spot under the finger. The root follows that spot, but the fur trails the hand on the screen. */
-export function createTenthTail() {
+export function createTenthTail(discover: () => void) {
   let hand: { at: Point; held: boolean } | undefined;
   let last: { at: Point; root: Point; bend: Point; tip: Point; clock: number } | undefined;
+  /** Whether it has shown for more than a twitch of the hand. */
+  let waved = false;
   return {
     leave() { hand = undefined; },
+    /** The reader has left the grove, and the tail with it. */
+    forget() { [hand, last, waved] = [undefined, undefined, false]; },
     move(at: Point, ground: Point, scale: number, held: boolean, clock: number) {
       const before = hand?.at;
       if (!before || hand?.held !== held) {
@@ -105,10 +109,15 @@ export function createTenthTail() {
       const { root: [x, y], bend: [a, b], tip: [u, v] } = last;
       const age = clock - last.clock;
       const loose = smooth(age / .87);
-      if (loose === 1) return;
+      if (loose === 1) {
+        if (waved) discover();
+        waved = false;
+        return;
+      }
       const length = Math.hypot(u, v);
       const strength = smooth((length - .9) / 8);
       if (!strength) return;
+      waved ||= strength > .6;
       const flick = .22 * Math.sin(clock * 4.1) + .12;
       return [
         x, y, x + u + 2 * loose, y + v + .1 * length + 4 * loose,

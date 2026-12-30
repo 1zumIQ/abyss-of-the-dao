@@ -32,15 +32,15 @@ export function generateMetadata({ params }: {
 }
 
 export default function DraftEntriesPage({ params, searchParams }: {
-  params: Promise<{ draftId: string }>;
+  params: Promise<{ draftId: string; locale: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return runPromise(Effect.gen(function* () {
-    const { draftId } = yield* portStep(() => params);
+    const route = yield* portStep(() => params);
     const search = yield* portStep(() => searchParams);
     const navigation = decodeEditorNavigationSearchParams(search);
     // Entry validation links keep their selection when the draft edits entries elsewhere.
-    const bundle = yield* portStep(() => loadEditorPageBundle(draftId, 'entries', navigation.entryId ?? undefined, search));
+    const bundle = yield* portStep(() => loadEditorPageBundle(route, 'entries', navigation.entryId ?? undefined, search));
     if (!bundle) notFound();
     const props = assertWorkshopBrowserJsonSize({
       initialList: bundle.entryList,

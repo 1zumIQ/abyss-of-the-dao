@@ -38,6 +38,8 @@ export function createTeasing() {
     taps: true,
     course: {
       lasts: () => returnsAt(reaction),
+      /** Hiding the pestle is only its first answer. */
+      discovered: () => reaction.taps === 3,
       update(since: number, pointed: boolean) {
         if (pointed) reaction = waiting(reaction, since);
       },

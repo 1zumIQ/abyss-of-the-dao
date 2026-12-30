@@ -22,6 +22,7 @@ A single version covers both named browsers; `/` separates differing versions.
 | [Web Locks][lkg-cache] · Registry persistent cache | 69+ / 79+ | 96+ | 15.4+ | Missing Locks or CacheStorage disables this cache. |
 | [CSS `@property`][entrance-styles] · animated custom values | 85+ | 128+ | 16.4+ | Values remain usable; interpolation can differ. |
 | [CSS `interpolate-size`][modal-styles] · intrinsic-size animation | 129+ | — | — | Layout remains; intrinsic-size interpolation is lost. |
+| [CSS `round()`][portrait-styles] · whole portrait numbers | 125+ | 118+ | 15.4+ | The number strip fills the space left and can cut a number at its end. |
 | [CSS `content-visibility`][portrait-styles] · offscreen rendering | 85+ | 125+ | 18+ | Render normally without this optimization. |
 | [`ResizeObserver`][scroll-progress] · UI measurement | 64+ / 79+ | 69+ | 13.1+ / 13.4+ | Initial measurement remains; ongoing tracking varies by component. |
 | [`BroadcastChannel`][auth-adapters] · auth/session signals | 54+ / 79+ | 38+ | 15.4+ | Explicit session reads remain, on the next visible page. |

@@ -107,9 +107,9 @@ describe('React locale delivery', () => {
     expect(onLocaleChange).not.toHaveBeenCalled();
   });
 
-  it('shows same-page locale changes without initiating another refresh', () => {
+  it('follows a preference saved outside it on a page no request rendered', () => {
     const onLocaleChange = vi.fn();
-    render(<LocaleProvider initialLocale="en" onLocaleChange={onLocaleChange}><Example /></LocaleProvider>);
+    render(<LocaleProvider onLocaleChange={onLocaleChange}><Example /></LocaleProvider>);
     act(() => { setClientLocale('zh'); });
     expect(screen.getByRole('heading', { name: '账户' })).toBeTruthy();
     expect(document.documentElement.lang).toBe('zh');
@@ -128,10 +128,9 @@ describe('React locale delivery', () => {
     expect(onLocaleChange).not.toHaveBeenCalled();
   });
 
-  it('hydrates an explicit Chinese address in Chinese over an English preference', async () => {
+  it('hydrates in the request language over another saved preference', async () => {
     document.cookie = 'daoyuan.locale=en; Path=/';
-    window.history.replaceState(null, '', '/zh/v54?name=Lin');
-    const content = <LocaleProvider initialLocale="zh" localeAddress=""><Example /></LocaleProvider>;
+    const content = <LocaleProvider initialLocale="zh"><Example /></LocaleProvider>;
     const container = document.createElement('div');
     container.innerHTML = renderToString(content);
     const onRecoverableError = vi.fn();
@@ -147,19 +146,20 @@ describe('React locale delivery', () => {
     }
   });
 
-  it('keeps the explicit address until the chosen language renders, then requests one refresh', () => {
-    window.history.replaceState(null, '', '/workshop/zh/packages/x?tab=readme');
-    const onLocaleChange = vi.fn();
-    render(
-      <LocaleProvider initialLocale="zh" localeAddress="/workshop" onLocaleChange={onLocaleChange}>
-        <Example />
-      </LocaleProvider>,
-    );
+  it('shows a choice at a Chinese address before its render, then follows later renders', () => {
+    window.history.replaceState(null, '', '/workshop/zh/packages/x');
+    const page = (rendered: 'en' | 'zh') => <LocaleProvider initialLocale={rendered} localizesLinks><Example /></LocaleProvider>;
+    const { rerender } = render(page('zh'));
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
-    expect(document.cookie).toBe('daoyuan.locale=en');
-    expect(`${window.location.pathname}${window.location.search}`).toBe('/workshop/zh/packages/x?tab=readme');
-    // The page stays in its rendered language until the refreshed render arrives.
+    expect(screen.getByRole('heading', { name: 'Account' })).toBeTruthy();
+    // A render that was already on its way still answers in the old language.
+    rerender(page('zh'));
+    expect(screen.getByRole('heading', { name: 'Account' })).toBeTruthy();
+
+    rerender(page('en'));
+    expect(screen.getByRole('heading', { name: 'Account' })).toBeTruthy();
+    // Another tab chose Chinese, and this page navigated.
+    rerender(page('zh'));
     expect(screen.getByRole('heading', { name: '账户' })).toBeTruthy();
-    expect(onLocaleChange).toHaveBeenCalledExactlyOnceWith('en');
   });
 });

@@ -16,7 +16,7 @@ const { house, action } = ALCHEMY_PICTURES;
 const QUIET = [house] as const;
 
 /** A single little alchemy house. The tiles show it from afar. Nearby an inset resolves the smoke hole, the steps and the flagstones in front of it. */
-export function createAlchemy({ mesh, quad, surroundings: { grainMap }, blank, show }: Palette, still: boolean): Drawing {
+export function createAlchemy({ mesh, quad, surroundings: { grainMap }, blank, show, still }: Palette): Drawing {
   const attention = createEased();
   let cinders: Mesh | undefined;
   const seenIn = latest((look: Look) => {

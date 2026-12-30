@@ -1,13 +1,14 @@
 import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { holds } from '../art/ground';
 import { carrierOf } from '../life/isles';
-import { LEDGE, practiceAt } from '../life/practice';
+import { LANDED, LEDGE, practiceAt } from '../life/practice';
 import { chance, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
 import type { Laid } from './cutouts';
 import type { Device } from './device';
 import type { Drawing } from './encounter';
-import type { Draw, DrawCall } from './recorder';
+import type { Palette } from './painter';
+import type { Draw } from './recorder';
 import { inSight, type WalkFrame } from './walkers';
 
 type Practice = ReturnType<typeof practiceAt>;
@@ -193,7 +194,7 @@ function createLesson(device: Pick<Device, 'mesh'>) {
 type Island = Pick<Laid, 'sheet' | 'settled'>;
 
 /** Begin with the first attempt when the reader stops by the ledge. Keep the same start if they pan after him. */
-export function createPractice(device: Pick<Device, 'mesh' | 'ready'>, textures: DrawCall<'practice'>['textures']) {
+export function createPractice({ device, surroundings: textures, discover }: Palette) {
   const peak = carrierOf(LEDGE);
   const [east, north] = LEDGE;
   const valley: Extent = [east - 70, north - 16, east + 6, north + 15];
@@ -211,6 +212,7 @@ export function createPractice(device: Pick<Device, 'mesh' | 'ready'>, textures:
       if (begun === undefined && (moving || !holds(look.ground, LEDGE))) return;
       if (!peak || !laid.some(({ sheet, settled }) => sheet === peak.sheet && settled === 1) || !device.ready('practice')) return;
       begun ??= clock;
+      if (clock - begun > LANDED) discover();
       lesson ??= createLesson(device);
       const pose = practiceAt(clock - begun);
       const [dx, dy] = peak.move(clock);

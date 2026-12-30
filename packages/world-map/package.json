@@ -21,6 +21,7 @@
   "dependencies": {
     "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "effect": "catalog:",
     "lucide-react": "catalog:",

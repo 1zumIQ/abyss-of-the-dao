@@ -27,7 +27,7 @@ describe('createPainting', () => {
     const cast = createEncounters();
     Object.assign(cast.link, { mount: () => login });
     const recordings: Recording[] = [];
-    const painting = createPainting({ ...surroundings.device, submit: (recording) => { recordings.push(recording); } }, life.current, false, cast);
+    const painting = createPainting({ ...surroundings.device, submit: (recording) => { recordings.push(recording); } }, life.current, false, cast, () => {});
     painting.resize(SIZE, { resting: 1, moving: 1 });
     let now = 0;
     const paint = async (pointed: string | null = null) => {
@@ -47,7 +47,7 @@ describe('createPainting', () => {
     const stage = { width: 390, height: 844 };
     let clock = 0;
     function mount(encounters: typeof cast, still = false) {
-      const painting = createPainting(surroundings.device, life.current, still, encounters);
+      const painting = createPainting(surroundings.device, life.current, still, encounters, () => {});
       painting.resize({ width: 780, height: 1688, ratio: 2 }, { resting: 1, moving: 1 });
       return (seconds: number, moving = false) => {
         clock += seconds;

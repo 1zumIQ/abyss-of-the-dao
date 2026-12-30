@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import { Copy, ExternalLink, EyeOff, RotateCcw } from 'lucide-react';
 import type { Route } from 'next';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
@@ -233,7 +233,7 @@ function WorkPhoneChrome({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const sharedCopy = useTranslations(sharedMessages);
-  const router = useRouter();
+  const router = usePageRouter();
   // The menu is registered once per state; the dialog opener changes every render.
   const openModeration = useRef(moderation.open);
   useEffect(() => {

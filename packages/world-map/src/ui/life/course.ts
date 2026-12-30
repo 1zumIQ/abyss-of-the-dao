@@ -39,6 +39,8 @@ export type Course = Readonly<{
   visible?(ground: Extent, scale: number): boolean;
   /** A gesture can change the remaining duration. */
   update?(since: number, pointed: boolean): void;
+  /** Whether a playback that has run to its end is a discovery. Without this every one is. */
+  discovered?(): boolean;
   /** Also called when a pending start is cancelled or its pictures fail. */
   end?(since: number, completed: boolean): void;
 }>;

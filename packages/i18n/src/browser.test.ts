@@ -31,17 +31,12 @@ describe('browser locale preferences', () => {
     expect(document.cookie).toBe('');
   });
 
-  it('uses the request locale before browser preferences without saving a choice', () => {
-    expect(getClientLocale('zh')).toBe('zh');
-    expect(document.cookie).toBe('');
-  });
-
   it('prioritizes a valid saved cookie and ignores an unsupported locale', () => {
     document.cookie = 'daoyuan.locale=zh; Path=/';
-    expect(getClientLocale('en')).toBe('zh');
+    expect(getClientLocale()).toBe('zh');
 
     document.cookie = 'daoyuan.locale=fr; Path=/';
-    expect(getClientLocale('en')).toBe('en');
+    expect(getClientLocale()).toBe('en');
     expect(document.cookie).toBe('daoyuan.locale=fr');
   });
 
@@ -67,7 +62,7 @@ describe('browser locale preferences', () => {
     vi.spyOn(document, 'cookie', 'set').mockImplementation(() => {});
 
     expect(setClientLocale('zh')).toBe(false);
-    expect(getClientLocale('en')).toBe('zh');
+    expect(getClientLocale()).toBe('zh');
     expect(document.cookie).toBe('daoyuan.locale=en');
   });
 
@@ -79,8 +74,8 @@ describe('browser locale preferences', () => {
       throw new DOMException('Cookies are unavailable', 'SecurityError');
     });
 
-    expect(getClientLocale('zh')).toBe('zh');
+    expect(getClientLocale()).toBe('en');
     expect(setClientLocale('zh')).toBe(false);
-    expect(getClientLocale('en')).toBe('zh');
+    expect(getClientLocale()).toBe('zh');
   });
 });

@@ -3,8 +3,13 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { ArrowRight, ChevronsDown, ChevronsUp, Maximize2, Minimize2, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { DocumentLink } from '@daoyuan/ui/document-link';
 import { isPlainPrimaryClick } from '@daoyuan/ui/plain-primary-click';
 import { characterLocations, isPlace, LANDS, LOCATIONS, PLACES, type Land, type MapCharacter, type Place } from '@daoyuan/world-map/atlas';
+import type { EncounterId } from './art/encounters';
+import { StarChart } from './chart/chart';
+import { messages as chartMessages } from './chart/messages';
+import { Slips, type Herald } from './chart/slip';
 import { isPlaying, type Stay } from './life/stay';
 import { messages, sayingsOf } from './messages';
 import { Seal } from './seal';
@@ -49,18 +54,28 @@ function seatOf(location: Land | Place): string {
   return land ? `${land}　${location.seat}` : location.seat;
 }
 
+/** The chart of the encounters, on its button. */
+function Constellation() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" /><path d="m7.5 14.5 3.5-6 5.5 3" /><circle cx="7.5" cy="14.5" r=".75" /><circle cx="11" cy="8.5" r=".75" /><circle cx="16.5" cy="11.5" r=".75" />
+    </svg>
+  );
+}
+
 /** Full screen, a location is told on the picture itself, as an inscription stands on a painted scroll. */
-function Tale({ location, resultCount, residents, sealed, onDone, onDeselect }: Readonly<{
+function Tale({ location, resultCount, residents, sealed, covered, onDone, onDeselect }: Readonly<{
   location: Land | Place;
   residents: readonly Resident[];
   /** Whether the map cannot be closed, not even to show the characters. */
   sealed: boolean;
+  covered: boolean;
   onDone: () => void;
   onDeselect: () => void;
 }> & Pick<WorldMapProps, 'resultCount'>) {
   const t = useTranslations(messages);
   return (
-    <article className="c-world-map__tale" aria-label={location.name} data-overlay="tale">
+    <article className="c-world-map__tale" aria-label={location.name} data-overlay="tale" inert={covered}>
       <div className="c-world-map__tale-title" data-length={location.name.length}>
         <h3 aria-label={location.name}>
           {Array.from(location.name).map((character, index) => (
@@ -75,11 +90,11 @@ function Tale({ location, resultCount, residents, sealed, onDone, onDeselect }: 
           <ul className="c-world-map__residents">
             {residents.map(({ name, href, onOpen, onIntent }, index) => (
               <li key={href} style={residentDelay(index)}>
-                <a className="c-world-map__resident" href={href} aria-label={name} onPointerEnter={onIntent} onFocus={onIntent} onClick={(event) => {
+                <DocumentLink className="c-world-map__resident" href={href} aria-label={name} onPointerEnter={onIntent} onFocus={onIntent} onClick={(event) => {
                   if (!isPlainPrimaryClick(event)) return;
                   event.preventDefault();
                   onOpen();
-                }}>{name.split('·')[0]}</a>
+                }}>{name.split('·')[0]}</DocumentLink>
               </li>
             ))}
           </ul>
@@ -111,6 +126,12 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
   /** Whether a seal has just been taken off, which is seen to fall apart. */
   const [broken, setBroken] = useState(false);
   const seal = useRef<HTMLButtonElement>(null);
+
+  const charted = useTranslations(chartMessages);
+  const slips = useRef<Herald>(null);
+  /** The chart of the encounters while that lies over the map, with the one that it was opened for. */
+  const [chart, setChart] = useState<Readonly<{ first: EncounterId | null }> | null>(null);
+  const chartButton = useRef<HTMLButtonElement>(null);
   const { locale } = useLocale();
 
   const [chosen = null] = selected;
@@ -159,6 +180,8 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
       return;
     }
     if (size === 'mini') onSizeChange('full');
+    // It would wait under the chart, whose own way out steps aside for a login.
+    setChart(null);
     // The rift had the focus if a key has touched it, and steps aside as well.
     stage.current?.focus({ preventScroll: true });
   });
@@ -188,6 +211,7 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
         onMapReady();
       },
       onPress: (...press) => { onPress(...press); }, onSight: (sight) => { onSight(sight); }, onStay: (next) => { onStay(next); },
+      onFind: (id) => { slips.current?.find(id); }, onShowing: (is) => { slips.current?.show(is); },
     });
     scene.current = made;
     const host = stage.current.parentElement;
@@ -213,6 +237,15 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
     scene.current?.arrange();
     stage.current?.focus({ preventScroll: true });
   }, [size]);
+
+  /** The map cannot be reached under the chart. Once that is gone the reader is back where they opened it. */
+  const charting = chart !== null;
+  const wasCharting = useRef(charting);
+  useEffect(() => {
+    if (wasCharting.current !== charting) scene.current?.arrange();
+    if (wasCharting.current && !charting) (chartButton.current ?? stage.current)?.focus({ preventScroll: true });
+    wasCharting.current = charting;
+  }, [charting]);
 
   const deselect = () => {
     onSelect(null);
@@ -246,7 +279,7 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
   const state = (id: string) => ({ 'aria-pressed': selected.has(id), 'aria-disabled': !people.has(id) && !selected.has(id) });
   return (
     <>
-      <div ref={stage} className="c-world-map__stage" role="group" tabIndex={0} aria-label={t('mapHelp')}
+      <div ref={stage} className="c-world-map__stage" role="group" tabIndex={0} aria-label={t('mapHelp')} inert={charting}
         onPointerDown={follow}
         onPointerMove={follow}
         onPointerUp={follow}
@@ -260,7 +293,10 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
         <button type="button" className="c-world-map__rift" data-rift="" data-away="" aria-label={t('rift')} />
       </div>
 
-      <div className="c-world-map__tools c-world-map__tools--window" data-overlay="tools">
+      <div className="c-world-map__tools c-world-map__tools--window" data-overlay="tools" inert={charting}>
+        {size === 'full' ? (
+          <button ref={chartButton} type="button" aria-label={charted('encounters')} title={charted('encounters')} aria-haspopup="dialog" onClick={() => { setChart({ first: null }); }}><Constellation /></button>
+        ) : null}
         {size === 'mini' && selected.size > 0 ? (
           <button type="button" aria-label={t('resetMap')} title={t('resetMap')} onClick={deselect}><RotateCcw aria-hidden="true" /></button>
         ) : null}
@@ -271,7 +307,7 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
         )}
         <button ref={seal} type="button" className="c-world-map__fold" {...exit(t('fold'))} onClick={() => leave('folded')}><X aria-hidden="true" />{sealed || broken ? <Seal stay={stay} tries={tries} /> : null}</button>
       </div>
-      <div className="c-world-map__tools c-world-map__tools--view" data-overlay="tools">
+      <div className="c-world-map__tools c-world-map__tools--view" data-overlay="tools" inert={charting}>
         <button type="button" className="c-world-map__ascend" aria-label={t('ascend')} title={t('ascend')} onClick={() => scene.current?.ascend()}><ChevronsUp aria-hidden="true" /></button>
         <button type="button" className="c-world-map__descend" aria-label={t('descend')} title={t('descend')} onClick={() => scene.current?.visit(null)}><ChevronsDown aria-hidden="true" /></button>
         <hr />
@@ -281,7 +317,16 @@ export default function WorldMap({ size, onSizeChange, onReady, characters, sele
       </div>
 
       {location ? (
-        <Tale key={location.id} location={location} resultCount={resultCount} residents={residentsOf(location.id)} sealed={sealed} onDone={() => leave('folded')} onDeselect={deselect} />
+        <Tale key={location.id} location={location} resultCount={resultCount} residents={residentsOf(location.id)} sealed={sealed} covered={charting} onDone={() => leave('folded')} onDeselect={deselect} />
+      ) : null}
+
+      {/* The minimap is to find the way by: nothing is found on it, and it has no chart. */}
+      <Slips ref={slips} waiting={size === 'mini'} charting={charting} onOpen={(first) => { setChart({ first }); }} />
+      {chart ? (
+        <StarChart first={chart.first} onClose={(to) => {
+          setChart(null);
+          if (to !== null) scene.current?.seek(to);
+        }} />
       ) : null}
     </>
   );

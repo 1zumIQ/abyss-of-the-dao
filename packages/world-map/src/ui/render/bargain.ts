@@ -14,7 +14,7 @@ import { paintOpacity } from './pictures';
 const { stall, chase } = BARGAIN_PICTURES;
 const { bounds, meantFrom, cell, sole } = BARGAIN;
 
-export function createBargain({ show, quad }: Palette, still: boolean): Drawing {
+export function createBargain({ show, quad, still }: Palette): Drawing {
   const attention = createEased();
   const counter = latest((look: Look) => {
     const width = (bounds[2] - bounds[0]) * look.view.scale;

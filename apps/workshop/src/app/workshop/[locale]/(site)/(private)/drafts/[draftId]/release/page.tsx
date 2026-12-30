@@ -29,10 +29,10 @@ export function generateMetadata({ params }: {
   }));
 }
 
-export default function DraftReleasePage({ params }: { params: Promise<{ draftId: string }> }) {
+export default function DraftReleasePage({ params }: { params: Promise<{ draftId: string; locale: string }> }) {
   return runPromise(Effect.gen(function* () {
-    const { draftId } = yield* portStep(() => params);
-    const bundle = yield* portStep(() => loadEditorPageBundle(draftId, 'shell'));
+    const route = yield* portStep(() => params);
+    const bundle = yield* portStep(() => loadEditorPageBundle(route, 'shell'));
     if (!bundle) notFound();
     const { editor } = bundle;
     const props = assertWorkshopBrowserJsonSize({ editor });

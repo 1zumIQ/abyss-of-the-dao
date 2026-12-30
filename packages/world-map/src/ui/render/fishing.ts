@@ -2,10 +2,10 @@ import type { Extent, Point } from '@daoyuan/world-map/atlas';
 import { BANK, catches, fishingAt, FLOAT, type Haul, NEAR_FLOAT } from '../life/fishing';
 import { chance, mix, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
-import type { Device } from './device';
 import type { Drawing } from './encounter';
 import type { Frame } from './look';
-import type { Draw, DrawCall } from './recorder';
+import type { Palette } from './painter';
+import type { Draw } from './recorder';
 import { inSight } from './walkers';
 
 type Fishing = ReturnType<typeof fishingAt>;
@@ -490,7 +490,7 @@ function water(mark: Stroke, { what, bob, man, other, t, ripple, landed, tug, ca
 const [east, north] = BANK;
 const INLET: Extent = [east - 3, north - 8, east + 26, north + 16];
 
-export function createFishing(device: Pick<Device, 'mesh' | 'ready'>, textures: DrawCall<'fishing'>['textures']) {
+export function createFishing({ device, surroundings: textures, discover }: Palette) {
   let brush: ReturnType<typeof createBrush> | undefined;
   const floats: Point[] = [];
   let bite = -1;
@@ -512,12 +512,14 @@ export function createFishing(device: Pick<Device, 'mesh' | 'ready'>, textures: 
       const { look, clock } = frame;
       floats.length = 0;
       const amount = inSight(frame, INLET, 6);
+      if (!amount) haul = undefined;
       if (!amount || !device.ready('fishing')) return;
       brush ??= createBrush(device, 384);
       const origin = look.on(BANK);
       const pose = fishingAt(clock, haul);
       const { man, other, what } = pose;
       bite = what ? -1 : pose.bite;
+      if (haul && !what) discover();
       const mark = brush.scaled(1);
       stone(mark);
       lines(mark, floats, pose);

@@ -56,7 +56,7 @@ export default function RootLayout({
                   {children}
                 </WikiMobileShell>
                 <RuntimeChrome />
-                <WikiLocaleAddress locale={locale} />
+                <WikiLocaleAddress />
               </RouteModalCoordinatorStateProvider>
             </ModalInteractionProvider>
           </NuqsAdapter>

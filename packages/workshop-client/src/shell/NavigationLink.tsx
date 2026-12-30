@@ -1,5 +1,5 @@
 'use client';
-import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
@@ -8,7 +8,7 @@ import {
   type IntentPrefetchLinkProps,
 } from '@daoyuan/ui/intent-prefetch-link';
 import { createContext, useCallback, useContext, useTransition, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import type { Route } from 'next';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 
@@ -24,14 +24,12 @@ const NavigationContext = createContext<Navigate | null>(null);
 /** A React transition stays mounted when the topbar menu closes. */
 export function NavigationProgress({ children }: { children: ReactNode }) {
   const translateCopy = useTranslations(messages);
-  const { localizeHref } = useLocale();
-  const router = useRouter();
+  const router = usePageRouter();
   const [pending, startTransition] = useTransition();
   const navigate = useCallback<Navigate>((href, { replace, scroll }) => startTransition(() => {
-    const target = localizeHref(href) as Route;
-    if (replace) router.replace(target, { scroll });
-    else router.push(target, { scroll });
-  }), [localizeHref, router]);
+    if (replace) router.replace(href, { scroll });
+    else router.push(href, { scroll });
+  }), [router]);
   return <NavigationContext.Provider value={navigate}>
     {children}
     {pending ? <div className="c-workshop-navigation-progress" role="status" aria-live="polite">

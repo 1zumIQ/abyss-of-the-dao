@@ -59,9 +59,9 @@ describe('the wonders', () => {
     vi.stubGlobal('fetch', (url: string) => (missing(url) ? Promise.reject(new TypeError('offline')) : Promise.resolve(new Response(filmed({ count: 60 }).file))));
     const surroundings = { grainMap: texture, scene: texture, motion: texture, air: texture, things: texture, front: texture, haze: texture, heaves: texture };
     const show = ({ key }: Picture) => (held.has(key) ? { texture, since: 0, clock: 0 } : undefined);
-    const wonders = mountEncounters(cast, device, life.current, { quad: mesh, rectangle: mesh, surroundings, blank: texture, show }, {
+    const wonders = mountEncounters(cast, { device, quad: mesh, rectangle: mesh, surroundings, blank: texture, show, cutouts: createCutouts(device, { grainMap: texture, blank: texture }), still }, life.current, {
       pace: ({ key }) => held.has(key) ? 'goes' : failed.has(key) ? 'ends' : 'waits',
-    }, createCutouts(device, { grainMap: texture, blank: texture }), still);
+    }, () => {});
     return wonders;
   }
   /** A moment over a wonder: so many milliseconds on the page, pointed at or awake for so many seconds. */

@@ -4,7 +4,7 @@ import { MAX_REGISTRY_SEARCH_QUERY_CHARS } from '@daoyuan/registry/domain/search
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
-import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { useTranslations, useLocale, useLocalizedHref } from '@daoyuan/i18n/react';
 import { messages } from './search-messages';
 
 
@@ -34,7 +34,7 @@ function SearchForm({ value = '', type, tag, onSubmit, action = publicPageRoute(
   const inputRef = useRef<HTMLInputElement>(null);
   const hasQuery = value !== '';
   return (
-    <Form action={action} prefetch={false} role="search" className="c-topbar__search" onSubmit={onSubmit}>
+    <Form action={useLocalizedHref(action) as Route} prefetch={false} role="search" className="c-topbar__search" onSubmit={onSubmit}>
       <SearchModeSwitch value={mode} onValueChange={onSearchModeChange ?? setLocalMode} options={getDirectorySearchModes(locale)} />
       <input key={value} ref={inputRef} type="search" name="query" {...codePointLimit(MAX_REGISTRY_SEARCH_QUERY_CHARS)}
         aria-label={translateCopy("searchform.searchPublicContent")} placeholder={mode === 'brief' ? translateCopy("searchform.searchTitlesDescriptionsOrAuthors") : translateCopy("searchform.searchTitlesDescriptionsAuthorsAndEntries")} defaultValue={value} />

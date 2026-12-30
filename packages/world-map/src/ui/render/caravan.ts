@@ -4,9 +4,9 @@ import { depthIn } from '../art/sites';
 import { caravanAt, foot, type Exchange, type Walker } from '../life/caravan';
 import { chance, clamp, mix, smooth, TURN } from '../math';
 import { createBrush, type Stroke } from './brush';
-import type { Device } from './device';
 import type { Drawing } from './encounter';
-import type { Draw, DrawCall } from './recorder';
+import type { Palette } from './painter';
+import type { Draw } from './recorder';
 import { watchPath, type WalkFrame } from './walkers';
 
 type Crossing = ReturnType<typeof caravanAt>;
@@ -246,7 +246,7 @@ function underHand(x: number, y: number, room: number, { a, b, root, tip, bow }:
   return Math.hypot(x - a[0] - dx * t - dy * bend, y - a[1] - dy * t + dx * bend) < room + mix(root, tip, t);
 }
 
-export function createCaravan(device: Pick<Device, 'mesh' | 'ready'>, textures: DrawCall<'caravan'>['textures']) {
+export function createCaravan({ device, surroundings: textures, discover }: Palette) {
   const watch = watchPath(PASS, ROAD, .32, () => device.ready('caravan'));
   let brush: ReturnType<typeof createBrush> | undefined;
   const shadows: Mark[] = [];
@@ -264,8 +264,12 @@ export function createCaravan(device: Pick<Device, 'mesh' | 'ready'>, textures: 
       shadows.length = bodies.length = 0;
       seenAt = undefined;
       const seen = watch(frame);
-      if (!seen) return;
+      if (!seen) {
+        exchange = undefined;
+        return;
+      }
       const scene = caravanAt(seen.time, frame.clock, exchange);
+      if (exchange && !scene.changing) discover();
       const amount = seen.amount * smooth(seen.time / .48);
       if (amount > .42 && !scene.changing) seenAt = { at: frame.clock, travel: scene.travel };
       const ink = brush ??= createBrush(device, 320);

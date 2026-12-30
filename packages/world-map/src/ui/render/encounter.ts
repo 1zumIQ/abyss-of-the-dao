@@ -1,11 +1,10 @@
 import type { Point } from '@daoyuan/world-map/atlas';
-import type { Land } from '../art/ground';
+import type { Land, Window } from '../art/ground';
 import type { Picture } from '../art/index';
 import type { Changed } from '../art/lands';
 import type { Course } from '../life/course';
 import type { Drag, Hand, Press, Touch } from '../life/interaction';
-import type { Cutouts, Laid } from './cutouts';
-import type { Device } from './device';
+import type { Laid } from './cutouts';
 import type { LivingLayers } from './living-layers';
 import type { Frame, Look } from './look';
 import type { Needs, Palette } from './painter';
@@ -14,10 +13,12 @@ import type { Draw } from './recorder';
 
 /** An encounter lives as long as the map. Only its drawing is made anew on a new graphics device. */
 export type Encounter = Readonly<{
-  mount(palette: Palette & Readonly<{ device: Device; cutouts: Cutouts; still: boolean }>): Drawing;
+  mount(palette: Palette): Drawing;
   /** Leave a resting picture on a map without motion. */
   still?: boolean;
   course?: Course;
+  /** The ground from which it begins well inside and as near as it takes to begin, even on a phone, where no outline tells that. */
+  sight?: Window;
   /** Whether it listens for more taps, so that a double click on it does not zoom. */
   taps?: boolean;
   /** Refine a hit inside the outline. A negative part leaves the press to the place below. */

@@ -15,7 +15,7 @@ const { body, sea, bounds, meantFrom } = DESK;
 const { hand, table } = DESK_PICTURES;
 
 /** One brush on the paper, one mark in the sea. Either may be just out of sight. */
-export function createDesk({ quad, show, blank, surroundings: { grainMap } }: Palette, still: boolean): Drawing {
+export function createDesk({ quad, show, blank, surroundings: { grainMap }, still }: Palette): Drawing {
   const attention = createEased();
   let paused: number | undefined;
   // Hold the current dip even while the drawings load. Start the next one with the brush above clean paper.

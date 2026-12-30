@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Route } from 'next';
-import { useRouter } from 'next/navigation';
+import { usePageRouter } from '@daoyuan/ui/page-link';
 import {
   createContext,
   useContext,
@@ -237,7 +237,7 @@ function useManagementNavigationMenu(
   section: ManagementNavigationSection | undefined,
 ): MobileShellMenuRegistration {
   const translateCopy = useTranslations(messages);
-  const router = useRouter();
+  const router = usePageRouter();
   const embedMode = useEmbedMode();
   const groups = useManagementNavigationGroups();
 

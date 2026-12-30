@@ -125,7 +125,7 @@ async function open(wanted: Setting) {
         fail(new Error('There is no graphics card'));
         return;
       }
-      painting = createPainting(device, session, false, sequence.cast);
+      painting = createPainting(device, session, false, sequence.cast, sequence.discover);
       done();
     });
   });
