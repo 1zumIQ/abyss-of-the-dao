@@ -13,7 +13,8 @@ import { flushSync } from 'react-dom';
 /** Rounding slack: layout offsets are whole pixels while the space may not be. */
 const FIT_TOLERANCE_PX = 2;
 
-type SegmentPitch = { size: number; pitch: number; vertical: boolean };
+/** `lead` is the rail's padding before its first segment. */
+type SegmentPitch = { lead: number; size: number; pitch: number; vertical: boolean };
 
 export type PortraitIndexRailEdges = { atStart: boolean; atEnd: boolean };
 
@@ -22,15 +23,23 @@ function pixels(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function measureSegmentPitch(segments: ArrayLike<HTMLElement>, vertical: boolean): SegmentPitch | null {
-  const first = segments[0];
-  const last = segments[segments.length - 1];
-  if (!first || !last || segments.length < 2) return null;
+/** Reads only the first and last segment, so a large set costs no more than a small one. */
+function measureSegmentPitch(
+  rail: HTMLElement,
+  segmentSelector: string,
+  count: number,
+  vertical: boolean,
+): SegmentPitch | null {
+  const first = rail.querySelector<HTMLElement>(segmentSelector);
+  const last = rail.lastElementChild;
+  if (!first || !(last instanceof HTMLElement)) return null;
   // Layout offsets ignore the transforms modal motion applies to the controls.
-  const span = vertical ? last.offsetTop - first.offsetTop : last.offsetLeft - first.offsetLeft;
+  const lead = vertical ? first.offsetTop : first.offsetLeft;
+  const end = vertical ? last.offsetTop : last.offsetLeft;
   return {
+    lead,
     size: vertical ? first.offsetHeight : first.offsetWidth,
-    pitch: span / (segments.length - 1),
+    pitch: (end - lead) / (count - 1),
     vertical,
   };
 }
@@ -44,7 +53,7 @@ type RailFit = { overflows: boolean; naturalPitch: SegmentPitch | null };
  */
 function measureRailFit(
   root: HTMLElement,
-  segmentSelector: string,
+  measured: SegmentPitch | null,
   { count, vertical, scrollable, naturalPitch }: {
     count: number;
     vertical: boolean;
@@ -52,7 +61,6 @@ function measureRailFit(
     naturalPitch: SegmentPitch | null;
   },
 ): RailFit {
-  const measured = measureSegmentPitch(root.querySelectorAll<HTMLElement>(segmentSelector), vertical);
   const pitch = scrollable ? naturalPitch ?? measured : measured;
   if (!pitch) return { overflows: false, naturalPitch };
   const extent = (count - 1) * pitch.pitch + pitch.size;
@@ -74,25 +82,33 @@ function measureRailFit(
   return { overflows: extent > available + FIT_TOLERANCE_PX, naturalPitch: pitch };
 }
 
-function railGap(rail: HTMLElement, vertical: boolean): number {
-  const style = getComputedStyle(rail);
-  return pixels(vertical ? style.rowGap : style.columnGap);
+/**
+ * The number a rail showing `visible` whole numbers from `start` moves to so
+ * that `active` is in sight, with a neighbour on each side when there is room.
+ * It stays where it is when that already holds.
+ */
+export function resolveRailStart({ start, visible, active }: {
+  start: number;
+  visible: number;
+  active: number;
+}): number {
+  const neighbours = visible >= 3 ? 1 : 0;
+  if (active - neighbours < start) return active - neighbours;
+  return Math.max(start, active + neighbours + 1 - visible);
 }
 
-/** Scrolls only the rail, never its ancestors, so one neighbour of the segment shows too. */
-function revealSegment(rail: HTMLElement, segment: HTMLElement, vertical: boolean) {
-  const position = vertical ? segment.offsetTop : segment.offsetLeft;
-  const size = vertical ? segment.offsetHeight : segment.offsetWidth;
+/** Where a scrolling rail rests, counted in segments. */
+function measureRailWindow(rail: HTMLElement, { lead, size, pitch, vertical }: SegmentPitch) {
   const viewport = vertical ? rail.clientHeight : rail.clientWidth;
-  const scroll = vertical ? rail.scrollTop : rail.scrollLeft;
-  const margin = Math.max(0, Math.min(size + railGap(rail, vertical), (viewport - size) / 2));
-  let target = scroll;
-  if (position - margin < scroll) target = position - margin;
-  else if (position + size + margin > scroll + viewport) target = position + size + margin - viewport;
-  if (Math.abs(target - scroll) < 0.5) return;
-  rail.scrollTo(vertical
-    ? { top: target, behavior: 'instant' }
-    : { left: target, behavior: 'instant' });
+  return {
+    start: (vertical ? rail.scrollTop : rail.scrollLeft) / pitch,
+    visible: Math.max(1, Math.floor((viewport - 2 * lead + pitch - size) / pitch)),
+  };
+}
+
+/** Scrolls only the rail, never its ancestors. The browser clamps both ends. */
+function scrollRailTo(rail: HTMLElement, offset: number, vertical: boolean, behavior?: ScrollBehavior) {
+  rail.scrollTo({ [vertical ? 'top' : 'left']: offset, behavior });
 }
 
 type UsePortraitIndexRailParams = {
@@ -141,19 +157,27 @@ export function usePortraitIndexRail({
     ));
   }, [railRef]);
 
-  const revealActive = useCallback(() => {
+  const measurePitch = useCallback((): SegmentPitch | null => {
     const rail = railRef.current;
     const latest = latestRef.current;
-    if (!rail || !latest.scrollable) return;
-    const segment = rail.querySelectorAll<HTMLElement>(segmentSelector)[latest.activeIndex];
-    if (segment) revealSegment(rail, segment, latest.vertical);
+    return rail && measureSegmentPitch(rail, segmentSelector, latest.count, latest.vertical);
   }, [railRef, segmentSelector]);
+
+  const revealActive = useCallback(() => {
+    const rail = railRef.current;
+    const pitch = measurePitch();
+    const { activeIndex: active, scrollable: railScrollable } = latestRef.current;
+    if (!rail || !pitch || !railScrollable) return;
+    const { start, visible } = measureRailWindow(rail, pitch);
+    const next = resolveRailStart({ start, visible, active });
+    if (next !== start) scrollRailTo(rail, next * pitch.pitch, pitch.vertical, 'instant');
+  }, [measurePitch, railRef]);
 
   const measureOverflow = useCallback((): boolean | null => {
     const root = rootRef.current;
     if (!root) return null;
     const { count: segmentCount, vertical: railVertical, scrollable: railScrollable } = latestRef.current;
-    const fit = measureRailFit(root, segmentSelector, {
+    const fit = measureRailFit(root, measurePitch(), {
       count: segmentCount,
       vertical: railVertical,
       scrollable: railScrollable,
@@ -161,7 +185,7 @@ export function usePortraitIndexRail({
     });
     naturalPitchRef.current = fit.naturalPitch;
     return fit.overflows;
-  }, [rootRef, segmentSelector]);
+  }, [measurePitch, rootRef]);
 
   useLayoutEffect(() => {
     if (scrollable && naturalPitchRef.current?.vertical !== vertical) {
@@ -183,10 +207,11 @@ export function usePortraitIndexRail({
   }, [activeIndex, count, revealActive, scrollable, syncEdges, vertical]);
 
   useLayoutEffect(() => {
-    const container = rootRef.current?.parentElement;
-    if (!container || typeof ResizeObserver === 'undefined') return;
+    const root = rootRef.current;
+    const row = root?.parentElement;
+    if (!row || typeof ResizeObserver === 'undefined') return;
     // The first report runs after layout and before paint. Reobserve when the
-    // segments change even if the space their parent offers stays the same.
+    // segments change even if the space their row offers stays the same.
     const observer = new ResizeObserver(() => {
       const overflows = measureOverflow();
       if (overflows === null) return;
@@ -198,7 +223,9 @@ export function usePortraitIndexRail({
       revealActive();
       syncEdges();
     });
-    observer.observe(container);
+    // The switch's space ends at the row's next item, which can grow by itself.
+    observer.observe(row);
+    if (root.nextElementSibling) observer.observe(root.nextElementSibling);
     return () => observer.disconnect();
   }, [count, measureOverflow, revealActive, rootRef, syncEdges, vertical]);
 
@@ -223,17 +250,13 @@ export function usePortraitIndexRail({
 
   const page = useCallback((direction: -1 | 1) => {
     const rail = railRef.current;
-    if (!rail) return;
-    const railVertical = latestRef.current.vertical;
-    const segment = rail.querySelector<HTMLElement>(segmentSelector);
-    const pitch = segment
-      ? (railVertical ? segment.offsetHeight : segment.offsetWidth) + railGap(rail, railVertical)
-      : 0;
-    const viewport = railVertical ? rail.clientHeight : rail.clientWidth;
+    const pitch = measurePitch();
+    if (!rail || !pitch) return;
+    const { start, visible } = measureRailWindow(rail, pitch);
     // The last segment of one page stays in sight at the edge of the next.
-    const distance = direction * Math.max(pitch, viewport - pitch);
-    rail.scrollBy(railVertical ? { top: distance } : { left: distance });
-  }, [railRef, segmentSelector]);
+    const next = Math.round(start) + direction * Math.max(1, visible - 1);
+    scrollRailTo(rail, next * pitch.pitch, pitch.vertical);
+  }, [measurePitch, railRef]);
 
   return { scrollable, edges, page, syncEdges };
 }

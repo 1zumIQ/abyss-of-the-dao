@@ -1,27 +1,5 @@
-/*
- * Shared portrait controls inherit the modal frame's geometry tokens. Keeping
- * the sizing contract on their common ModalMedia owner lets both the controls
- * and their sibling preview resolve the same container-relative bounds.
- */
-.c-modal-media:has(> .c-modal-portrait-controls) {
-  --portrait-control-edge-inset: var(--modal-header-controls-inline-offset, 1.125rem);
-  --portrait-control-size: var(--modal-header-control-size, 2.125rem);
-  --portrait-control-gap: 0.375rem;
-  --portrait-control-block-clearance: calc(
-    var(--modal-header-controls-offset, 1.125rem)
-    + var(--portrait-control-size)
-    + var(--portrait-control-gap)
-  );
-}
-
-@media (max-width: 45rem) {
-  .c-modal-media:has(> .c-modal-portrait-controls) {
-    container-type: size;
-  }
-}
-
 .c-modal-portrait-switch {
-  --portrait-switch-button-size: 1.625rem;
+  --portrait-switch-button-size: calc(var(--portrait-control-size) - 0.5rem);
   --portrait-switch-gap: 0.125rem;
   --portrait-switch-position-motion: 260ms cubic-bezier(0.2, 0.8, 0.26, 1);
   --portrait-switch-border-color: color-mix(in srgb, var(--gold-bright) 38%, transparent);
@@ -31,7 +9,7 @@
   --portrait-switch-text-active: var(--primary-foreground);
   /* Flat gold thumb: no gradient, no inner sheen. */
   --portrait-switch-thumb-bg: var(--gold-bright);
-  position: absolute;
+  position: relative;
   z-index: var(--z-modal-absolute, 2);
   display: inline-flex;
   align-items: center;
@@ -50,6 +28,10 @@
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
   touch-action: pan-y;
+}
+
+.c-modal-portrait-switch--variant {
+  margin-inline-end: var(--portrait-control-gap);
 }
 
 /* A vertical switch is the same component on the block axis. */
@@ -135,6 +117,27 @@
   cursor: default;
 }
 
+/*
+ * The horizontal picker takes at most eleven slots, so a large set leaves the
+ * artwork clear. In less space it narrows by whole slots and never cuts a
+ * number. Past either limit its rail scrolls, with a step in the slot at each end.
+ */
+.c-modal-portrait-switch--indices:not(.c-modal-portrait-switch--vertical) {
+  --portrait-switch-slot: calc(var(--portrait-switch-button-size) + var(--portrait-switch-gap));
+  /* The pill's padding and border, less the gap its last slot does without. */
+  --portrait-switch-chrome: calc(0.5rem + var(--portrait-switch-rail-padding, 0rem) - var(--portrait-switch-gap));
+  grid-column: 3;
+  justify-self: start;
+  min-width: 0;
+  max-width: calc(
+    min(
+      11 * var(--portrait-switch-slot),
+      round(down, 100% - var(--portrait-switch-chrome), var(--portrait-switch-slot))
+    )
+    + var(--portrait-switch-chrome)
+  );
+}
+
 .c-modal-portrait-switch--indices .c-modal-portrait-switch__button {
   flex: none;
   margin: 0;
@@ -180,6 +183,10 @@
 /* The numbered segments lay out in the pill itself while the whole set fits. */
 .c-modal-portrait-switch__rail {
   display: contents;
+}
+
+.c-modal-portrait-switch--scrollable {
+  --portrait-switch-rail-padding: 0.375rem;
 }
 
 /* A set larger than its space scrolls inside the pill, between two step controls. */
@@ -278,38 +285,10 @@
   }
 }
 
-/* Full-media positioning layer; empty space stays transparent to the portrait preview trigger. */
-.c-modal-portrait-controls {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-modal-absolute, 2);
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-start;
-  gap: var(--portrait-control-gap);
-  padding-block-end: var(--modal-header-controls-offset, 1.125rem);
-  padding-inline: var(--portrait-control-edge-inset);
-  pointer-events: none;
-}
-
-.c-modal-portrait-controls .c-modal-portrait-switch {
-  --portrait-switch-button-size: calc(var(--portrait-control-size) - 0.5rem);
-  position: relative;
-  flex: 0 0 auto;
-  pointer-events: auto;
-}
-
-/* The numbered switch narrows to the media; past that its rail scrolls. */
-.c-modal-portrait-controls .c-modal-portrait-controls__index-switch {
-  flex-shrink: 1;
-  min-width: 0;
-}
-
 @media (max-width: 45rem) {
   /* Modal resize and direct selection are separate motion intents: geometry
    * follows the media timeline only while the modal itself is resizing. */
-  .is-media-resizing
-    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical {
+  .is-media-resizing .c-modal-portrait-switch--vertical {
     --portrait-switch-position-motion: var(
       --modal-media-motion,
       0.84s var(--ease-standard)
@@ -317,8 +296,7 @@
   }
 
   /* The rail shares the close/applause edge and fits between their block-axis clearances. */
-  .c-modal-portrait-controls
-    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical {
+  .c-modal-portrait-switch--vertical {
     --portrait-switch-button-size: max(
       0.625rem,
       min(
@@ -347,8 +325,7 @@
 
   /* A set too long even at the smallest pitch scrolls at the regular pitch,
    * back between the clearances, keeping room for its steps on a short cover. */
-  .c-modal-portrait-controls
-    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical.c-modal-portrait-switch--scrollable {
+  .c-modal-portrait-switch--vertical.c-modal-portrait-switch--scrollable {
     --portrait-switch-button-size: calc(var(--portrait-control-size) - 0.5rem);
     height: min(
       calc(100cqh - 0.25rem),
@@ -363,16 +340,13 @@
     );
   }
 
-  .c-modal-portrait-controls
-    .c-modal-portrait-controls__index-switch.c-modal-portrait-switch--vertical
-    .c-modal-portrait-switch__button {
+  .c-modal-portrait-switch--vertical .c-modal-portrait-switch__button {
     font-size: min(0.8125rem, var(--portrait-switch-button-size));
   }
 }
 
 /* Keep a uniform pitch for the thumb and drag calculations when labels reach four digits. */
-.c-modal-portrait-controls
-  .c-modal-portrait-switch--scrollable:has(.c-modal-portrait-switch__button:nth-of-type(1000)) {
+.c-modal-portrait-switch--scrollable:has(.c-modal-portrait-switch__button:nth-of-type(1000)) {
   --portrait-switch-button-size: max(2.25rem, var(--portrait-control-size) - 0.5rem);
 }
 

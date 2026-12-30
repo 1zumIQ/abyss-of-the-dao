@@ -144,7 +144,7 @@ export function EntityEntryModal({
             label={name}
             groups={groups}
             renderImage={renderWorkshopModalImage}
-            renderControls={images.length > 1 ? (controls) => renderControls(controls, context) : undefined}
+            renderControls={(controls) => renderControls(controls, context)}
             fallback={<div className="c-lore__media-fallback" role="img" aria-label={unavailable}>{name}</div>}
           />
         )}

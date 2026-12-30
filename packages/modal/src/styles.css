@@ -151,6 +151,39 @@
   overflow: hidden;
 }
 
+/*
+ * The control row over the image: up to two variant switches, the numbered
+ * switch in the space left, then the media action. The layer covers the image,
+ * so previews and a vertical switch size themselves from it; its empty space
+ * stays transparent to the preview trigger.
+ */
+.c-modal-media__controls {
+  --portrait-control-edge-inset: var(--modal-header-controls-inline-offset, 1.125rem);
+  --portrait-control-size: var(--modal-header-control-size, 2.125rem);
+  --portrait-control-gap: 0.375rem;
+  --portrait-control-block-clearance: calc(
+    var(--modal-header-controls-offset, 1.125rem)
+    + var(--portrait-control-size)
+    + var(--portrait-control-gap)
+  );
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-modal-absolute, 2);
+  container-type: size;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-content: end;
+  align-items: end;
+  padding-block-end: var(--modal-header-controls-offset, 1.125rem);
+  padding-inline: var(--portrait-control-edge-inset);
+  pointer-events: none;
+}
+
+.c-modal-media__action {
+  grid-column: 4;
+  margin-inline-start: var(--portrait-control-gap);
+}
+
 .c-modal-media__layer {
   position: absolute;
   inset: 0;
@@ -699,14 +732,6 @@
 }
 
 .c-modal-portrait .c-modal-portrait__media {
-  --portrait-control-edge-inset: var(--modal-header-controls-inline-offset, 1.125rem);
-  --portrait-control-size: var(--modal-header-control-size, 2.125rem);
-  --portrait-control-gap: 0.375rem;
-  --portrait-control-block-clearance: calc(
-    var(--modal-header-controls-offset, 1.125rem)
-    + var(--portrait-control-size)
-    + var(--portrait-control-gap)
-  );
   position: relative;
   isolation: isolate;
   contain: paint;

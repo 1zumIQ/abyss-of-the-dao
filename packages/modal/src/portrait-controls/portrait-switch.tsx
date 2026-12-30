@@ -121,7 +121,6 @@ export function PortraitIndexSwitch({
         vertical ? 'c-modal-portrait-switch--vertical' : undefined,
         rail.scrollable ? 'c-modal-portrait-switch--scrollable' : undefined,
         isDragging ? 'c-modal-portrait-switch--dragging' : undefined,
-        'c-modal-portrait-controls__index-switch',
       ].filter(Boolean).join(' ')}
       style={vertical
         ? { '--portrait-switch-segment-count': count } as CSSProperties
@@ -246,8 +245,8 @@ export function PortraitVariantSwitch({
       type="button"
       className={[
         'c-modal-portrait-switch',
+        'c-modal-portrait-switch--variant',
         isDragging ? 'c-modal-portrait-switch--dragging' : undefined,
-        'c-modal-portrait-controls__variant-switch',
       ].filter(Boolean).join(' ')}
       role="switch"
       aria-label={t(alternate.ariaLabel)}
