@@ -710,6 +710,10 @@ it('names the write when a global reset fails after submission', async () => {
   if (prepared.type !== 'global-reset-prepared') throw new TypeError(`Unexpected ${prepared.type}`);
   expect(await harness.apply(prepared, 'action_global_fail_apply')).toMatchObject({
     type: 'failure', diagnostic: { stage: 'apply-write', field: 'worldbook-bindings' },
+    evidence: {
+      changes: { kind: 'global-reset' },
+      persistence: { status: 'recorded', completion: 'unknown', writes: [{ target: 'global-reset', outcome: 'unknown' }] },
+    },
   });
 });
 
@@ -1390,7 +1394,10 @@ describe('Workshop Tavern installation maintenance', () => {
       type: 'failure',
       code: 'verification-failed',
       partial: true,
-      evidence: { verification: { status: 'mismatch', slot: 'installations' } },
+      evidence: {
+        changes: { kind: 'maintenance', bind: 1, unbind: 0, detach: 1, delete: 0 },
+        verification: { status: 'mismatch', slot: 'installations' },
+      },
     });
     expect(errors).toHaveBeenCalledWith(expect.stringContaining('Tavern prepared maintenance failed'), expect.anything());
   });

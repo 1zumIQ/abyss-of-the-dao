@@ -329,6 +329,8 @@ export type WorkshopTavernTransportDiagnostic = Readonly<{
     | 'artifact-download' | 'controller-prepare';
   durationMs: number;
   budgetMs?: number;
+  /** Time through postMessage returning. This does not acknowledge delivery. */
+  dispatchMs?: number;
 }>;
 
 /**

@@ -11,7 +11,7 @@ import { readEmbedCapabilities } from '@daoyuan/embed/host/capabilities';
 import type * as SentryBrowser from '@sentry/browser';
 
 import { readTavernVersions } from '../host-operations/tavern-frame';
-import { createHostFailureReport, hostOperationLabel, type HostFailureReport } from '../host-operations/report';
+import { createHostFailureReport, hostOperationLabel, readHostFailureCheckpoint, type HostFailureReport } from '../host-operations/report';
 import { createHostTraceId } from '../host-operations/scope';
 import {
   WORKSHOP_FAILURE_REPORTER_KEY,
@@ -290,12 +290,13 @@ export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): vo
       scope.setTag(WORKSHOP_FAILURE_TAGS.reason, report.reason);
       scope.setTag('workshop.trace_id', report.traceId);
       if (report.actionId !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.actionId, report.actionId);
-      const { hostOperation, conflictOrigin, conflictCheckpoint } = report.evidence;
+      const { hostOperation, conflictOrigin } = report.evidence;
       if (hostOperation !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.hostOperation, hostOperation);
       // The same searchable origin and checkpoint the Workshop page's event
       // carries; the evidence reader admits only fixed-vocabulary labels.
       if (conflictOrigin !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.origin, conflictOrigin);
-      if (conflictCheckpoint !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.checkpoint, conflictCheckpoint);
+      const checkpoint = readHostFailureCheckpoint(report);
+      if (checkpoint !== undefined) scope.setTag(WORKSHOP_FAILURE_TAGS.checkpoint, checkpoint);
       scope.setFingerprint([...report.fingerprint]);
       scope.setContext('tavern_workload', workload ?? { source: 'unavailable' });
       if (Object.keys(report.evidence).length > 0) scope.setContext('host_evidence', report.evidence);

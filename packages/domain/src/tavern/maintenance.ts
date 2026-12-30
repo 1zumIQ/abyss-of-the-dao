@@ -1,25 +1,9 @@
 import * as z from 'zod';
 import { workshopTavernProtocolTokenSchema } from './discovery';
 import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
+import { WORKSHOP_TAVERN_MAINTENANCE_LIMITS, workshopTavernMaintenanceSummarySchemaV1 } from './host-primitives';
 
-/**
- * Installation maintenance vocabulary: inspecting every Workshop managed
- * Worldbook and repairing the current card's ownership. `contracts.ts`
- * composes these values into frame v2 and host v9; nothing here is persisted.
- * Raw control Envelopes, installation IDs, character IDs and entry UIDs never
- * cross the iframe: a record is named by an opaque handle that only the
- * inspection which issued it can resolve, and by a bounded display name.
- */
-export const WORKSHOP_TAVERN_MAINTENANCE_LIMITS = Object.freeze({
-  /** Records one inspection lists; the rest are counted. */
-  records: 256,
-  /** Repairs one prepared plan may carry. */
-  repairs: 64,
-  /** Cards counted as linking one book; the character-link read is bounded alike. */
-  linkingCards: 1_024,
-  /** Code points of a Worldbook or card display name. */
-  displayName: 80,
-} as const);
+export { WORKSHOP_TAVERN_MAINTENANCE_LIMITS, workshopTavernMaintenanceSummarySchemaV1 };
 
 /** Presentation only: at most 80 code points, never a control or lone surrogate. */
 export const workshopTavernMaintenanceDisplayNameSchemaV1 = z.string()
@@ -137,15 +121,6 @@ export const workshopTavernMaintenanceRepairsSchemaV1 = z.array(workshopTavernMa
       handles.add(handle);
     });
   });
-
-const repairCountSchema = z.number().int().min(0).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.repairs);
-
-export const workshopTavernMaintenanceSummarySchemaV1 = z.strictObject({
-  bind: repairCountSchema,
-  unbind: repairCountSchema,
-  detach: repairCountSchema,
-  delete: repairCountSchema,
-});
 
 /** Bounded Reset preview counts. These are separate from repair operations. */
 export const workshopTavernResetSummarySchemaV1 = z.strictObject({
