@@ -20,7 +20,7 @@ import { encodeFavoriteListPreference, encodeVersionPreference } from '@/feature
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { writeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
-import { translate, type LocalizedText } from '@daoyuan/i18n/core';
+import { translate, type LocalizedText, type MessageParameters } from '@daoyuan/i18n/core';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';

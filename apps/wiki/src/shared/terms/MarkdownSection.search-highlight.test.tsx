@@ -1,8 +1,9 @@
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { preloadMarkdownRenderer } from '@daoyuan/term-popover/markdown/preload';
 import type { ReactNode } from 'react';
 import { SearchHighlightProvider } from '@/shared/search/SearchHighlight';
-import { MarkdownSection } from './MarkdownSection';
+import { RenderedMarkdownSection } from '@/tooling/testing/rendered-entries';
 
 function TestSharedHighlight({
   children,
@@ -19,10 +20,13 @@ const baseProps = {
 };
 
 describe('MarkdownSection search highlights', () => {
+  // A search has the renderer ready before a body opens over it.
+  beforeAll(() => preloadMarkdownRenderer());
+
   it('highlights literal query matches without replacing generated term links', () => {
     render(
       <SearchHighlightProvider query="林若悠 灵石">
-        <MarkdownSection
+        <RenderedMarkdownSection
           {...baseProps}
           value="林若悠持有灵石。"
           characterLinks={[{
@@ -42,7 +46,7 @@ describe('MarkdownSection search highlights', () => {
   it('keeps a partially matched indexed term as one highlighted link', () => {
     render(
       <SearchHighlightProvider query="合欢 灵石">
-        <MarkdownSection
+        <RenderedMarkdownSection
           {...baseProps}
           value="合欢宗持有灵石。"
           loreLinks={[{
@@ -62,7 +66,7 @@ describe('MarkdownSection search highlights', () => {
   it('keeps share highlights authoritative while highlighting other query matches', () => {
     render(
       <SearchHighlightProvider query="玉灵宫 灵石">
-        <MarkdownSection
+        <RenderedMarkdownSection
           {...baseProps}
           value="身份：玉灵宫圣女，持有灵石。"
           sharedFragment="身份：玉灵宫圣女"

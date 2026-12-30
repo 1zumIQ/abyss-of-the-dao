@@ -90,8 +90,7 @@ new manifest. Builtin production reads only committed generated artifacts and us
 no wall-clock time, so one checkout always yields the same bytes. Builtin
 inputs and generators remain in Git; an explicit data publication updates KV
 without redeploying Wiki for every game version the deployed Wiki registers. The
-catalog also supplies search revisions, term/link data and Modal resource
-references. Catalog resources for existing Fortune/Changelog consumers move with
+catalog also supplies search revisions and term/link data. Catalog resources for existing Fortune/Changelog consumers move with
 their generated read closure where necessary; their product behavior is not
 redesigned.
 
@@ -625,7 +624,7 @@ them and the Gallery as before. Freshness comes from the pointer:
 | The Workshop Lore index or Workshop search manifest | The Lore directory route (`/api/v1/workshop-lore/directory`), which every Workshop Lore entry page loads in the browser for its directory and search session; each Workshop Lore entry page whose neighbours in its category changed (their ID, package, category, title or aliases), but not its embed or Modal transport; the Workshop home; both Workshop lists, which also pin the search; the discovery documents. A search-only change refreshes no entry page. A new search format or reprojection without a Dataset change takes this row |
 | The Workshop character index | Each Workshop character page whose neighbours changed, but not its embed or Modal transport; the Workshop home and both lists; the discovery documents |
 | An entry's title or kind, or its presence | The entry pages and historical edition responses of unchanged Workshop Datasets that cite it, found in the new catalog's citation index; a catalog without one is a full refresh |
-| The catalog revision advances without a builtin or Workshop change | Nothing. No page carries the catalog revision: builtin character Modal and embed responses reference their character asset by digest, which only a builtin change alters ([runtime](./wiki-cloudflare-runtime.md)), and Workshop pages render from the Datasets, indexes and search the rows above compare |
+| The catalog revision advances without a builtin or Workshop change | Nothing. No page carries the catalog revision: builtin pages, Modals and embeds render from the builtin Datasets, and Workshop pages render from the Datasets, indexes and search the rows above compare |
 
 A Workshop Lore entry page renders only what its entry, its Dataset and its
 neighbours say: the document, its package's title, cover and other entries (which

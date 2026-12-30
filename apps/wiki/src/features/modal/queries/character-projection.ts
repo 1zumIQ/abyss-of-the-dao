@@ -16,6 +16,11 @@ export type ModalCharacterRouteData =
   | FoundModalCharacterRouteData
   | ReturnType<typeof missingCharacterInVersion>;
 
+/** The name the route's canonical address spells. */
+export function modalCharacterName(data: ModalCharacterRouteData): string {
+  return data.kind === 'found' ? data.character.name : data.canonicalName;
+}
+
 export function getModalCharacterRouteData(
   catalog: CatalogReader,
   version: VersionKey,

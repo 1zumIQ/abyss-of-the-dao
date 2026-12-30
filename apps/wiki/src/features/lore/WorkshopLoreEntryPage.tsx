@@ -1,5 +1,6 @@
 'use client';
 
+import type { RenderedMarkdownBody } from '@daoyuan/term-popover/markdown';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
 import { useWorkshopEntryRelease } from '@/shared/workshop/useWorkshopEntryRelease';
 import type { WorkshopEntryView } from '@/shared/workshop/workshop-entry';
@@ -18,10 +19,13 @@ const NO_WORKSHOP_LORE: WorkshopLoreList = { source: { kind: 'workshop', package
  */
 export function WorkshopLoreEntryPage({
   workshop,
+  body,
   previousEntry,
   nextEntry,
 }: {
   workshop: WorkshopEntryView<'lore'>;
+  /** The body its page rendered, of the release the page opens with. */
+  body: RenderedMarkdownBody;
   previousEntry?: WorkshopLoreEntry | null;
   nextEntry?: WorkshopLoreEntry | null;
 }) {
@@ -34,6 +38,7 @@ export function WorkshopLoreEntryPage({
       <LoreCatalogShell source={list} groups={groups} entryTitle={view.document.title} directoryNotice={notice}>
         <LoreEntryPage
           source={{ kind: 'workshop', workshop: view }}
+          body={view === workshop ? body : undefined}
           workshopRelease={release}
           previousEntry={previousEntry}
           nextEntry={nextEntry}

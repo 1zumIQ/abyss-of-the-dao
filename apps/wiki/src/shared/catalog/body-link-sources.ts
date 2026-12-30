@@ -5,8 +5,8 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 
 /** What the page or Modal of a body links: of its version's characters and Lore, those the body names. */
 export type BodyLinkSources = {
-  characterLinks: CharacterTermLinkSource[];
-  loreEntriesForLinks: LoreTermLinkSource[];
+  characters: CharacterTermLinkSource[];
+  lore: LoreTermLinkSource[];
 };
 
 export function bodyLinkSources(
@@ -17,7 +17,7 @@ export function bodyLinkSources(
 ): BodyLinkSources {
   const linkable = versionTermLinkSourcesInBody(version, body, { characters, lore });
   return {
-    characterLinks: linkable.characters.map(({ name, aliases }) => ({ name, aliases })),
-    loreEntriesForLinks: linkable.lore,
+    characters: linkable.characters.map(({ name, aliases }) => ({ name, aliases })),
+    lore: linkable.lore,
   };
 }

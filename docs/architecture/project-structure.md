@@ -63,11 +63,11 @@ feature even when a shared component calls it or an App layout mounts it.
 
 | Wiki shared directory | Common responsibility |
 | --- | --- |
-| `catalog` | Content reads, the standalone/share character-detail projection and deployment asset-origin projection; immutable resource HTTP/SWR acquisition; canonical byte/revision responses and common budget/identity validation. Fortune and Modal codecs, data projections and feature diagnostics remain with their features. |
+| `catalog` | Content reads, the standalone/share character-detail projection and deployment asset-origin projection; immutable resource HTTP/SWR acquisition; canonical byte/revision responses and common budget/identity validation. Fortune codecs, Modal route projections and feature diagnostics remain with their features. |
 | `search` | Wiki search HTTP delivery, provider integration and hooks, controls, query/location state and highlighting across browsing features. Search algorithms, formats, integrity, cache and fallback remain in `@daoyuan/search`. |
 | `character` | Character presentation used across Gallery, details, Modal, Rankings and Changelog, including portrait source/image handoff helpers. Page-exclusive portrait controls stay with the standalone character page. |
 | `shell` | Cross-feature loading/result states, main-navigation links, grid measurements, hydration and common control styles. Modal-only actions remain in `features/modal`. |
-| `terms` | Wiki term-aware Markdown with search highlighting and intent-prefetched links across detail, Lore and Modal views. |
+| `terms` | An entry's server-rendered body and the Wiki section around it, with search highlighting and intent-prefetched links, across detail, Lore and Modal views. |
 | `routing` | Public Wiki route typing over the framework's internal localized routes. |
 | `assets` | Shared TypeScript declarations for image and font imports used by Wiki features. |
 | `styles` | Wiki document frame, layout, topbar and Tailwind/style assembly. |
@@ -118,7 +118,7 @@ Wiki's `/api/og` route uses the same renderer as the rollback path. See
 [social images](./og-image-worker.md).
 
 Wiki owns its client-data providers and SWR transport, resource URLs and HTTP
-responses, image-origin projection, Modal asset projections and generated manifest.
+responses, image-origin projection and Modal route projections.
 Content revisions remain cache keys. Content owns game models and version/admission
 constraints; Data owns source/artifact reads and projects game records into search
 fields. Search owns format, matching, ranking, index build/restoration, byte and

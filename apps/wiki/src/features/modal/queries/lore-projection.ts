@@ -8,9 +8,10 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-export type ModalLoreRouteData = BodyLinkSources & {
+export type ModalLoreRouteData = {
   version: VersionKey;
   entry: LoreRecord;
+  bodyLinks: BodyLinkSources;
 };
 
 export function getModalLoreRouteData(
@@ -30,7 +31,7 @@ export function getModalLoreRouteData(
     return {
       version,
       entry: loreData.entry,
-      ...bodyLinkSources(version, loreData.entry.rawText, characters, loreData.entries),
+      bodyLinks: bodyLinkSources(version, loreData.entry.rawText, characters, loreData.entries),
     };
   }));
 }

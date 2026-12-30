@@ -3,6 +3,7 @@ import {
   internalRoutePathStorageCodec,
   isSameModalRoute,
   modalRoutePathSetHas,
+  parseModalRoutePath,
 } from '@/features/modal/navigation/route-path';
 import {
   createEnvelopeSchema,
@@ -291,6 +292,21 @@ export function writeModalNavigationState(depth: number, session?: ModalNavigati
     clearModalNavigationState();
   // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Session storage can be unavailable in private or constrained browser contexts.
   } catch {}
+}
+
+/**
+ * The query a linked navigation asked a Modal to open with, until the Modal
+ * settles it. An embed's router address leaves it out, so the browser's
+ * address cannot tell. Undefined when no such navigation is arriving here.
+ */
+export function requestedModalSearch(displayPath: string): string | undefined {
+  const pendingPath = readModalNavigationPendingPath();
+  return pendingPath !== null
+    && isSameModalRoute(pendingPath, displayPath)
+    && !isModalNavigationPendingStale()
+    && readModalNavigationState().session?.currentPath === pendingPath
+    ? parseModalRoutePath(pendingPath).search
+    : undefined;
 }
 
 export function readModalCloseToPath(): import('next').Route | undefined {

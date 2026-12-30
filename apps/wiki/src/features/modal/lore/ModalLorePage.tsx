@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { ModalLoreRouteView } from '@/features/modal/lore/ModalLoreRouteView';
+import { LoreEntryModal } from '@/features/modal/lore/LoreEntryModal';
 import { resolveModalLorePage, type ModalLorePageParams } from '@/features/modal/queries/route-resolution';
 import { notFoundOutsideRouteDomain, requirePublishedVersion, wikiCatalog } from '@/platform/catalog';
 import { resolveLoreCategory } from '@/shared/catalog/lore-reads';
@@ -20,6 +20,7 @@ export function ModalLorePage({ params }: ModalLorePageProps) {
     if (!resolveLoreCategory(routeParams.category)) notFoundOutsideRouteDomain();
     const resolution = yield* portStep(() => resolveModalLorePage(wikiCatalog, routeParams));
     if (resolution.kind === 'not-found') notFound();
-    return <ModalLoreRouteView version={resolution.version} data={resolution.data} />;
+    const { version, entry, bodyLinks } = resolution.data;
+    return <LoreEntryModal source={{ kind: 'builtin', version, entry }} bodyLinks={bodyLinks} surface="default" />;
   }));
 }

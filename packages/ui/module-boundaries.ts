@@ -60,6 +60,7 @@ export default {
   packageEntries: {
     runtimeKind: (key, target) => {
       if (key === './markdown' || key === './messages') return 'browser-safe';
+      if (key === './template-markdown') return 'component';
       // The reflow entry exposes a React hook and belongs to the client runtime.
       if (key === './live-grid-reflow') return 'client';
       if (target.includes('/src/components/')) return 'client';
@@ -98,6 +99,7 @@ export default {
     { id: 'ui.text-code-editor-messages', sourceRoot: 'packages/ui/src/components/text-code-editor/messages.ts', runtimeKind: 'browser-safe' },
     { id: 'ui.text-code-editor-line-diff-marks', sourceRoot: 'packages/ui/src/components/text-code-editor/line-diff-marks.ts', runtimeKind: 'client' },
     { id: 'ui.text-code-editor-styles', sourceRoot: 'packages/ui/src/components/text-code-editor/text-code-editor.module.css', runtimeKind: 'browser-safe' },
+    { id: 'ui.template-elements', sourceRoot: 'packages/ui/src/components/template-elements.tsx', runtimeKind: 'client' },
     { id: 'ui.template-markdown-styles', sourceRoot: 'packages/ui/src/components/template-markdown.module.css', runtimeKind: 'browser-safe' },
     { id: 'ui.template-source-styles', sourceRoot: 'packages/ui/src/components/template-source.module.css', runtimeKind: 'browser-safe' },
     { id: 'ui.template-source-code', sourceRoot: 'packages/ui/src/components/template-source-code.tsx', runtimeKind: 'client' },
@@ -115,7 +117,8 @@ export default {
     'ui.font-preload': ['ui.fonts'],
     'ui.tabs': ['ui.cn'],
     'ui.format-bytes': ['i18n.core'],
-    'ui.template-markdown': ['i18n.react', 'ui.code-viewer', 'ui.lazy-with-fallback', 'ui.markdown', 'ui.messages', 'ui.template-markdown-styles'],
+    'ui.template-elements': ['i18n.react', 'ui.code-viewer', 'ui.lazy-with-fallback', 'ui.messages', 'ui.template-markdown-styles'],
+    'ui.template-markdown': ['ui.markdown', 'ui.template-elements'],
     'ui.template-source': ['i18n.react', 'ui.lazy-with-fallback', 'ui.messages', 'ui.template-source-code', 'ui.template-source-styles'],
     'ui.template-source-code': ['i18n.react', 'ui.code-viewer', 'ui.messages'],
     'ui.markdown-view-tabs': ['i18n.core', 'i18n.react'],

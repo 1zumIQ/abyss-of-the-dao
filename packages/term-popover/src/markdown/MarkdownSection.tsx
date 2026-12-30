@@ -2,33 +2,9 @@
 
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import type { Locale } from '@daoyuan/i18n/core';
-import { markdownMessages } from './messages';
-import { type ClipboardEvent, type ComponentPropsWithoutRef, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
-import {
-  defaultMarkdownUrlTransform,
-  type MarkdownComponents,
-} from '@daoyuan/ui/markdown';
+import { translate, type Locale } from '@daoyuan/i18n/core';
+import { type ClipboardEvent, type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import { DocumentLink } from '@daoyuan/ui/document-link';
-import { TemplateMarkdown } from '@daoyuan/ui/template-markdown';
-import remarkBreaks from 'remark-breaks';
-import type { PluggableList } from 'unified';
-import {
-  SHARE_HIGHLIGHT_PROTOCOL,
-  TERM_LINK_PROTOCOL,
-  isGeneratedLinkUrl,
-  normalizeSelectedFragment,
-  normalizeShareHighlightCandidates,
-  remarkResolvedTermLinks,
-  remarkSearchHighlights,
-  remarkShareHighlight,
-  type MarkdownTermCandidate,
-  type MarkdownTermLink,
-} from './markdown-term-links';
-import {
-  copyMarkdownSelectionToClipboard,
-  createMarkdownSelectionCopyState,
-} from './markdown-selection-copy';
 import {
   createTermPopoverOwner,
   navigateDocumentHref,
@@ -37,37 +13,35 @@ import {
 } from '@daoyuan/term-popover/element';
 import { useOptionalModalFrameOverlayRegistrar } from '@daoyuan/modal/frame/overlay';
 import { isMobileModalViewport } from '@daoyuan/modal/layout';
-import { resolveTermCandidates, type TermResolution } from '@daoyuan/content/terms/domain';
-import { prepareTemplateMarkdown } from '@daoyuan/content/template-markdown';
-import { prepareCatalogMarkdown } from '@daoyuan/content/terms/markdown-text';
-import { markdownTermMatching } from './markdown-term-matching';
+import type { MarkdownBodyMarks, MarkdownBodySource } from '@daoyuan/term-popover/body';
+import { buildMarkdownTermCandidates, type MarkdownTermCandidate } from '@daoyuan/term-popover/body/terms';
+import { resolveTermCandidates, type CatalogTermLink } from '@daoyuan/content/terms/domain';
+import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
+import { BrowserRenderedBody } from './browser-renderer';
+import {
+  MarkdownLinkProvider,
+  type MarkdownLinkBehavior,
+  type MarkdownLinkComponentProps,
+  type SharedFragmentHighlightProps,
+} from '@daoyuan/term-popover/links';
+import { markdownMessages } from './messages';
+import { normalizeSelectedFragment } from './selected-fragment';
+import { selectedMarkdown } from './selected-markdown';
 
-export type MarkdownLinkComponentProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & {
-  href: string;
-};
+/** A body its page rendered on the server, with the shared passage it already marks. */
+export type RenderedMarkdownBody = Readonly<{ content: ReactNode } & Pick<MarkdownBodyMarks, 'sharedFragment'>>;
 
-type SharedFragmentHighlightProps = {
-  children: ReactNode;
-  message?: string;
-  withCommentButton: boolean;
-};
-
-export interface MarkdownSectionProps {
-  sourceKind?: keyof typeof bodyFormats;
-  value: string;
-  excludeNames: ReadonlySet<string> | readonly string[];
-  onNavigateCharacterLink?: (link: MarkdownTermLink, term: string) => void;
-  onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
-  onIntentPrefetchCharacterLink?: (link: MarkdownTermLink, term: string) => void;
-  onIntentPrefetchLoreLink?: (link: MarkdownTermLink, term: string) => void;
-  characterLinks?: readonly MarkdownTermLink[];
-  loreLinks?: readonly MarkdownTermLink[];
-  excludeLoreTerms?: readonly string[];
+export interface MarkdownSectionProps extends MarkdownBodyMarks {
+  source: MarkdownBodySource;
+  /** The server's rendering of `source`; without it, as for a release the reader switched to, the browser draws the body. */
+  body?: RenderedMarkdownBody;
+  onNavigateCharacterLink?: (link: CatalogTermLink, term: string) => void;
+  onNavigateLoreLink?: (link: CatalogTermLink, term: string) => void;
+  onIntentPrefetchCharacterLink?: (link: CatalogTermLink, term: string) => void;
+  onIntentPrefetchLoreLink?: (link: CatalogTermLink, term: string) => void;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
-  sharedFragment?: string;
   sharedMessage?: string;
-  searchQuery?: string;
   /** Fallback navigation for term-popover actions; inline links use LinkComponent. */
   termLinkNavigation?: 'client' | 'document';
   /**
@@ -78,68 +52,6 @@ export interface MarkdownSectionProps {
   navigateTermHref?: (href: string) => void;
   SharedFragmentHighlightComponent?: ComponentType<SharedFragmentHighlightProps>;
   LinkComponent?: ComponentType<MarkdownLinkComponentProps>;
-}
-
-// A stable default: a fresh `[]` per render would rebuild the term matcher on every render.
-const NO_EXCLUDED_LORE_TERMS: readonly string[] = [];
-
-const bodyFormats = {
-  builtin: { prepareSource: prepareCatalogMarkdown, skipHtml: false, remarkPlugins: [remarkBreaks] },
-  workshop: { prepareSource: prepareTemplateMarkdown, remarkPlugins: [] },
-};
-
-type MarkdownAnchorProps = ComponentPropsWithoutRef<'a'> & {
-  node?: unknown;
-};
-type MarkdownAnchorIntentHandlers = Pick<MarkdownAnchorProps, 'onFocus' | 'onMouseEnter' | 'onTouchStart'>;
-
-function markdownUrlTransform(url: string): string {
-  return isGeneratedLinkUrl(url) ? url : defaultMarkdownUrlTransform(url);
-}
-
-function intentPrefetchHandlers(
-  anchorProps: MarkdownAnchorIntentHandlers,
-  onIntentPrefetch: (() => void) | undefined,
-): MarkdownAnchorIntentHandlers {
-  if (!onIntentPrefetch) return {};
-
-  return {
-    onFocus: (event) => {
-      onIntentPrefetch();
-      anchorProps.onFocus?.(event);
-    },
-    onMouseEnter: (event) => {
-      onIntentPrefetch();
-      anchorProps.onMouseEnter?.(event);
-    },
-    onTouchStart: (event) => {
-      onIntentPrefetch();
-      anchorProps.onTouchStart?.(event);
-    },
-  };
-}
-
-function parseTermLinkHref(href: string): { id: string; term: string } | null {
-  if (!href.startsWith(TERM_LINK_PROTOCOL)) return null;
-  const value = href.slice(TERM_LINK_PROTOCOL.length);
-  const queryStart = value.indexOf('?');
-  const encodedId = queryStart === -1 ? value : value.slice(0, queryStart);
-  const query = queryStart === -1 ? '' : value.slice(queryStart + 1);
-  const params = new URLSearchParams(query);
-  const term = params.get('term') ?? '';
-
-  try {
-    return {
-      id: decodeURIComponent(encodedId),
-      term,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function termLinkClassName(candidate: MarkdownTermCandidate): string {
-  return candidate.kind === 'character' ? 'c-character-link' : 'c-lore-link';
 }
 
 function canUseDesktopFragmentShare(): boolean {
@@ -210,18 +122,31 @@ function useTermPopoverModalOverlay(owner: TermPopoverOwner | null) {
   }), [owner, registerOverlay]);
 }
 
+/** Copies the selected passage as Markdown. The browser takes the clipboard's contents before this returns. */
+function copyMarkdown(event: ClipboardEvent<HTMLElement>) {
+  const markdown = selectedMarkdown(event.currentTarget, window.getSelection());
+  if (!markdown) return;
+  event.preventDefault();
+  event.clipboardData.setData('text/plain', markdown);
+  event.clipboardData.setData('text/markdown', markdown);
+}
+
+/** What a term's card calls the kind of entry it names. */
+function termBadgeLabel({ kind, category }: MarkdownTermCandidate, locale: Locale): string {
+  return kind === 'lore' && category
+    ? translate(markdownMessages, locale, 'loreCategory', { category })
+    : translate(markdownMessages, locale, kind);
+}
+
+/** A body with what a reader does in it: follow and choose terms, select and copy a passage. */
 export function MarkdownSection({
-  sourceKind = 'builtin',
-  value,
-  excludeNames,
+  source,
+  body,
   onFragmentSelectionChange,
   isFragmentShareOpen = false,
   sharedFragment,
   sharedMessage,
   searchQuery = '',
-  characterLinks,
-  loreLinks,
-  excludeLoreTerms = NO_EXCLUDED_LORE_TERMS,
   onNavigateCharacterLink,
   onNavigateLoreLink,
   onIntentPrefetchCharacterLink,
@@ -231,172 +156,77 @@ export function MarkdownSection({
   SharedFragmentHighlightComponent,
   LinkComponent = DocumentLink,
 }: MarkdownSectionProps) {
+  const { value } = source;
   const { locale } = useLocale();
   const t = useTranslations(markdownMessages);
   const sectionRef = useRef<HTMLElement>(null);
   const termPopoverOwner = useTermPopoverOwner(locale);
   const termPopoverOverlay = useTermPopoverModalOverlay(termPopoverOwner);
-  const markdownCopyState = useMemo(() => createMarkdownSelectionCopyState(), []);
-  const {
-    candidates: markdownTermCandidates,
-    candidateById: markdownTermCandidateById,
-    matcher: markdownTermMatcher,
-  } = useMemo(() => markdownTermMatching({
-    locale,
-    characterLinks,
-    loreLinks,
-    excludeNames,
-    excludeLoreTerms,
-  }), [characterLinks, excludeLoreTerms, excludeNames, locale, loreLinks]);
-  const shareHighlightCandidates = useMemo(() => normalizeShareHighlightCandidates(sharedFragment), [sharedFragment]);
-  const remarkPlugins = useMemo(() => {
-    const plugins: PluggableList = [...bodyFormats[sourceKind].remarkPlugins];
-    if (shareHighlightCandidates.length > 0) {
-      plugins.push(remarkShareHighlight(shareHighlightCandidates));
-    }
-    if (markdownTermMatcher) {
-      plugins.push(remarkResolvedTermLinks(markdownTermMatcher));
-    }
-    if (searchQuery.trim()) {
-      plugins.push(remarkSearchHighlights(searchQuery));
-    }
-    plugins.push(markdownCopyState.plugin);
-    return plugins;
-  }, [markdownCopyState, markdownTermMatcher, searchQuery, shareHighlightCandidates, sourceKind]);
+  // The page cannot know a reader's search, nor a share landed before this body's page was rendered.
+  const isRendered = body !== undefined && !searchQuery.trim() && (!sharedFragment || sharedFragment === body.sharedFragment);
 
-  /** The host's own handling of a kind's links; without it, the link navigates by itself. */
-  const navigateLink = useMemo(() => ({
-    character: onNavigateCharacterLink,
-    lore: onNavigateLoreLink,
-  }), [onNavigateCharacterLink, onNavigateLoreLink]);
-
-  const activateTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
-    const navigate = navigateLink[candidate.kind];
-    if (navigate) navigate(candidate.link, term);
-    else if (termLinkNavigation === 'document') navigateTermHref(candidate.href);
-  }, [navigateLink, navigateTermHref, termLinkNavigation]);
-
-  const prefetchTermCandidate = useCallback((candidate: MarkdownTermCandidate, term: string) => {
-    const prefetch = candidate.kind === 'character' ? onIntentPrefetchCharacterLink : onIntentPrefetchLoreLink;
-    prefetch?.(candidate.link, term);
-  }, [onIntentPrefetchCharacterLink, onIntentPrefetchLoreLink]);
-
-  const openTermPopover = useCallback((
-    anchor: HTMLElement,
-    { primary, alternatives, candidates }: TermResolution<MarkdownTermCandidate>,
-    term: string,
-  ) => {
-    const activeOwner = termPopoverOwner;
-    if (!activeOwner) return;
-
-    const popover = activeOwner.mount({
-      anchor,
-      actionLabel: t('openEntry'),
-      locale,
-      records: { primary, alternatives },
-      onOpenRecord: (record) => {
-        const selectedCandidate = candidates.find(({ id }) => id === record.id);
-        if (!selectedCandidate) return;
-        activateTermCandidate(selectedCandidate, term);
-        activeOwner.remove();
+  const linkBehavior = useMemo<MarkdownLinkBehavior>(() => {
+    const host = {
+      character: { navigate: onNavigateCharacterLink, prefetch: onIntentPrefetchCharacterLink },
+      lore: { navigate: onNavigateLoreLink, prefetch: onIntentPrefetchLoreLink },
+    } satisfies Record<WikiEntryKind, object>;
+    // Built on the first use of a link; most bodies are only read.
+    let candidates: MarkdownTermCandidate[] | undefined;
+    const resolveTerm = (term: string) => resolveTermCandidates(term, candidates ??= buildMarkdownTermCandidates(source));
+    const open = (candidate: MarkdownTermCandidate, term: string) => {
+      const { navigate } = host[candidate.kind];
+      if (navigate) navigate(candidate.link, term);
+      else if (termLinkNavigation === 'document') navigateTermHref(candidate.href);
+    };
+    return {
+      isHostNavigated: (kind) => host[kind].navigate !== undefined,
+      openTerm: (term) => {
+        const resolution = resolveTerm(term);
+        if (resolution) open(resolution.primary, term);
       },
-      onClose: termPopoverOverlay.onClose,
-    });
-    termPopoverOverlay.onOpen(popover, anchor);
+      prefetchTerm: (term) => {
+        const candidate = resolveTerm(term)?.primary;
+        if (candidate) host[candidate.kind].prefetch?.(candidate.link, term);
+      },
+      chooseTerm: (anchor, term) => {
+        const resolution = resolveTerm(term);
+        if (!resolution || !termPopoverOwner) return;
+        const record = (candidate: MarkdownTermCandidate) => ({ ...candidate, badgeLabel: termBadgeLabel(candidate, locale) });
+        const popover = termPopoverOwner.mount({
+          anchor,
+          actionLabel: t('openEntry'),
+          locale,
+          records: { primary: record(resolution.primary), alternatives: resolution.alternatives.map(record) },
+          onOpenRecord: ({ id }) => {
+            const chosen = resolution.candidates.find((candidate) => candidate.id === id);
+            if (!chosen) return;
+            open(chosen, term);
+            termPopoverOwner.remove();
+          },
+          onClose: termPopoverOverlay.onClose,
+        });
+        termPopoverOverlay.onOpen(popover, anchor);
+      },
+      LinkComponent,
+      SharedFragmentHighlightComponent,
+      sharedMessage,
+    };
   }, [
-    activateTermCandidate,
+    LinkComponent,
+    SharedFragmentHighlightComponent,
     locale,
+    navigateTermHref,
+    onIntentPrefetchCharacterLink,
+    onIntentPrefetchLoreLink,
+    onNavigateCharacterLink,
+    onNavigateLoreLink,
+    sharedMessage,
+    source,
     t,
+    termLinkNavigation,
     termPopoverOverlay,
     termPopoverOwner,
   ]);
-
-  const components = useMemo<MarkdownComponents>(
-    () => ({
-      a: ({ href, children, node: _node, ...anchorProps }: MarkdownAnchorProps) => {
-        if (href?.startsWith(SHARE_HIGHLIGHT_PROTOCOL)) {
-          if (!SharedFragmentHighlightComponent) return <>{children}</>;
-          return (
-            <SharedFragmentHighlightComponent
-              message={sharedMessage}
-              withCommentButton={href === `${SHARE_HIGHLIGHT_PROTOCOL}comment`}
-            >
-              {children}
-            </SharedFragmentHighlightComponent>
-          );
-        }
-        if (href?.startsWith(TERM_LINK_PROTOCOL)) {
-          const parsed = parseTermLinkHref(href);
-          const candidate = parsed ? markdownTermCandidateById.get(parsed.id) : undefined;
-          if (!parsed || !candidate) {
-            return <a {...anchorProps} href={href}>{children}</a>;
-          }
-
-          // Unique ids keep the matcher's merged candidates identical to a scan of the list.
-          const resolution = markdownTermMatcher && markdownTermCandidateById.size === markdownTermCandidates.length
-            ? markdownTermMatcher.resolveTerm(parsed.term)
-            : resolveTermCandidates(parsed.term, markdownTermCandidates);
-          const className = termLinkClassName(candidate);
-          const intentHandlers = intentPrefetchHandlers(
-            anchorProps,
-            () => prefetchTermCandidate(candidate, parsed.term),
-          );
-
-          if (resolution && resolution.candidates.length > 1) {
-            return (
-              <DocumentLink
-                {...anchorProps}
-                href={candidate.href}
-                className={className}
-                {...intentHandlers}
-                onClick={(event) => {
-                  event.preventDefault();
-                  openTermPopover(event.currentTarget, resolution, parsed.term);
-                }}
-              >
-                {children}
-              </DocumentLink>
-            );
-          }
-
-          if (navigateLink[candidate.kind]) {
-            return (
-              <DocumentLink
-                {...anchorProps}
-                href={candidate.href}
-                className={className}
-                {...intentHandlers}
-                onClick={(event) => {
-                  event.preventDefault();
-                  activateTermCandidate(candidate, parsed.term);
-                }}
-              >
-                {children}
-              </DocumentLink>
-            );
-          }
-          return (
-            <LinkComponent {...anchorProps} href={candidate.href} className={className}>
-              {children}
-            </LinkComponent>
-          );
-        }
-        return <a {...anchorProps} href={href}>{children}</a>;
-      },
-    }),
-    [
-      SharedFragmentHighlightComponent,
-      LinkComponent,
-      activateTermCandidate,
-      markdownTermCandidateById,
-      markdownTermCandidates,
-      markdownTermMatcher,
-      navigateLink,
-      openTermPopover,
-      prefetchTermCandidate,
-      sharedMessage,
-    ],
-  );
 
   const selectionRead = useTimerSlot();
   const updateFragmentSelection = useCallback(() => {
@@ -418,14 +248,6 @@ export function MarkdownSection({
 
     onFragmentSelectionChange(text);
   }, [isFragmentShareOpen, onFragmentSelectionChange, value]);
-
-  const handleCopy = useCallback((event: ClipboardEvent<HTMLElement>) => {
-    copyMarkdownSelectionToClipboard({
-      event: event.nativeEvent,
-      root: sectionRef.current,
-      state: markdownCopyState,
-    });
-  }, [markdownCopyState]);
 
   useEffect(() => {
     if (!value) return;
@@ -451,17 +273,20 @@ export function MarkdownSection({
     <section
       ref={sectionRef}
       className="c-character-modal__markdown-section"
-      onCopy={handleCopy}
+      onCopy={copyMarkdown}
       onMouseUp={() => selectionRead.arm(0, updateFragmentSelection)}
       onKeyUp={updateFragmentSelection}
     >
-      <TemplateMarkdown
-        {...bodyFormats[sourceKind]}
-        components={components}
-        remarkPlugins={remarkPlugins}
-        source={value}
-        urlTransform={markdownUrlTransform}
-      />
+      <MarkdownLinkProvider value={linkBehavior}>
+        {isRendered ? body.content : (
+          <BrowserRenderedBody
+            pending={body?.content}
+            source={source}
+            sharedFragment={sharedFragment}
+            searchQuery={searchQuery}
+          />
+        )}
+      </MarkdownLinkProvider>
     </section>
   );
 }

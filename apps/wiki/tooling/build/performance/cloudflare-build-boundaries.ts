@@ -37,6 +37,13 @@ const nonGalleryRoutes = [
   'app/[locale]/[version]/characters/[name]/page.tsx',
   'app/[locale]/(route-modal)/changelog/page.tsx',
 ];
+/** The Modal and embed forms of an entry, whose bodies their routes render. */
+const modalRoutes = [
+  'app/[locale]/(route-modal)/@modal/modal/[version]/characters/[name]/page.tsx',
+  'app/[locale]/(route-modal)/@modal/modal/[version]/lore/[category]/[entry]/page.tsx',
+  'app/[locale]/(route-modal)/@modal/share/page.tsx',
+  'app/(embed)/[locale]/embed/(entry)/[version]/characters/[name]/page.tsx',
+];
 
 export function wikiCloudflareBuildBoundaries(): Plugin {
   return {
@@ -109,24 +116,16 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
       if (!findStaticClosureModule(rootEntries, resolveChunk, id => id.split('?', 1)[0] === runtimeChromeModule)) {
         throw new Error('Wiki root layout must retain RuntimeChrome');
       }
-      for (const [route, includesMarkdown] of [
-        ['app/[locale]/[version]/fortunes/page.tsx', false],
-        ['app/[locale]/[version]/lore/page.tsx', false],
-        ['app/[locale]/[version]/lore/[category]/[entry]/page.tsx', true],
-      ] as const) {
-        const markdown = findStaticClosureModule(routeEntries(route), resolveChunk, id => isBundledPackage(id, 'react-markdown'));
-        if ((markdown !== undefined) !== includesMarkdown) {
-          throw new Error(`Wiki ${route} must ${includesMarkdown ? 'include' : 'defer'} react-markdown`);
-        }
-      }
       for (const route of nonGalleryRoutes) {
         if (findStaticClosureModule(routeEntries(route), resolveChunk, id => id.split('?', 1)[0] === galleryFiltersModule)) {
           throw new Error(`Wiki ${route} initial JS contains the gallery filter engine`);
         }
       }
-      for (const route of ['app/[locale]/(route-modal)/[version]/(gallery)/page.tsx', ...nonGalleryRoutes]) {
+      for (const route of ['app/[locale]/(route-modal)/[version]/(gallery)/page.tsx', ...nonGalleryRoutes, ...modalRoutes]) {
         const deferred = findStaticClosureModule(routeEntries(route), resolveChunk, id => (
           isBundledPackage(id, 'vaul')
+          // A stored page carries its rendered body; the parser loads for a search or another release.
+          || isBundledPackage(id, 'react-markdown')
           || id.split('?', 1)[0] === searchContractsModule
         ));
         if (deferred) throw new Error(`Wiki ${route} initial JS contains deferred code: ${deferred}`);

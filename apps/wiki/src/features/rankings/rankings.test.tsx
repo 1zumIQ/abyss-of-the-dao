@@ -20,6 +20,7 @@ import { RankingsPeriodNav } from "./RankingsPeriodNav";
 import { RankingsPodium } from "./RankingsPodium";
 
 const pushMock = vi.hoisted(() => vi.fn());
+const prefetchMock = vi.hoisted(() => vi.fn());
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
 
@@ -45,7 +46,7 @@ vi.mock('next/link', async () => {
 vi.mock('next/navigation', async () => {
   const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock({
-    useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+    useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn(), prefetch: prefetchMock }),
   });
 });
 
@@ -128,6 +129,19 @@ describe('RankingsPodium', () => {
       </RouteModalCoordinatorStateProvider>
     </ModalInteractionProvider>,
   );
+
+  it('prefetches the modal route once the reader points at a character', () => {
+    prefetchMock.mockClear();
+    renderPodium();
+    expect(prefetchMock).not.toHaveBeenCalled();
+
+    fireEvent.mouseEnter(screen.getByRole('link', { name: /甲/ }));
+
+    expect(prefetchMock).toHaveBeenCalledExactlyOnceWith(
+      `/modal/v53/characters/${encodeURIComponent('甲')}`,
+      { kind: 'full' },
+    );
+  });
 
   it('seats the top three with rank badges and character links', () => {
     renderPodium();

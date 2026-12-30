@@ -27,6 +27,7 @@ function view(citedEntries: readonly WorkshopCitedEntry[]) {
     document: city,
     packageEntries: [],
     citedEntries,
+    releases: ['1.2.0'],
   };
   return workshopEntryView(entry);
 }

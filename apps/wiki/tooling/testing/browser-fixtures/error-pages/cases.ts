@@ -78,13 +78,6 @@ export const cases = [
     source: 'apps/wiki/src/features/lore/LoreDirectoryPages.tsx',
     description: 'The existing lore search results page for an incompatible search index.',
   },
-  {
-    id: 'wiki-character-modal-error',
-    label: 'Character details failure in a modal',
-    group: 'Wiki data failures',
-    source: 'apps/wiki/src/features/modal/character/ModalCharacterRouteView.tsx',
-    description: 'The real character route view with failed assets held in an isolated SWR cache.',
-  },
 ] as const;
 
 export type WikiErrorCaseId = typeof cases[number]['id'];

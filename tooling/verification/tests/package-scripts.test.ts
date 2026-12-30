@@ -2,13 +2,14 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { dirname, resolve } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
 import { fullWorkloads } from '../ci-plan/full.ts';
 import { groupedWorkspaces } from '../test-groups/plan.ts';
-import { pathInventory, pathInventoryCommand, pathInventoryVariable } from '../path-inventory.ts';
+import { listRepositoryFiles, pathInventory, pathInventoryCommand, pathInventoryVariable } from '../path-inventory.ts';
 import { unclassifiedSpecs, wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 import { browserSuiteOwners, browserSuites, browserSuiteTasks, hashedFiles, wikiSuiteTasks } from './support/browser-suites.ts';
 
@@ -116,6 +117,17 @@ const groupTasks = [...new Set(groupedWorkspaces.flatMap((workspace) => Object.k
 ).filter((name) => name.startsWith('test:unit:'))))].sort();
 const testTasks = ['test:unit', ...groupTasks, 'test:probes', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
 const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
+
+/** The files TypeScript checks for the configs a workspace's `typecheck` script names. */
+function typecheckedFiles(workspace: string): Set<string> {
+  const { typecheck = '' } = readJson<PackageJson>(`${workspace}/package.json`).scripts ?? {};
+  return new Set([...typecheck.matchAll(/ -p (\S+\.json)/gu)].flatMap(([, config]) => {
+    const pathname = resolve(root, workspace, config!);
+    const { config: json, error } = ts.readConfigFile(pathname, ts.sys.readFile);
+    if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+    return ts.parseJsonConfigFileContent(json, ts.sys, dirname(pathname), undefined, pathname).fileNames;
+  }));
+}
 
 /** Runs the affected gate's static and test tasks in every workspace with extra Turbo flags. */
 function gate(flags: readonly string[]): string {
@@ -1373,6 +1385,19 @@ describe('monorepo operational safety', () => {
     for (const task of ['test:repo-sources', 'test:repo-references']) {
       expect(after.get(`@daoyuan/verification#${task}`), task).toBe(before.get(`@daoyuan/verification#${task}`));
     }
+  });
+
+  it('typechecks every test file of a workspace', () => {
+    // A test config that inherits an `exclude` can match no test and still pass.
+    const files = listRepositoryFiles(root);
+    const unchecked = files.filter((file) => /^(?:e2e|(?:apps|packages|tooling)\/[^/]+)\/package\.json$/u.test(file))
+      .map((file) => dirname(file))
+      .flatMap((workspace) => {
+        const checked = typecheckedFiles(workspace);
+        return files.filter((file) => file.startsWith(`${workspace}/`) && /\.(?:test|spec)\.tsx?$/u.test(file)
+          && !checked.has(resolve(root, file)));
+      });
+    expect(unchecked).toEqual([]);
   });
 
   it('keeps apps sharing cloudflare-runtime.d.ts aligned on compatibility date and flags', () => {

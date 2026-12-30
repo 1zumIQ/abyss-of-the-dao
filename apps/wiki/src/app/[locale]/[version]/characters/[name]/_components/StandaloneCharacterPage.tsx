@@ -19,16 +19,12 @@ import {
   replacePortraitSearchParam,
   resolvePortraitRouteStateFromLocation,
 } from '@daoyuan/content/character/routes';
+import type { RenderedMarkdownBody } from '@daoyuan/term-popover/markdown';
 import {
-  characterTerms,
-  type CharacterTermLinkSource,
-  type LoreTermLinkSource,
-} from '@daoyuan/content/terms/domain';
-import {
+  characterEntryBodySource,
   characterEntryPortrait,
   characterEntryPortraitVariants,
   characterEntryShare,
-  characterEntryTermLinks,
   characterEntryView,
   type CharacterEntry,
 } from '@/features/modal/character/character-entry';
@@ -36,6 +32,7 @@ import { CharacterEntryFacts } from '@/features/modal/character/CharacterEntryFa
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { TextAvatar } from '@/shared/character/TextAvatar';
+import type { BodyLinkSources } from '@/shared/catalog/body-link-sources';
 import type { CharacterNeighbour, ListNeighbours } from '@/shared/catalog/list-neighbours';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
@@ -56,8 +53,9 @@ import { ReaderSeparator } from '@/shared/shell/ReaderSeparator';
 type StandaloneCharacterPageProps = {
   entry: CharacterEntry;
   /** A builtin character's version: its characters and Lore the body can link. */
-  characterLinks?: readonly CharacterTermLinkSource[];
-  loreEntriesForLinks?: readonly LoreTermLinkSource[];
+  bodyLinks?: BodyLinkSources;
+  /** The entry's body as its page rendered it. */
+  body: RenderedMarkdownBody;
   /**
    * The characters the page steps to: a builtin character's neighbours in its
    * version's order, or a Workshop character's in the Workshop character index.
@@ -67,8 +65,6 @@ type StandaloneCharacterPageProps = {
   children?: ReactNode;
 };
 
-const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
-const EMPTY_CHARACTER_LINKS: readonly CharacterTermLinkSource[] = [];
 const NO_NEIGHBOURS: ListNeighbours<CharacterNeighbour> = { previous: null, next: null };
 
 /** A builtin or Workshop character detail page. */
@@ -95,17 +91,20 @@ function WorkshopCharacterPage({
 }: StandaloneCharacterPageProps & { workshop: WorkshopEntryView<'character'> }) {
   const { view, release } = useWorkshopEntryRelease(workshop);
   const entry = useMemo<CharacterEntry>(() => ({ kind: 'workshop', workshop: view }), [view]);
-  return <StandaloneCharacterPageContent {...props} entry={entry} workshopRelease={release} />;
+  // The page rendered the body of its own release alone.
+  return <StandaloneCharacterPageContent {...props} entry={entry} body={view === workshop ? props.body : undefined} workshopRelease={release} />;
 }
 
 function StandaloneCharacterPageContent({
   entry,
-  characterLinks = EMPTY_CHARACTER_LINKS,
-  loreEntriesForLinks = EMPTY_LORE_ENTRIES,
+  bodyLinks,
+  body,
   neighbours = NO_NEIGHBOURS,
   children,
   workshopRelease,
-}: StandaloneCharacterPageProps & {
+}: Omit<StandaloneCharacterPageProps, 'body'> & {
+  /** Absent for a release the reader switched to. */
+  body?: RenderedMarkdownBody;
   /** The release switch of a Workshop character, which stands for its source badge. */
   workshopRelease?: WorkshopReleaseChoice | null;
 }) {
@@ -130,14 +129,7 @@ function StandaloneCharacterPageContent({
   const [sharePortraitVariant, setSharePortraitVariant] = useState<PortraitVariant | undefined>();
   const activePortrait = characterEntryPortrait(entry, activePortraitVariant);
   const portrait = isPortraitReady ? activePortrait : undefined;
-  const termLinks = useMemo(
-    () => characterEntryTermLinks(entry, { characters: characterLinks, lore: loreEntriesForLinks }),
-    [characterLinks, entry, loreEntriesForLinks],
-  );
-  const excludedNames = useMemo(
-    () => new Set(characterTerms(view)),
-    [view],
-  );
+  const bodySource = useMemo(() => characterEntryBodySource(entry, bodyLinks), [bodyLinks, entry]);
   const identityLabel = view.tagline || t('unknownIdentity');
 
   const imageAspect = activePortrait
@@ -309,11 +301,8 @@ function StandaloneCharacterPageContent({
             <CharacterEntryFacts entry={entry} />
             <ReaderSeparator />
             <MarkdownSection
-              sourceKind={entry.kind}
-              value={view.body}
-              excludeNames={excludedNames}
-              characterLinks={termLinks.characters}
-              loreLinks={termLinks.lore}
+              source={bodySource}
+              body={body}
               termLinkNavigation="document"
               navigateTermHref={pushCharacterHref}
             />

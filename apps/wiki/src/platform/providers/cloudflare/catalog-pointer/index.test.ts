@@ -393,7 +393,7 @@ describe('WikiCatalogPointer', () => {
   });
 
   it.each([
-    ['the settle repeat', (_context: Context) => undefined],
+    ['the settle repeat', (_context: Context): void => undefined],
     ['the retry of a failed refresh', (context: Context) => {
       context.refresh.mockRejectedValueOnce(new Error('The Response Store is unavailable'));
     }],

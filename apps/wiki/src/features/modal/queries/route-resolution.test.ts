@@ -1,58 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { generatedCatalogSource } from '@daoyuan/data/testing/generated-catalog';
 
-const resolvePublishedModalCharacterAssetRoute = vi.hoisted(() => vi.fn());
+import { createCatalogReader } from '@/shared/catalog/reader';
+import { resolveModalCharacterPage } from './route-resolution';
 
-vi.mock("./published-asset-route", () => ({
-  resolvePublishedModalCharacterAssetRoute,
-}));
+const catalog = createCatalogReader({ source: generatedCatalogSource, assetOrigin: () => null });
 
-import { resolveModalCharacterAssetPage } from "./asset-route";
-
-describe('modal route descriptor resolution', () => {
-  beforeEach(() => {
-    resolvePublishedModalCharacterAssetRoute.mockReset();
-  });
-
-  it('renders, redirects, and returns not-found from the asset lookup result', async () => {
-    const resolution = {
-      kind: 'found' as const,
-      version: 'v53' as const,
-      canonicalName: '林若悠',
-      characterAsset: {
-        pathname: `/api/v1/catalog/modal/builtin-characters/v53/2.${'a'.repeat(64)}.json`,
-        identity: {
-          sourceVersion: 'v53' as const,
-          revision: `sha256:${'a'.repeat(64)}` as const,
-        },
-      },
-      linksAsset: {
-        pathname: `/api/v1/catalog/modal/links/${'d'.repeat(64)}/v53.${'b'.repeat(64)}.json`,
-        identity: {
-          sourceVersion: 'v53' as const,
-          revision: `sha256:${'b'.repeat(64)}` as const,
-        },
-      },
-    };
-
-    resolvePublishedModalCharacterAssetRoute
-      .mockReturnValueOnce(resolution)
-      .mockReturnValueOnce(resolution)
-      .mockReturnValueOnce(null);
-
-    await expect(resolveModalCharacterAssetPage(
-      { version: 'v53', name: '林若悠' },
-    )).resolves.toEqual({ kind: 'render', version: 'v53', data: resolution });
-    await expect(resolveModalCharacterAssetPage(
-      { version: 'v53', name: '玉灵宫圣女' },
-    )).resolves.toEqual({
-      kind: 'redirect',
-      href: '/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-    });
-    await expect(resolveModalCharacterAssetPage(
-      { version: 'latest', name: '林若悠' },
-    )).resolves.toEqual({ kind: 'not-found' });
-    await expect(resolveModalCharacterAssetPage(
-      { version: 'v53', name: '不存在的人物' },
-    )).resolves.toEqual({ kind: 'not-found' });
+describe('modal character route resolution', () => {
+  it.each([
+    ['renders a canonical name', { version: 'v53', name: '林若悠' }, { kind: 'render', data: { kind: 'found', version: 'v53' } }],
+    ['renders the versions of a character this one lacks', { version: 'v49', name: '姜梦' }, { kind: 'render', data: { kind: 'missing-in-version' } }],
+    ['redirects an alias to its character', { version: 'v53', name: '玉灵宫圣女' }, { kind: 'redirect', href: '/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0' }],
+    ['refuses an unregistered version', { version: 'latest', name: '林若悠' }, { kind: 'not-found' }],
+    ['refuses an unknown name', { version: 'v53', name: '不存在的人物' }, { kind: 'not-found' }],
+  ])('%s', async (_case, params, expected) => {
+    await expect(resolveModalCharacterPage(catalog, params)).resolves.toMatchObject(expected);
   });
 });

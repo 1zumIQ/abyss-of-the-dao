@@ -4,7 +4,7 @@ import { WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import { messages as routeCopy } from '@/app/composition/route-messages';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 
 import { generateMetadata as generateEmbedMetadata } from './(embed)/[locale]/embed/layout';

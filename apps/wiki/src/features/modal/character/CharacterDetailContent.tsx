@@ -10,13 +10,15 @@ import {
 } from 'react';
 import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import type { PortraitAsset } from '@daoyuan/content/character/domain/contracts';
-import { characterTerms } from '@daoyuan/content/terms/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import type { WikiShare } from '@daoyuan/sharing/domain';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { TextAvatar } from '@/shared/character/TextAvatar';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
-import { MarkdownSection, type MarkdownTermLink } from '@/shared/terms/MarkdownSection';
+import type { CatalogTermLink } from '@daoyuan/content/terms/domain';
+import type { RenderedMarkdownBody } from '@daoyuan/term-popover/markdown';
+import type { BodyLinkSources } from '@/shared/catalog/body-link-sources';
+import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { WorkshopReleaseSelect } from '@/shared/workshop/WorkshopReleaseSelect';
 import { showsNewestRelease, type WorkshopReleaseChoice } from '@/shared/workshop/useWorkshopEntryRelease';
 import { ModalVersionSelect } from "./ModalVersionSelect";
@@ -27,12 +29,16 @@ import {
   ModalMedia,
   type ModalMediaRenderRequest,
 } from '@daoyuan/modal/media';
-import { ModalPortraitControls } from '@daoyuan/modal/portrait-controls';
+import {
+  ModalPortraitControls,
+  projectCharacterModalImageGroups,
+  projectDefaultModalImageGroups,
+} from '@daoyuan/modal/portrait-controls';
 import { prefetchWikiModalImageThumbnails, WikiModalMediaImage, WikiModalPortraitPreviewImage } from '../WikiModalImage';
 import { messages } from '../messages';
 import { useImageAdapter } from '@daoyuan/ui/image/client';
 import {
-  characterEntryImageGroups,
+  characterEntryBodySource,
   characterEntryPortraitVariants,
   characterEntryView,
   isCharacterEntryShare,
@@ -44,19 +50,19 @@ import { CharacterEntryFacts } from './CharacterEntryFacts';
 
 export interface CharacterDetailContentProps {
   entry: CharacterEntry;
-  /** The characters and Lore entries the body links, which `characterEntryTermLinks` answers. */
-  characterLinks?: readonly MarkdownTermLink[];
-  loreLinks?: readonly MarkdownTermLink[];
-  linksNotice?: ReactNode;
+  /** What a builtin character's body links, of its version's characters and Lore. */
+  bodyLinks?: BodyLinkSources;
+  /** The body its page rendered; absent for a release the reader switched to. */
+  body?: RenderedMarkdownBody;
   /** Switches a game version's character to another version; without it the version is a static tag. */
   onVersionChange?: (version: VersionKey, characterName: string) => void;
   /** The release switch of a Workshop character; without it the source is a static tag. */
   workshopRelease?: WorkshopReleaseChoice;
   availableVersions?: readonly VersionKey[];
-  onNavigateCharacterLink?: (link: MarkdownTermLink, term: string) => void;
-  onNavigateLoreLink?: (link: MarkdownTermLink, term: string) => void;
-  onIntentPrefetchCharacterLink?: (link: MarkdownTermLink, term: string) => void;
-  onIntentPrefetchLoreLink?: (link: MarkdownTermLink, term: string) => void;
+  onNavigateCharacterLink?: (link: CatalogTermLink, term: string) => void;
+  onNavigateLoreLink?: (link: CatalogTermLink, term: string) => void;
+  onIntentPrefetchCharacterLink?: (link: CatalogTermLink, term: string) => void;
+  onIntentPrefetchLoreLink?: (link: CatalogTermLink, term: string) => void;
   shareLanding?: WikiShare;
   onFragmentSelectionChange?: (fragment: string | null) => void;
   isFragmentShareOpen?: boolean;
@@ -111,10 +117,12 @@ function CharacterPortraitMedia({
     image.url.trim().length > 0
     && !excludedPortraitThemes?.has(image.theme)
   )), [images, excludedPortraitThemes]);
-  const groups = useMemo(
-    () => characterEntryImageGroups(entry.kind, portraits, locale),
-    [entry.kind, portraits, locale],
-  );
+  // A Workshop character's images keep their authored order, because their themes name no variant.
+  const groups = useMemo(() => (
+    entry.kind === 'builtin'
+      ? projectCharacterModalImageGroups(portraits, locale)
+      : projectDefaultModalImageGroups(portraits, locale)
+  ), [entry.kind, portraits, locale]);
 
   const renderPortrait = useCallback((request: ModalMediaRenderRequest<PortraitAsset>) => (
     <WikiModalMediaImage
@@ -179,9 +187,8 @@ function CharacterPortraitMedia({
 
 export function CharacterDetailContent({
   entry,
-  characterLinks,
-  loreLinks,
-  linksNotice,
+  bodyLinks,
+  body,
   onVersionChange,
   workshopRelease,
   availableVersions,
@@ -214,10 +221,7 @@ export function CharacterDetailContent({
   const view = useMemo(() => characterEntryView(entry), [entry]);
   const version = entry.kind === 'builtin' ? entry.version : null;
 
-  const currentExcludeNames = useMemo(
-    () => new Set(characterTerms(view)),
-    [view],
-  );
+  const bodySource = useMemo(() => characterEntryBodySource(entry, bodyLinks), [bodyLinks, entry]);
   // A sharer's words are about the release their link opens.
   const activeShareLanding = shareLanding && showsNewestRelease(workshopRelease) && isCharacterEntryShare(shareLanding, entry)
     ? shareLanding
@@ -297,15 +301,12 @@ export function CharacterDetailContent({
           <SharedMessage share={activeShareLanding} />
           <SharedMessageDismissProvider signal={sharedMessageDismissSignal}>
             <MarkdownSection
-              sourceKind={entry.kind}
-              value={view.body}
-              excludeNames={currentExcludeNames}
+              source={bodySource}
+              body={body}
               onNavigateCharacterLink={onNavigateCharacterLink}
               onNavigateLoreLink={onNavigateLoreLink}
               onIntentPrefetchCharacterLink={onIntentPrefetchCharacterLink}
               onIntentPrefetchLoreLink={onIntentPrefetchLoreLink}
-              characterLinks={characterLinks}
-              loreLinks={loreLinks}
               onFragmentSelectionChange={onFragmentSelectionChange}
               isFragmentShareOpen={isFragmentShareOpen}
               sharedFragment={sharedFragment}
@@ -313,7 +314,6 @@ export function CharacterDetailContent({
               SharedFragmentHighlightComponent={SharedFragmentHighlight}
             />
           </SharedMessageDismissProvider>
-          {linksNotice}
         </div>
       </div>
     </div>

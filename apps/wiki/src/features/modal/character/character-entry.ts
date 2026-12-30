@@ -1,5 +1,4 @@
 import type { Route } from 'next';
-import type { Locale } from '@daoyuan/i18n/core';
 import {
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
@@ -9,22 +8,15 @@ import {
 import type { CharacterRecord, PortraitAsset } from '@daoyuan/content/character/domain/contracts';
 import { characterPathWithPortrait } from '@daoyuan/content/character/routes';
 import type { ManagedImage } from '@daoyuan/content/images';
-import {
-  buildVersionTermLinks,
-  type CatalogTermLinks,
-  type CharacterTermLinkSource,
-  type LoreTermLinkSource,
-} from '@daoyuan/content/terms/domain';
+import { buildVersionTermLinks, characterTerms } from '@daoyuan/content/terms/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { WIKI_CHARACTER_FACET_UNKNOWN } from '@daoyuan/content/wiki-dataset/character-facets';
 import { builtinWikiEntryId, type WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryPath, workshopListPath } from '@daoyuan/content/wiki-dataset/routes';
-import {
-  projectCharacterModalImageGroups,
-  projectDefaultModalImageGroups,
-} from '@daoyuan/modal/portrait-controls';
 import type { WikiShare } from '@daoyuan/sharing/domain';
 import type { ShareButtonProps } from '@daoyuan/sharing/ui';
+import type { MarkdownBodySource } from '@daoyuan/term-popover/body';
+import type { BodyLinkSources } from '@/shared/catalog/body-link-sources';
 import { workshopEntryShare, workshopEntryTermLinks, type WorkshopEntryView } from '@/shared/workshop/workshop-entry';
 import type { ModalCharacterSequenceEntry } from '@/features/modal/navigation/character-sequence';
 import type { UseModalRouteSessionInput } from '@/features/modal/navigation/useModalRouteSession';
@@ -143,31 +135,22 @@ export function characterEntryPortrait(
 }
 
 /**
- * The Modal's image groups: a builtin character's by portrait variant, or a
- * Workshop character's images in their authored order, whose themes name no
- * variant.
+ * The entry's body and what it links: a builtin character's version's
+ * characters and Lore, or the other characters and Lore entries of a Workshop
+ * character's package. The character's own names stay unlinked.
  */
-export function characterEntryImageGroups<Image extends ManagedImage>(
-  kind: CharacterEntry['kind'],
-  images: readonly Image[],
-  locale: Locale,
-) {
-  return kind === 'builtin'
-    ? projectCharacterModalImageGroups(images, locale)
-    : projectDefaultModalImageGroups(images, locale);
-}
-
-/**
- * What a body links: a builtin character's version's characters and Lore,
- * or the other characters and Lore entries of a Workshop character's package.
- */
-export function characterEntryTermLinks(
-  entry: CharacterEntry,
-  version: Readonly<{ characters: readonly CharacterTermLinkSource[]; lore: readonly LoreTermLinkSource[] }>,
-): CatalogTermLinks {
-  return entry.kind === 'builtin'
-    ? buildVersionTermLinks(entry.version, version)
+export function characterEntryBodySource(entry: CharacterEntry, bodyLinks?: BodyLinkSources): MarkdownBodySource {
+  const view = characterEntryView(entry);
+  const links = entry.kind === 'builtin'
+    ? bodyLinks && buildVersionTermLinks(entry.version, bodyLinks)
     : workshopEntryTermLinks(entry.workshop);
+  return {
+    sourceKind: entry.kind,
+    value: view.body,
+    characterLinks: links?.characters,
+    loreLinks: links?.lore,
+    excludeNames: characterTerms(view),
+  };
 }
 
 /** The entry as the Modal's sequence lists it. */

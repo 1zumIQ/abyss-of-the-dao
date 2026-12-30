@@ -15,7 +15,7 @@ import { MOD_PACKAGE_ID, TEMPLATE_PACKAGE_ID, workshopEntryUuid, workshopLore } 
 import type { LoreListGroup, WorkshopLoreEntry, WorkshopLoreSource } from './lore-source';
 import { messages } from './messages';
 import { WorkshopLoreCatalog } from './WorkshopLoreCatalog';
-import { WorkshopLoreEntryPage } from './WorkshopLoreEntryPage';
+import { RenderedWorkshopLorePage } from '@/tooling/testing/rendered-entries';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
 
@@ -92,7 +92,7 @@ function renderEntry(serve: (path: string) => Response | Promise<Response> = dir
   render(
     <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
       <MobileShell tabs={[]} title="Wiki" linkComponent={TestLink}>
-        <WorkshopLoreEntryPage workshop={workshop} />
+        <RenderedWorkshopLorePage workshop={workshop} />
       </MobileShell>
     </SWRConfig>,
   );
@@ -164,7 +164,7 @@ describe('Workshop Lore on the builtin Lore pages', () => {
     );
     fireEvent.click(within(reader()).getByRole('link', { name: sect.title }));
     window.history.pushState(null, '', router.push.mock.lastCall![0]);
-    view.rerender(<WorkshopLoreEntryPage workshop={workshop} />);
+    view.rerender(<RenderedWorkshopLorePage workshop={workshop} />);
 
     expect(await within(directory()).findByRole('link', { name: guild.title })).toBeInTheDocument();
     expect(screen.getAllByRole('searchbox', { name: t('searchLore') })[0]).toBeInTheDocument();
@@ -334,7 +334,7 @@ describe('a Workshop Lore entry page', () => {
 
   it('shows the selected edition in both the mobile title and the reader', async () => {
     const user = userEvent.setup();
-    const earlier = workshopLore({ index: 2, title: 'Old Sect', body: 'A grounded sect.', version: '1.1.0' });
+    const earlier = workshopLore({ index: 2, title: 'Old Sect', category: sect.category, body: 'A grounded sect.', version: '1.1.0' });
     renderEntry((path) => (path === WORKSHOP_LORE_DIRECTORY_PATH
       ? directoryResponse()(path)
       : Response.json({ document: earlier })));

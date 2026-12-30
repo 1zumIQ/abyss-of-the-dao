@@ -196,7 +196,6 @@ export default {
     ],
     'domain.modal-asset': [
       'content.images',
-      'content.modal.asset',
       'domain.dymod',
       'domain.entry-content',
       'domain.mod-content',

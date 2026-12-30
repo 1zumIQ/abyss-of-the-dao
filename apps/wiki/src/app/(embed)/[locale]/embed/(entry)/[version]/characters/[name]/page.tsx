@@ -1,20 +1,17 @@
 import { notFound, redirect } from 'next/navigation';
-import { ModalCharacterRouteView } from '@/features/modal/character/ModalCharacterRouteView';
+import { BuiltinCharacterModal } from '@/features/modal/character/CharacterEntryModal';
 import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { resolveEmbedModalPath } from '@/features/modal/embed/embed-modal-routes';
-import { resolveModalCharacterAssetPage } from '@/features/modal/queries/asset-route';
+import { modalCharacterName } from '@/features/modal/queries/character-projection';
+import { resolveModalCharacterPage, type ModalCharacterPageParams } from '@/features/modal/queries/route-resolution';
+import { wikiCatalog } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-type CharacterEmbedPageParams = {
-  version: string;
-  name: string;
-};
-
 type CharacterEmbedPageProps = {
-  params: Promise<CharacterEmbedPageParams>;
+  params: Promise<ModalCharacterPageParams>;
 };
 
 // Characters render on demand; the embed version layout rejects unknown
@@ -27,20 +24,17 @@ export const revalidate = 31_536_000;
 export default function CharacterEmbedPage({ params }: CharacterEmbedPageProps) {
   return runPromise(Effect.gen(function* () {
     const routeParams = yield* portStep(() => params);
-    const resolution = yield* portStep(() => resolveModalCharacterAssetPage(routeParams));
+    const resolution = yield* portStep(() => resolveModalCharacterPage(wikiCatalog, routeParams));
     if (resolution.kind === 'not-found') notFound();
     if (resolution.kind === 'redirect') {
       redirect(resolveEmbedModalPath(resolution.href));
     }
-    const canonicalPath = characterPath(resolution.version, resolution.data.canonicalName);
+    const { data } = resolution;
+    const canonicalPath = characterPath(data.version, modalCharacterName(data));
 
     return (
       <EmbedModalBridge canonicalPath={canonicalPath}>
-        <ModalCharacterRouteView
-          version={resolution.version}
-          data={resolution.data}
-          surface="embed"
-        />
+        <BuiltinCharacterModal data={data} surface="embed" />
       </EmbedModalBridge>
     );
   }));

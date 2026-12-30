@@ -16,6 +16,7 @@
 @import "../features/modal/modal-navigation.css";
 @import "@daoyuan/sharing/ui/share-dialog.css";
 @import "../features/modal/transitions.css";
+@import "../features/modal/embed/embed-modal.css";
 @import "../features/lore/lore-keywords.css";
 @import "@daoyuan/modal/lore.css";
 @import "@daoyuan/modal/entry-info.css";

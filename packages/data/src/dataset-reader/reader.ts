@@ -260,7 +260,7 @@ const RESOURCE_CACHE_SIZE = 32;
 const ENTRY_CACHE_SIZE = 512;
 
 /** A least-recently-used map of settled values. */
-export function createBoundedCache<Value>(capacity: number) {
+function createBoundedCache<Value>(capacity: number) {
   const values = new Map<string, Value>();
   return Object.freeze({
     get(key: string): Value | undefined {

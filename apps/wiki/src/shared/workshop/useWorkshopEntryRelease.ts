@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import { workshopEntryEditionPath } from '@daoyuan/content/wiki-dataset/routes';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { preloadMarkdownRenderer } from '@daoyuan/term-popover/markdown/preload';
 import { useToast } from '@daoyuan/ui/toast';
 
 import {
@@ -116,8 +117,12 @@ export function useWorkshopEntryRelease<Kind extends WikiEntryKind>(
     }
     setPending({ entryId, version });
     if (known) return;
-    const read = fork(fetchEdition(view, version).pipe(Effect.match({
-      onSuccess: (edition) => {
+    // The browser draws an edition's body, so its renderer arrives before the edition shows.
+    const read = fork(Effect.all([
+      fetchEdition(view, version),
+      portStep(preloadMarkdownRenderer),
+    ], { concurrency: 'unbounded' }).pipe(Effect.match({
+      onSuccess: ([edition]) => {
         editions.current.set(version, edition);
         if (choice.current !== version) return;
         setShown({ entryId, version, edition });

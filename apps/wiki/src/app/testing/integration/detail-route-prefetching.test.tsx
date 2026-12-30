@@ -4,14 +4,12 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import { act } from 'react';
 import type { ReactNode } from 'react';
-import { MarkdownSection } from '@/shared/terms/MarkdownSection';
+import { RenderedCharacterPage, RenderedLorePage, RenderedMarkdownSection } from '@/tooling/testing/rendered-entries';
 import { LoreCatalogShell } from '@/features/lore/LoreCatalogShell';
 import { LoreDirectory } from '@/features/lore/LoreDirectory';
 import { groupRankedLoreEntries } from '@/features/lore/lore-filtering';
 import { LoreCategoryPage, LoreIndexPage } from '@/features/lore/LoreDirectoryPages';
-import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
 import { builtinLoreSource } from '@/features/lore/lore-source';
-import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
 import { navigateDocumentHref } from '@daoyuan/term-popover/element';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
@@ -186,7 +184,7 @@ describe('MarkdownSection detail route prefetching', () => {
 
   it('prioritizes character links over lore links when the same term matches both', () => {
     render(
-      <MarkdownSection
+      <RenderedMarkdownSection
         sourceKind="builtin"
         value="相关：境界"
         excludeNames={[]}
@@ -235,7 +233,7 @@ describe('MarkdownSection detail route prefetching', () => {
       },
     };
     render(
-      <MarkdownSection
+      <RenderedMarkdownSection
         sourceKind="builtin"
         value="相关：东极青木域"
         excludeNames={[]}
@@ -269,7 +267,7 @@ describe('MarkdownSection detail route prefetching', () => {
 
   it('renders lore links with the lore detail href', () => {
     render(
-      <MarkdownSection
+      <RenderedMarkdownSection
         sourceKind="builtin"
         value="设定：境界"
         excludeNames={[]}
@@ -288,7 +286,7 @@ describe('MarkdownSection detail route prefetching', () => {
 
   it('preserves canonical generated links in standalone document mode', () => {
     render(
-      <MarkdownSection
+      <RenderedMarkdownSection
         sourceKind="builtin"
         value="相关人物：乔梦玉。设定：境界"
         excludeNames={[]}
@@ -344,7 +342,7 @@ describe('MarkdownSection detail route prefetching', () => {
     mockNavigateDocumentHref.mockReset();
 
     render(
-      <MarkdownSection
+      <RenderedMarkdownSection
         sourceKind="builtin"
         value="相关：东极青木域"
         excludeNames={[]}
@@ -391,7 +389,7 @@ describe('MarkdownSection detail route prefetching', () => {
     };
 
     const view = render(
-      <MarkdownSection
+      <RenderedMarkdownSection
         sourceKind="builtin"
         value="相关：东极青木域"
         excludeNames={[]}
@@ -437,7 +435,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
   it('renders the neighboring character links it is given', () => {
     render(
-      <StandaloneCharacterPage
+      <RenderedCharacterPage
         entry={{ kind: 'builtin', version: 'v51', character: baseCharacter }}
         neighbours={{
           previous: { name: '乔梦玉', path: '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89' },
@@ -456,7 +454,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     const linkedCharacter = { ...baseCharacter, id: 2, name: '乔梦玉' } satisfies CharacterRecord;
 
     render(
-      <StandaloneCharacterPage
+      <RenderedCharacterPage
         entry={{
           kind: 'builtin',
           version: 'v51',
@@ -465,7 +463,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
             rawText: '相关人物：乔梦玉',
           },
         }}
-        characterLinks={[baseCharacter, linkedCharacter]}
+        bodyLinks={{ characters: [baseCharacter, linkedCharacter], lore: [] }}
       />,
     );
 
@@ -486,7 +484,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
     mockRouterPush.mockReset();
 
     render(
-      <StandaloneCharacterPage
+      <RenderedCharacterPage
         entry={{
           kind: 'builtin',
           version: 'v51',
@@ -495,15 +493,14 @@ describe('StandaloneCharacterPage detail route navigation', () => {
             rawText: '相关：东极青木域',
           },
         }}
-        characterLinks={[baseCharacter, linkedCharacter]}
-        loreEntriesForLinks={[
+        bodyLinks={{ characters: [baseCharacter, linkedCharacter], lore: [
           {
             id: 89,
             category: '地点',
             title: '东极青木域',
             keys: [],
           },
-        ]}
+        ] }}
       />,
     );
 
@@ -686,10 +683,9 @@ describe('LoreEntryPage detail route prefetching', () => {
           source={builtinLoreSource('v51')}
           groups={loreGroups}
         >
-          <LoreEntryPage
+          <RenderedLorePage
             source={{ kind: 'builtin', version: 'v51', entry: { ...loreEntry, id: 98, title: '炼气期', rawText: '灵气淬体入门' } }}
-            entries={loreEntries}
-            characterLinks={[baseCharacter]}
+            bodyLinks={{ characters: [baseCharacter], lore: loreEntries }}
             previousEntry={loreEntries[0]}
             nextEntry={null}
           />
@@ -701,21 +697,17 @@ describe('LoreEntryPage detail route prefetching', () => {
     await waitFor(() => expect(entrySearchBox).toHaveValue('淬体'));
     expect(within(reader).getByRole('heading', { name: '炼气期' })).toBeInTheDocument();
     expect(within(reader).queryByRole('heading', { name: lore('searchResults') })).not.toBeInTheDocument();
-    expect(reader.querySelector('mark')).toHaveTextContent('淬体');
+    expect(await within(reader).findByRole('mark')).toHaveTextContent('淬体');
   });
 
-  const tianjiao = (searchText: string): LoreIndexEntry => ({
-    id: 67, title: '仙界天骄大比', category: '世界规则', keys: ['赛事'], searchText,
-  });
-  const baoming: LoreIndexEntry = {
-    id: 88, title: '报名规则', category: '世界规则', keys: ['赛事'], searchText: '报名规则\n灵石押金退还规则',
-  };
+  const tianjiao: LoreIndexEntry = { id: 67, title: '仙界天骄大比', category: '世界规则', keys: ['赛事'] };
+  const baoming: LoreIndexEntry = { id: 88, title: '报名规则', category: '世界规则', keys: ['赛事'] };
   const economy: LoreCategoryGroup = {
     category: '经济体系',
     count: 2,
     entries: [
-      { id: 19, title: '玄天界灵石体系', category: '经济体系', keys: ['货币'], searchText: '玄天界灵石体系\n玄天界货币说明' },
-      { id: 74, title: '突破丹药', category: '经济体系', keys: ['灵石消耗'], searchText: '突破丹药\n丹药价格' },
+      { id: 19, title: '玄天界灵石体系', category: '经济体系', keys: ['货币'] },
+      { id: 74, title: '突破丹药', category: '经济体系', keys: ['灵石消耗'] },
     ],
   };
   const lingshiHref = '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/19-%E7%8E%84%E5%A4%A9%E7%95%8C%E7%81%B5%E7%9F%B3%E4%BD%93%E7%B3%BB?q=%E7%81%B5%E7%9F%B3';
@@ -724,14 +716,14 @@ describe('LoreEntryPage detail route prefetching', () => {
     {
       behaviour: 'uses the filtered search result order for neighboring lore entry links',
       rawText: '参赛需要缴纳灵石押金',
-      rules: [tianjiao('仙界天骄大比\n参赛需要缴纳灵石押金'), baoming],
+      rules: [tianjiao, baoming],
       previous: ['玄天界灵石体系', lingshiHref],
       next: ['报名规则', '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/88-%E6%8A%A5%E5%90%8D%E8%A7%84%E5%88%99?q=%E7%81%B5%E7%9F%B3'],
     },
     {
       behaviour: 'falls back to the search result sequence when the current lore entry is outside the results',
       rawText: '飞升者必须参与',
-      rules: [tianjiao('仙界天骄大比\n飞升者必须参与')],
+      rules: [tianjiao],
       previous: ['突破丹药', '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3'],
       next: ['玄天界灵石体系', lingshiHref],
     },
@@ -752,10 +744,9 @@ describe('LoreEntryPage detail route prefetching', () => {
     render(
       <TestMobileShell>
         <LoreCatalogShell source={builtinLoreSource('v51')} groups={searchGroups}>
-          <LoreEntryPage
+          <RenderedLorePage
             source={{ kind: 'builtin', version: 'v51', entry: currentEntry }}
-            entries={searchGroups.flatMap((group) => group.entries)}
-            characterLinks={[baseCharacter]}
+            bodyLinks={{ characters: [baseCharacter], lore: searchGroups.flatMap((group) => group.entries) }}
             previousEntry={null}
             nextEntry={null}
           />
@@ -794,10 +785,9 @@ describe('LoreEntryPage detail route prefetching', () => {
 
   it('renders canonical neighboring lore links', () => {
     render(
-      <LoreEntryPage
+      <RenderedLorePage
         source={{ kind: 'builtin', version: 'v51', entry: loreEntry }}
-        entries={loreEntries}
-        characterLinks={[baseCharacter]}
+        bodyLinks={{ characters: [baseCharacter], lore: loreEntries }}
         previousEntry={loreEntries[0]}
         nextEntry={loreEntries[1]}
       />,
@@ -813,10 +803,9 @@ describe('LoreEntryPage detail route prefetching', () => {
 
   it('renders canonical generated markdown lore and character links', () => {
     render(
-      <LoreEntryPage
+      <RenderedLorePage
         source={{ kind: 'builtin', version: 'v51', entry: loreEntry }}
-        entries={loreEntries}
-        characterLinks={[baseCharacter]}
+        bodyLinks={{ characters: [baseCharacter], lore: loreEntries }}
         previousEntry={null}
         nextEntry={null}
       />,

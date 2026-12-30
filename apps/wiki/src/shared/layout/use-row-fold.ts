@@ -1,6 +1,7 @@
 'use client';
 
 import { type AnimationEvent, type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { animationsSettled } from './animations-settled';
 
@@ -66,7 +67,9 @@ function rowCentres(items: readonly HTMLElement[]): number[] {
  * past the last allowed row, and a slot is given back whenever the more token
  * would start a row of its own. The fold belongs to the width, fonts and items
  * it was measured for, so a resize, a font that finishes loading or new items
- * measure again. It opens in place: the hook also keeps whether the set is open
+ * measure again. The first measurement waits for the observer to report the
+ * width, before the first paint: the browser has laid the set out by then, so
+ * a mounting page or modal is not made to lay out early. It opens in place: the hook also keeps whether the set is open
  * and gives the attributes its styles read, so callers own only their markup.
  */
 export function useRowFold<T extends HTMLElement>({
@@ -79,18 +82,21 @@ export function useRowFold<T extends HTMLElement>({
   const [open, setOpen] = useState(false);
   const [revealing, setRevealing] = useState(false);
   const identity = texts.join('\u0000');
-  const [width, setWidth] = useState(0);
+  // Null until the observer reports it.
+  const [width, setWidth] = useState<number | null>(() => (typeof ResizeObserver === 'undefined' ? 0 : null));
   // Fonts that load after a measurement change every token's width but not the set's.
   const [fontLoads, setFontLoads] = useState(0);
   const measureKey = `${width}\u0001${fontLoads}\u0001${identity}`;
   const [fold, setFold] = useState<Readonly<{ key: string; limit: number | null }> | null>(null);
-  const limit = fold?.key === measureKey ? fold.limit : undefined;
+  // A single item always fits, whatever its width.
+  const limit = texts.length <= 1 ? null : fold?.key === measureKey ? fold.limit : undefined;
 
   useLayoutEffect(() => {
     const set = ref.current;
     if (!set || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(([entry]) => {
-      setWidth(Math.round(entry?.contentRect.width ?? 0));
+      // Commit before the paint that follows this report.
+      flushSync(() => setWidth(Math.round(entry?.contentRect.width ?? 0)));
     });
     observer.observe(set);
     return () => observer.disconnect();
@@ -106,7 +112,7 @@ export function useRowFold<T extends HTMLElement>({
 
   useLayoutEffect(() => {
     const set = ref.current;
-    if (!set) return;
+    if (!set || width === null || limit === null) return;
     const rows = foldRows(set, rowsProperty);
     const items = [...set.querySelectorAll<HTMLElement>(itemSelector)];
     if (limit === undefined) {
@@ -122,12 +128,12 @@ export function useRowFold<T extends HTMLElement>({
       setFold({ key: measureKey, limit: Math.max(1, firstOverflow) });
       return;
     }
-    if (limit === null || open) return;
+    if (open) return;
     // The more token must not start a row of its own; give it one more slot while it does.
     const more = set.querySelector<HTMLElement>(moreSelector);
     const tops = rowCentres([...items.filter((item) => !item.hidden), ...(more ? [more] : [])]);
     if (tops.length > rows && limit > 1) setFold({ key: measureKey, limit: limit - 1 });
-  }, [itemSelector, limit, measureKey, moreSelector, open, rowsProperty]);
+  }, [itemSelector, limit, measureKey, moreSelector, open, rowsProperty, width]);
 
   const folded = (index: number) => typeof limit === 'number' && index >= limit;
   return {

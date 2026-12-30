@@ -7,7 +7,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { useLayoutEffect, useRef } from 'react';
 import { ChevronUp, X } from 'lucide-react';
 import { useRouteModalOpeningState, type ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
-import { getModalMediaStyle, syncModalSummaryHeight } from '@daoyuan/modal/layout';
+import { getModalMediaStyle, observeModalLayout, syncModalSummaryHeight } from '@daoyuan/modal/layout';
 import { ModalFrameEnvelope, useModalPageScrollLock } from '@daoyuan/modal/frame';
 import { hasImageDimensions } from '@daoyuan/ui/image';
 import { useImageComponents } from '@daoyuan/ui/image/components';
@@ -26,20 +26,18 @@ const portraitLoadingSkeleton = (
 export function CharacterModalLoadingState({
   image: imageProp,
   label: providedLabel,
-  name: nameProp,
   onCancel,
 }: {
   image?: ModalOpeningImage;
   label?: string;
-  /** The character's name when known: the title placeholder then wraps and sizes as the loaded title does. */
-  name?: string;
   onCancel?: () => void;
 } = {}) {
   const { ProgressiveImage } = useImageComponents();
   const t = useTranslations(messages);
   const label = providedLabel ?? t('characterDetails');
   const opening = useRouteModalOpeningState();
-  const name = nameProp ?? opening?.targetName;
+  // The title placeholder wraps and sizes as the loaded title does.
+  const name = opening?.targetName;
   const image = imageProp ?? opening?.image;
   const portrait = image?.portrait;
   const imageSize = hasImageDimensions(portrait)
@@ -52,11 +50,7 @@ export function CharacterModalLoadingState({
     const dialog = dialogRef.current;
     const summary = summaryRef.current;
     if (!dialog || !summary) return;
-    const sync = () => syncModalSummaryHeight(dialog, summary);
-    sync();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
-    observer?.observe(summary);
-    return () => observer?.disconnect();
+    return observeModalLayout(summary, () => { syncModalSummaryHeight(dialog, summary); });
   }, []);
 
   useModalPageScrollLock();

@@ -36,7 +36,7 @@ const posted = (message: IframeToParentEmbedMessage) => [encodeDaoyuanEmbedMessa
 
 beforeEach(() => {
   Object.defineProperty(window, 'parent', { configurable: true, value: { postMessage } as unknown as Window });
-  // The catalog assets stay in flight, so a found character shows its loading state.
+  // Applause and sharing probes stay in flight; the entry needs none of them.
   vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
   window.localStorage.clear();
 });
@@ -61,7 +61,9 @@ describe('CharacterEmbedPage', () => {
   it('opens the character Modal and tells the host page its canonical path', async () => {
     renderEmbed(await CharacterEmbedPage({ params: Promise.resolve({ version: 'v51', name: encodeURIComponent('林若悠') }) }));
 
-    expect(await screen.findByRole('dialog', { name: '林若悠' })).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: '林若悠' });
+    expect(within(dialog).getAllByRole('link').map((link) => link.getAttribute('href')))
+      .toContainEqual(expect.stringMatching(/^\/v51\/(?:characters|lore)\//u));
     expect(postMessage).toHaveBeenCalledWith(...posted(createEmbedRouteChangeMessage('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0')));
   });
 

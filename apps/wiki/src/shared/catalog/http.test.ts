@@ -5,7 +5,6 @@ import { fortuneDescriptionsCodec } from '@/features/fortune/contracts';
 import { WIKI_CATALOG_PROJECTION_REVISION_HEADER, WIKI_CATALOG_RESPONSE_MAX_BYTES } from '@/shared/catalog/projection-contracts';
 import {
   isRetryableWikiCatalogDataError,
-  requestWikiCatalogAssetData,
   requestWikiCatalogData,
   WikiCatalogDataError,
 } from './http';
@@ -53,36 +52,6 @@ describe('Wiki catalog client-data HTTP boundary', () => {
         headers: { Accept: 'application/json' },
       },
     );
-  });
-
-  it('uses the fingerprinted URL as static cache identity without hashing the body', async () => {
-    const source = JSON.stringify(fortuneDescriptionsCodec.encode({
-      ...DATA_IDENTITY,
-      descriptions: [{ id: 1, description: '大吉' }],
-    }));
-    vi.stubGlobal('crypto', undefined);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(source, {
-      headers: { 'Content-Type': 'application/json' },
-    })));
-
-    await expect(requestWikiCatalogAssetData(
-      `/catalog.${REVISION.slice('sha256:'.length)}.json`,
-      fortuneDescriptionsCodec,
-      IDENTITY,
-    )).resolves.toMatchObject(DATA_IDENTITY);
-
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json(
-      fortuneDescriptionsCodec.encode({
-        ...DATA_IDENTITY,
-        sourceVersion: 'v51',
-        descriptions: [],
-      }),
-    )));
-    await expect(requestWikiCatalogAssetData(
-      `/catalog.${REVISION.slice('sha256:'.length)}.json`,
-      fortuneDescriptionsCodec,
-      IDENTITY,
-    )).rejects.toMatchObject({ kind: 'identity', status: 200 });
   });
 
   it('classifies network, HTTP, decode, and identity failures', async () => {
@@ -225,13 +194,13 @@ describe('Wiki catalog client-data HTTP boundary', () => {
     } });
   });
 
-  it.each([requestWikiCatalogData, requestWikiCatalogAssetData])('retains response size without contents when JSON decoding fails', async (request) => {
+  it('retains response size without contents when JSON decoding fails', async () => {
     const source = '{"description":"诊断内容"';
     const responseBytes = new TextEncoder().encode(source).byteLength;
     vi.stubGlobal('fetch', vi.fn(async () => withRevision(new Response(source, {
       headers: { 'Content-Length': String(responseBytes) },
     }))));
-    const error: unknown = await request('/catalog', fortuneDescriptionsCodec, IDENTITY).catch((failure: unknown) => failure);
+    const error: unknown = await requestWikiCatalogData('/catalog', fortuneDescriptionsCodec, IDENTITY).catch((failure: unknown) => failure);
     expect(error).toMatchObject({
       kind: 'decode', cause: expect.any(SyntaxError),
       workload: { declaredResponseBytes: responseBytes, responseBytes, responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES },
@@ -242,17 +211,17 @@ describe('Wiki catalog client-data HTTP boundary', () => {
   it.each([
     ['HTTP', () => new Response(null, { status: 503 }), 'http'],
     ['decode', () => Response.json({ value: 'invalid' }), 'decode'],
-  ])('keeps the server diagnostic ID and Ray ID of a failed %s asset read', async (_case, respond, kind) => {
+  ])('keeps the server diagnostic ID and Ray ID of a failed %s read', async (_case, respond, kind) => {
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     const rayId = '8f2a1b3c4d5e6f70-SJC';
     vi.stubGlobal('fetch', vi.fn(async () => {
-      const response = respond();
+      const response = withRevision(respond());
       response.headers.set(FAILURE_ID_HEADER, failureId);
       response.headers.set(RAY_ID_HEADER, rayId);
       return response;
     }));
 
-    await expect(requestWikiCatalogAssetData(
+    await expect(requestWikiCatalogData(
       `/catalog.${REVISION.slice('sha256:'.length)}.json`,
       fortuneDescriptionsCodec,
       IDENTITY,

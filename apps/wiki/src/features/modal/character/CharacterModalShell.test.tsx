@@ -11,7 +11,9 @@ import { encodeFavoriteListPreference, encodeVersionPreference } from '@/feature
 import type { WikiShare } from '@daoyuan/sharing/domain';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
-import { CharacterModalShell, MissingCharacterModalShell } from "./CharacterModalShell";
+import { readModalNavigationPendingPath, writeModalNavigationState } from '@/features/modal/navigation/modal-history';
+import { CharacterEntryModal } from './CharacterEntryModal';
+import { MissingCharacterModalShell } from './CharacterModalShell';
 import { ModalInteractionProvider, useModalInteractionSelector } from '@/features/modal/navigation/ModalInteractionProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
@@ -242,7 +244,7 @@ function renderShellElement({
   modalRouteScope,
   backgroundSearch,
   surface = 'default',
-  loreEntriesForLinks,
+  loreEntriesForLinks = [],
   children,
 }: {
   character?: CharacterRecord;
@@ -266,12 +268,12 @@ function renderShellElement({
   }));
   const resolveRoute = resolveRootSlotModalRoute;
   const shell = (
-    <CharacterModalShell
+    <CharacterEntryModal
       entry={{ kind: 'builtin', version, character }}
-      linkableCharacters={navigationCharacters}
-      loreEntriesForLinks={loreEntriesForLinks}
+      bodyLinks={{ characters: navigationCharacters, lore: loreEntriesForLinks }}
       availableVersions={availableVersions}
       surface={surface}
+      share={shareLanding}
     />
   );
 
@@ -988,6 +990,28 @@ describe('CharacterModalShell', () => {
     }
   });
 
+  it.each([
+    ['keeps the portrait a linked character has', '韩立', '?portrait=female'],
+    ['drops the portrait a linked character lacks', '乔梦玉', ''],
+  ])('%s when an embed steps to it in place', async (_case, name, search) => {
+    const target = name === han.name ? han : qiao;
+    const embedPath = (character: CharacterRecord) => `/embed/v51/characters/${encodeURIComponent(character.name)}`;
+    const requested = `${embedPath(target)}?portrait=female`;
+    window.history.replaceState({}, '', embedPath(lin));
+    const view = renderShell({ character: lin, surface: 'embed' });
+    await waitForPreferenceHydration();
+
+    // The router's address of an embed names no portrait; the linked navigation does.
+    writeModalNavigationState(1, { currentPath: requested, pathStack: [embedPath(lin), requested] }, requested);
+    window.history.replaceState({}, '', embedPath(target));
+    view.rerender(renderShellElement({ character: target, surface: 'embed' }));
+
+    await waitFor(() => expect(readModalNavigationPendingPath()).toBeNull());
+    await waitFor(() => expect(`${window.location.pathname}${window.location.search}`).toBe(`${embedPath(target)}${search}`));
+    const shown = within(screen.getByRole('dialog', { name })).getAllByRole('img', { name })[0]!;
+    if (search) expect(shown.getAttribute('src')).toContain('han-female');
+  });
+
   it('does not render a WIKI hyperlink outside embed mode', async () => {
     renderShell({ character: lin });
     await waitForPreferenceHydration();
@@ -1257,7 +1281,7 @@ describe('CharacterModalShell', () => {
     try {
       const rendered = renderShell(overlapping ? {
         characterSequenceVersion: 'v51',
-        children: <CharacterModalShell entry={{ kind: 'builtin', version: 'v51', character: qiao }} linkableCharacters={[lin, qiao]} surface="default" />,
+        children: <CharacterEntryModal entry={{ kind: 'builtin', version: 'v51', character: qiao }} bodyLinks={{ characters: [lin, qiao], lore: [] }} surface="default" />,
       } : {});
       await waitForPreferenceHydration();
       scrollToSpy.mockClear();

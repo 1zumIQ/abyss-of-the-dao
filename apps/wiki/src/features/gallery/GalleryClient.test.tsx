@@ -365,9 +365,9 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
 }
 
 async function resetGalleryFilters(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: galleryClient('searchCharacters'), exact: true }));
-  await user.click(screen.getByRole('button', { name: 'Reset', exact: true }));
-  await user.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
+  await user.click(screen.getByRole('button', { name: galleryClient('searchCharacters') }));
+  await user.click(screen.getByRole('button', { name: 'Reset' }));
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
 }
 
 function renderGallery(
@@ -537,24 +537,24 @@ describe('GalleryClient', () => {
     const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
     await user.click(trigger);
     const menu = await screen.findByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Reset', exact: true })).toBeDisabled();
-    await user.click(within(menu).getByRole('menuitem', { name: 'Filters', exact: true }));
+    expect(within(menu).getByRole('menuitem', { name: 'Reset' })).toBeDisabled();
+    await user.click(within(menu).getByRole('menuitem', { name: 'Filters' }));
     const sheet = await screen.findByRole('dialog', { name: 'Character filters' });
-    expect(within(sheet).getByRole('button', { name: 'Reset', exact: true })).toBeDisabled();
-    await user.click(within(sheet).getByRole('button', { name: '男', exact: true }));
-    await user.click(within(sheet).getByRole('button', { name: 'Done', exact: true }));
+    expect(within(sheet).getByRole('button', { name: 'Reset' })).toBeDisabled();
+    await user.click(within(sheet).getByRole('button', { name: '男' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
     await waitFor(() => expect(characterNames()).toEqual(['林若悠']));
 
     await user.click(trigger);
-    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters' }));
     const reopenedSheet = await screen.findByRole('dialog', { name: 'Character filters' });
-    const reset = within(reopenedSheet).getByRole('button', { name: 'Reset', exact: true });
+    const reset = within(reopenedSheet).getByRole('button', { name: 'Reset' });
     expect(reset).toBeEnabled();
     await user.click(reset);
     await waitFor(() => expect(reset).toBeDisabled());
-    await user.click(within(reopenedSheet).getByRole('button', { name: 'Done', exact: true }));
+    await user.click(within(reopenedSheet).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
     await waitFor(() => expect(window.location.search).toBe(''));
@@ -609,10 +609,10 @@ describe('GalleryClient', () => {
     expect(screen.queryByRole('region', { name: galleryComponents('worldMap') })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Open filters and settings' }));
-    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters' }));
     const sheet = await screen.findByRole('dialog', { name: 'Character filters' });
     expect(within(sheet).queryByRole('button', { name: new RegExp(galleryComponents('worldMapHint'), 'u') })).not.toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: 'Reset', exact: true })).toBeDisabled();
+    expect(within(sheet).getByRole('button', { name: 'Reset' })).toBeDisabled();
   });
 
   it('names only the residents of the place it tells of, while a link to several places shows all of theirs', async () => {
@@ -635,7 +635,7 @@ describe('GalleryClient', () => {
     renderGallery();
     const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
     await user.click(trigger);
-    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters', exact: true }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Filters' }));
     await user.click(within(await screen.findByRole('dialog', { name: 'Character filters' })).getByRole('button', { name: new RegExp(galleryComponents('worldMapHint'), 'u') }));
 
     const fold = await screen.findByRole('button', { name: worldMap('fold') });

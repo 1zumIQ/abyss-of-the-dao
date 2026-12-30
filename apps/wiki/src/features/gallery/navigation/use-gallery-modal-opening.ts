@@ -17,6 +17,8 @@ import {
   type GallerySource,
 } from '@/features/gallery/gallery';
 import { galleryCharacterPath, gallerySequenceEntry, gallerySourcePath, gallerySourceVersion } from '@/features/gallery/gallery-source';
+import { readCatalogSearchQuery } from '@/shared/search/search-query';
+import { usePreloadSearchMarks } from '@/shared/terms/use-preload-search-marks';
 import type { PortraitPreferences } from '@/features/preferences/preferences';
 
 /** The background and interaction state every Modal opened from one gallery shares. */
@@ -97,6 +99,8 @@ export function useGalleryModalOpening({
       }));
     };
   }, [characterSequenceEntries, galleryBackgroundSearch, galleryPath, patchModalInteractionState, resolveGalleryRoute, version]);
+
+  usePreloadSearchMarks(Boolean(readCatalogSearchQuery(galleryBackgroundSearch ?? '').trim()));
 
   // The detail callback is a memoized card prop; changing its identity during reorder
   // rerenders the grid. A committed ref keeps identity stable while reading fresh input.

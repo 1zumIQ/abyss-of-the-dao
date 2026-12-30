@@ -10,7 +10,8 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { MODAL_FRAME_ACTION_CLASS_NAME, ModalFrame } from '@daoyuan/modal/frame';
 import { MOBILE_MODAL_QUERY } from '@daoyuan/modal/layout';
 import { CharacterDetailContent } from '@/features/modal/character/CharacterDetailContent';
-import type { CharacterEntry } from '@/features/modal/character/character-entry';
+import { characterEntryBodySource, type CharacterEntry } from '@/features/modal/character/character-entry';
+import { renderMarkdownBody } from '@/shared/terms/render-markdown-body';
 import { WorkshopInfoButton } from '@/shared/workshop/WorkshopInfoButton';
 
 /**
@@ -70,6 +71,7 @@ const entry: Extract<CharacterEntry, { kind: 'workshop' }> = {
     releases: [RELEASE],
   },
 };
+const body = renderMarkdownBody(characterEntryBodySource(entry));
 
 function Fixture() {
   const [opened, setOpened] = useState('');
@@ -95,6 +97,7 @@ function Fixture() {
     >
       <CharacterDetailContent
         entry={entry}
+        body={body}
         isMobileViewport={matchMedia(MOBILE_MODAL_QUERY).matches}
       />
     </ModalFrame>

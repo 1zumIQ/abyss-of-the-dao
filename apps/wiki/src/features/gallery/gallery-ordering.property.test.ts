@@ -123,7 +123,7 @@ describe('gallery ordering', () => {
       fc.property(scenario, ([characters, options]) => {
         const settled = { ...options, searchActive: false, featureEnabled: false, shuffleSeed: options.shuffleSeed ?? 0 };
         const result = orderGalleryCharacters(characters, settled);
-        const counts = settled.weeklyRanking.state === 'ready' ? settled.weeklyRanking.counts : undefined;
+        const counts = settled.weeklyRanking?.state === 'ready' ? settled.weeklyRanking.counts : undefined;
         const complete = counts !== undefined
           && characters.every(({ id }) => Number.isInteger(counts.get(id)) && counts.get(id)! >= 0);
         const ranked = settled.mode === 'ranked' && complete;

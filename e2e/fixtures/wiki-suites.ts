@@ -61,6 +61,7 @@ export const wikiSuites = {
     specs: [
       'gallery-modal-routing.spec.ts',
       'modal-background-identity.spec.ts',
+      'modal-body-continuity.spec.ts',
       'modal-opening-layout.spec.ts',
     ],
   },

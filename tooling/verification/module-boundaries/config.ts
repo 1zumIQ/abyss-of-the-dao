@@ -3,6 +3,8 @@ import { loadGraphSourceRoots, loadModuleBoundaryConfig } from './workspaces.ts'
 export type ModuleRuntimeKind =
   | 'browser-safe'
   | 'client'
+  /** A React component without `use client`: a server render or a client module draws it, and it may hold client components. */
+  | 'component'
   | 'server'
   | 'widget'
   | 'build'

@@ -1,0 +1,8 @@
+/* A host keeps an embed hidden until it hydrates. Its stored text would load
+   about a megabyte of web fonts ahead of the scripts that hydrate it, so it
+   takes them from then on, when EmbedModalBridge marks the document. */
+html:not([data-embed]) .c-embed-modal-root {
+  --font-sans: system-ui, sans-serif;
+  --font-serif: serif;
+  font-family: var(--font-sans);
+}
