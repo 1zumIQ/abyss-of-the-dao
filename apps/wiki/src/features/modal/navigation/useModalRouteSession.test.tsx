@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
+import type { CharacterShare } from '@daoyuan/sharing/domain';
 import { MODAL_ROUTE_NAVIGATION_OPTIONS } from './route-path';
 import { ModalInteractionProvider, useModalInteractionSelector } from './ModalInteractionProvider';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
@@ -48,6 +48,8 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
 function currentLinPath() {
   return '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
 }
+
+const linShare: CharacterShare = { kind: 'character', name: '林若悠', version: 'v51', rev: 1 };
 
 function currentQiaoPath() {
   return '/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89';
@@ -102,7 +104,7 @@ type SessionProbeProps = {
   closeToPath?: import('next').Route;
   closeStrategy?: 'history-first';
   characterSequenceVersion?: VersionKey;
-  shareLanding?: ShareLandingPayload;
+  shareLanding?: CharacterShare;
   routeAdapter?: ModalSurfaceRouteAdapter;
   onBeforeClose?: () => void;
   onBeforeReplace?: () => void;
@@ -120,7 +122,7 @@ function SessionProbe({
   onTransitionReplace,
   linkedPath = currentQiaoPath(),
 }: SessionProbeProps) {
-  const modalInteraction = useModalInteractionSelector((current) => current);
+  const shareLanding = useModalInteractionSelector((current) => current.shareLanding);
   const session = useModalRouteSession({
     version,
     canonicalPath,
@@ -149,7 +151,7 @@ function SessionProbe({
       </button>
       <button type="button" onClick={session.goBackToPreviousModalTarget}>linked back</button>
       <button type="button" onClick={session.closeModal}>close modal</button>
-      <output aria-label="share landing">{modalInteraction.shareLanding?.name ?? ''}</output>
+      <output aria-label="share landing">{shareLanding?.kind === 'character' ? shareLanding.name : ''}</output>
     </div>
   );
 }
@@ -626,7 +628,7 @@ describe('useModalRouteSession', () => {
     window.history.replaceState({}, '', '/share/example');
     renderSessionProbe({
       closeToPath: '/v51',
-      shareLanding: { name: '林若悠', version: 'v51' },
+      shareLanding: linShare,
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'push qiao' }));
@@ -641,7 +643,7 @@ describe('useModalRouteSession', () => {
     window.history.replaceState({}, '', '/share/example');
     renderSessionProbe({
       closeToPath: '/v51',
-      shareLanding: { name: '林若悠', version: 'v51' },
+      shareLanding: linShare,
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'replace qiao' }));
@@ -657,7 +659,7 @@ describe('useModalRouteSession', () => {
     ['replace qiao', replaceMock],
     ['transition replace qiao', replaceMock],
   ] as const)('ends a share landing when %s leaves the shared character', (buttonName, navigationMock) => {
-    renderSessionProbe({ shareLanding: { name: '林若悠', version: 'v51' } });
+    renderSessionProbe({ shareLanding: linShare });
     expect(screen.getByRole('status', { name: 'share landing' })).toHaveTextContent('林若悠');
 
     fireEvent.click(screen.getByRole('button', { name: buttonName }));
@@ -669,7 +671,7 @@ describe('useModalRouteSession', () => {
   it('ends a share landing when the modal closes', () => {
     const restoreHistoryLength = mockHistoryLength(2);
     try {
-      renderSessionProbe({ shareLanding: { name: '林若悠', version: 'v51' } });
+      renderSessionProbe({ shareLanding: linShare });
 
       fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
 

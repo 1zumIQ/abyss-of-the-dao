@@ -28,7 +28,6 @@ const browserTests = [
   'tooling/**/*.test.tsx',
   'src/app/api/auth/discord/callback/route.test.ts',
   'src/app/api/auth/discord/start/route.test.ts',
-  'src/instrumentation-client.test.ts',
   'tooling/build/vinext/browser-route-manifest.test.ts',
   'tooling/build/vinext/interception-ownership.test.ts',
   'tooling/build/vinext/prefetch-cache.test.ts',

@@ -1,3 +1,4 @@
+import type { Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
@@ -11,7 +12,7 @@ vi.mock('next/navigation', async () => {
 });
 vi.mock('@/platform/catalog', () => ({ loadPublishedVersionKeys: async () => ['v56', 'v57'] }));
 
-async function show(props: ComponentProps<typeof PageSources>) {
+async function show(props: ComponentProps<typeof PageSources> & { locale: Locale }) {
   render(
     <LocaleProvider initialLocale={props.locale} localeAddress="">
       {await PageSources(props)}

@@ -81,7 +81,7 @@ describe('Wiki browser error reporting', () => {
       }));
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       function Status() { return createElement('output', null, useAuth().status); }
-      const view = render(createElement(AuthProvider, { reportFailure: reportWikiAuthFailure }, createElement(Status)));
+      const view = render(<AuthProvider reportFailure={reportWikiAuthFailure}><Status /></AuthProvider>);
       await waitFor(() => expect(view.getByText('error')).toBeTruthy());
       await getClient()!.flush(1_000);
 
@@ -129,7 +129,7 @@ describe('Wiki browser error reporting', () => {
       }));
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       function Status() { return createElement('output', null, useAuth().status); }
-      const view = render(createElement(AuthProvider, { reportFailure: reportWikiAuthFailure }, createElement(Status)));
+      const view = render(<AuthProvider reportFailure={reportWikiAuthFailure}><Status /></AuthProvider>);
       await waitFor(() => expect(view.getByText(kind === 'anonymous' ? 'unauthenticated' : 'error')).toBeTruthy());
       await getClient()?.flush(1_000);
       expect(outgoingEvents()).toHaveLength(0);

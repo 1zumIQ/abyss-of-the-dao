@@ -1773,7 +1773,7 @@ describe('AuthProvider', () => {
       configurable: true,
       value: requestStorageAccess,
     });
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
       throw new Error(`Unexpected request ${String(input)}`);
     });

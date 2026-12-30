@@ -40,7 +40,7 @@ describe.each([
   { route: 'intercepted Modal', page: ModalCharacterPage, canonical: linRuoyouPath },
   { route: 'embed', page: CharacterEmbedPage, canonical: `/embed${linRuoyouPath}` },
 ])('the character $route route', ({ page, canonical }) => {
-  const open = (version: string, name: string) => page({ params: Promise.resolve({ version, name }) });
+  const open = (version: string, name: string) => page({ params: Promise.resolve({ locale: 'en', version, name }) });
 
   it('redirects an alias to the character’s canonical path on its own surface', async () => {
     await expect(open('v51', '玉灵宫圣女')).rejects.toMatchObject({ path: canonical });

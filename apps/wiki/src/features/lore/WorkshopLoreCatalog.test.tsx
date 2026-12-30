@@ -334,7 +334,7 @@ describe('a Workshop Lore entry page', () => {
 
   it('shows the selected edition in both the mobile title and the reader', async () => {
     const user = userEvent.setup();
-    const earlier = workshopLore({ index: 2, title: 'Old Sect', body: 'A grounded sect.', version: '1.1.0' });
+    const earlier = workshopLore({ index: 2, title: 'Old Sect', category: sect.category, body: 'A grounded sect.', version: '1.1.0' });
     renderEntry((path) => (path === WORKSHOP_LORE_DIRECTORY_PATH
       ? directoryResponse()(path)
       : Response.json({ document: earlier })));

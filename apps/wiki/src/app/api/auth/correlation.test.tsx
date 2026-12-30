@@ -106,7 +106,7 @@ describe('Auth diagnostic correlation', () => {
       const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
       const { reportWikiAuthFailure } = await import('@/app/composition/auth-failure-reporting');
       function Status() { return createElement('output', null, useAuth().status); }
-      const view = render(createElement(AuthProvider, { reportFailure: reportWikiAuthFailure }, createElement(Status)));
+      const view = render(<AuthProvider reportFailure={reportWikiAuthFailure}><Status /></AuthProvider>);
       await waitFor(() => expect(view.getByText('error')).toBeTruthy());
       await getClient()?.flush(1_000);
       if (scenario === 'no-consent') {
@@ -141,7 +141,7 @@ describe('Auth diagnostic correlation', () => {
     const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
     const { reportWikiAuthFailure } = await import('@/app/composition/auth-failure-reporting');
     function Status() { return createElement('output', null, useAuth().status); }
-    const view = render(createElement(AuthProvider, { reportFailure: reportWikiAuthFailure }, createElement(Status)));
+    const view = render(<AuthProvider reportFailure={reportWikiAuthFailure}><Status /></AuthProvider>);
     await waitFor(() => expect(view.getByText('error')).toBeTruthy());
     await getClient()?.flush(1_000);
 

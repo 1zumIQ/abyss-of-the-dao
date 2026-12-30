@@ -191,8 +191,6 @@ describe('planWikiPageRefresh', () => {
     const before = publishWorkshopDatasets(memory, datasets, { search: searchBefore });
     const after = publishWorkshopDatasets(memory, datasets, { search: searchAfter });
 
-    const result = await plan(before, after);
-
     await expect(plan(before, after)).resolves.toEqual({
       kind: 'scoped',
       pages: ['/vws', '/vws/characters', '/vws/lore'],

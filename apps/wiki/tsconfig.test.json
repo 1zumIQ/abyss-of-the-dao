@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/wiki-tsconfig.test.tsbuildinfo",
+    "lib": ["ES2022", "ES2024.Promise", "DOM", "DOM.Iterable"],
     "types": ["node", "@testing-library/jest-dom/vitest"]
   },
   "include": [
@@ -12,5 +13,9 @@
     "src/**/*.test.tsx",
     "tooling/**/*.test.ts",
     "tooling/**/*.test.tsx"
+  ],
+  "exclude": [
+    "src/app/cloudflare-worker*.test.ts",
+    "src/platform/providers/cloudflare/catalog-pointer"
   ]
 }

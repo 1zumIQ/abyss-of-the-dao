@@ -29,7 +29,6 @@ import { createWikiApplauseHandlers as createApplauseHandlers } from '@/platform
 import { getWikiCatalogSearchProvider, resetWikiCatalogSearchProvider } from '@/shared/search/search-provider';
 import {
   createAppRscRequestHandler,
-  type AppRscRouteMatch,
   type CreateAppRscHandlerOptions,
 } from '../../../../node_modules/vinext/dist/server/app-rsc-handler.js';
 import { renderAppWorkerResponseStage } from '../../../../node_modules/vinext/dist/server/app-rsc-response-stage.js';
@@ -153,7 +152,7 @@ function fixture() {
     configHeaders: [], configRedirects: [], configRewrites: { beforeFiles: [], afterFiles: [], fallback: [] },
     clearRequestContext() {}, draftModeSecret: 'public-json-cache-test', registerCacheAdapters() {},
     i18nConfig: null, isDev: false, hasInterceptionId: () => false,
-    matchRoute(pathname): AppRscRouteMatch<Route> | null {
+    matchRoute(pathname): ReturnType<CreateAppRscHandlerOptions<Route>['matchRoute']> {
       if (pathname === rankingsPath) return { route: rankings, params: {} };
       if (pathname === `${rankingsPath}/weekly`) return { route: weekly, params: {} };
       const match = /^\/api\/v1\/catalog\/([^/]+)\/search\/([^/]+)$/u.exec(pathname);

@@ -3,6 +3,8 @@
 import { describe, expect, it } from 'vitest';
 
 type SegmentModule = Readonly<{
+  /** What a page or the sitemap renders. A route handler exports methods instead. */
+  default?: unknown;
   dynamic?: unknown;
   dynamicParams?: unknown;
   generateStaticParams?: unknown;

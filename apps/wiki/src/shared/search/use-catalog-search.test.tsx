@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setWikiClientRemoteReporter, type WikiClientFailure } from '@daoyuan/wiki-observability/client';
+import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/search/keys';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { CatalogSearchSessionProvider } from './CatalogSearchSessionProvider';
 import { createRevisionSearchResourceLocator } from '@/shared/testing/revision-search-locator';
@@ -287,8 +288,8 @@ describe('useCatalogSearch', () => {
     ));
   });
 
-  it('searches a Workshop Dataset\'s session by its Dataset ID and no builtin version with it', async () => {
-    const workshop = { sourceVersion: 'workshop:dlc:daoyuan.template_character', scope: 'characters' } as const;
+  it('searches the Workshop\'s session by its source and no builtin version with it', async () => {
+    const workshop = { sourceVersion: WORKSHOP_SEARCH_SOURCE, scope: 'characters' } as const;
     pageSession = { ...compiledSession, sourceVersion: workshop.sourceVersion };
     const workshopKeys = ['character:workshop:0198c0de-0000-7000-8000-000000000001'];
     renderSearchHook(() => useCatalogSearch({ identity: workshop, expectedKeys: workshopKeys, query: 'Lin', enabled: true }));

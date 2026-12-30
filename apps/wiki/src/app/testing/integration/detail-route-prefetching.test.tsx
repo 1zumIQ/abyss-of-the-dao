@@ -700,18 +700,14 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(await within(reader).findByRole('mark')).toHaveTextContent('淬体');
   });
 
-  const tianjiao = (searchText: string): LoreIndexEntry => ({
-    id: 67, title: '仙界天骄大比', category: '世界规则', keys: ['赛事'], searchText,
-  });
-  const baoming: LoreIndexEntry = {
-    id: 88, title: '报名规则', category: '世界规则', keys: ['赛事'], searchText: '报名规则\n灵石押金退还规则',
-  };
+  const tianjiao: LoreIndexEntry = { id: 67, title: '仙界天骄大比', category: '世界规则', keys: ['赛事'] };
+  const baoming: LoreIndexEntry = { id: 88, title: '报名规则', category: '世界规则', keys: ['赛事'] };
   const economy: LoreCategoryGroup = {
     category: '经济体系',
     count: 2,
     entries: [
-      { id: 19, title: '玄天界灵石体系', category: '经济体系', keys: ['货币'], searchText: '玄天界灵石体系\n玄天界货币说明' },
-      { id: 74, title: '突破丹药', category: '经济体系', keys: ['灵石消耗'], searchText: '突破丹药\n丹药价格' },
+      { id: 19, title: '玄天界灵石体系', category: '经济体系', keys: ['货币'] },
+      { id: 74, title: '突破丹药', category: '经济体系', keys: ['灵石消耗'] },
     ],
   };
   const lingshiHref = '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/19-%E7%8E%84%E5%A4%A9%E7%95%8C%E7%81%B5%E7%9F%B3%E4%BD%93%E7%B3%BB?q=%E7%81%B5%E7%9F%B3';
@@ -720,14 +716,14 @@ describe('LoreEntryPage detail route prefetching', () => {
     {
       behaviour: 'uses the filtered search result order for neighboring lore entry links',
       rawText: '参赛需要缴纳灵石押金',
-      rules: [tianjiao('仙界天骄大比\n参赛需要缴纳灵石押金'), baoming],
+      rules: [tianjiao, baoming],
       previous: ['玄天界灵石体系', lingshiHref],
       next: ['报名规则', '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/88-%E6%8A%A5%E5%90%8D%E8%A7%84%E5%88%99?q=%E7%81%B5%E7%9F%B3'],
     },
     {
       behaviour: 'falls back to the search result sequence when the current lore entry is outside the results',
       rawText: '飞升者必须参与',
-      rules: [tianjiao('仙界天骄大比\n飞升者必须参与')],
+      rules: [tianjiao],
       previous: ['突破丹药', '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3'],
       next: ['玄天界灵石体系', lingshiHref],
     },
