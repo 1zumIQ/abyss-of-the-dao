@@ -53,6 +53,8 @@ export async function createOpeningCatalog(options: Readonly<{
   readmeBytes?: number;
   /** The package whose presets carry large opening text. */
   largePresetsPackage?: number;
+  /** Presets of every 1.0.0 release, with large opening text. A yanked 2.0.0 brings them into the directory. */
+  largePresetsBefore?: number;
   cardManifests?: RegistryIndex['cardManifests'];
 }>): Promise<OpeningCatalog> {
   if (options.packages > 10) throw new RangeError('The catalog orders at most ten packages');
@@ -63,6 +65,8 @@ export async function createOpeningCatalog(options: Readonly<{
     const releases = [];
     for (const version of VERSIONS) {
       const large = options.largePresetsPackage === packageIndex;
+      const extra = version === '1.0.0' ? options.largePresetsBefore ?? 0 : 0;
+      const extraIds = Array.from({ length: extra }, (_, index) => openingEntryId(index + 3));
       const document = releaseDocumentWireSchemaV2.parse({
         schemaVersion: 2,
         package: { type: 'dlc', id: packageId, name: packageId.slice('dlc:'.length), version, displayName: OPENING_DISPLAY_NAME },
@@ -72,8 +76,9 @@ export async function createOpeningCatalog(options: Readonly<{
         openingPresets: {
           [openingEntryId(1)]: preset(`First ${version}`, large),
           [openingEntryId(2)]: preset(`Second ${version}`, large),
+          ...Object.fromEntries(extraIds.map(id => [id, preset('Extra', true)])),
         },
-        ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [openingEntryId(2), openingEntryId(1)] },
+        ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [openingEntryId(2), openingEntryId(1), ...extraIds] },
         readme: options.readmeBytes ? 'x'.repeat(options.readmeBytes) : null,
         styles: {}, assets: {},
       });
@@ -85,7 +90,7 @@ export async function createOpeningCatalog(options: Readonly<{
         publishedAt: '2026-09-06T00:00:00.000Z', availability: 'available',
         artifact: document.artifact, dependencies: {}, conflicts: {}, thumbnail: null,
         releaseDocument: { pathname, sha256: identity.sha256, byteLength: identity.byteLength, mediaType: 'application/json' },
-        counts: { dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0, regexEntries: 0, styles: 0, assets: 0, openingPresets: 2 },
+        counts: { dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0, regexEntries: 0, styles: 0, assets: 0, openingPresets: 2 + extra },
       });
     }
     packages.push({ packageId, type: 'dlc', publisher: null, availability: 'available', releases });

@@ -1,6 +1,6 @@
 'use client';
 import { workshopEntryId } from '@daoyuan/content/workshop-identity';
-import { openingPresetContentSchema, OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
+import { openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import { v7 as uuidV7 } from 'uuid';
 import * as z from 'zod';
@@ -26,7 +26,7 @@ const inputSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('delete'), expectedRevision: expectedDraftRevisionSchema, entryId: presetIdSchema }),
   z.strictObject({
     action: z.literal('reorder'), expectedRevision: expectedDraftRevisionSchema,
-    openingPresetOrder: z.array(entryIdSchema).max(OPENING_PRESETS_PER_PACKAGE)
+    openingPresetOrder: z.array(entryIdSchema)
       .describe("All existing preset IDs in the desired order, each exactly once."),
   }),
 ]);
@@ -75,9 +75,6 @@ export function createOpeningPresetsTool(runtime: DraftToolRuntime): WebMcpTool 
         const value = openingPresetsValueSchema.parse(loaded);
         let entryId: string | undefined;
         if (input.action === 'create') {
-          if (value.openingPresetOrder.length >= OPENING_PRESETS_PER_PACKAGE) throw new WorkshopWebMcpError(
-            'OPENING_PRESET_LIMIT', "The opening preset limit for this work has been reached.",
-          );
           entryId = workshopEntryId(uuidV7());
           value.openingPresets[entryId] = input.value;
           value.openingPresetOrder.push(entryId);

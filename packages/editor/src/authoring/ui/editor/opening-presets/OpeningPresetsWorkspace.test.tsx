@@ -399,6 +399,19 @@ describe('OpeningPresetsWorkspace', () => {
     });
   });
 
+  it('adds and saves a preset beside 200 others', async () => {
+    const order = Array.from({ length: 200 }, (_, index) => `entry_019f7920-0000-7000-8001-${String(index).padStart(12, '0')}`);
+    persisted = { ...empty, openingPresetOrder: order, openingPresets: Object.fromEntries(order.map((entryId, index) => [
+      entryId, { displayName: `Preset ${index}`, scope: 'partial', values: {} },
+    ])) };
+    renderWorkspace(persisted);
+    create('partial');
+    expect(screen.getByText(t('presetlist.count', { value1: '201' }))).toBeInTheDocument();
+    await save();
+    expect(persisted.openingPresetOrder.slice(0, -1)).toEqual(order);
+    expect(Object.keys(persisted.openingPresets)).toHaveLength(201);
+  });
+
   it('filters the list by name and clears the search', () => {
     renderWorkspace({ ...empty, openingPresetOrder: [firstId, secondId], openingPresets: {
       [firstId]: { displayName: '青丘', scope: 'complete', values: { mode: 'simple', protagonist: { name: '林青' } } },

@@ -88,6 +88,9 @@ function vector(
   };
 }
 
+/** Longer than the 256 releases an Index once allowed per package. */
+const longHistory = Array.from({ length: 300 }, (_, index) => release(`1.${300 - index}.0`));
+
 const pin = (version: string): ResolverRequest['packages'] => [{
   id: A, selection: { kind: 'pin', version, artifactSha256: HASH },
 }];
@@ -103,6 +106,12 @@ export const solverSemanticVectors: readonly SolverSemanticVector[] = [
     pkg(A, release('2.0.0', { [B]: '^2.0.0' }), release('1.0.0', { [B]: '^1.0.0' })),
     pkg(B, release('1.0.0')),
   ]),
+  vector('a dependency range admits every release of a long history', [
+    pkg(A, release('1.0.0', { [B]: '^1.0.0' })), pkg(B, ...longHistory),
+  ]),
+  vector('a long history without a matching release is unsatisfiable', [
+    pkg(A, release('1.0.0', { [B]: '^1.0.0' })), pkg(B, ...longHistory), pkg(C, release('1.0.0', { [B]: '^2.0.0' })),
+  ], { satisfiable: false, roots: [A, C].map(id => ({ id, selection: { kind: 'solve' } })) }),
   vector('two roots cannot require incompatible dependency ranges', [
     pkg(A, release('1.0.0', { [C]: '^1.0.0' })),
     pkg(B, release('1.0.0', { [C]: '^2.0.0' })),

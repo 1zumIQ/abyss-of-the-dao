@@ -91,7 +91,6 @@ export default {
       'domain.card-manifest',
       'domain.mod-content',
       'domain.registry',
-      'domain.registry-limits',
       'domain.resolution',
       'previewer.domain',
       'previewer.resolver-profile',

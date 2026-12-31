@@ -8,7 +8,6 @@ import { openingIssueParams, type OpeningIssueCode } from './issues';
 /** The alternate greeting that opens the Creator in a card; an opening's own first turn never holds it. */
 export const OPENING_CREATOR_GREETING = '[重塑仙缘]';
 export const OPENING_PRESET_MAX_BYTES = 256 * 1024;
-export const OPENING_PRESETS_PER_PACKAGE = 64;
 export const OPENING_NAME_MAX_LENGTH = 256;
 export const OPENING_LINE_MAX_LENGTH = 2_048;
 export const OPENING_PARAGRAPH_MAX_LENGTH = 32_768;
@@ -157,8 +156,7 @@ export function fitsPresetSize(value: unknown): boolean {
 export const openingPresetContentSchema = z.discriminatedUnion('scope', [
   completeContentSchema, partialContentSchema,
 ]).refine(fitsPresetSize, presetSizeError);
-export const openingPresetContentMapSchema = z.record(entryIdSchema, openingPresetContentSchema)
-  .refine((presets) => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Each mod may contain at most 64 opening presets');
+export const openingPresetContentMapSchema = z.record(entryIdSchema, openingPresetContentSchema);
 
 /** Directory / hand-export body; does not contain chat identity or random proof. */
 export const openingPresetDataSchema = z.discriminatedUnion('scope', [
@@ -175,7 +173,7 @@ export const openingPresetSchemaV1 = openingPresetCodec.currentSchema;
 export const openingPresetCollectionCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: z.object({
-    presets: z.array(openingPresetDataSchema).max(OPENING_PRESETS_PER_PACKAGE)
+    presets: z.array(openingPresetDataSchema)
       .refine((presets) => new Set(presets.map((preset) => preset.entryId)).size === presets.length,
         'Duplicate preset ID'),
   }),

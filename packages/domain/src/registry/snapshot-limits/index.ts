@@ -1,8 +1,10 @@
-export const REGISTRY_INDEX_MAX_PACKAGES = 10_000;
-export const REGISTRY_INDEX_MAX_RELEASES = 10_000;
-export const REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE = 256;
+/**
+ * The Index holds what fits its canonical byte budget
+ * (`REGISTRY_INDEX_MAX_CANONICAL_BYTES`), which readers check before parsing.
+ * Packages, releases and CardManifests have no count of their own. Relations
+ * keep the number one previewer solve admits (`maxRelations` in its profile).
+ */
 export const REGISTRY_INDEX_MAX_RELATION_EDGES = 100_000;
-export const REGISTRY_INDEX_MAX_CARD_MANIFESTS = 64;
 /**
  * A ReleaseDocument restates its archive's payload content, so its cap equals
  * the DYM total-uncompressed budget (`WORKSHOP_DYMOD_LIMITS`).

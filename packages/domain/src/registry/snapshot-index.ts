@@ -11,7 +11,6 @@ import {
   workshopReleaseDocumentPathname,
   workshopReleaseKeyedAssetPathname,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
-import { OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
 import {
   assertRegistryWireMembersPreserved,
   createRegistryLosslessCanonicalWireSchema,
@@ -71,11 +70,7 @@ import { registryReleaseAvailabilitySchemaV1 } from './release-availability';
 import { relationMapSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import { REGISTRY_INDEX_MAX_CANONICAL_BYTES, registrySha256Schema } from './authority';
 import {
-  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
-  REGISTRY_INDEX_MAX_PACKAGES,
   REGISTRY_INDEX_MAX_RELATION_EDGES,
-  REGISTRY_INDEX_MAX_RELEASES,
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
 } from '@daoyuan/domain/registry/snapshot-limits';
 import { compareBinaryText } from '@daoyuan/schema/text';
 import {
@@ -135,8 +130,7 @@ export const registryAvailablePackageReleaseSchemaV1 = z.union([
 const availablePackageShapeV1 = {
   availability: z.literal(registryPackageAvailabilitySchemaV1.enum.available),
   releases: z.array(registryAvailablePackageReleaseSchemaV1)
-    .min(1)
-    .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+    .min(1),
 } as const;
 
 const registryAvailableDlcPackageSchemaV1 = z.strictObject({
@@ -297,7 +291,7 @@ function availablePackageSchemas<Release extends z.ZodType<z.infer<typeof regist
 ) {
   const shape = {
     ...availablePackageShapeV1,
-    releases: z.array(release).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+    releases: z.array(release).min(1),
   };
   return [
     z.strictObject({ ...shape, packageId: dlcPackageSchemaV1.shape.id, type: z.literal('dlc'), publisher: z.null() })
@@ -326,8 +320,7 @@ export const registryWithdrawnPackageSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   availability: z.literal(registryPackageAvailabilitySchemaV1.enum.withdrawn),
   releases: z.array(registryWithdrawnReleaseTombstoneSchemaV1)
-    .min(1)
-    .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+    .min(1),
 }).superRefine((value, context) => {
   const versions = new Set<string>();
   value.releases.forEach((release, index) => {
@@ -361,7 +354,7 @@ export const registryPackageSchemaV1 = z.union([
 
 const registryReleaseCountsSchemaV2 = registryReleasePresentationShapeV1.counts.extend({
   dependencies: z.number().int().nonnegative().safe(),
-  openingPresets: z.number().int().nonnegative().max(OPENING_PRESETS_PER_PACKAGE).safe(),
+  openingPresets: z.number().int().nonnegative().safe(),
 });
 export const registryAvailablePackageReleaseSchemaV2 = z.union([
   registryAvailableReleaseSchemaV1.safeExtend({ counts: registryReleaseCountsSchemaV2 }),
@@ -375,7 +368,7 @@ export const registryAvailablePackageSchemaV2 = z.union([
 // Tombstones do not carry runtime counts; empty relations can represent pure data history.
 const registryWithdrawnPackageSchemaV2 = z.strictObject({
   packageId: packageIdSchemaV1, availability: z.literal('withdrawn'),
-  releases: z.array(registryWithdrawnReleaseTombstoneSchemaV1).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+  releases: z.array(registryWithdrawnReleaseTombstoneSchemaV1).min(1),
 }).superRefine((value, ctx) => {
   value.releases.forEach((release, index) => {
     if (index > 0 && semver.compare(value.releases[index - 1].version, release.version) <= 0) ctx.addIssue({code: 'custom', path: ['releases', index, 'version'], message: 'Withdrawn releases must use unique descending SemVer order'});
@@ -386,15 +379,15 @@ export { registryWithdrawnPackageSchemaV2 };
 const registryPackageSchemaV2 = z.union([registryAvailablePackageSchemaV2, registryWithdrawnPackageSchemaV2]);
 const registryIndexObjectSchemaV2 = z.strictObject({
   schemaVersion: z.literal(2),
-  cardManifests: z.array(registryCardManifestSchemaV1).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
-  packages: z.array(registryPackageSchemaV2).max(REGISTRY_INDEX_MAX_PACKAGES),
+  cardManifests: z.array(registryCardManifestSchemaV1),
+  packages: z.array(registryPackageSchemaV2),
   openingDirectory: registryOpeningDirectoryLocatorSchemaV1,
 }).superRefine(addRegistryIndexIssues);
 export const registryPackageSchemaV3 = z.union([registryAvailablePackageSchemaV3, registryWithdrawnPackageSchemaV2]);
 const registryIndexObjectSchemaV3 = z.strictObject({
   ...registryIndexObjectSchemaV2.shape,
   schemaVersion: z.literal(3),
-  packages: z.array(registryPackageSchemaV3).max(REGISTRY_INDEX_MAX_PACKAGES),
+  packages: z.array(registryPackageSchemaV3),
 }).superRefine(addRegistryIndexIssues);
 export const registryIndexWireSchemaV3 = createRegistryLosslessCanonicalWireSchema(
   registryIndexObjectSchemaV3, { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
@@ -449,8 +442,8 @@ export const registryPackageSchemaV6 = z.discriminatedUnion('availability', [reg
 const registryIndexExpandedCatalogSchema = z.strictObject({
   ...registryIndexObjectSchemaV3.shape,
   schemaVersion: z.literal(RegistryIndexSchemaVersion),
-  cardManifests: z.array(z.custom<PublishedCardManifest>()).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
-  packages: z.array(registryPackageSchemaV6).max(REGISTRY_INDEX_MAX_PACKAGES),
+  cardManifests: z.array(z.custom<PublishedCardManifest>()),
+  packages: z.array(registryPackageSchemaV6),
 }).superRefine(addRegistryIndexIssues);
 export type RegistryAvailablePackageV5 = z.infer<typeof registryAvailablePackageSchemaV5>;
 export type RegistryPackageV5 = z.infer<typeof registryPackageSchemaV5>;
@@ -499,10 +492,8 @@ export function normalizeRegistryPackageV1(pkg: RegistryPackageV1): RegistryPack
 
 const registryIndexObjectSchemaV1 = z.strictObject({
   schemaVersion: z.literal(1),
-  cardManifests: z.array(registryCardManifestSchemaV1)
-    .max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
-  packages: z.array(registryPackageSchemaV1)
-    .max(REGISTRY_INDEX_MAX_PACKAGES),
+  cardManifests: z.array(registryCardManifestSchemaV1),
+  packages: z.array(registryPackageSchemaV1),
 }).superRefine(addRegistryIndexIssues);
 
 function addRegistryIndexIssues(
@@ -548,7 +539,6 @@ function addRegistryIndexIssues(
     }
   });
 
-  let releaseCount = 0;
   let relationEdgeCount = 0;
   index.packages.forEach((pkg, packageIndex) => {
     if (cardPackages.has(pkg.packageId)) {
@@ -590,19 +580,11 @@ function addRegistryIndexIssues(
         });
       }
     }
-    releaseCount += pkg.releases.length;
     for (const release of pkg.releases) {
       relationEdgeCount += Object.keys(release.dependencies).length;
       relationEdgeCount += Object.keys(release.conflicts).length;
     }
   });
-  if (releaseCount > REGISTRY_INDEX_MAX_RELEASES) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packages'],
-      message: `Registry Index cannot contain more than ${REGISTRY_INDEX_MAX_RELEASES} releases`,
-    });
-  }
   if (relationEdgeCount > REGISTRY_INDEX_MAX_RELATION_EDGES) {
     context.addIssue({
       code: 'custom',
@@ -647,7 +629,7 @@ const registryReleaseSchemaV4 = z.strictObject({
 const registryAvailablePackageShapeV4 = {
   availability: z.literal('available').optional(),
   packageRecordId: workshopDymodReleaseAssetIdentitySchemaV1.shape.packageRecordId,
-  releases: z.array(registryReleaseSchemaV4).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+  releases: z.array(registryReleaseSchemaV4).min(1),
 };
 const registryPackageSchemaV4 = z.union([
   z.strictObject({
@@ -669,13 +651,13 @@ const registryPackageSchemaV4 = z.union([
       version: packageVersionSchema,
       artifact: z.strictObject({ sha256: registrySha256Schema }),
       ...registryRelationsShapeV4,
-    })).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+    })).min(1),
   }),
 ]);
 const registryIndexCompactSchemaV4 = z.strictObject({
   schemaVersion: z.literal(4),
-  cardManifests: z.array(registryCardManifestSchemaV4).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
-  packages: z.array(registryPackageSchemaV4).max(REGISTRY_INDEX_MAX_PACKAGES),
+  cardManifests: z.array(registryCardManifestSchemaV4),
+  packages: z.array(registryPackageSchemaV4),
   openingDirectory: z.strictObject({
     sha256: registryOpeningDirectoryLocatorSchemaV1.shape.sha256,
     byteLength: registryOpeningDirectoryLocatorSchemaV1.shape.byteLength,
@@ -712,10 +694,10 @@ const registryReleaseCompactSchemaV5 = registryReleaseSchemaV4
   .superRefine(addCompactReleaseCountIssues);
 const registryPackageCompactSchemaV5 = z.union([
   registryPackageSchemaV4.options[0].extend({
-    releases: z.array(registryReleaseCompactSchemaV5).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+    releases: z.array(registryReleaseCompactSchemaV5).min(1),
   }),
   registryPackageSchemaV4.options[1].extend({
-    releases: z.array(registryReleaseCompactSchemaV5).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+    releases: z.array(registryReleaseCompactSchemaV5).min(1),
   }),
   registryPackageSchemaV4.options[2],
 ]);
@@ -725,8 +707,8 @@ const registryPackageCompactSchemaV5 = z.union([
  */
 const registryIndexCompactSchemaV5 = registryIndexCompactSchemaV4.extend({
   schemaVersion: z.literal(5),
-  cardManifests: z.array(registryCardManifestSchema).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
-  packages: z.array(registryPackageCompactSchemaV5).max(REGISTRY_INDEX_MAX_PACKAGES),
+  cardManifests: z.array(registryCardManifestSchema),
+  packages: z.array(registryPackageCompactSchemaV5),
 });
 
 const registryThumbnailCompactSchemaV6 = registryThumbnailSchemaV4.extend({
@@ -744,10 +726,10 @@ const registryReleaseCompactSchemaV6 = registryReleaseSchemaV4
 // one once.
 const registryPackageCompactSchemaV6 = z.union([
   registryPackageSchemaV4.options[1].extend({
-    releases: z.array(registryReleaseCompactSchemaV6).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+    releases: z.array(registryReleaseCompactSchemaV6).min(1),
   }),
   registryPackageSchemaV4.options[0].extend({
-    releases: z.array(registryReleaseCompactSchemaV6).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+    releases: z.array(registryReleaseCompactSchemaV6).min(1),
   }),
   registryPackageSchemaV4.options[2],
 ]);
@@ -758,13 +740,13 @@ const registryPackageCompactSchemaV6 = z.union([
  */
 const registryIndexCompactSchemaV6 = registryIndexCompactSchemaV5.extend({
   schemaVersion: z.literal(6),
-  packages: z.array(registryPackageCompactSchemaV6).max(REGISTRY_INDEX_MAX_PACKAGES),
+  packages: z.array(registryPackageCompactSchemaV6),
 });
 
 // V7 retains compact historical cards and carries native single-core data for new cards.
 const registryIndexCompactSchemaV7 = registryIndexCompactSchemaV6.extend({
   schemaVersion: z.literal(RegistryIndexSchemaVersion),
-  cardManifests: z.array(registryCardManifestSchemaV7).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+  cardManifests: z.array(registryCardManifestSchemaV7),
 });
 
 type CompactRegistryIndex = z.infer<typeof registryIndexCompactSchemaV7> | z.infer<typeof registryIndexCompactSchemaV6>
@@ -1180,10 +1162,10 @@ const indexReadShape = z.discriminatedUnion('schemaVersion', [
   registryIndexObjectSchemaV2,
   registryIndexObjectSchemaV3,
   registryIndexCompactSchemaV4.extend({
-    packages: z.array(z.union([registryPackageSchemaV4.options[1], registryPackageSchemaV4.options[0], registryPackageSchemaV4.options[2]])).max(REGISTRY_INDEX_MAX_PACKAGES),
+    packages: z.array(z.union([registryPackageSchemaV4.options[1], registryPackageSchemaV4.options[0], registryPackageSchemaV4.options[2]])),
   }),
   registryIndexCompactSchemaV5.extend({
-    packages: z.array(z.union([registryPackageCompactSchemaV5.options[1], registryPackageCompactSchemaV5.options[0], registryPackageCompactSchemaV5.options[2]])).max(REGISTRY_INDEX_MAX_PACKAGES),
+    packages: z.array(z.union([registryPackageCompactSchemaV5.options[1], registryPackageCompactSchemaV5.options[0], registryPackageCompactSchemaV5.options[2]])),
   }),
   registryIndexCompactSchemaV6,
   registryIndexCompactSchemaV7,
@@ -1196,9 +1178,6 @@ const compactCatalogSemantics = z.custom<RegistryIndexCurrentObject>().superRefi
         context.addIssue({ code: 'custom', message: 'Invalid withdrawn package' });
       }
     } else {
-      if (pkg.releases.some(release => release.counts.openingPresets > OPENING_PRESETS_PER_PACKAGE)) {
-        context.addIssue({ code: 'custom', message: 'Invalid opening preset count' });
-      }
       addAvailablePackageIssues(pkg, context, true);
       if (pkg.type === 'mod') addModPublisherIssue(pkg, context);
     }

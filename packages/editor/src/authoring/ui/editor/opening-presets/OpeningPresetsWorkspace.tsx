@@ -2,11 +2,7 @@
 import { workshopEntryId } from '@daoyuan/content/workshop-identity';
 import { codePointLength, truncateCodePoints } from '@daoyuan/schema/text';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import {
-  OPENING_PRESETS_PER_PACKAGE,
-  type Mode,
-  type OpeningPresetContent,
-} from '@daoyuan/domain/opening/contracts';
+import type { Mode, OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 import type { DirectorySource } from '@daoyuan/domain/opening/directory';
 import { Badge } from '@daoyuan/ui/badge';
@@ -77,7 +73,6 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
     ? selectionId : collection.openingPresetOrder[0] ?? null;
   const selected = selectedId ? collection.openingPresets[selectedId] : undefined;
   const mode = selected?.scope === 'complete' ? selected.values.mode : previewMode;
-  const atLimit = collection.openingPresetOrder.length >= OPENING_PRESETS_PER_PACKAGE;
   const otherCompanions = useMemo<CompanionSource[]>(() => collection.openingPresetOrder
     .filter((entryId) => entryId !== selectedId)
     .flatMap((entryId) => {
@@ -103,7 +98,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
   }
 
   function add(scope: OpeningPresetContent['scope']) {
-    if (atLimit || !editable) return;
+    if (!editable) return;
     const entryId = workshopEntryId(uuidV7());
     const content: OpeningPresetContent = scope === 'complete'
       ? { displayName: translateCopy('openingpresetsworkspace.newCompleteOpening'), scope, values: { mode: 'simple', protagonist: { name: translateCopy('openingpresetsworkspace.newCharacter') } } }
@@ -114,7 +109,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
   }
 
   function duplicate() {
-    if (!selected || !selectedId || atLimit || !editable) return;
+    if (!selected || !selectedId || !editable) return;
     const entryId = workshopEntryId(uuidV7());
     const content = structuredClone(selected);
     const suffixLength = codePointLength(translateCopy('openingpresetsworkspace.copy', { value1: '' }));
@@ -159,7 +154,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
   }
 
   const saveMessage = presentDraftSaveMessage(controller.snapshot.message, locale);
-  const feedback = saveMessage || (atLimit ? translateCopy('openingpresetsworkspace.thePresetLimitForThisWorkHasBeenReached') : notice ? translateCopy(notice) : '');
+  const feedback = saveMessage || (notice ? translateCopy(notice) : '');
   const kindLabel = selected?.scope === 'partial' ? translateCopy('openingpresetsworkspace.partialCombination') : translateCopy('openingpresetsworkspace.completeOpening');
   const position = selectedId ? translateCopy('openingpresetsworkspace.position', {
     value1: String(collection.openingPresetOrder.indexOf(selectedId) + 1),
@@ -186,7 +181,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
         <div className="c-opening__main">
           <div className="c-opening__layout" data-view={phoneView}>
             <OpeningPresetList presets={collection.openingPresets} order={collection.openingPresetOrder} selectedId={selectedId}
-              editable={editable} atLimit={atLimit} onSelect={open} onMove={move} onCreate={add} />
+              editable={editable} onSelect={open} onMove={move} onCreate={add} />
             <div className="c-opening__pane">
               <div className="c-opening__back">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setPhoneView('list')}><ChevronLeft aria-hidden="true" />{translateCopy('openingpresetsworkspace.backToPresets')}</Button>
@@ -209,7 +204,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
                       </div>
                       <div className="c-opening-editor__actions">
                         <Tip label={translateCopy('openingpresetsworkspace.copyPreset')}>
-                          <Button type="button" variant="outline" size="icon" disabled={!editable || atLimit} aria-label={translateCopy('openingpresetsworkspace.copyPreset')} onClick={duplicate}><Copy aria-hidden="true" /></Button>
+                          <Button type="button" variant="outline" size="icon" disabled={!editable} aria-label={translateCopy('openingpresetsworkspace.copyPreset')} onClick={duplicate}><Copy aria-hidden="true" /></Button>
                         </Tip>
                         <Tip label={translateCopy('openingpresetsworkspace.deletePreset')}>
                           <Button ref={deleteButton} type="button" variant="outline" size="icon" className="c-opening-danger" disabled={!editable} aria-label={translateCopy('openingpresetsworkspace.deletePreset')} onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /></Button>

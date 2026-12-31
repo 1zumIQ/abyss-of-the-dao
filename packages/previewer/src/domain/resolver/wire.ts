@@ -1,14 +1,13 @@
 import * as z from 'zod';
 import { resolverNodeIdSchema } from '@daoyuan/domain/card-manifest/node-ids';
 
-import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
 import { localPreviewSolverProfile } from '@daoyuan/previewer/resolver-profile';
 
 export const LocalPreviewSolverWireSchemaVersion = 1 as const;
 
 const versionIdSchemaV1 = z.number().int().positive().safe()
   .max(localPreviewSolverProfile.maxVersions);
-const versionIdsSchemaV1 = z.array(versionIdSchemaV1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE);
+const versionIdsSchemaV1 = z.array(versionIdSchemaV1).max(localPreviewSolverProfile.maxVersions);
 
 const solverConstraintSchemaV1 = z.strictObject({
   nodeId: resolverNodeIdSchema,

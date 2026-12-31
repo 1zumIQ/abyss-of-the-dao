@@ -46,7 +46,6 @@ import {
   registryByteLengthSchema,
   registrySha256Schema,
 } from '@daoyuan/domain/registry/authority';
-import { REGISTRY_INDEX_MAX_CARD_MANIFESTS } from '@daoyuan/domain/registry/snapshot-limits';
 
 const RegistrySnapshotPublicationSourceSchemaVersion = 6 as const;
 export const REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES =
@@ -177,8 +176,7 @@ const registryAvailabilityRevisionSchemaV1 = z.number().int().positive().safe();
 
 const registryCardManifestsChangedMutationSchemaV1 = z.object({
   kind: z.literal('card_manifests_changed'),
-  cardManifests: z.array(registryCardManifestSchemaV1)
-    .max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+  cardManifests: z.array(registryCardManifestSchemaV1),
 });
 
 const registryReleaseAvailabilityMutationShapeV1 = {
@@ -407,7 +405,7 @@ const registryPackageRestoredMutationSchemaV4 = z.object({
   package: registryAvailablePackageSchemaV5,
 }).superRefine(addPackageRestoredIssues);
 const registryCardManifestsChangedMutationSchemaV4 = registryCardManifestsChangedMutationSchemaV1.extend({
-  cardManifests: z.array(cardManifestDataSchemaV1).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+  cardManifests: z.array(cardManifestDataSchemaV1),
 });
 const registrySnapshotPublicationSourceDataSchemaV4Base = z.discriminatedUnion('kind', [
   registryReleasePublishedMutationSchemaV4, registryCardManifestsChangedMutationSchemaV4,
@@ -435,7 +433,7 @@ const registrySnapshotPublicationSourceDataSchemaV5Base = z.discriminatedUnion('
 const registrySnapshotPublicationSourceDataSchemaV6Base = z.discriminatedUnion('kind', [
   registryReleasePublishedMutationSchemaV5,
   registryCardManifestsChangedMutationSchemaV4.extend({
-    cardManifests: z.array(publishedCardManifestSchema).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+    cardManifests: z.array(publishedCardManifestSchema),
   }),
   registryReleaseYankedMutationSchemaV1, registryReleaseRestoredMutationSchemaV1,
   registryPackageWithdrawnMutationSchemaV2, registryPackageRestoredMutationSchemaV5,

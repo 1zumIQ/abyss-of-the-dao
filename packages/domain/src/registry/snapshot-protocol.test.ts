@@ -40,10 +40,7 @@ import {
   registryIndexPathnameSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/authority';
-import {
-  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-} from '@daoyuan/domain/registry/snapshot-limits';
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 
@@ -1561,38 +1558,6 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(decodeRegistryIndexWire(index).packages[0].releases[1]).toMatchObject({
       releaseDocument: { pathname: expect.stringContaining('/1.0.0/release-document.json') },
     });
-  });
-
-  it('accepts the per-package release cap and rejects cap + 1', () => {
-    const releaseCount = REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE;
-    const releaseForVersion = (version: string) => ({
-        ...index.packages[0].releases[0],
-        version,
-        releaseDocument: {
-          ...index.packages[0].releases[0].releaseDocument,
-          pathname: `packages/018f0000-0000-7000-8000-000000000002/releases/${version}/release-document.json`,
-        },
-      });
-    const releases = Array.from(
-      { length: releaseCount },
-      (_, indexPosition) => releaseForVersion(`${releaseCount - indexPosition}.0.0`),
-    );
-    expect(decodeRegistryIndexWire({
-      ...index,
-      packages: [{ ...index.packages[0], releases }],
-    }).packages[0].releases).toHaveLength(releaseCount);
-    expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({
-      ...index,
-      packages: [{
-        ...index.packages[0],
-        releases: Array.from(
-          { length: REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE + 1 },
-          (_, indexPosition) => releaseForVersion(
-            `${REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE + 1 - indexPosition}.0.0`,
-          ),
-        ),
-      }],
-    }))).toContainEqual(zodIssue(['packages', 0, 'releases'], 'too_big'));
   });
 
   it('rejects a ReleaseDocument above the canonical uncompressed byte cap', () => {

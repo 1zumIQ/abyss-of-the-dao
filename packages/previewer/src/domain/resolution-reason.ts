@@ -3,10 +3,9 @@ import { resolverNodeIdSchema } from '@daoyuan/domain/card-manifest/node-ids';
 
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { semverRangeSchema } from '@daoyuan/domain/mod-content/semver-policy';
-import { REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE } from '@daoyuan/domain/registry/snapshot-limits';
 import { localPreviewSolverProfile } from '@daoyuan/previewer/resolver-profile';
 
-const versionsSchemaV1 = z.array(packageVersionSchema).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE);
+const versionsSchemaV1 = z.array(packageVersionSchema).max(localPreviewSolverProfile.maxVersions);
 
 export const localPreviewResolutionReasonSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -20,7 +19,7 @@ export const localPreviewResolutionReasonSchemaV1 = z.discriminatedUnion('kind',
     sourceNodeId: resolverNodeIdSchema,
     sourceVersions: versionsSchemaV1,
     targetNodeId: resolverNodeIdSchema,
-    ranges: z.array(semverRangeSchema).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+    ranges: z.array(semverRangeSchema).max(localPreviewSolverProfile.maxVersions),
     allowedVersions: versionsSchemaV1,
   }),
   z.strictObject({
