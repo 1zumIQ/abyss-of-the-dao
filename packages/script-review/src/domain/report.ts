@@ -17,9 +17,9 @@ export const SCRIPT_REVIEW_SNIPPET_MAX_BYTES = 4 * 1024;
 export const SCRIPT_REVIEW_REPORT_MAX_COMMENTS = 200;
 /** The upstream models one report names as having answered. */
 export const SCRIPT_REVIEW_REPORT_MAX_RESOLVED_MODELS = 8;
-// At least the Registry ReleaseDocument entry ceiling, so every script can be classified. A stored
-// report keeps this v1 limit when that ceiling changes.
-const SCRIPT_REVIEW_MAX_CLASSIFIED_SCRIPTS = 4_096;
+// At least the Registry ReleaseDocument entry ceiling, so every script can be classified. It rises
+// with that ceiling but never falls, because stored v1 reports must stay readable.
+const SCRIPT_REVIEW_MAX_CLASSIFIED_SCRIPTS = 4_608;
 const BYPASS_SCORE_TOLERANCE = 1e-9;
 // Only webcrack and its derived scan may be skipped as not useful, and
 // classification when a script exceeds its budget and the Agent classifies
